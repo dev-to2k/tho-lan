@@ -195,15 +195,16 @@ async function loadCaughtFish(site: Site) {
   return buildCells(gltf.scene, 'sergeant_major', matrices, solid, undefined, DETAIL)
 }
 
-/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
-export function createProps(site: Site, sand: THREE.Material) {
+/** gather: nhận bớt cây cùng loài với khối rạn để vẽ chung một lượt.
+ *  Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
+export function createProps(site: Site, gather: (cells: Cell[]) => void) {
   const group = new THREE.Group()
   const cells: Cell[] = []
   const show = (loaded: Cell[]) => {
     loaded.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
     cells.push(...loaded)
   }
-  group.add(createDrifts(site, sand, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] })))))
+  const mounds = createDrifts(site, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] }))))
   const growth = loadGrowth(site)
   const files = [...new Set(PROPS.map((prop) => prop.file))]
   let solids: Solids | null = null
@@ -220,11 +221,14 @@ export function createProps(site: Site, sand: THREE.Material) {
     if (farRequested) return
     farRequested = true
     await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)), into)
-    show(await growth)
+    const wreckGrowth = await growth
+    gather(wreckGrowth)
+    show(wreckGrowth)
     show(await loadCaughtFish(site))
   }
   return {
     group,
+    mounds,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
     load(into: Solids) {
       solids = into

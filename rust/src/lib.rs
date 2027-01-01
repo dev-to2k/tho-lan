@@ -12,6 +12,7 @@ mod prey_row;
 #[allow(dead_code)]
 mod swimmer;
 
+mod actors;
 mod cull;
 mod flock;
 mod flow;
@@ -27,6 +28,7 @@ mod school_forces;
 mod site;
 mod skeleton;
 
+use actors::{ActorRow, Actors};
 use cull::{Batch, HIDDEN, Item, ShadowBox};
 use flock::{Flock, Spec};
 use flow::{Flow, Zone};
@@ -58,6 +60,7 @@ pub struct Core {
     scene: Scene,
     skeletons: Skeletons,
     models: Models,
+    actors: Actors,
     prey_row: PreyRow,
     prey_kinds: Vec<prey::Params>,
     movers: Vec<Mover>,
@@ -84,6 +87,7 @@ pub extern "C" fn create() -> Box<Core> {
         scene: Scene::default(),
         skeletons: Skeletons::default(),
         models: Models::default(),
+        actors: Actors::default(),
         prey_row: PreyRow::default(),
         prey_kinds: Vec::new(),
         movers: Vec::new(),
@@ -379,6 +383,30 @@ pub extern "C" fn set_visible(core: &mut Core, part: u32, visible: u32) {
     core.models.set_visible(part, visible != 0);
 }
 
+/// Giao một con vật cho bảng `actor_rows`: nhánh `root`, các lưới đánh số liền từ `first_part`, `clip` đang phát
+#[unsafe(no_mangle)]
+pub extern "C" fn add_actor(core: &mut Core, animator: usize, root: u32, first_part: u32, parts: u32, clip: usize) {
+    core.actors.add(animator, root, first_part, parts, clip);
+}
+
+/// Mỗi con một hàng theo thứ tự `add_actor`, JavaScript ghi trước khi gọi `frame`
+#[unsafe(no_mangle)]
+pub extern "C" fn actor_rows(core: &mut Core) -> *mut ActorRow {
+    core.actors.rows.as_mut_ptr()
+}
+
+/// Bỏ cây vật thể và mọi con vật để rải đàn mới. Bộ clip của từng loài còn nguyên, mã lô dùng lại từ con đầu.
+#[unsafe(no_mangle)]
+pub extern "C" fn forget_actors(core: &mut Core) {
+    if let Some(model) = core.models.models.first() {
+        core.next_batch = model.id;
+    }
+    core.scene = Scene::default();
+    core.models = Models::default();
+    core.actors = Actors::default();
+    core.skeletons.forget_animators();
+}
+
 /// Chỗ JavaScript đặt con vật trước khi gọi các hàm `prey_*`
 #[unsafe(no_mangle)]
 pub extern "C" fn prey_row(core: &mut Core) -> *mut PreyRow {
@@ -477,6 +505,7 @@ impl Core {
 
     /// Xương trước, rồi cây vật thể, rồi ma trận khớp
     fn pose(&mut self) {
+        self.actors.apply(&mut self.scene, &mut self.skeletons, &mut self.models);
         self.skeletons.update(self.input.dt, &mut self.scene);
         self.scene.update();
         self.skeletons.update_joints(&self.scene);

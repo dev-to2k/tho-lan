@@ -89,6 +89,10 @@ export class FootShadows {
     this.mesh.frustumCulled = false
   }
 
+  get bones() {
+    return this.feet.map(({ bone }) => bone)
+  }
+
   /** Gọi sau khi con vật đã vào chỗ. Mặt đáy phải là mặt đang vẽ */
   update(object: THREE.Object3D, ground: Site) {
     object.updateWorldMatrix(true, true)

@@ -528,6 +528,8 @@ const BUBBLE_WIDTH = 768 // cỡ tấm vẽ, chữ 36 thành 15 px trên màn h�
 const BUBBLE_HEIGHT = 96
 const BUBBLE_SCALE = 15 / 36
 const EDGE = 0.96
+/** Góc trên bên trái có bảng việc và nút, câu nói cao ngang đó thì né sang phải. Tính bằng pixel */
+const CORNER = { width: 400, height: 215 }
 
 /** Giữ cỡ chữ theo pixel màn hình và đẩy bảng vào trong khi người nói đứng sát mép. */
 function fitOnScreen(sprite: THREE.Sprite, camera: THREE.PerspectiveCamera, textWidth: number) {
@@ -537,7 +539,9 @@ function fitOnScreen(sprite: THREE.Sprite, camera: THREE.PerspectiveCamera, text
   const at = sprite.position.clone().project(camera)
   const half = (textWidth * BUBBLE_SCALE) / window.innerWidth
   const isSeen = at.z < 1 && Math.abs(at.x) < 1
-  const shift = isSeen ? clamp(at.x, half - EDGE, EDGE - half) - at.x : 0
+  const isBesideCorner = (1 - at.y) * window.innerHeight < 2 * CORNER.height
+  const leftEdge = isBesideCorner ? (2 * CORNER.width) / window.innerWidth - 1 : -EDGE
+  const shift = isSeen ? clamp(at.x, leftEdge + half, EDGE - half) - at.x : 0
   sprite.center.x = 0.5 - (shift * window.innerWidth) / (2 * BUBBLE_WIDTH * BUBBLE_SCALE)
 }
 
