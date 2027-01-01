@@ -5,18 +5,20 @@ import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { bodySpec } from '../game/physics'
 import { getCareer } from '../game/career/career'
-import { isCareer, isTrialBay } from '../game/save'
+import { isCareer, isTrialBay, session, type DiverPose } from '../game/save'
 import { input } from '../input/input'
 import { screenSize } from '../input/landscape'
 import { loadBody } from '../rust/body'
-import { showToast } from '../ui/uiState'
+import { setUi, showToast } from '../ui/uiState'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
+import { rememberView, setDetailScale } from '../world/scatter'
 import { World } from '../world/world'
-import { loadCaustics, loadTexture } from './assets'
+import { compressTexturesWith, loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
+import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
@@ -32,8 +34,11 @@ const HUD_INTERVAL = 0.1
 const LONGEST_FRAME = 0.1
 /** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
 const BACKDROP_FRAME = 1 / 32
+const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
-const BAY_ENDING_SEC = 3
+/** Ngắm cua xong mới hiện dòng kết, dòng kết ở lại đủ để đọc */
+const BAY_TROPHY_SEC = 4
+const BAY_LINE_SEC = 4
 
 export class Game {
   player = new Player()
@@ -54,6 +59,9 @@ export class Game {
   private shiftLeft = DIVE.shiftTimeSec
   private graceLeft = DIVE.blackoutGraceSec
   private wetLens = 0
+  /** đã mở mắt dưới nước bao lâu trong lượt này, giây */
+  private underwaterSec = 0
+  private holdsBreath = false
   private wasUnder = false
   private hudTimer = 0
   private breathTimer = 0
@@ -70,10 +78,10 @@ export class Game {
   private constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    compressTexturesWith(this.renderer)
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.renderer.info.autoReset = false
-    this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = false
     this.post = new PostPipeline(this.renderer, quality)
@@ -101,6 +109,7 @@ export class Game {
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
+    session.readPose = game.readPose
     subscribe(game.followStore)
     return game
   }
@@ -124,13 +133,17 @@ export class Game {
   }
 
   private hasDived = false
+  /** đàn con vật của ngày này đang được đặt vào cảnh */
+  private spawning = Promise.resolve()
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
   private followStore = () => {
-    const { day, zone, phase } = getState()
+    const { day, zone, phase, quality } = getState()
     const before = this.seen
     this.seen = { day, zone, phase }
+    if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
+    if (quality !== this.quality) void this.changeQuality(quality)
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
   }
@@ -140,11 +153,46 @@ export class Game {
   private entering = Promise.resolve()
   private isBuilding = false
 
+  /** Đổi mức đồ họa giữa chừng: dựng lại cảnh, giữ nguyên người chơi, con vật và lượt lặn */
+  private async changeQuality(quality: Quality) {
+    this.quality = quality
+    this.post.dispose()
+    this.post = new PostPipeline(this.renderer, quality)
+    this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+    this.setShadows()
+    this.resize()
+    this.entering = this.entering.then(() => this.rebuildWorld(quality))
+    await this.entering
+  }
+
+  /** Xếp hàng chung với đổi vùng, nên lúc này không ai khác đang dựng cảnh */
+  private async rebuildWorld(quality: Quality) {
+    if (this.quality !== quality) return
+    await this.spawning
+    const old = this.world
+    const next = await World.create(old.zone, quality)
+    await this.spawning
+    next.adopt(old)
+    this.scene.remove(old.group)
+    this.scene.add(next.group)
+    this.world = next
+    this.hunt.world = next
+    old.dispose()
+  }
+
+  /** Số đo của đoạn vừa chơi, hiện ở màn tạm dừng */
+  private reportFrames() {
+    const { width, height } = this.renderer.domElement
+    setUi({ frameReport: describeFrames(this.frameTimes, width, height, this.renderer.info.render.triangles) })
+  }
+
   async enterZone(zone: ZoneId) {
     this.targetZone = zone
     this.entering = this.entering.then(() => this.openZone(zone))
     await this.entering
-    if (this.targetZone === zone) await this.world.respawn()
+    if (this.targetZone !== zone) return
+    this.spawning = this.world.respawn()
+    await this.spawning
   }
 
   private async openZone(zone: ZoneId) {
@@ -182,22 +230,52 @@ export class Game {
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0
+    this.underwaterSec = 0
+    this.holdsBreath = false
     if (cold) setState({ lightOn: true })
     this.hasDived = false
     this.wasUnder = false
     this.wetLens = 0
+    this.resumeDive()
+  }
+
+  /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
+  private resumeDive() {
+    if (!session.resume) return
+    const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
+    this.player.position.set(x, y, z)
+    this.player.yaw = yaw
+    this.player.pitch = pitch
+    this.view.reset(this.player)
+    this.air = oxygen
+    this.shiftLeft = shiftLeft
+    this.hasDived = true
+  }
+
+  private readPose = (): DiverPose | null => {
+    if (this.world.zone !== getState().zone) return null
+    const { position, yaw, pitch } = this.player
+    return [position.x, position.y, position.z, yaw, pitch]
+  }
+
+  private setShadows() {
+    const size = SHADOW_SIZE[this.quality]
+    this.renderer.shadowMap.enabled = size > 0
+    this.sun.castShadow = size > 0
+    this.sun.shadow.mapSize.set(size, size)
+    this.sun.shadow.map?.dispose()
+    this.sun.shadow.map = null
   }
 
   private setupLights() {
-    const size = SHADOW_SIZE[this.quality]
-    this.sun.castShadow = size > 0
-    this.sun.shadow.mapSize.set(size, size)
+    this.setShadows()
     Object.assign(this.sun.shadow.camera, {
       left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 70,
     })
     this.sun.shadow.bias = -0.0006
     this.sun.shadow.normalBias = 0.06
-    this.sun.shadow.radius = 3
+    // rộng hơn thì năm mẫu của three không đủ, mép bóng lộ lưới chấm
+    this.sun.shadow.radius = 1
     this.lamp.position.set(0.18, 0.12, 0)
     this.lamp.target.position.set(0, 0, -6)
     this.camera.add(this.lamp, this.lamp.target)
@@ -207,6 +285,7 @@ export class Game {
   private resize = () => {
     const { width, height } = screenSize()
     this.renderer.setPixelRatio(this.resolution.value)
+    setDetailScale(this.resolution.share)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -225,6 +304,18 @@ export class Game {
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
   }
 
+  /** Nín thở: vài bọt nhỏ lúc chúi xuống, rồi nhả một chùm lớn khi sắp lên tới mặt nước */
+  private breathHoldBubbles() {
+    const depth = -this.player.position.y
+    if (depth > 2.5 && !this.holdsBreath) {
+      this.holdsBreath = true
+      this.world.bubbles.emit(this.view.mouth(this.camera), 4, 0.06)
+    }
+    if (!this.holdsBreath || depth > 2 || this.player.velocity.y <= 0) return
+    this.holdsBreath = false
+    this.world.bubbles.emit(this.view.mouth(this.camera), 46, 0.18)
+  }
+
   private breathe(dt: number) {
     const { airMaxSec, hasTank: scuba, restsAtSurface } = breathingKit()
     if (this.player.atSurface && restsAtSurface) {
@@ -241,8 +332,9 @@ export class Game {
     if (this.breathTimer > interval) {
       this.breathTimer = 0
       emit({ type: 'breath', phase: 'out' })
-      this.world.bubbles.emit(this.view.mouth(this.camera), scuba ? 34 : 8, 0.16)
+      if (scuba) this.world.bubbles.emit(this.view.mouth(this.camera), 34, 0.16)
     }
+    if (!scuba) this.breathHoldBubbles()
     if (this.air > 0) return
     this.graceLeft -= dt
     if (this.graceLeft > 0) return
@@ -299,9 +391,14 @@ export class Game {
 
   private updateBayEnding(dt: number) {
     if (this.world.zone !== 'zone_fjord') return
-    const isOver = getState().bag.length > 0 || this.player.atSurface
-    this.bayEnding = isOver ? this.bayEnding + dt : 0
-    if (this.bayEnding >= BAY_ENDING_SEC) finishDive()
+    const hasCrab = getState().bag.length > 0
+    const lineAt = hasCrab ? BAY_TROPHY_SEC : 0
+    const before = this.bayEnding
+    this.bayEnding = hasCrab || this.player.atSurface ? before + dt : 0
+    if (before <= lineAt && this.bayEnding > lineAt) {
+      showToast(hasCrab ? 'King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.' : 'Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.')
+    }
+    if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
 
   private simulate(dt: number, time: number) {
@@ -404,7 +501,7 @@ export class Game {
     if (isBackdrop && elapsed - this.last < BACKDROP_FRAME) return
     const dt = Math.min(elapsed - this.last, 0.05)
     if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
-    if (this.frameTimes.length > 60) this.frameTimes.shift()
+    if (this.frameTimes.length > FRAMES_KEPT) this.frameTimes.shift()
     if (!isBackdrop && this.resolution.sample(elapsed - this.last)) this.resize()
     this.last = elapsed
     waterUniforms.uTime.value = elapsed
@@ -422,6 +519,7 @@ export class Game {
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
+    rememberView(this.camera)
     this.world.update(elapsed, dt, this.camera.position)
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
     const isBay = this.world.zone === 'zone_fjord'
@@ -435,12 +533,23 @@ export class Game {
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1
     this.post.setLens(this.wetLens, faint)
+    this.post.setBareEyes(this.bareEyes(dt))
     this.renderer.info.reset()
     this.post.render(this.scene, this.camera, lightOn ? 1 : 0)
   }
 
+  /** Chưa có kính: mới xuống nước thì rìa nhòe mạnh, quen mắt dần sau 10 giây */
+  private bareEyes(dt: number) {
+    const isUnder = waterUniforms.uCamY.value < 0
+    if (!isUnder || !this.isPlaying() || !this.view.showsHands) return 0
+    if (breathingKit().clearVision || !getState().bareEyeBlur) return 0
+    this.underwaterSec += dt
+    return THREE.MathUtils.lerp(1, 0.35, THREE.MathUtils.smoothstep(this.underwaterSec, 8, 12))
+  }
+
   stats() {
-    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
+    const recent = this.frameTimes.slice(-60)
+    const mean = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length)
     const { render, memory } = this.renderer.info
     return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures, resolution: `${this.renderer.domElement.width}x${this.renderer.domElement.height}` }
   }

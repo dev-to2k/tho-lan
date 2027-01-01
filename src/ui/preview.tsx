@@ -11,6 +11,7 @@ import { setLoadingProgress } from './uiState.ts'
 
 // Trang thử giao diện: ui-preview.html?phase=diving&oxygen=8&caught=1
 const params = new URLSearchParams(location.search)
+const promptAction = params.has('grab') ? 'grab' : 'poke'
 const fakeState: Partial<GameState> = {
   phase: (params.get('phase') ?? 'title') as Phase,
   oxygen: Number(params.get('oxygen') ?? 32),
@@ -18,7 +19,7 @@ const fakeState: Partial<GameState> = {
   depth: 4.6,
   boatBearing: 0.9,
   prompt: params.get('prompt'),
-  action: params.get('prompt') ? 'poke' : null,
+  action: params.get('prompt') ? promptAction : null,
   alert: params.has('alert') ? Number(params.get('alert')) : null,
   grabProgress: params.has('grab') ? Number(params.get('grab')) : null,
   shiftLeft: Number(params.get('shift') ?? 200),

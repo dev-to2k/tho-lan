@@ -12,7 +12,7 @@ export async function createBoat() {
   group.position.copy(BOAT_POSITION)
   // mũi quay ra khơi để dây neo không nằm giữa tầm nhìn lúc lặn xuống
   group.rotation.y = 3.6
-  const gltf = await loadOptional('env/boat.glb')
+  const gltf = await loadOptional('env/ghe-tu.glb')
   if (gltf) {
     gltf.scene.traverse((node) => {
       const mesh = node as THREE.Mesh
