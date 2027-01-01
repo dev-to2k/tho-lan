@@ -66,7 +66,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   high: { near: 6, middle: 18 },
 }
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
-const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
+export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
 let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
@@ -106,7 +106,7 @@ interface Limits {
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
 
 const viewFrustum = new THREE.Frustum()
-const viewMatrix = new THREE.Matrix4()
+export const viewMatrix = new THREE.Matrix4()
 const viewSphere = new THREE.Sphere()
 
 /** Gọi mỗi khung hình trước khi cập nhật cảnh, sau khi camera đã đứng yên chỗ */
