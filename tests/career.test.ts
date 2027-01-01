@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  addCatch, backToTitle, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, loadSettings, newDay, newGame, readSave,
+  addCatch, backToTitle, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, loadSettings, newDay, newGame, pause, readSave,
   saleAmount, sellAll, setBareEyeBlur, setCameraShake, setFov, startBay, startDive, swimSpeed, toggleLight,
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
@@ -16,6 +16,7 @@ import { judgeOrder } from '../src/game/career/orders.ts'
 import type { CareerCatch, CareerSpecies, CareerZone, ChapterId, GearId, Order } from '../src/game/career/types.ts'
 import economy from '../src/game/data/economy.json' with { type: 'json' }
 import speciesData from '../src/game/data/species.json' with { type: 'json' }
+import { session } from '../src/game/save.ts'
 import { getState, setState } from '../src/game/store.ts'
 import type { CatchItem } from '../src/game/types.ts'
 
@@ -362,20 +363,26 @@ test('lưu rồi mở lại y nguyên, ở bờ thì về bờ', () => {
   assert.equal(getState().bagCapacityKg, 12)
 })
 
-test('tắt trang giữa lượt: mất hàng, trả phí, về bờ rồi ngày mới cộng đúng một lần', () => {
-  setCareer({ gear: [...initialCareer().gear, 'mask_old'] })
+test('tắt trang giữa lượt: lặn tiếp đúng chỗ, giữ túi, không trừ tiền, ngày mới cộng đúng một lần', () => {
   setState({ money: 500_000 })
   startDive()
   setBag([fish('green_lobster')])
-  assert.ok(isMidDive())
-  for (let i = 0; i < 2; i++) continueGame()
-  assert.equal(getState().money, 300_000)
-  assert.equal(getState().bag.length, 0)
-  assert.equal(getState().phase, 'market')
+  session.readPose = () => [3, -5, 8, 1, 0.2]
+  setState({ oxygen: 20, shiftLeft: 70 })
+  pause()
+  session.readPose = () => null
+  for (let i = 0; i < 2; i++) {
+    continueGame()
+    assert.deepEqual(session.resume, { oxygen: 20, shiftLeft: 70, pose: [3, -5, 8, 1, 0.2] })
+    assert.equal(getState().money, 500_000)
+    assert.equal(getState().bag.length, 1)
+    assert.equal(getState().phase, 'surface')
+  }
+  finishDive()
   newDay()
   assert.equal(getState().day, 2)
-  startDive()
-  assert.equal(saved().diving, true)
+  assert.equal(session.resume, null)
+  assert.equal(saved().diving, false)
 })
 
 test('save hỏng thì bỏ qua và vào ván mới', () => {
@@ -390,6 +397,7 @@ test('save hỏng thì bỏ qua và vào ván mới', () => {
     ].map((part) => ({ ...good, career: { ...good.career, ...part } })),
   ].map((value) => JSON.stringify(value))
   for (const text of ['{hong', ...broken]) {
+    memory.delete(`${FULL_KEY}.prev`)
     memory.set(FULL_KEY, text)
     assert.equal(readSave(), null, text)
     continueGame()

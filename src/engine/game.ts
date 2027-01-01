@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
 import { DIVE, PLAYER } from '../game/balance'
+import { session, type DiverPose } from '../game/save'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
@@ -87,6 +88,7 @@ export class Game {
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
+    session.readPose = game.readPose
     subscribe(game.followStore)
     return game
   }
@@ -140,6 +142,26 @@ export class Game {
     this.bayEnding = 0
     if (cold) setState({ lightOn: true })
     this.hasDived = false
+    this.resumeDive()
+  }
+
+  /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
+  private resumeDive() {
+    if (!session.resume) return
+    const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
+    this.player.position.set(x, y, z)
+    this.player.yaw = yaw
+    this.player.pitch = pitch
+    this.view.reset(this.player)
+    this.air = oxygen
+    this.shiftLeft = shiftLeft
+    this.hasDived = true
+  }
+
+  private readPose = (): DiverPose | null => {
+    if (this.world.zone !== getState().zone) return null
+    const { position, yaw, pitch } = this.player
+    return [position.x, position.y, position.z, yaw, pitch]
   }
 
   private setupLights() {

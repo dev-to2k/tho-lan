@@ -1,7 +1,8 @@
 import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
 import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, rescueFee, UPGRADES } from './balance.ts'
 import { careerKit, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
-import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, save, saveSettings, session } from './save.ts'
+import type { SavedDive } from './save.ts'
+import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
@@ -23,14 +24,17 @@ export function isPlaying() {
   return phase === 'surface' || phase === 'diving'
 }
 
-/** Đã xuống nước hôm nay, bỏ về lúc này là mất hàng. */
+/** Đã xuống nước hôm nay mà chưa lên bờ. */
 export const isMidDive = () => session.hasDived && !isTrialBay()
 
-// Lần đầu chìm xuống trong ngày thì ghi cờ vào save, dù phase do ai đổi.
+const AUTOSAVE_MS = 5000
+let savedAt = 0
+
+// Lần đầu chìm xuống trong ngày thì ghi cờ vào save, dù phase do ai đổi. Sau đó cứ vài giây lưu một lần.
 subscribe(() => {
-  if (session.hasDived || getState().phase !== 'diving' || isTrialBay()) return
-  session.hasDived = true
-  save(true)
+  const isFirstDive = !session.hasDived && getState().phase === 'diving' && !isTrialBay()
+  if (isFirstDive) session.hasDived = true
+  if (isFirstDive || Date.now() - savedAt >= AUTOSAVE_MS) saveDive()
 })
 
 // --- Lặn và bắt ---
@@ -42,6 +46,7 @@ export function addCatch(species: SpeciesId, weightKg: number, damaged = false) 
   const next = fitIntoBag(bag, item, bagCapacityKg)
   if (!next) return false
   setState({ bag: next })
+  saveDive()
   emit({ type: 'caught', item })
   return true
 }
@@ -158,7 +163,7 @@ export function newDay() {
   if (saleMult < 1) sellAll()
   const today = session.hasDived ? day + 1 : day
   setState({ phase: 'surface', day: today, ...freshDive(today) })
-  session.hasDived = false
+  forgetDive()
   save()
 }
 
@@ -171,7 +176,7 @@ function sailAgain() {
 
 export function newGame() {
   const settings = pickSettings()
-  session.hasDived = false
+  forgetDive()
   session.isTrial = false
   backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
@@ -183,22 +188,38 @@ export function newGame() {
 export function continueGame() {
   session.isTrial = false
   if (isCareer()) return continueCareer()
-  if (!load()) return newGame()
-  session.hasDived = false
-  setState({ phase: 'surface', ...freshDive(getState().day) })
+  const saved = readSave()
+  if (!saved || !load()) return newGame()
+  forgetDive()
+  setState({ ...freshDive(getState().day) })
+  if (saved.diving) return resumeDive(saved.dive)
+  setState({ phase: 'surface' })
+}
+
+/** Vào lại lượt lặn dở: đúng chỗ, đúng hơi, đúng giờ ca. Bản lưu cũ không ghi các số này thì lặn lại từ thuyền. */
+function resumeDive(dive?: SavedDive | null) {
+  session.hasDived = true
+  session.resume = dive ?? null
+  // engine chưa kịp về chỗ cũ, lưu ngay lúc này sẽ ghi nhầm chỗ
+  savedAt = Date.now()
+  if (dive) setState({ oxygen: dive.oxygen, shiftLeft: dive.shiftLeft })
+  setState({ phase: 'surface' })
 }
 
 /** Lưu lúc ở bờ thì mở lại ở bờ, để không lặn được hai lượt trong một ngày. */
 function continueCareer() {
   const saved = readCareerSave()
   if (!saved || !load()) return newGame()
-  session.hasDived = false
-  setState({ phase: saved.ashore ? 'market' : 'surface', ...diveSetup() })
+  forgetDive()
+  setState({ ...diveSetup() })
+  if (saved.diving) return resumeDive(saved.dive)
+  setState({ phase: saved.ashore ? 'market' : 'surface' })
 }
 
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */
 export function startBay() {
   session.isTrial = true
+  forgetDive()
   const settings = pickSettings()
   const air = { oxygen: FJORD.airMaxSec, oxygenMax: FJORD.airMaxSec }
   const bag = { bag: [], bagCapacityKg: FJORD.king_crab.kgMax }
@@ -209,6 +230,7 @@ export function pause() {
   if (!isPlaying()) return
   phaseBeforePause = getState().phase
   setState({ phase: 'paused' })
+  saveDive()
 }
 
 export function resume() {
@@ -216,8 +238,17 @@ export function resume() {
   setState({ phase: phaseBeforePause })
 }
 
-/** Bỏ dở chuyến lặn: xử như tắt trang giữa chừng. */
+/** Lưu lượt lặn đang dở. Gọi khi bắt được con mồi, mỗi vài giây, và lúc tab bị ẩn. */
+export function saveDive() {
+  const isDiving = isPlaying() || getState().phase === 'paused'
+  if (!isDiving || !isMidDive()) return
+  savedAt = Date.now()
+  save(true)
+}
+
+/** Bỏ dở chuyến lặn: lần sau vào lại đúng chỗ này. */
 export function backToTitle() {
+  saveDive()
   const settings = pickSettings()
   setState({ ...initialState(), ...settings })
   session.isTrial = false
@@ -229,7 +260,7 @@ export function backToTitle() {
 onSavedElsewhere(() => {
   const { phase } = getState()
   if (phase === 'loading' || phase === 'title' || isTrialBay()) return
-  session.hasDived = false
+  forgetDive()
   setState({ ...initialState(), ...pickSettings(), phase: 'title' })
 })
 

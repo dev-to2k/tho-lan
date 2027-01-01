@@ -105,7 +105,7 @@ export function TitleScreen() {
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
-              Chơi tiếp
+              {saved.diving ? 'Tiếp tục lặn' : 'Chơi tiếp'}
               <small>
                 Ngày {saved.day}, {formatMoney(saved.money)}
               </small>
@@ -234,8 +234,6 @@ export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
   const autoView = useGame((state) => state.autoView)
-  const fee = currentRescueFee()
-  const rescueText = fee > 0 ? `, trừ ${formatMoney(fee)} tiền cứu` : ''
   return (
     <main className="screen pause">
       <div className="pause-main">
@@ -269,7 +267,7 @@ export function PauseScreen() {
         </div>
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
-          {isMidDive() && <small>Mất hàng trong túi{rescueText}</small>}
+          {isMidDive() && <small>Lần sau vào lặn tiếp từ đây</small>}
         </button>
       </div>
       <Controls />

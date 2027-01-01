@@ -1,7 +1,7 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
 import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
-import { careerStore, save, session } from '../save.ts'
+import { careerStore, forgetDive, save } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
@@ -214,7 +214,7 @@ export function endDay() {
   // Hàng chưa bán thì bán luôn, để hợp đồng và phạt ngất không lẫn sang lượt sau.
   sellCareerBag()
   const { money, day, totalEarned } = getState()
-  session.hasDived = false
+  forgetDive()
   setCareer({ market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, order: null, orderResult: null, orderPaid: false, lastPayout: payout })
   setState({ day: day + 1, money: money + payout.amount, totalEarned: totalEarned + payout.amount })
   settle()
