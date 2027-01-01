@@ -477,6 +477,7 @@ def fins():
 
 
 BELT_Y = .088
+CLEAR = .0145      # khoảng từ da tới giữa dây đai: 14,5 mm khi mặc áo rộng; cởi trần thì khoảng .004
 
 
 def belt_ring(angles, offset):
@@ -495,22 +496,22 @@ def belt():
     def solid(p):                                          # món cứng: cả khối một trọng số
         return np.broadcast_to(waist(p.reshape(-1, 3).mean(0, keepdims=True))[0], (*p.shape[:-1], len(sk.NAMES)))
     a = np.linspace(-np.pi, np.pi, 37)
-    path, out = belt_ring(a, .0145)
+    path, out = belt_ring(a, CLEAR)
     path[-1] = path[0]
     parts = [strap(path, out, .046, .004, webbing('262b2b', '747a72', 131, 'a33a22'), waist, density=1.05)]
     for i, deg in enumerate((52, 132, -132, -52)):
         t = np.radians([deg - 4, deg, deg + 4])
-        p, n = belt_ring(t, .0225)
+        p, n = belt_ring(t, CLEAR + .008)
         tan = (p[2] - p[0]) / np.linalg.norm(p[2] - p[0])
         m = np.cross(tan, (0, 1, 0))
         m *= np.sign(m @ n[1]) / np.linalg.norm(m)
         parts.append(box(p[1] - m * .0025, [tan, np.cross(m, tan), m], (.036, .0315, .0115), lead(140 + i * 9), solid, bevel=.0055, bend=.006, density=1.1))
     # khoá trước: bản thép gập, đuôi dây thò ra
-    p, n = belt_ring(A([-.1, 0., .1]), .0195)
+    p, n = belt_ring(A([-.1, 0., .1]), CLEAR + .005)
     axes = [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
     parts.append(box(p[1], axes, (.031, .0285, .0035), steel('9a9fa2', 151, .35), solid, bevel=.002))
     parts.append(box(p[1] + [-.004, 0, .0055], axes, (.020, .0215, .0025), steel('adb1b3', 152, .3), solid, bevel=.0015, small=True))
-    tail, n = belt_ring(np.linspace(.18, .52, 7), .0195)
+    tail, n = belt_ring(np.linspace(.18, .52, 7), CLEAR + .005)
     tail[:, 1] -= np.linspace(0, .016, 7)
     parts.append(strap(tail, n, .044, .003, webbing('262b2b', '747a72', 153, 'a33a22'), waist))
     return parts
@@ -537,7 +538,7 @@ def bag():
     foot = surface(0, 1) * .5 + surface(np.pi, 1) * .5
     parts.append(tube([foot + [0, .022, 0], foot + [0, .006, 0], foot + [0, -.006, 0], foot + [.002, -.03, -.004]], A([.010, .0115, .0105, .014]), cord('2f6f58', '9ab193', 73), W, sides=7))
     for ang, deg in ((.35 * np.pi, -62), (-.35 * np.pi, -106)):     # hai dây treo lên đai và móc thép
-        hook, out = belt_ring(np.radians([deg]), .020)
+        hook, out = belt_ring(np.radians([deg]), CLEAR + .0055)
         hook, out, end = hook[0] + [0, -.020, 0], out[0], surface(ang, 0)
         parts.append(tube(spline([end, (end + hook) / 2 + [-.006, -.004, 0], hook], 5), .0032, cord(*yellow, 74), W, sides=5, key='bag_cord'))
         parts.append(box(hook + [0, .018, 0] + out * .002, [(0, 1, 0), np.cross(out, (0, 1, 0)), out], (.027, .0085, .0045), steel('9a9fa2', 75, .4), W, small=True, key='bag_hook'))
@@ -578,8 +579,8 @@ def tank():
     # quai vai: theo áo ở vai nên lấy trọng số của thân gần đó, không chỉ xương ngực
     harness = lambda p: skin_near(p, ('chest', 'spine', 'shoulder_l', 'shoulder_r'))
     # áo rộng phồng ở sườn: khoảng hở đo trên lưới áo của body.py, cộng bề dày dây
-    loose = A([20, 21, 28, 25, 22, 21, 19, 18, 18, 20, 22, 27, 28, 33, 36, 50, 51, 42, 34]) / 1000
-    path, out = hug(spline([(.060, .47, -.085), (.075, .535, -.045), (.085, .545, .02), (.098, .50, .09), (.110, .42, .135), (.128, .33, .140), (.155, .255, .09), (.150, .215, .0), (.100, .175, -.060)], 19), loose[:, None])
+    loose = A([24, 34, 43, 43, 34, 26, 20, 18, 18, 20, 25, 27, 33, 44, 50, 51, 51, 49, 46]) / 1000
+    path, out = hug(spline([(.066, .47, -.085), (.090, .530, -.045), (.103, .540, .02), (.108, .49, .09), (.114, .42, .135), (.128, .33, .140), (.155, .255, .09), (.150, .215, .0), (.100, .175, -.060)], 19), loose[:, None])
     path[0], path[-1] = (.062, .425, -.110), (.080, .165, -.104)
     path = gaussian_filter1d(path, .6, axis=0, mode='nearest')
     web = strap(path, out, .042, .004, webbing('20262a', '6e7670', 168), harness, key='tank_strap', density=.95)

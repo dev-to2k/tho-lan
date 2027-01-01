@@ -23,6 +23,7 @@ const STEPS = 14
 
 const toCenter = new THREE.Vector3()
 const probe = new THREE.Vector3()
+const raised = new THREE.Vector3()
 
 /** Phần đường đi (0..1) từ eye theo offset trước khi chạm quả cầu */
 function reachToBall(eye: THREE.Vector3, offset: THREE.Vector3, { center, radius }: Ball) {
@@ -58,6 +59,24 @@ export function cameraReach(eye: THREE.Vector3, offset: THREE.Vector3, around: S
     if (probe.y < around.ground(probe.x, probe.z) + GROUND_TOUCH) return (reach * (i - 1)) / STEPS
   }
   return reach
+}
+
+/** Vướng phía sau thì thử nhấc camera lên cao dần; trả về độ nâng thoáng nhất */
+const LIFTS = [0, 0.8, 1.6]
+const ROOMY = 0.75
+
+export function findRoom(eye: THREE.Vector3, offset: THREE.Vector3, around: Surroundings) {
+  let best = { shift: 0, reach: -1 }
+  for (const lift of LIFTS) {
+    raised.copy(offset)
+    raised.y += lift
+    const shift = lift + verticalShift(eye, raised, around)
+    raised.y = offset.y + shift
+    const reach = cameraReach(eye, raised, around)
+    if (reach >= ROOMY) return { shift, reach }
+    if (reach > best.reach) best = { shift, reach }
+  }
+  return best
 }
 
 /** Góc ngả tối thiểu (radian) để chân không cắm xuống đáy; 0 là đứng thẳng */

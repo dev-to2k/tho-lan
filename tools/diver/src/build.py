@@ -30,8 +30,13 @@ class Part:
     double: bool = False
 
 
-def material(g, part):
-    t = [g.tex(webp(im, 84)) for im in (part.color, part.normal, part.orm)]
+def material(g, part, seen):
+    def texture(image):
+        # các món đồ lặn dùng chung một ảnh: chỉ nhúng một lần
+        if id(image) not in seen:
+            seen[id(image)] = g.tex(webp(image, 84))
+        return seen[id(image)]
+    t = [texture(im) for im in (part.color, part.normal, part.orm)]
     return dict(name=part.name, doubleSided=part.double,
                 pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[0]), metallicRoughnessTexture=dict(index=t[2]), metallicFactor=1, roughnessFactor=1),
                 normalTexture=dict(index=t[1]), occlusionTexture=dict(index=t[2]))
@@ -70,8 +75,9 @@ def build(path, parts, clips):
     j['skins'] = [dict(joints=list(range(len(NAMES))), skeleton=0, inverseBindMatrices=g.acc(inverse.reshape(-1, 16), 'MAT4'))]
     j['materials'] = []
     j['scenes'][0]['nodes'] = [0]
+    seen = {}
     for part in parts:
-        j['materials'].append(material(g, part))
+        j['materials'].append(material(g, part, seen))
         j['meshes'].append(dict(name=part.name, primitives=[g.prim(part.P, part.N, part.UV, part.F, len(j['materials']) - 1, J=part.J, Wt=part.W)]))
         j['scenes'][0]['nodes'].append(len(j['nodes']))
         j['nodes'].append(dict(name=part.name, mesh=len(j['meshes']) - 1, skin=0))

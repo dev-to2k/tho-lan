@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3 } from 'three'
-import { cameraReach, leanAboveGround, verticalShift, type Surroundings } from '../src/engine/cameraRig.ts'
+import { cameraReach, findRoom, leanAboveGround, verticalShift, type Surroundings } from '../src/engine/cameraRig.ts'
 
 const open: Surroundings = { obstacles: [], ground: () => -20, waterTop: 0 }
 const eye = new Vector3(0, -5, 0)
@@ -37,6 +37,13 @@ test('đang lặn thì camera không ngoi lên khỏi mặt nước, đang nổi
   const shallow = new Vector3(0, -1, 0)
   assert.ok(Math.abs(shallow.y + offset.y + verticalShift(shallow, offset, open) - -0.3) < 1e-9)
   assert.equal(verticalShift(new Vector3(0, 0.1, 0), offset, open), 0)
+})
+
+test('có đá thấp sau lưng thì nhấc camera lên qua nó', () => {
+  const rock = { center: new Vector3(0, -5.6, 2.6), radius: 0.6 }
+  const room = findRoom(eye, back, { ...open, obstacles: [rock] })
+  assert.ok(room.shift > 0)
+  assert.ok(room.reach > 0.75)
 })
 
 test('sát đáy thì nằm ngang, đủ sâu thì đứng được', () => {

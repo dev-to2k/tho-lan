@@ -4,7 +4,7 @@ import { input } from '../input/input'
 import { BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import type { World } from '../world/world'
-import { cameraReach, SHOULDER, verticalShift, type Ball } from './cameraRig'
+import { cameraReach, findRoom, SHOULDER, type Ball } from './cameraRig'
 import { Diver } from './diver'
 import type { Player } from './player'
 
@@ -69,10 +69,12 @@ export class View {
     this.offset.copy(SHOULDER).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
     const around = { obstacles: this.balls, ground: world.site.height, waterTop }
-    this.shift += (verticalShift(player.position, this.offset, around) - this.shift) * (1 - Math.exp(-9 * dt))
+    const room = findRoom(player.position, this.offset, around)
+    this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.offset.y += this.shift
-    const free = wantsThird ? cameraReach(player.position, this.offset, around) : 0
-    this.pull(dt, free < BODY_FROM ? 0 : free)
+    const fits = wantsThird && room.reach > BODY_FROM
+    // trong lúc đang nâng lên chỗ thoáng thì áp sát lưng, không nhảy về góc thứ nhất
+    this.pull(dt, fits ? Math.max(cameraReach(player.position, this.offset, around), BODY_FROM + 0.05) : 0)
     this.stepBack(camera, player)
 
     this.diver.root.visible = this.reach > BODY_FROM
