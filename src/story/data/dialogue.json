@@ -18,9 +18,9 @@
       "chapter_enter": "ch0 phát ở lần về bờ đầu tiên, không phát lúc mở game. ch1 phát khi mua boat_wood. ch5, ch6, ch7 phát khi đủ cả tài sản lẫn hợp đồng; nếu cùng lúc thì sau contract_done.",
       "contract_start": "target = chặng đích. Cảnh của chN phát ở ngày đầu tiên sau khi chapter_enter của chặng trước đã phát (ch5 phát ở ch4, ch6 ở ch5, ch7 ở ch6), không cần đủ tài sản. Ngày đó không phát thêm cảnh day_start. Đề bài cụ thể do giao diện hiện, thoại không nêu. Trượt thì dùng bark contract_fail.",
       "contract_done": "target = chặng đích. Phát khi về bờ sau chuyến đạt đề bài. Xong sớm vẫn tính, chưa chắc lên chặng ngay.",
-      "day_start": "Ba ngày cố định không phát cảnh day_start, bắt đầu từ ngày 4. Phát sau khi bấm Ngày mới. target = chặng. Mỗi ngày tối đa 1 cảnh. Xét chặng nhỏ trước, rồi priority cao. Priority từ 80 là mạch chính: sang chặng mới vẫn phát bù. Dưới 80: bỏ khi rời chặng.",
+      "day_start": "Ba ngày cố định không phát cảnh day_start, bắt đầu sau khi xong job_day3. Phát sau khi bấm Ngày mới. target = chặng. Mỗi ngày tối đa 1 cảnh. Xét chặng nhỏ trước, rồi priority cao. Priority từ 80 là mạch chính: sang chặng mới vẫn phát bù. Dưới 80: bỏ khi rời chặng.",
       "ending": "Phát vào ngày mới, sau ch7_enter và sau khi mạch chính (day_start của ch0-ch6, priority từ 80) đã phát hết.",
-      "opening": "Chỉ trong mở màn. target là điểm trên bến: lại gần điểm đó thì phát.",
+      "opening": "Chỉ trong mở màn. target là điểm trên bến: lại gần điểm đó thì phát. Riêng open_boat phát trên đường về nhà cuối ngày đầu, khi vừa có tiền.",
       "job_offer": "Phát khi mở bảng việc của ngày cố định đó, trước khi chọn đơn.",
       "job_done": "Phát sau khi cân hàng, dù xong đơn hay không thì câu vẫn đúng; riêng job_day1 và job_day3 chỉ phát khi xong mục tiêu chính.",
       "dinner": "Phát khi về nhà, trước khi ngủ.",
@@ -398,7 +398,7 @@
     {
       "id": "dinner_day1",
       "trigger": "dinner",
-      "target": "job_day1",
+      "target": "job_day2",
       "once": true,
       "priority": 100,
       "lines": [
@@ -434,7 +434,7 @@
       "lines": [
         {
           "speaker": "npc_ngan",
-          "text": "Quán khen ốc ngon, kêu thêm hai ổ nữa. Có kính rồi thì ngó luôn mấy khe đá nghen."
+          "text": "Quán lấy hết ốc rồi, kêu thêm hai ổ nữa. Có kính rồi thì ngó luôn mấy khe đá nghen."
         }
       ]
     },
@@ -2283,7 +2283,7 @@
     {
       "id": "obj_ch2",
       "target": "ch2",
-      "text": "Mua tàu gỗ, thuê thợ lặn, nâng đồ nghề. Gây dựng tới 250 triệu.",
+      "text": "Thuê thợ lặn, nâng đồ nghề. Gây dựng tới 250 triệu.",
       "hints": [
         "Chuyến lặn của bạn càng đẹp, tiền làm ăn hôm đó càng cao."
       ]

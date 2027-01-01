@@ -20,8 +20,8 @@ const SPOOKED_COOLDOWN_MS = 25_000
 const MORNING_TRIGGERS = ['zone_first_enter', 'contract_start', 'ending']
 /** Người chơi lên từ trước khi có cốt truyện thì coi như đã xem. */
 const OPENING_SCENES = ['open_scale', 'open_boat', 'open_job', 'open_tu', 'zone_reef_intro', 'ch0_enter']
-/** Ba ngày đầu đã có cảnh nhận việc và xong việc */
-const FIRST_STORY_DAY = 4
+/** Bắt được con tôm đầu là xong ba việc mở đầu, từ đó mới có cảnh đầu ngày */
+const FIRST_JOBS_END = 'catch_green_lobster'
 
 let last: GameState = getState()
 let scenesThisVisit = 0
@@ -84,8 +84,9 @@ function nextShoreScene() {
 
 /** Cảnh kết nhường mạch chính, còn lại cảnh đang chờ đi trước cảnh đầu ngày. */
 function morningScene() {
-  const { chapter, seen } = getProgress()
-  const today = getState().day >= FIRST_STORY_DAY ? dayScene(chapter, seen) : null
+  const { chapter, seen, queue } = getProgress()
+  const isSettled = [...seen, ...queue].includes(FIRST_JOBS_END)
+  const today = isSettled ? dayScene(chapter, seen) : null
   const hasMainStory = today !== null && today.priority >= MAIN_PRIORITY
   const waiting = queuedScenes().filter((scene) => isMorningScene(scene) && !isInOtherZone(scene))
   return waiting.find((scene) => scene.trigger !== 'ending' || !hasMainStory) ?? today

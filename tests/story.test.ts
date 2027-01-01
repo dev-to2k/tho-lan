@@ -331,9 +331,9 @@ test('signal từ nhóm khác: xong hợp đồng rồi mới vào chặng, khô
 test('ngày mới phát một cảnh, hết cảnh thì nói một câu', async () => {
   await atSea()
   await nextMorning()
-  assert.equal(sceneId(), null, 'ba ngày đầu chỉ có cảnh theo việc')
+  assert.equal(sceneId(), null, 'chưa bắt được tôm thì chỉ có cảnh theo việc')
   setView({ subtitles: [] })
-  setState({ day: 3 })
+  setProgress({ seen: [...OPENING, 'catch_green_lobster'] })
   await nextMorning()
   const expected = dayScene('ch0', OPENING)!.id
   assert.equal(sceneId(), expected)
@@ -358,8 +358,7 @@ test('rời thuyền khi chưa lặn thì chưa sang ngày, không phát gì', a
 })
 
 test('cảnh giao hợp đồng thế chỗ cảnh đầu ngày, cảnh kết nhường mạch chính', async () => {
-  await atSea()
-  setState({ day: 3 })
+  await atSea([...OPENING, 'catch_green_lobster'])
   signal('contract_start', 'ch5')
   signal('ending', null)
   await nextMorning()
@@ -387,7 +386,7 @@ test('ngày đầu ở bến: mở màn, nhận việc, lội bãi, cân, mua k�
   moveTo('shore')
   await settle()
   assert.deepEqual(await skipAll(), ['open_scale'])
-  for (const [spot, id] of [['father_boat', 'open_boat'], ['board', 'open_job'], ['beach', 'open_tu']]) {
+  for (const [spot, id] of [['board', 'open_job'], ['beach', 'open_tu']]) {
     assert.deepEqual(await told('opening', spot), [id])
     assert.deepEqual(await told('opening', spot), [], 'chỉ một lần')
   }
@@ -402,11 +401,13 @@ test('ngày đầu ở bến: mở màn, nhận việc, lội bãi, cân, mua k�
   assert.deepEqual(await told('job_done', 'job_day1'), ['job_day1_done'])
   assert.deepEqual(await told('first_buy', 'mask_old'), ['buy_mask_old'])
   moveTo('shore')
-  assert.deepEqual(await told('dinner', 'job_day1'), ['dinner_day1'])
+  assert.deepEqual(await told('job_offer', 'job_day2'), ['job_day2_offer'], 'buổi chiều cùng ngày')
+  assert.deepEqual(await told('opening', 'father_boat'), ['open_boat'])
+  assert.deepEqual(await told('dinner', 'job_day2'), ['dinner_day1'])
   setState({ day: 2 })
   await settle()
   assert.equal(sceneId(), null)
-  assert.deepEqual(await told('job_offer', 'job_day2'), ['job_day2_offer'])
+  assert.deepEqual(await told('job_offer', 'job_day3'), ['job_day3_offer'])
 })
 
 test('rời cân quay lại bến hay tạm dừng ở bến không tính là vừa về bờ', async () => {
