@@ -5,6 +5,7 @@ import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
 import { loadSkies } from './daylight'
+import { createFatherBoat } from './fatherBoat'
 import layout from './layout.json'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
@@ -119,9 +120,10 @@ export async function createHarbour(quality: Quality) {
   const group = new THREE.Group()
   const surface = createSurface()
   const boat = scene.getObjectByName('thuyen_tu')
+  const fatherBoat = createFatherBoat(scene.getObjectByName('thuyen_cha'))
   const people = layout.people.map(createPerson)
   const villagers = createVillagers(quality)
-  group.add(createBackdrop(), scene, surface, villagers.group, ...people.map((person) => person.group))
+  group.add(createBackdrop(), scene, surface, fatherBoat.group, villagers.group, ...people.map((person) => person.group))
   let hasCalled = false
   let isGone = false
 
@@ -138,6 +140,7 @@ export async function createHarbour(quality: Quality) {
     group,
     dispose() {
       isGone = true
+      fatherBoat.dispose()
       villagers.dispose()
       people.forEach((person) => person.dispose())
     },
@@ -146,6 +149,7 @@ export async function createHarbour(quality: Quality) {
       hasCalled = true
       people.forEach((person) => person.update(time, dt, visitor))
       villagers.update(time, dt, visitor, part)
+      fatherBoat.update(time)
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
       if (!boat) return
       const { x, z } = boat.position

@@ -13,7 +13,7 @@
   background: linear-gradient(#1b3c48, #1b3c48) center / calc(100% - 8px) calc(100% - 8px) no-repeat;
 }
 
-:is(.hud > .goal-line, .shore-hud .corner) {
+:is(.hud > .goal-line, .voyage .goal-line, .shore-hud .corner) {
   position: absolute;
   top: var(--top);
   left: var(--left);
@@ -533,5 +533,12 @@
 @keyframes flag-arrow {
   to {
     translate: 8px 0;
+  }
+}
+
+/* Ngày chơi có ô việc ở góc trên, lời báo lúc lặn đứng dưới ô đó */
+@container (max-height: 480px) {
+  .hud > .goal-line ~ .toast {
+    top: calc(var(--top) + 60px);
   }
 }

@@ -4,7 +4,7 @@ import { thenLook } from './thenLook.ts'
 import { t } from '../../i18n/i18n.ts'
 
 const SPOT_NAMES: Partial<Record<SpotId, string>> = {
-  board: t('Bảng việc'), scale: t('Cân chị Ba Ngân'), shop: t('Kệ đồ nghề'), boat: t('Thuyền ông Tư'), beach: t('Bãi cạn'), home: t('Nhà'),
+  board: t('Bảng việc'), scale: t('Cân chị Ba Ngân'), shop: t('Kệ đồ nghề'), boat: t('Thuyền ông Tư'), beach: t('Bãi cạn'), home: t('Nhà'), father_boat: t('Thuyền của cha'),
 }
 
 /** Chạm là tới. Chỗ nên tới kế được sơn đỏ. */
