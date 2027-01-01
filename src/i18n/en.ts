@@ -642,6 +642,7 @@ export default {
   "Bắt thấp quá, phải chộp từ trên lưng": "Too low. Grab it from above",
   "Túi đầy rồi, lên thuyền bán đã": "Bag's full. Go up to the boat and sell",
   "Đang ra chỗ lặn, chờ chút nhé": "On the way to the dive site, hang on",
+  "Ra xa nữa dòng chảy mạnh lắm. Quay vào trong nhé.": "The current is too strong further out. Head back in.",
   "King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.": "Your first king crab! Now back to the harbor, to start from the very first snail.",
   "Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.": "That's the end of your Misty Fjord trial. The king crab is still down there waiting.",
   "Chưa bán": "Not for sale yet",
