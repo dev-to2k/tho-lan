@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
+import { bubbleRise, bubbleSwell } from './bubble'
 import { seeded } from './noise'
 
 // Ba loại hạt dùng chung một bộ uniform: nước, ống kính và đèn lặn
@@ -213,7 +214,7 @@ export class Bubbles {
       const k = this.next
       this.next = (this.next + 1) % MAX_BUBBLES
       this.life[k] = BUBBLE_LIFE
-      this.sizes[k] = 0.0014 + Math.random() ** 3 * 0.021
+      this.sizes[k] = 0.0014 + Math.random() ** 3 * 0.0286
       this.pressure[k] = 10 + Math.max(-origin.y, 0)
       this.positions[k].set(
         origin.x + (Math.random() - 0.5) * spread,
@@ -230,9 +231,8 @@ export class Bubbles {
       if (this.life[k] <= 0) continue
       this.life[k] -= dt
       const p = this.positions[k]
-      // thể tích tỉ lệ nghịch áp suất; mũ 0.5 thay vì 1/3 cho dễ thấy
-      const size = this.sizes[k] * Math.sqrt(this.pressure[k] / (10 + Math.max(-p.y, 0)))
-      p.y += (0.2 + Math.sqrt(size) * 1.8) * dt
+      const size = this.sizes[k] * bubbleSwell(this.pressure[k], 10 + Math.max(-p.y, 0))
+      p.y += bubbleRise(size) * dt
       // bọt vừa đi ngoằn ngoèo, bọt li ti đi thẳng
       const sway = Math.min(size * 20, 0.13) * dt
       p.x += Math.sin(time * 6 + k * 1.7) * sway
