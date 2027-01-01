@@ -10,11 +10,24 @@
     <style>
       html, body { margin: 0; height: 100%; background: #04202c; overflow: hidden; overscroll-behavior: none; }
       #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #boot-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: #04202c; color: #eef4f2; font: 17px/1.5 system-ui, sans-serif; text-align: center; }
+      #boot-error[hidden] { display: none; }
+      #boot-error p { max-width: 34ch; margin: 0; }
+      #boot-error button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 10px; background: #f4c430; color: #04202c; font: inherit; font-weight: 700; }
     </style>
   </head>
   <body>
     <canvas id="scene"></canvas>
     <div id="ui"></div>
+    <div id="boot-error" role="alert" hidden>
+      <p>Game chưa mở được. Bạn kiểm tra mạng rồi tải lại nhé. Nếu vẫn vậy, hãy thử trình duyệt khác.</p>
+      <button type="button" onclick="location.reload()">Tải lại</button>
+    </div>
+    <script>
+      // Nằm ngoài gói game để vẫn báo được khi chính gói game không tải về
+      window.showBootError = () => { document.querySelector('#boot-error').hidden = false }
+      window.addEventListener('error', (event) => { if (event.target.tagName === 'SCRIPT') window.showBootError() }, true)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
