@@ -523,6 +523,38 @@ export function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstac
   })
 }
 
+const WALL_CELL = 1.8 // cỡ ô chia vách, mét theo model
+
+/** Vách dài có lưng nghiêng: chia ô theo bề ngang và bề cao, mỗi ô xếp cầu kín từ mặt trước ra lưng để không bơi lọt vào lòng đá */
+export function wallObstacles(node: THREE.Object3D, matrices: THREE.Matrix4[]): Obstacle[] {
+  const points: THREE.Vector3[] = []
+  node.updateWorldMatrix(true, true)
+  node.traverse((child) => {
+    const { isMesh, geometry, matrixWorld } = child as THREE.Mesh
+    if (!isMesh) return
+    for (let i = 0; i < geometry.attributes.position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, i).applyMatrix4(matrixWorld))
+  })
+  const whole = new THREE.Box3().setFromPoints(points)
+  const radius = WALL_CELL * 0.6
+  const centers: THREE.Vector3[] = []
+  for (let x = whole.min.x + radius; x < whole.max.x; x += WALL_CELL) {
+    const slice = points.filter((point) => Math.abs(point.x - x) < WALL_CELL / 3)
+    const top = Math.max(...slice.map((point) => point.y))
+    for (let y = top - radius; y > whole.min.y; y -= WALL_CELL) {
+      const depths = slice.filter((point) => Math.abs(point.y - y) < WALL_CELL / 3).map((point) => point.z)
+      if (depths.length === 0) continue
+      const back = Math.min(...depths) + radius
+      const front = Math.max(back, Math.max(...depths) - radius)
+      const steps = Math.ceil((front - back) / WALL_CELL)
+      for (let i = 0; i <= steps; i++) centers.push(new THREE.Vector3(x, y, THREE.MathUtils.lerp(back, front, i / Math.max(1, steps))))
+    }
+  }
+  return matrices.flatMap((matrix) => {
+    const scale = new THREE.Vector3().setFromMatrixScale(matrix).x
+    return centers.map((center) => ({ center: center.clone().applyMatrix4(matrix), radius: radius * scale }))
+  })
+}
+
 /** Các file _lod0, _lod1 và bản xa gom về một root, tên theo lối <name>, <name>_lod1, dùng chung vật liệu bản gần */
 async function loadRock(name: string, file: string, far: THREE.Object3D | undefined) {
   const files = await Promise.all([0, 1].map((level) => loadOptional(`env/rock/${file}_lod${level}.glb`)))
@@ -786,7 +818,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [
     ...bigStones(0.6).flatMap((matrix) => obstacleFor(stoneNode, matrix)),
-    ...cliffs.flatMap((matrix) => obstacleFor(cliff, matrix)),
+    ...wallObstacles(cliff.getObjectByName('cliff')!, cliffs),
   ]
   return { cells, obstacles }
 }
