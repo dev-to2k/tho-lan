@@ -1,4 +1,5 @@
 import type { CatchItem } from '../game/types.ts'
+import type { CareerZone } from '../game/career/types.ts'
 import { createStore, onEvent } from '../game/store.ts'
 
 /** id đổi mỗi lần để animation chạy lại. */
@@ -8,15 +9,27 @@ interface Toast {
   text?: string
 }
 
+export type ShoreTab = 'sell' | 'gear' | 'business' | 'chapters'
+
 interface UiState {
   loading: number
   toast: Toast | null
   /** tiền vừa bán ở lần ghé thuyền này */
   lastSale: number | null
   confirmingNewGame: boolean
+  /** thẻ đang mở và vùng đang chọn ở màn bến */
+  shoreTab: ShoreTab
+  shoreZone: CareerZone
 }
 
-const ui = createStore<UiState>({ loading: 0, toast: null, lastSale: null, confirmingNewGame: false })
+const ui = createStore<UiState>({
+  loading: 0,
+  toast: null,
+  lastSale: null,
+  confirmingNewGame: false,
+  shoreTab: 'sell',
+  shoreZone: 'zone_reef',
+})
 
 export const useUi = ui.useStore
 export const setUi = ui.setState
