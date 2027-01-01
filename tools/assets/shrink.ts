@@ -86,8 +86,7 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
   if (profile.simplifyError && !FULL_MESH.test(source)) {
-    // khóa mép: các phần ráp nhau (da và tay, da và đầu) không hở
-    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind], lockBorder: true }))
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind] }))
   }
   roundPositions(document, profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét
