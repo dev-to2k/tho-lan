@@ -57,6 +57,9 @@ function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
   return createScenery(site, quality, DENS, false)
 }
 
+/** Dư ra cho lúc đầu nghiêng lắc theo nước, radian */
+const GAZE_MARGIN = 0.15
+
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
 export class World {
   group = new THREE.Group()
@@ -74,6 +77,7 @@ export class World {
   /** ảnh nạp lẻ, chỉ shader giữ nên không tìm được qua material */
   private textures: THREE.Texture[] = []
   private surface = createSurface()
+  private gaze = new THREE.Vector3()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   /** bờ nhìn từ bãi cạn, chỉ tải khi lội */
   private coast: THREE.Mesh | null = null
@@ -118,10 +122,10 @@ export class World {
       world.seabed.add(reef.group)
       lightGrotto(terrain.group)
     }
+    if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
     world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
-    if (zone === 'zone_reef') world.addProps()
     return world
   }
 
@@ -133,7 +137,7 @@ export class World {
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, this.terrain!.material)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
     void this.props.load()
@@ -225,6 +229,13 @@ export class World {
   get bounds() {
     if (this.zone === 'zone_wall') return WALL_BOUNDS
     return this.zone === 'zone_fjord' ? { halfWidth: 30, length: 40 } : { halfWidth: REEF.sizeM[0] / 2, length: REEF.sizeM[1] }
+  }
+
+  /** Ở dưới nước mà cả khung hình đều chúi xuống thì không tia nhìn nào gặp mặt nước, khỏi vẽ */
+  hideUnseenSurface(camera: THREE.PerspectiveCamera) {
+    const pitch = Math.asin(camera.getWorldDirection(this.gaze).y)
+    const top = pitch + THREE.MathUtils.degToRad(camera.fov / 2)
+    this.surface.visible = camera.position.y > -0.5 || top > -GAZE_MARGIN
   }
 
   update(time: number, dt: number, camera: THREE.Vector3) {

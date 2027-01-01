@@ -1,0 +1,6 @@
+# X-Robots-Tag: chưa cho máy tìm kiếm ghi lại. Xóa dòng đó ngày mở công khai.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'self'
+  X-Robots-Tag: noindex

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
-import { VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
+import { detailScale, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
@@ -83,8 +83,10 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
   const core = await Core.load(decode(wasmUrl))
   const targets = new Map<number, Target>()
 
+  const scenery: number[] = []
   for (const cell of cells) {
     const batch = core.addBatch(cell.levels.length, packItems(cell.items))
+    scenery.push(batch)
     cell.levels.forEach((meshes, level) => {
       targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
     })
@@ -101,7 +103,12 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
 
   cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
+  let scaled = 1
   const update = (time: number, dt: number, camera: THREE.Vector3) => {
+    if (scaled !== detailScale) {
+      scaled = detailScale
+      scenery.forEach((batch) => core.setDetailScale(batch, scaled)) // như showCells: bóng đổ không co theo
+    }
     const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
     for (const mesh of all) {
       mesh.count = 0

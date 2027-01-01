@@ -1,0 +1,10 @@
+{
+  // Cloudflare tự build khi nhánh main đổi. Game là file tĩnh; chỉ /api/* mới chạy code nên lượt tải game không tính vào hạn mức miễn phí.
+  // Gỡ trang gấp: đổi "directory" thành "./deploy/closed" rồi đẩy lên main.
+  "name": "tho-lan",
+  "main": "deploy/worker.js",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "test -f dist/index.html || npm run build" },
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "analytics_engine_datasets": [{ "binding": "SO_LIEU", "dataset": "tho_lan" }]
+}

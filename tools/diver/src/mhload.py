@@ -1,6 +1,6 @@
 import numpy as np,json,os
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','mh')
-def load(targets=(('caucasian-male-young.target',1.),)):
+def load(targets=(('bay.target',1.),)):
     V=[];VT=[];F=[];FT=[];g=None
     for l in open(D+'/base.obj'):
         a=l.split()

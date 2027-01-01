@@ -44,3 +44,8 @@ test('mỗi phần chỉ mặc món xịn nhất', () => {
 test('đồ thường không cần tải hình xịn', () => {
   assert.equal(proParts(['fins_basic', 'suit_wet', 'tank_small']).size, 0)
 })
+
+test('thùng lưới và túi nâng có hình riêng, có cả hai thì đeo túi nâng', () => {
+  assert.equal(proParts(['bag_crate']).get('bag'), 'bag_crate')
+  assert.equal(proParts(['bag_crate', 'bag_lift']).get('bag'), 'bag_lift')
+})
