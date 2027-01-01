@@ -1,8 +1,11 @@
-import type { CatchItem, Quality, UpgradeId } from './types.ts'
+import type { CatchItem, Quality, UpgradeId, ZoneId } from './types.ts'
+import type { CareerCatch, CareerState } from './career/types.ts'
 import { DIVE, SPECIES, UPGRADES } from './balance.ts'
-import { getState, setState } from './store.ts'
+import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
+import { createStore, getState, setState } from './store.ts'
 
 const SAVE_KEY = 'tho-lan.save'
+const CAREER_KEY = 'tho-lan.full'
 const SETTINGS_KEY = 'tho-lan.settings'
 const SAVE_VERSION = 1
 
@@ -18,6 +21,33 @@ interface SaveData {
   /** đang dở chuyến lặn lúc lưu */
   diving: boolean
 }
+
+interface CareerSave {
+  version: number
+  money: number
+  debt: number
+  day: number
+  totalEarned: number
+  saleMult: number
+  bag: CareerCatch[]
+  diving: boolean
+  /** lúc lưu đang ở bờ, chưa ra khơi */
+  ashore: boolean
+  career: Omit<CareerState, 'active'>
+}
+
+const isFullPage = () => new URLSearchParams(globalThis.location?.search ?? '').get('full') === '1'
+
+/** Nằm ở đây, không ở career.ts, để hai file không import vòng. Giao diện dùng getCareer, useCareer. */
+export const careerStore = createStore<CareerState>({ ...initialCareer(), active: isFullPage() })
+
+/** Cờ của lượt chơi, không lưu: hôm nay đã xuống nước, và đang ở cảnh thử của startBay. */
+export const session = { hasDived: false, isTrial: false }
+
+export const isCareer = () => careerStore.getState().active && !session.isTrial
+
+/** Cảnh thử Vịnh Sương: không lưu, không bán. Ở bản đầy đủ vịnh là vùng thật. */
+export const isTrialBay = () => getState().zone === 'zone_fjord' && !isCareer()
 
 function readKey(key: string): unknown {
   try {
@@ -52,15 +82,99 @@ function isSave(value: unknown): value is SaveData {
   return data.bag.every(isCatchItem) && data.upgrades.every(isUpgrade)
 }
 
+// --- Bản đầy đủ ---
+
+const isIndex = (value: unknown) => isAmount(value) && Number.isInteger(value)
+const isGear = (id: unknown) => GEAR.some((item) => item.id === id)
+const isContract = (id: unknown) => CONTRACTS.some((item) => item.chapter === id)
+
+function isCareerCatch(value: unknown) {
+  const item = value as CareerCatch | null
+  return !!item && SPECIES_IDS.includes(item.species) && isAmount(item.weightKg) && typeof item.damaged === 'boolean'
+}
+
+/** Bảng số theo loài: market và soldToday. */
+const isSpeciesTable = (value: unknown) =>
+  !!value &&
+  typeof value === 'object' &&
+  Object.entries(value).every(([id, amount]) => SPECIES_IDS.some((known) => known === id) && isAmount(amount))
+
+const isPayout = (value: CareerState['lastPayout'] | undefined) =>
+  value === null || (!!value && isAmount(value.amount) && isAmount(value.brand))
+
+function isCareerData(value: unknown) {
+  const data = value as CareerState | null
+  if (!data || !CHAPTERS.some((item) => item.id === data.chapter) || !Object.hasOwn(ZONE_NAMES, data.diveZone)) return false
+  if (!Array.isArray(data.gear) || !data.gear.every(isGear)) return false
+  // Thiếu đồ ban đầu thì hơi và túi bằng 0, không lặn được
+  if (!initialCareer().gear.every((id) => data.gear.includes(id))) return false
+  if (!Array.isArray(data.contractsDone) || !data.contractsDone.every(isContract)) return false
+  if (!data.biz || !BUSINESSES.every(({ id, maxLevel }) => isIndex(data.biz[id]) && data.biz[id] <= maxLevel)) return false
+  if (!isAmount(data.reputation) || !isAmount(data.diveRevenue) || typeof data.blackedOut !== 'boolean') return false
+  return isSpeciesTable(data.market) && isSpeciesTable(data.soldToday) && isPayout(data.lastPayout)
+}
+
+function isCareerSave(value: unknown): value is CareerSave {
+  const data = value as CareerSave | null
+  if (!data || data.version !== SAVE_VERSION) return false
+  if (![data.money, data.debt, data.totalEarned, data.saleMult].every(isAmount) || !isIndex(data.day)) return false
+  return Array.isArray(data.bag) && data.bag.every(isCareerCatch) && isCareerData(data.career)
+}
+
+/** Bỏ dở chuyến lặn: mất hàng, trả phí cứu, về bờ. Ngày cộng khi ra khơi lần sau, cùng lúc với tiền làm ăn. */
+function settleAbandonedCareer(data: CareerSave): CareerSave {
+  if (!data.diving) return data
+  return { ...data, diving: false, ashore: true, bag: [], money: Math.max(0, data.money - DIVE.blackoutFee) }
+}
+
+/** Ván demo chơi tiếp được ở bản đầy đủ: giữ tiền, nợ, ngày, túi; món đã mua thành đồ nghề cùng ID. */
+function fromDemoSave({ upgrades, ...data }: SaveData): CareerSave {
+  const { active: _, ...career } = initialCareer()
+  return { ...data, ashore: true, career: { ...career, gear: [...career.gear, ...upgrades] } }
+}
+
+export function readCareerSave() {
+  const data = readKey(CAREER_KEY)
+  if (isCareerSave(data)) return settleAbandonedCareer(data)
+  const demo = readKey(SAVE_KEY)
+  return isSave(demo) ? settleAbandonedCareer(fromDemoSave(demo)) : null
+}
+
+function saveCareer(diving: boolean) {
+  const { phase, money, debt, day, totalEarned, saleMult, bag } = getState()
+  const { active: _, ...career } = careerStore.getState()
+  const ashore = phase === 'market' || phase === 'blackout'
+  const data: CareerSave = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, diving, ashore, career }
+  writeKey(CAREER_KEY, data)
+}
+
+function loadCareer() {
+  const data = readCareerSave()
+  if (!data) return false
+  const { money, debt, day, totalEarned, saleMult, bag, career } = data
+  careerStore.setState(career)
+  // types.ts chung chưa có zone_wall và hai loài mới
+  setState({ zone: career.diveZone as ZoneId, money, debt, day, totalEarned, saleMult, bag: bag as CatchItem[] })
+  writeKey(CAREER_KEY, data)
+  return true
+}
+
+// --- Dùng chung ---
+
 /** Bỏ dở chuyến lặn thì mất hàng và trả phí cứu, để tắt trang không lợi hơn bị ngất. */
 function settleAbandonedDive(data: SaveData): SaveData {
   if (!data.diving) return data
   return { ...data, diving: false, bag: [], money: Math.max(0, data.money - DIVE.blackoutFee), day: data.day + 1 }
 }
 
-export function readSave() {
+function readDemoSave() {
   const data = readKey(SAVE_KEY)
   return isSave(data) ? settleAbandonedDive(data) : null
+}
+
+export function readSave() {
+  if (isCareer()) return readCareerSave()
+  return readDemoSave()
 }
 
 /** false khi trình duyệt chặn lưu trữ (ẩn danh, iframe). */
@@ -70,15 +184,17 @@ export function canSave() {
 
 /** Cảnh thử Vịnh Sương không đụng tới ván chính. */
 export function save(diving = false) {
-  const { zone, money, debt, day, totalEarned, saleMult, bag, upgrades } = getState()
-  if (zone === 'zone_fjord') return
+  if (isTrialBay()) return
+  if (isCareer()) return saveCareer(diving)
+  const { money, debt, day, totalEarned, saleMult, bag, upgrades } = getState()
   const data: SaveData = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, upgrades, diving }
   writeKey(SAVE_KEY, data)
 }
 
 /** Save hỏng hoặc khác phiên bản thì bỏ qua, trả về false. */
 export function load() {
-  const data = readSave()
+  if (isCareer()) return loadCareer()
+  const data = readDemoSave()
   if (!data) return false
   const { money, debt, day, totalEarned, saleMult, bag, upgrades } = data
   setState({ zone: 'zone_reef', money, debt, day, totalEarned, saleMult, bag, upgrades })
@@ -87,15 +203,16 @@ export function load() {
 }
 
 export function saveSettings() {
-  const { quality, muted } = getState()
-  writeKey(SETTINGS_KEY, { quality, muted })
+  const { quality, muted, view, autoView } = getState()
+  writeKey(SETTINGS_KEY, { quality, muted, view, autoView })
 }
 
 /** Gọi một lần lúc khởi động. Trả về true nếu người chơi từng tự chọn chất lượng. */
 export function loadSettings() {
-  const data = readKey(SETTINGS_KEY) as { quality?: Quality; muted?: boolean } | null
+  const data = readKey(SETTINGS_KEY) as { quality?: Quality; muted?: boolean; view?: string; autoView?: boolean } | null
   if (!data) return false
   const quality = (['low', 'medium', 'high'] as const).find((value) => value === data.quality)
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
+  setState({ view: data.view === 'third' ? 'third' : 'first', autoView: data.autoView !== false })
   return quality !== undefined
 }
