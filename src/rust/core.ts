@@ -9,6 +9,7 @@ interface Exports {
   frame(core: number): number
   set_ground(core: number, x: number, z: number, step: number, columns: number, rows: number, data: number): void
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
+  set_detail_scale(core: number, batch: number, scale: number): void
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
   set_rocks(core: number, count: number, data: number): void
   set_flow(core: number, depth: number, currentX: number, currentZ: number, eddies: number, count: number, data: number): void
@@ -161,6 +162,11 @@ export class Core {
   }
 
   /** Một đàn cá. Trả về mã lô */
+  /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
+  setDetailScale(batch: number, scale: number) {
+    this.wasm.set_detail_scale(this.core, batch, scale)
+  }
+
   addSchool({ seed, levels, castsShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }: SchoolInput) {
     return this.wasm.add_school(this.core, seed, levels, Number(castsShadow), detail, reach, count, length, x, y, z, roam, spread, speed, align, shy)
   }

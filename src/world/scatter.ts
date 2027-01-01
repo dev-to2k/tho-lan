@@ -69,7 +69,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
-let detailScale = 1
+export let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
 export function setDetailScale(scale: number) {
   detailScale = scale
