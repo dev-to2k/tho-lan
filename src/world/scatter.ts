@@ -371,12 +371,14 @@ interface RockLook {
 interface BakedLook {
   sandLine: number
   footing: number
+  /** độ gắt của vân nắng, 1 là như mọi vật khác */
+  glint?: number
 }
 
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
 export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
-const CLIFF_BAKED: BakedLook = { sandLine: CLIFF_SINK, footing: 0.5 }
+const CLIFF_BAKED: BakedLook = { sandLine: CLIFF_SINK, footing: 0.5, glint: 0.5 }
 export const DEN_LOOK: BakedLook = { sandLine: 0, footing: 0.16 }
 
 export async function loadGrain(): Promise<RockGrain> {
@@ -453,7 +455,7 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
 }
 
 /** Vật liệu cho đá dựng sẵn. Mặt úp xuống và lòng hang nhận ánh nắng dội từ cát nên khuất mà vẫn đọc được vân */
-export function bakedRock(key: string, grain: RockGrain, { sandLine, footing }: BakedLook) {
+export function bakedRock(key: string, grain: RockGrain, { sandLine, footing, glint = 1 }: BakedLook) {
   return (material: THREE.MeshStandardMaterial) =>
     once(material, key, (copy) =>
       underwater(copy, {
@@ -476,6 +478,7 @@ export function bakedRock(key: string, grain: RockGrain, { sandLine, footing }: 
               vFoot = smoothstep(${(sandLine - 0.02).toFixed(3)}, ${(sandLine + footing).toFixed(3)}, position.y);`,
             )
           shader.fragmentShader = shader.fragmentShader
+            .replace('exp(-uwDepth * 0.05))', `exp(-uwDepth * 0.05) * ${glint.toFixed(2)})`)
             .replace('#include <common>', '#include <common>\nvarying vec3 vRockN; varying float vTone; varying float vRise; varying float vFoot;\nuniform sampler2D uGrainC, uGrainN;')
             .replace(
               '#include <map_fragment>',
