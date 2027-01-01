@@ -82,7 +82,9 @@ export function updateWaterForDepth(cameraY: number) {
   waterUniforms.uExt.value.fromArray(mixRgb(a.ext, b.ext, t))
   waterUniforms.uWaterCol.value.fromArray(mixRgb(a.color, b.color, t))
   waterUniforms.uCamY.value = cameraY
-  waterUniforms.uRed.value = 0.45 + 0.45 * THREE.MathUtils.clamp((depth - 8) / 12, 0, 1)
+  // vịnh tối sống nhờ tương phản với đèn nên đỏ tắt gần đúng vật lý; chỗ khác giữ cho găng, san hô khỏi ngả xanh lá
+  const redAtDepth = depthKeys === DEPTH_KEYS.zone_fjord ? 0.85 : 0.65
+  waterUniforms.uRed.value = 0.35 + (redAtDepth - 0.35) * THREE.MathUtils.clamp((depth - 8) / 12, 0, 1)
   waterUniforms.uExposure.value = Math.min(Math.exp(0.6 * waterUniforms.uKd.value.y * depth), 4)
 }
 
@@ -155,7 +157,11 @@ vec3 transmit(float d) {
 
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
-  return color * transmit(d) + scatter(min(cam.y, 0.0), normalize(p - cam), d);
+  // vài mét trước mắt nước gần như trong, xa hơn mới phủ màu; vật ở tầm đó cũng đậm màu hơn chút cho khỏi tiệp vào nhau
+  float veil = d * d / (d + 2.5);
+  float pop = uCamY < 0.0 ? 0.4 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
+  color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
+  return color * exp(-uExt * vec3(d * d / (d + 5.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), veil);
 }
 `
 
