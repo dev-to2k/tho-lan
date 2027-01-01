@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { loadOptional } from '../engine/assets'
 import { underwater } from '../engine/water'
 import type { Quality, SpeciesId } from '../game/types'
-import { antennaPatch, markAntennae, poseAntennae } from './antennae'
+import { antennaPatch, markAntennae } from './antennae'
 import { createContactShadow } from './contactShadow'
 import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
 import { createPrey, type Prey, type PreyParams } from './prey'
@@ -30,7 +30,7 @@ const LOOKS: Record<SpeciesId, SpeciesLook> = {
 }
 
 /** Ngoài khoảng này dùng bản nhẹ; gần hơn mới thấy gai và hoa văn, mét */
-const DETAIL_DISTANCE = 4
+const DETAIL_DISTANCE = 2
 /** Xa hơn nữa nước đã nuốt mất */
 const DRAW_DISTANCE = 14
 /** Xa hơn thì nước mờ, không cần vệt bóng */
@@ -132,7 +132,7 @@ export interface Placement {
   yaw: number
 }
 
-const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 4 }
+const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 2 }
 
 /** Một ổ ốc hương nằm rải trên cát, xa thì dùng vỏ ít tam giác */
 function createShellCluster(root: THREE.Object3D) {
@@ -164,8 +164,6 @@ function rollWeight(min: number, max: number) {
 function prepareMaterial(mesh: THREE.Mesh, species: SpeciesId) {
   const material = mesh.material as THREE.MeshStandardMaterial
   if (species !== 'green_lobster' && species !== 'ornate_lobster') return underwater(material)
-  // vỏ tôm xanh gốc rất tối, xuống nước mất hết hoa văn
-  if (species === 'green_lobster') material.color.setScalar(2.2)
   markAntennae(mesh as THREE.SkinnedMesh)
   return underwater(material, { key: 'antennae', patch: antennaPatch })
 }
@@ -212,13 +210,12 @@ export async function createCreatures(
     mesh.frustumCulled = false
     prepareMaterial(mesh, species)
   })
-  const clips = species === 'green_lobster' ? poseAntennae(gltf.animations) : gltf.animations
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
     const middle = (params.kgMin + params.kgMax) / 2
     object.scale.setScalar(Math.cbrt(weight / middle))
     const prey = createPrey(params, { x, y: height(x, z), z }, yaw)
-    return new Creature(species, prey, weight, object, clips)
+    return new Creature(species, prey, weight, object, gltf.animations)
   })
 }

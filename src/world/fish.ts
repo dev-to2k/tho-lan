@@ -51,6 +51,8 @@ const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
 const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 7 }
 /** Xa hơn nữa thì nước đã nuốt mất */
 const DRAW_DISTANCE = 24
+/** Cá rạn đi lên xuống vẫn giữ thân gần ngang, không dựng đứng như cái lá */
+const MAX_PITCH = THREE.MathUtils.degToRad(25)
 /** Cá nhỏ xa hơn ngần này lần thân thì chỉ còn một chấm, khỏi vẽ */
 const DRAW_LENGTHS: Record<Quality, number> = { low: 55, medium: 80, high: 110 }
 
@@ -169,7 +171,7 @@ class School {
       if (distance > this.drawDistance) continue
       const [vx, vy, vz] = flock.velocity.subarray(i * 3, i * 3 + 3)
       // nghiêng mình vào phía trong khi quay đầu
-      dummy.rotation.set(-Math.atan2(vy, Math.hypot(vx, vz)), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
+      dummy.rotation.set(-THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -MAX_PITCH, MAX_PITCH), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
       dummy.scale.setScalar(flock.spec.length * flock.size[i])
       dummy.updateMatrix()
       const level = distance > this.detailDistance ? levels[levels.length - 1] : levels[0]
