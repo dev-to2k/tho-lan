@@ -49,13 +49,37 @@ def soft(P):
     return np.clip(g(.032, -.026, .022, .009) + g(.034, -.050, .012, .018), 0, 1)
 
 
+def lower(hi, target):
+    """Lưới nhẹ: đầu giữ nguyên các vòng lưới MakeHuman (mí, miệng, tai gọn), chỉ thân giảm tam giác. Cùng một lưới nên cổ không hở."""
+    Q, n = hi.cage
+    face, corner = np.nonzero(hi.Q < n)                      # đỉnh gốc đứng đầu, mỗi mặt gốc chia thành một cụm mặt liền nhau
+    owner, T = face * len(Q) // len(hi.Q), np.zeros((len(Q), 4, 2))
+    for k in range(4):
+        on = Q[owner, k] == hi.Q[face, corner]
+        T[owner[on], k] = hi.T[face[on], corner[on]]
+    assert (T.reshape(-1, 2).any(1)).all()
+    low = B.Mesh(hi.P[:n], Q, T, N=hi.normals()[:n], W=hi.A['W'][:n])
+    o = B.to_bpy(low)
+    mod = o.modifiers.new('d', 'DECIMATE')
+    mod.ratio = min(1, target / len(low.tri()[0]))
+    free = o.vertex_groups.new(name='free')                  # trọng số 0 là không đụng tới
+    for i, k in enumerate(1 - ss(.0, .5, hi.A['headw'][:n])):
+        free.add([i], float(k), 'REPLACE')
+    mod.vertex_group, mod.vertex_group_factor = 'free', .1
+    lo = B.from_bpy(o)
+    B.drop(o)
+    A = B.transfer(lo.P, low)
+    ix, uv, f = B.weld_split(lo)
+    return [(lo.P[ix], unit(A['N'][ix]), uv, f, A['W'][ix], False)]
+
+
 def eyeballs():
     """Nửa trước hai nhãn cầu, mịn và tròn đều. Thuộc tính eye: hướng trên nhãn cầu, trục z là hướng nhìn."""
     Q = group_faces('helper-l-eye', 'helper-r-eye')
     P = B.BP.copy()
     Q = Q[P[Q].mean(1)[:, 2] > EYE[2] + .0]
     m = B.Mesh(P, Q, P[Q][..., :2], W=B.head_only(len(P))).take(np.arange(len(Q)))
-    m = B.subdivide(m, 2)
+    m = B.subdivide(m, 1)
     dirs, r = np.zeros_like(m.P), None
     for s in (1, -1):
         on = m.P[:, 0] * s > 0

@@ -36,6 +36,7 @@ def make_skin(where=True):
     dent = ss(.05, .02, np.abs(m.P[:, 0])) * ss(-.0, -.02, m.P[:, 2]) * ss(.09, .12, m.P[:, 1]) * ss(.27, .23, m.P[:, 1])
     m.P = lerp(m.P, m.smooth(m.P, 10), dent[:, None])                     # target cơ để lại một hố ở thắt lưng
     m.P = lerp(m.P, m.smooth(m.P, 3), mat.soft(m.P)[:, None])
+    cage = m
     m = B.subdivide(m, 2)
     n = unit(m.smooth(m.normals(), 6))
     h = m.smooth(muscle.sculpt(m.P, n, m.A['W'], 1.3), 1)
@@ -48,7 +49,7 @@ def make_skin(where=True):
     mouth = m.border() & (np.abs(m.P[:, 0]) < .026) & (np.abs(m.P[:, 1] - EYE[1] + .066) < .02) & (m.P[:, 2] > EYE[2] - .02)
     m.A['slit'] = ss(.0032, .0008, m.distance(mouth)) if mouth.any() else m.A['lash'] * 0
     print('khe miệng', mouth.sum())
-    m.rims = [m.P[r] for r in rims]
+    m.rims, m.cage = [m.P[r] for r in rims], (cage.Q, len(cage.P))
     m.A['scalp'], m.A['scalp_n'] = m.P.copy(), m.smooth(m.normals(), 4)
     m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * .85 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
     return m
@@ -132,7 +133,7 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     hair = toc.hair(skin.A['scalp'][head], skin.A['scalp_n'][head], strips, NGUOI['toc']) + mat.brows(tree, strips, NGUOI['long_may']) + mat.lashes(skin.rims, strips)
     hair = [tuple(np.concatenate([h[k] for h in hair]) if k != 3 else np.concatenate([h[3] + n for h, n in zip(hair, np.cumsum([0] + [len(h[0]) for h in hair]))]) for k in range(5)) + (True,)]
     hair = hair[0]
-    part = B.finish('body', B.lower(skin, tris, keep=skin.A['headw']) + B.lower(eyes, 360) + [hair], baked, flat=[strips])
+    part = B.finish('body', mat.lower(skin, tris) + B.lower(eyes, 360) + [hair], baked, flat=[strips])
     low = part.P[part.F].mean(1)
     above = (low - suit.NECK[0]) @ suit.NECK[1] > -.022
     above |= (part.F >= len(part.P) - len(hair[0])).any(1)
