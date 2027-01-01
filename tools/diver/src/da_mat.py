@@ -84,7 +84,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     c = mix(c, lin(mau['quanh_mat']), np.clip(socket * .30 + bag * (.16 + .25 * nhan), 0, .6))
     c = mix(c, lin('f6d7b2'), g(0, .060, .045, .022) * .16 + g(0, -.005, .006, .025) * .14)                       # trán, sống mũi sáng vàng hơn
     c = c * (.965 + .07 * mid)[:, None] * (.98 + .04 * fine)[:, None]
-    c = c * mix(lin('d8aa98'), np.ones(3), 1 - .9 * (1 - ao) ** 1.2)
+    c = c * mix(lin('d8aa98'), np.ones(3), 1 - .9 * np.clip(1 - ao, 0, 1) ** 1.2)
 
     # râu cạo: quanh miệng, cằm, quai hàm
     jaw = ss(-.040, -.062, y + .18 * np.maximum(x - .03, 0)) * ss(-.065, -.040, z) * ss(-.130, -.112, y)
