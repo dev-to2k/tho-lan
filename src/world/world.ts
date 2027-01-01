@@ -8,7 +8,7 @@ import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
 import { Bubbles, createMarineSnow } from './particles'
 import { createScenery, type DenSpot } from './scatter'
-import { createBackdrop, createSurface } from './surface'
+import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
@@ -35,6 +35,7 @@ function pickSome<T>(list: T[], count: number, always: number) {
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
 export class World {
   group = new THREE.Group()
+  private seabed = new THREE.Group()
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
   bubbles = new Bubbles()
@@ -64,9 +65,9 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.group.add(createBackdrop(), terrain, scenery.group, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh)
-    if (fish) world.group.add(fish.group)
-    await world.respawn()
+    world.seabed.add(terrain, scenery.group)
+    world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh)
+    if (fish) world.seabed.add(fish.group)
     return world
   }
 
@@ -99,6 +100,8 @@ export class World {
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.scenery?.update(camera)
+    // đứng trên mặt nước không nhìn thấy đáy, khỏi vẽ
+    this.seabed.visible = camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
     this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
