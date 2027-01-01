@@ -4,8 +4,11 @@ const { chromium } = require('playwright')
 const out = process.argv[2]
 const base = process.argv[3] || 'http://localhost:4173'
 const gear = (process.argv[4] || 'snorkel').split(',') // món mang theo: snorkel,fins,tank
-// KHUNG=844x390: khung hình điện thoại
+// KHUNG=844x390: khung hình điện thoại, mật độ 3 và mức đồ hoạ low như máy thật; ảnh ra 2532x1170
 const [W, H] = (process.env.KHUNG || '1280x720').split('x').map(Number)
+const PHONE = W === 844 && H === 390
+// TATBONG=toc,skin: node không đổ bóng, để biết mảng tối là bóng thật hay do ảnh nướng
+const noShadow = (process.env.TATBONG || '').split(',').filter(Boolean)
 const only = process.argv[5]?.split(',')
 // mỗi góc: vị trí camera so với mắt thợ lặn (phải, lên, ra sau) và tốc độ bơi
 const SHOTS = {
@@ -26,11 +29,11 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
 }
 ;(async () => {
   const browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 }, deviceScaleFactor: PHONE ? 3 : 1 })
   // GLB=/file/tạm.glb: chụp thử thợ lặn mới mà không đụng file trong public
   if (process.env.GLB) await page.route('**/diver.glb*', (r) => r.fulfill({ path: process.env.GLB, contentType: 'model/gltf-binary' }))
   page.on('pageerror', (e) => console.log('LỖI', e.message))
-  await page.goto(`${base}/?qa=1&quality=high`)
+  await page.goto(`${base}/?qa=1&quality=${PHONE ? 'low' : 'high'}`)
   await page.waitForFunction(() => window.__qa && __qa.getState().phase === 'title', null, { timeout: 400000 })
   await page.evaluate(() => __qa.game.renderer.setAnimationLoop(null))
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bắt đầu/.test(b.textContent)).click())
@@ -38,13 +41,17 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bỏ qua/.test(b.textContent))?.click())
   await page.waitForTimeout(500)
   await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { opacity: 0 !important }' })
+  // game mở ở bến: rời bến, chờ cảnh bến dọn xong rồi mới lặn, không thì chụp nhầm gầm cầu
+  await page.evaluate(() => __qa.setState({ phase: 'surface' }))
+  await page.waitForTimeout(3000)
+  await page.evaluate(() => __qa.setState({ phase: 'diving' }))
   await page.evaluate(() => { __qa.setState({ view: 'third', autoView: false }); __qa.place(2, -2.1, 2, 0.6, 0, true); __qa.game.frame(performance.now()) })
   await page.waitForFunction(() => __qa.game.view.diver.ready, null, { timeout: 200000 })
   await page.setViewportSize({ width: W, height: H }) // vào game ở khung nhỏ cho nhanh, tới lúc chụp mới phóng ra
   await page.waitForTimeout(500)
   for (const [name, shot] of Object.entries(SHOTS)) {
     if (only && !only.includes(name)) continue
-    const info = await page.evaluate(([from, speed, aim, gear, face]) => {
+    const info = await page.evaluate(([from, speed, aim, gear, face, noShadow]) => {
       const { game } = __qa
       __qa.setState({ view: 'third', autoView: false })
       game.freeze = true
@@ -56,6 +63,11 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
       // game tự tính tốc độ từ velocity; ép thẳng cho chắc
       Object.defineProperty(player, 'speed', { get: () => speed, configurable: true })
       view.diver.root.traverse((o) => { if (o.material?.name === 'toc') o.material.alphaToCoverage = true })
+      for (const name of noShadow) view.diver.root.getObjectByName(name)?.traverse((o) => { o.castShadow = false })
+      // máy chụp không có card hình nên rất chậm, game sẽ tự hạ độ nét: giữ ở mức cao nhất của máy
+      game.resolution.sample = () => false
+      game.resolution.ratio = game.resolution.max
+      game.resize()
       const world = game.world
       view.diver.snap(player)
       for (let i = 0; i < 90; i++) view.diver.update(1 / 30, player, false, world.site.height)
@@ -86,7 +98,7 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
       game.frame(now); game.frame(now + 16)
       view.update = real
       return __qa.stats()
-    }, [shot.from, shot.speed, shot.aim ?? -0.35, gear, name.startsWith('mat')])
+    }, [shot.from, shot.speed, shot.aim ?? -0.35, gear, name.startsWith('mat'), noShadow])
     await page.screenshot({ path: `${out}/${name}.png`, timeout: 400000 })
     console.log(name, JSON.stringify(info))
   }

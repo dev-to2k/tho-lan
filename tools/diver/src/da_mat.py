@@ -37,7 +37,7 @@ LIP_LOW = PchipInterpolator(LIP_X, [-.0790, -.0790, -.0789, -.0782, -.0756, -.07
 
 def lips(x, y):
     q = np.clip(x, 0, .03)
-    return ss(-.0009, .0009, np.minimum(LIP_UP(q) - y, y - LIP_LOW(q)))
+    return ss(-.0006, .0006, np.minimum(LIP_UP(q) - y, y - LIP_LOW(q)))
 
 
 def wrinkles(x, y, front, wob, wide):
@@ -84,13 +84,13 @@ def face(p, skin, r, h, at, fine, nguoi):
     at['ao'] = soft[:, None]
 
     # nền: gần cổ là da thân, ra giữa mặt là màu da gốc
-    nen = mix(lin(mau['da']), lin(mau['da_nang']), .30 + .12 * (big - .5) + .10 * g(0, .060, .045, .022))     # mặt cũng bắt nắng như vai, ngực
+    nen = mix(lin(mau['da']), lin(mau['da_nang']), .46 + .12 * (big - .5) + .08 * g(0, .060, .045, .022))     # mặt cũng bắt nắng như vai, ngực
     c = mix(skin, nen * (.97 + .06 * big)[:, None], front * ss(-.118, -.085, y) * .70)
     cheek = np.clip(g(.047, -.030, .021, .017) + .45 * g(.038, -.018, .020, .010), 0, 1)
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
     ear = ss(.071, .077, x) * ss(-.040, -.055, z)
     flush = .75 + .5 * mid
-    c = mix(c, lin(mau['ma']), np.clip(cheek * .20 + nose * .32 + ear * .42 + .14 * g(0, -.098, .018, .012), 0, .6) * flush)
+    c = mix(c, lin(mau['ma']), np.clip(cheek * .36 + nose * .46 + ear * .60 + .14 * g(0, -.098, .018, .012), 0, .7) * flush)
     socket = np.clip(g(.034, .004, .026, .018) - .2 * g(.034, .022, .018, .006), 0, 1)
     bag = g(.032, -.014, .015, .006)
     c = mix(c, lin(mau['quanh_mat']), np.clip(socket * .30 + bag * (.16 + .25 * nhan), 0, .6))
@@ -122,30 +122,30 @@ def face(p, skin, r, h, at, fine, nguoi):
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .46)
+    c = mix(c, lc, lip * .80)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
-    rough = .585 - .13 * tz - .05 * g(.034, .010, .020, .008) + .05 * beard + .05 * ear + .10 * (mid - .5) + .05 * (big - .5)
+    rough = .60 - .21 * tz - .05 * g(.034, .010, .020, .008) + .05 * beard + .05 * ear + .10 * (mid - .5) + .05 * (big - .5)
     rough = lerp(rough, .40 + .10 * (groove - .5), lip)
     rough = lerp(r, rough, .25 + .75 * ss(-.12, -.095, y))
 
     # bề mặt: lỗ chân lông dày ở mũi, má trong; nơi khác chỉ là hạt mịn
-    f1, f2, _ = worley(g3 * 700, 71)
+    f1, f2, _ = worley(g3 * 520, 71)
     zone = np.clip(1.1 * nose + .5 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
     grain = (fbm(g3 * 520, 2, 72) - .5) * (.050 + .07 * nhan) + (mid - .5) * .06
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .045 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .10 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
-    c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
+    c, rough = c * (1 - .15 * k * pore)[:, None], rough + .06 * k * pore
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
     c = mix(c, lin(mau['long_may']) * .7, mat.brow_mask(p, nguoi['long_may']) * (.90 + .10 * noise(g3 * [900, 2600, 900], 77)))
     bo = at['bo_mi'][:, 0]                                               # gờ mi ướt ngửa lên trời: hạ sáng, hồng và nhám, không thì thành viền trắng
     c = mix(c, lin('a8695a'), bo * .75)
     c = mix(c, lin('2a1a16'), lash * .80)
-    c = mix(c, lin('4a201b'), slit * .62)
+    c = mix(c, lin('4a201b'), slit * .78)
     rim = np.maximum.reduce([slit, lash * .6, bo])
     rough, hh = lerp(rough, .72, rim), hh * (1 - rim)
 
