@@ -142,11 +142,16 @@ const SOFT_EDGE = /* glsl */ `
   #else
     #include <alphatest_fragment>
   #endif`
+/** Lá mỏng nhận nắng cả hai mặt, mặt lưng chỉ sẫm hơn. Mặc định three.js lật pháp tuyến ở mặt sau nên nửa tán bị đen. */
+const LEAF_NORMAL = /* glsl */ `
+  #include <normal_fragment_begin>
+  normal = normalize(vNormal);
+  if (!gl_FrontFacing) diffuseColor.rgb *= 0.55;`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE).replace('#include <normal_fragment_begin>', LEAF_NORMAL)
   },
 })
 
@@ -185,7 +190,10 @@ const forestDetail: WaterOptions = {
         // trời xanh hơn lục, mây thì sáng: hai thứ đó không có cây
         vec3 seen = totalEmissiveRadiance;
         float isLand = smoothstep(-0.02, 0.06, (seen.g - seen.b) / max(seen.g, 0.01)) * smoothstep(0.36, 0.24, seen.g);
-        totalEmissiveRadiance *= mix(1.0, clamp(trees.g / around.g, 0.45, 1.8), 0.8 * isLand);
+        // vách đá không xanh: bớt vân cây, tối thêm cho khe đá tách khỏi rừng
+        float isRock = smoothstep(0.04, -0.04, (seen.g - seen.r) / max(seen.g, 0.01)) * isLand;
+        totalEmissiveRadiance *= mix(1.0, clamp(trees.g / around.g, 0.45, 1.8), (0.8 - 0.5 * isRock) * isLand);
+        totalEmissiveRadiance *= 1.0 - 0.35 * isRock * smoothstep(0.22, 0.12, seen.g);
       #endif`,
     )
   },
