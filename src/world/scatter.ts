@@ -49,12 +49,14 @@ export interface Detail {
   lightShadow?: boolean
   /** quá mấy mét thì vật thôi đổ bóng, mặc định SHADOW_REACH */
   shadowReach?: number
+  /** bóng dùng một bản cho mọi khoảng cách: thêm ít tam giác, bớt một lượt vẽ mỗi loài */
+  evenShadow?: boolean
 }
 
 const DETAIL: Record<Quality, Detail> = {
   low: { near: 2.5, middle: 6, reach: 34, shadowReach: 6 },
   medium: { near: 3, middle: 7.5, reach: 40, shadowReach: 8 },
-  high: { near: 6, middle: 18, reach: 60 },
+  high: { near: 6, middle: 18, reach: 60, evenShadow: true },
 }
 // Chặn theo mét, tính từ mép vật. Nước giữ lại exp(-0,18 * d) độ tương phản: 6 m còn 34%, 11 m còn 14%, 24 m còn 1%
 const NEAR_LIMIT = 6
@@ -67,6 +69,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   medium: { near: 2.5, middle: 7 },
   high: { near: 6, middle: 18 },
 }
+const SHADOW_RADII = 30 // lon, chai nhỏ cỡ bàn tay thì xa vài mét là bóng nhỏ hơn một điểm của bản đồ bóng
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
@@ -142,6 +145,8 @@ export function rememberView(camera: THREE.Camera) {
   viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 }
 
+export const inView = (bounds: THREE.Sphere) => viewFrustum.intersectsSphere(bounds)
+
 /** Mọi mesh con của một node thành InstancedMesh, chỗ trống đủ cho tất cả */
 function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, drawOrder: number) {
   const meshes: THREE.InstancedMesh[] = []
@@ -203,7 +208,10 @@ export function buildCells(
   if (!node || matrices.length === 0) return []
   const nodes = [node, root.getObjectByName(`${name}_lod1`), root.getObjectByName(`${name}_lod2`)].filter((n) => n !== undefined)
   const levels = nodes.map((n, i) => instanced(n, matrices.length, prepare, i))
-  const casters = detail.lightShadow ? levels.slice(-1) : levels.slice(Math.min(1, levels.length - 1))
+  // máy mạnh không vẽ tới bản _lod3 nhưng bóng thì dùng được
+  const lightest = root.getObjectByName(`${name}_lod3`)
+  const lightCasters = lightest ? [instanced(lightest, matrices.length, prepare, 0)] : levels.slice(-1)
+  const casters = detail.lightShadow ? lightCasters : levels.slice(Math.min(1, levels.length - 1))
   const shadows = detail.shadow === false ? [] : casters.map((meshes) => meshes.map(shadowOnly))
   const box = new THREE.Box3()
   levels[0].forEach((mesh) => {
@@ -244,9 +252,9 @@ function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
 }
 
 /** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá shadowReach thì thôi */
-function shadowLimitsOf(radius: number, { shadowReach = SHADOW_REACH }: Detail, limits: Limits): Limits {
-  const reach = Math.min(shadowReach + radius, limits.reach)
-  return { near: reach - SHADOW_COARSE, middle: reach, reach }
+function shadowLimitsOf(radius: number, { shadowReach = SHADOW_REACH, evenShadow }: Detail, limits: Limits): Limits {
+  const reach = Math.min(shadowReach + radius, SHADOW_RADII * radius, limits.reach)
+  return { near: evenShadow ? reach : reach - SHADOW_COARSE, middle: reach, reach }
 }
 
 function levelAt(distance: number, { near, middle, reach }: Limits) {

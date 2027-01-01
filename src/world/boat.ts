@@ -46,7 +46,8 @@ export async function createBoat() {
     // bóng nhòe dưới đáy cách ghe vài mét nên vẽ bằng lưới thô riêng
     const outline = coarse?.scene.getObjectByName('boat_shadow') as THREE.Mesh | undefined
     if (outline) {
-      lod.levels.forEach(({ object }) => (object.castShadow = false))
+      const ladder = gltf.scene.getObjectByName('ladder')
+      for (const object of [...lod.levels.map((level) => level.object), ladder]) if (object) object.castShadow = false
       shadow = shadowOnly(new THREE.InstancedMesh(outline.geometry, outline.material, 1))
       shadow.setMatrixAt(0, outline.matrix)
       group.add(shadow)

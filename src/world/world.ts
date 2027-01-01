@@ -66,7 +66,7 @@ export class World {
   obstacles: Obstacle[] = []
   /** lưới nhẹ cho người lặn chạm vào */
   solids = new Solids()
-  bubbles = new Bubbles()
+  bubbles: Bubbles
   sandPuff = new SandPuff()
   site: Site
   zone: ZoneId
@@ -92,6 +92,7 @@ export class World {
   private constructor(zone: ZoneId, quality: Quality, site: Site) {
     this.zone = zone
     this.quality = quality
+    this.bubbles = new Bubbles(quality)
     this.site = site
     this.ground = createGround(this.site, quality)
   }

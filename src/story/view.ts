@@ -30,3 +30,10 @@ export function interrupt(lines: Line[]) {
 export function nextSubtitle() {
   setView({ subtitles: getView().subtitles.slice(1) })
 }
+
+/** Ai đang nói lúc này, trong cảnh hoặc trong phụ đề */
+export function currentSpeaker() {
+  const { scene, lineIndex, subtitles } = getView()
+  const line = scene ? scene.lines[lineIndex] : subtitles[0]
+  return line?.speaker ?? null
+}
