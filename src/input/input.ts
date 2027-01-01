@@ -247,6 +247,20 @@ function onHide() {
   if (document.hidden) pause()
 }
 
+let pressedElement: EventTarget | null = null
+
+function rememberPress(event: PointerEvent) {
+  pressedElement = event.target
+}
+
+/** Nút đang giữ bị gỡ khi đổi màn hình thì trình duyệt bắn click vào nút mới nằm dưới ngón tay. */
+function blockGhostClick(event: MouseEvent) {
+  const isFromPointer = event.detail > 0
+  if (!isFromPointer || !(pressedElement instanceof Element) || pressedElement.isConnected) return
+  event.stopPropagation()
+  event.preventDefault()
+}
+
 const preventDefault = (event: Event) => event.preventDefault()
 
 /** Gọi một lần với canvas của engine. Trả về hàm gỡ. */
@@ -262,6 +276,8 @@ export function attachInput(target: HTMLElement) {
   window.addEventListener('keyup', onKeyUp, { signal })
   window.addEventListener('blur', resetAll, { signal })
   window.addEventListener('pointerdown', detectKind, { signal, capture: true })
+  window.addEventListener('pointerdown', rememberPress, { signal, capture: true })
+  window.addEventListener('click', blockGhostClick, { signal, capture: true })
   window.addEventListener('mouseup', onMouseButton, { signal })
   document.addEventListener('visibilitychange', onHide, { signal })
   document.addEventListener('pointerlockchange', onLockChange, { signal })
