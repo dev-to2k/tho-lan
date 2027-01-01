@@ -1,0 +1,76 @@
+.ui .legal > button {
+  min-height: 44px;
+  margin-top: 8px;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ui .legal > button:hover {
+  color: var(--foam);
+}
+
+.ui .legal dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0 24px 24px;
+  border: 1px solid rgb(230 240 234 / 0.28);
+  border-radius: 6px;
+  background: var(--deep);
+  color: var(--foam);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.legal dialog::backdrop {
+  background: rgb(2 16 20 / 0.7);
+}
+
+.legal form {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px 12px;
+  background: var(--deep);
+}
+
+.ui .legal h2 {
+  font-size: 24px;
+}
+
+.ui .legal h3 {
+  margin: 18px 0 4px;
+  color: var(--hose);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ui .legal p + p {
+  margin-top: 8px;
+}
+
+.legal summary {
+  padding-block: 11px;
+  cursor: pointer;
+}
+
+.legal summary:focus-visible {
+  outline: 2px solid var(--hose);
+}
+
+.legal pre {
+  color: var(--dim);
+  font: 400 13px/1.45 var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

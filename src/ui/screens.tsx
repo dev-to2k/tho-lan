@@ -24,6 +24,7 @@ import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
 import { Icon } from './icons.tsx'
+import { Legal } from './Legal.tsx'
 import { setUi, useUi } from './uiState.ts'
 
 /** Mọi nút vào game đều là thao tác của người chơi: mở tiếng và khóa chuột tại đây. */
@@ -113,6 +114,7 @@ export function TitleScreen() {
           </button>
         </nav>
         {!canSave() && <p className="note">Trình duyệt này không cho lưu, tắt trang là mất ván chơi.</p>}
+        <Legal />
       </div>
       <Controls />
     </main>
