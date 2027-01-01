@@ -43,6 +43,7 @@ def paint(p, at, nguoi):
     light = .34 + .52 * ss(.25, .85, fine) * (.65 + .5 * wide)
     light *= 1 - .35 * ss(.62, .85, fiber(8, 5, 5)) * ss(.5, .7, t)
     base = lin(mau['mong_mat'])
+    base = mix(base, np.full(3, base @ [.2126, .7152, .0722]), .22) * .88                          # nắng gắt làm nâu ngả đỏ cam, kéo bớt về nâu trầm
     warm = base * [1.05, 1.2, 1.25]
     collar = np.exp(-((t - .52 - .05 * (fine - .5)) / .07) ** 2)                                  # vành hoa quanh đồng tử
     iris = mix(base, warm, np.clip(collar * .8 + .25 * wide, 0, 1)) * light[:, None]
