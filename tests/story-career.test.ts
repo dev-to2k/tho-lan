@@ -5,7 +5,7 @@ import type { Contract } from '../src/game/career/types.ts'
 import { addCatch, backToTitle, continueGame, finishDive, newGame, sellAll, startDive } from '../src/game/actions.ts'
 import { buyBiz, buyGear, getCareer, payDebt, PLAYABLE_ZONES, sail, setCareer } from '../src/game/career/career.ts'
 import { initialCareer, openContract } from '../src/game/career/rules.ts'
-import { getState, setState } from '../src/game/store.ts'
+import { setState } from '../src/game/store.ts'
 import data from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
 import { skipScene, startStory } from '../src/story/director.ts'
@@ -68,10 +68,10 @@ test('trả nợ: trả một phần có lời đáp, trả hết thì gạch s�
   setState({ money: 30_000_000 })
   payDebt(5_000_000)
   assert.ok(says('debt_partial'))
-  await nextDay()
-  await dive()
   payDebt(15_000_000)
-  assert.deepEqual((await skipAll()).slice(0, 2), ['debt_paid', 'ch1_enter'])
+  assert.deepEqual(await skipAll(), ['debt_paid'], 'gạch sổ ngay dù lượt này đã đủ hai cảnh')
+  await nextDay()
+  assert.ok((await dive()).includes('ch1_enter'))
   assert.equal(getProgress().chapter, 'ch1')
 })
 

@@ -64,12 +64,14 @@ function queuedScenes() {
   return scenes.sort(byPriority)
 }
 
-/** Hết lượt của chuyến này thì chỉ còn cảnh mua đồ được phát ngay. */
+/** Hết lượt của chuyến này thì chỉ còn cảnh đáp lại việc người chơi vừa bấm. */
+const INSTANT_TRIGGERS = ['first_buy', 'debt_paid']
+
 function nextShoreScene() {
   if (!isAshore()) return null
   const waiting = queuedScenes().filter((scene) => !isMorningScene(scene))
   if (scenesThisVisit < SCENES_PER_VISIT) return waiting[0] ?? null
-  return waiting.find((scene) => scene.trigger === 'first_buy') ?? null
+  return waiting.find((scene) => INSTANT_TRIGGERS.includes(scene.trigger)) ?? null
 }
 
 /** Cảnh kết nhường mạch chính, còn lại cảnh đang chờ đi trước cảnh đầu ngày. */
