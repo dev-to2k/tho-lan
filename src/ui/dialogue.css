@@ -30,8 +30,8 @@
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding: var(--top) var(--right) max(28px, var(--bottom)) var(--left);
-  background: linear-gradient(to top, rgb(2 16 20 / 0.98) 42%, rgb(2 16 20 / 0.35) 80%);
+  padding: var(--top) var(--right) max(32px, var(--bottom)) var(--left);
+  background: linear-gradient(to top, rgb(0 22 28 / 0.7), rgb(0 22 28 / 0.1) 60%);
   pointer-events: auto;
   cursor: pointer;
   touch-action: manipulation;
@@ -46,32 +46,50 @@
 .scene-box {
   display: grid;
   gap: 18px;
-  width: min(680px, 100%);
+  width: min(780px, 100%);
 }
 
 /* Chỗ cho ba dòng chữ, để hai nút không nhảy khi câu dài ngắn khác nhau. */
 .scene-line {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-height: 122px;
+  gap: 12px;
+  min-height: 138px;
+  padding: 0 34px 24px;
+  border: 0 solid transparent;
+  border-image: var(--slip);
+  color: var(--ink);
   animation: fade-in 0.25s ease-out;
 }
 
+/* Bảng tên: thẻ gỗ đóng chồm lên mép giấy */
 .ui .scene-line h2 {
+  align-self: flex-start;
+  margin: -24px 0 0 -18px;
+  padding: 10px 30px 11px;
+  border: 0 solid transparent;
+  border-image: var(--brown-plank);
   color: var(--voice);
-  font-size: 24px;
+  font-size: 23px;
+  text-shadow: 0 2px 2px rgb(0 0 0 / 0.65);
 }
 
 .scene-line p {
-  font-size: 21px;
+  font-size: 22px;
   line-height: 1.42;
   text-wrap: pretty;
 }
 
+.scene-line[data-speaker='narrator'] {
+  justify-content: center;
+  padding-top: 20px;
+}
+
 .scene-line[data-speaker='narrator'] p {
-  color: var(--dim);
+  color: #5b4127;
   font-style: italic;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .scene-actions {
@@ -79,9 +97,8 @@
   justify-content: space-between;
 }
 
-.ui .scene-actions .primary {
-  justify-content: center;
-  min-width: 132px;
+.ui .scene-actions button {
+  min-width: 148px;
 }
 
 .scale {
@@ -89,7 +106,7 @@
   flex: 1;
   place-items: center;
   color: var(--hose);
-  font: 600 clamp(44px, 11cqw, 112px) / 1 var(--body);
+  font: 800 clamp(44px, 11cqw, 112px) / 1 var(--display);
 }
 
 .scale span {
@@ -109,41 +126,41 @@
 
 /* --- Phụ đề và câu nhắc khi đang lặn --- */
 
-.subtitle,
-.hint {
+/* Hai câu xếp chồng trong làn giữa, hai bên chừa chỗ cho đồng hồ và phiếu hàng. */
+.story {
   position: absolute;
-  left: 50%;
-  width: max-content;
+  inset: auto 0 var(--bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 0 270px;
   text-align: center;
   text-wrap: balance;
-  translate: -50% 0;
 }
 
 .subtitle {
-  bottom: var(--bottom);
-  max-width: min(560px, 100cqw - 440px);
-  padding: 8px 16px;
-  border-radius: 6px;
-  background: rgb(2 16 20 / 0.62);
+  max-width: 600px;
+  padding: 9px 20px;
+  border: 0 solid transparent;
+  border-image: var(--plate);
   font-size: 18px;
   animation: subtitle linear both;
 }
 
 .subtitle b {
   color: var(--voice);
-  font-weight: 600;
 }
 
 /* Hiện 6 giây, nghỉ, rồi nhắc lại sau 20 giây nếu chưa làm được. */
 .hint {
-  bottom: calc(var(--bottom) + 92px);
-  max-width: min(480px, 100cqw - 440px);
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: var(--hose);
-  color: #1d1a05;
+  max-width: 480px;
+  padding: 9px 22px;
+  border: 0 solid transparent;
+  border-image: var(--tag);
+  color: #3a1a04;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   animation: hint 26s infinite;
 }
 
@@ -152,61 +169,110 @@
   display: none;
 }
 
-/* --- Nhắc ở màn bán: làm nổi nút cần bấm --- */
+/* --- Nhắc ở màn bán: nút cần bấm sáng lên và nhún nhẹ --- */
 
 .ui:has([data-coach='sell']) .sell,
-.ui:has([data-coach='buy']) .shop .primary:not(:disabled),
+.ui:has([data-coach='buy']) .shop :is(.price, .primary):not(:disabled),
 .ui:has([data-coach='buy']) #shore-tab-gear,
 .ui:has([data-coach='next_day']) :is(.market footer .primary, .shore .go) {
-  animation: coach 1.4s infinite;
+  animation: coach 1.4s ease-in-out infinite;
 }
 
 /* --- Điện thoại --- */
 
+/* Tiêu điểm đặt sẵn là cho bàn phím, chạm tay thì không cần viền. */
+:root[data-input='touch'] .scene-actions .primary {
+  outline: none;
+}
+
+/* Cần gạt bên trái hết ở 180px, cụm nút bên phải bắt đầu ở 200px tính từ mép. */
+:root[data-input='touch'] .story {
+  gap: 10px;
+  padding: 0 calc(var(--right) + 196px) 0 calc(var(--left) + 172px);
+}
+
 :root[data-input='touch'] :is(.subtitle, .hint) {
-  max-width: min(480px, 100cqw - 372px);
-  font-size: 17px;
+  padding: 7px 16px;
+  font-size: 16px;
+  line-height: 1.3;
 }
 
+/* Màn nhỏ: phụ đề lên đỉnh, giữa đồng hồ và phiếu hàng; câu nhắc ở đáy, tâm ngắm để trống. */
 @container (max-width: 700px) {
-  :root[data-input] .subtitle {
-    top: calc(24% + 66px);
-    bottom: auto;
-    width: calc(100cqw - 32px);
-    max-width: none;
+  :root[data-input='touch'] .story {
+    top: var(--top);
+    flex-direction: column-reverse;
+    padding: 0 calc(var(--right) + 190px) 0 calc(var(--left) + 138px);
   }
 
-  /* Trên cụm nút ba tầng ở góc phải. */
-  :root[data-input] .hint {
-    bottom: calc(var(--bottom) + 212px);
-    max-width: calc(100cqw - 32px);
+  :root[data-input='touch'] .subtitle {
+    margin-bottom: auto;
   }
 
-  .scene-line {
-    min-height: 152px;
+  :root[data-input='touch'] :is(.subtitle, .hint) {
+    padding: 5px 8px;
+    font-size: 15px;
+    line-height: 1.25;
   }
 }
 
+/* Điện thoại ngang: hai nút đứng hai bên tờ giấy, thoại chỉ cao chừng một phần ba cảnh. */
 @container (max-height: 480px) {
   .scene-overlay {
-    padding-bottom: max(16px, var(--bottom));
+    padding-bottom: max(20px, var(--bottom));
   }
 
   .scene-box {
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: end;
+  }
+
+  .scene-actions {
+    display: contents;
   }
 
   .scene-line {
-    gap: 2px;
-    min-height: 92px;
+    order: 1;
+    gap: 10px;
+    min-height: 112px;
+    padding: 0 22px 14px;
+  }
+
+  .ui .scene-actions button {
+    min-width: 104px;
+    padding: 8px 22px;
+  }
+
+  .ui .scene-actions .primary {
+    order: 2;
   }
 
   .ui .scene-line h2 {
-    font-size: 20px;
+    margin: -20px 0 0 -10px;
+    padding: 7px 26px 8px;
+    font-size: 19px;
   }
 
   .scene-line p {
-    font-size: 19px;
+    font-size: 18px;
+    line-height: 1.35;
+  }
+}
+
+@container (max-width: 700px) and (max-height: 480px) {
+  .scene-box {
+    gap: 10px;
+  }
+
+  .scene-line p {
+    font-size: 16px;
+  }
+
+  .ui .scene-actions button {
+    min-width: 92px;
+    padding-inline: 18px;
+    font-size: 18px;
   }
 }
 
@@ -261,6 +327,6 @@
 
 @keyframes coach {
   50% {
-    box-shadow: 0 0 0 6px rgb(244 196 48 / 0.45);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgb(255 214 90 / 0.9));
   }
 }
