@@ -30,7 +30,7 @@ function ShoreHead() {
       <p className="money" key={money}>
         {formatCash(money)}
       </p>
-      <p className="shore-debt">{debt > 0 ? `Còn nợ ${formatShortMoney(debt)}` : 'Hết nợ'}</p>
+      {debt > 0 && <p className="shore-debt">Còn nợ {formatShortMoney(debt)}</p>}
       <p className="shore-day">Ngày {day}</p>
       <p className="shore-chapter">{chapter?.name}</p>
     </header>

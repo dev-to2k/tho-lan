@@ -1,8 +1,12 @@
 import { CRITICAL_OXYGEN, LOW_OXYGEN } from '../game/balance.ts'
+import { diveStats } from '../game/career/rules.ts'
+import { careerStore, isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import type { GameEvent } from '../game/types.ts'
+import { getView } from '../story/view.ts'
 import { startAmbience } from './ambience.ts'
 import { blackout, breathIn, breathOut, enterWater, exitWater, heartbeat } from './breath.ts'
+import { followCareer } from './career.ts'
 import { alarmed, caught, escaped, hurt, poke, rattle, sold, upgraded } from './catch.ts'
 import { createMixer, loadSamples, MASTER_VOLUME, type Mixer } from './mixer.ts'
 import { startMusic } from './music.ts'
@@ -18,11 +22,14 @@ let isUnderwater = false
 let nextBeat = 0
 let nextRattle = 0
 
+/** Bản chơi thử không có kho đồ nghề: chỉ Vịnh Sương là lặn bình. */
+const hasTank = () => (isCareer() ? diveStats(careerStore.getState().gear).hasTank : getState().zone === 'zone_fjord')
+
 function onGameEvent(event: GameEvent) {
   if (!mixer) return
   switch (event.type) {
     case 'breath':
-      return event.phase === 'in' ? breathIn(mixer) : breathOut(mixer, getState().zone === 'zone_fjord')
+      return event.phase === 'in' ? breathIn(mixer) : breathOut(mixer, hasTank())
     case 'enterWater':
       setUnderwater(true)
       return enterWater(mixer)
@@ -75,12 +82,15 @@ function setUnderwater(under: boolean) {
 function followState() {
   if (!ctx || !mixer) return
   const { phase, muted } = getState()
-  const shouldRun = phase !== 'paused' && !document.hidden
+  // lúc thoại, game cũng dừng bằng phase 'paused' nhưng tiếng nước và nhạc vẫn phải còn
+  const isStopped = phase === 'paused' && !getView().scene
+  const shouldRun = !isStopped && !document.hidden
   if (shouldRun && ctx.state !== 'running') void ctx.resume()
   if (!shouldRun && ctx.state === 'running') void ctx.suspend()
   mixer.master.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05)
   if (phase === 'diving') setUnderwater(true)
-  else if (isUnderwater && phase !== 'blackout' && phase !== 'paused') setUnderwater(false)
+  else if (phase === 'market' || (isUnderwater && phase !== 'blackout' && phase !== 'paused')) setUnderwater(false)
+  ambience?.setAshore(phase === 'market')
   music?.setMood(getState())
   followOxygen(ctx.currentTime)
   followAlert(ctx.currentTime)
@@ -98,8 +108,10 @@ export function initAudio() {
   void loadSamples(built).then(() => {
     ambience = startAmbience(built)
     setUnderwater(isUnderwater)
+    ambience.setAshore(getState().phase === 'market')
   })
   onEvent(onGameEvent)
+  followCareer(built)
   subscribe(followState)
   document.addEventListener('visibilitychange', followState)
   followState()
