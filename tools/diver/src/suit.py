@@ -47,9 +47,9 @@ def make_suit():
         h = h + ss(.4, .8, arm) * (6.0 * folds(m.P, ta, 1.0, .22, 8, 11 + k) + 4.2 * folds(m.P, ta, .16, .15, 7, 15 + k) + 3.0 * folds(m.P, ta, 1.85, .12, 11, 19 + k))
         leg = m.A['W'][:, [S.NAMES.index(f'{b}_{s}') for b in ('thigh', 'shin', 'foot')]].sum(1)
         tl = np.where(y > J['shin_' + s][1], axis_t(m.P, J['thigh_' + s], J['shin_' + s]), 1 + axis_t(m.P, J['shin_' + s], J['foot_' + s]))
-        h = h + ss(.4, .8, leg) * (11.0 * folds(m.P, tl, 1.0, .17, 8, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
+        h = h + ss(.4, .8, leg) * (19.0 * folds(m.P, tl, 1.0, .17, 8, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
     waist = ss(.6, .9, 1 - m.A['arm'].max(1)) * ss(.5, .3, x / .3)
-    h = h + 8.0 * waist * folds(m.P, y, .14, .06, 18, 35)
+    h = h + 15.0 * waist * folds(m.P, y, .14, .06, 18, 35)
     m.P = m.P + n * (m.smooth(h, 1) * .001)[:, None]
     b = m.border()
     m.A['edge'] = m.distance(b)
