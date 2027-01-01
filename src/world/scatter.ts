@@ -5,11 +5,8 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
-<<<<<<< HEAD
-import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
-=======
 import { flows, PLANTS, type Flow, type Plant } from './flow'
->>>>>>> origin/poc
+import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -47,13 +44,10 @@ export interface Detail {
   middle: number
   reach: number
   shadow?: boolean
-<<<<<<< HEAD
   /** bóng vẽ bằng bản xa nhất: vật có cả trăm cây thì bóng nhòe lẫn vào nhau, không cần dáng kỹ */
   lightShadow?: boolean
-=======
   /** quá mấy mét thì vật thôi đổ bóng, mặc định SHADOW_REACH */
   shadowReach?: number
->>>>>>> origin/poc
 }
 
 const DETAIL: Record<Quality, Detail> = {
@@ -66,17 +60,13 @@ const NEAR_LIMIT = 6
 const MIDDLE_LIMIT = 11
 const REACH_LIMIT = 24
 const SHADOW_REACH = 10
-<<<<<<< HEAD
 /** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
 const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   low: { near: 1.5, middle: 4 },
   medium: { near: 2.5, middle: 7 },
   high: { near: 6, middle: 18 },
 }
-const SHADOW_DETAIL = 4 // xa hơn thì bóng lấy từ bản xa nhất
-=======
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
->>>>>>> origin/poc
 const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
 let detailScale = 1
@@ -802,22 +792,8 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
-<<<<<<< HEAD
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
-  // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cây nhỏ ở xa sớm hơn, vì `reach` tính theo cỡ cây
-=======
-  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), stoneLook(kind, grain), undefined, detail)))
-  const denProbes = denNodes.flatMap((node, i) => {
-    const matrices = dens.filter((_, k) => k % denNodes.length === i).map((den) => denMatrix(site, den))
-    cells.push(...buildCells(rocks!.scene, node.name, matrices, reefRock(node.name, grain, DEN_LOOK), undefined, detail))
-    return probes(rocks!.scene.getObjectByName(`${node.name}_lod1`) ?? node, matrices)
-  })
-
-  const cragProbes = CRAGS.flatMap((kind) => probes(rocks?.scene.getObjectByName(`${kind.name}_lod1`), stonesOf(kind)))
-  const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), [...stonesOf(PEBBLE, 0.7), ...hollows])
-  const topOf = createRockTops(site, [...boulderProbes, ...cragProbes, ...denProbes])
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
->>>>>>> origin/poc
   const planted = placeCorals(site, random, boulders, topOf, dens)
   CORALS.forEach(({ name, soft, reach = CORAL_REACH }, kind) => {
     const root = corals[kind]
@@ -825,12 +801,8 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const same = planted.filter((coral) => coral.kind === kind)
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
-<<<<<<< HEAD
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
-=======
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
-    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, reach }))
->>>>>>> origin/poc
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
   })
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')

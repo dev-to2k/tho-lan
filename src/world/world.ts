@@ -13,11 +13,8 @@ import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
-<<<<<<< HEAD
-import { forgetReefModels } from './reefModels'
-=======
 import { createProps } from './props'
->>>>>>> origin/poc
+import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'

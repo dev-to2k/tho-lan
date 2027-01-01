@@ -6,7 +6,8 @@ import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
 import { createPebbles, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
-import { buildCells, obstacleFor, solid, swaying, type Cell, type Detail } from '../world/scatter'
+import { flows, PLANTS, type Plant } from '../world/flow'
+import { bending, buildCells, obstacleFor, solid, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
 import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
@@ -52,7 +53,8 @@ const HEAPS: [number, number, number, number][] = [
 
 const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral', 'anemone'] as const
 type Kind = (typeof KINDS)[number]
-const SOFT: Kind[] = ['sea_fan', 'tube_sponge', 'soft_coral', 'anemone']
+/** Loài mềm uốn theo dòng chảy của vùng rạn; xúc tu hải quỳ mềm như san hô mềm */
+const BENDS: Partial<Record<Kind, Plant>> = { sea_fan: PLANTS.sea_fan, tube_sponge: PLANTS.tube_sponge, soft_coral: PLANTS.soft_coral, anemone: PLANTS.soft_coral }
 
 /** Khóm san hô cùng loài mọc sát nhau, đủ lớn để phá viền đá */
 interface Thicket {
@@ -127,8 +129,8 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 1.3, middle: 4, reach: 50 },
-  medium: { near: 2.5, middle: 7, reach: 60 },
+  low: { near: 1.3, middle: 4, reach: 50, shadowReach: 6 },
+  medium: { near: 2.5, middle: 7, reach: 60, shadowReach: 8 },
   high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41, 89]
@@ -351,7 +353,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
         return layoutOf(p).thickets[k].map((local) => ({ matrix: place.clone().multiply(local), color: tintOf(thicket.tints, random) }))
       }),
     )
-    const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
+    const plant = BENDS[kind]
+    const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
     const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, lightShadow: true })
     materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
     cells.push(...coral)
