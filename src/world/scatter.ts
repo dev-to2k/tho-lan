@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { loadOptional, loadTexture } from '../engine/assets'
 import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
+import type { SolidSource } from '../engine/solids'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
 import { flows, PLANTS, type Flow, type Plant } from './flow'
@@ -94,6 +95,24 @@ export interface Cell {
   shadows: THREE.InstancedMesh[][]
   items: Item[]
   detail: Detail
+  /** Lưới nhẹ để người lặn chạm vào, chỉ có ở vật cứng. Mọi máy dùng cùng một lưới, trừ vách lớn */
+  solids: SolidSource[]
+}
+
+/** Đá và san hô cứng. Cuội, rong, quạt biển, san hô mềm thì bơi lướt qua được */
+const HARD = /^(tang_a|cliff|boulder|rock_\d|wall_\d+|den_\d+|hang|brain_coral|table_coral|plate_coral|staghorn|tube_sponge|pipe|pipe_broken|anchor|trap|wreck_boat)$/
+/** Vách lớn thì bản nhẹ lệch bản đang thấy cả gang tay, nên chạm theo bản đầy đủ */
+const HUGE = /^(cliff|wall_\d+)$/
+/** Vật nhỏ hơn ngần này thì gạt qua được, mét */
+const SOLID_RADIUS = 0.25
+
+function solidsOf(root: THREE.Object3D, name: string, levels: THREE.InstancedMesh[][], items: Item[]): SolidSource[] {
+  if (!HARD.test(name)) return []
+  // máy yếu đã bỏ bản nặng nhất thì bản đầu tiên của nó chính là _lod1 của máy mạnh
+  const isLightened = root.getObjectByName(`${name}_unused`) !== undefined
+  const light = isLightened || HUGE.test(name) ? levels[0] : levels[1] ?? levels[0]
+  const matrices = items.filter(({ radius }) => radius > SOLID_RADIUS).map(({ matrix }) => matrix)
+  return light.map(({ geometry }) => ({ geometry, matrices }))
 }
 
 /** Khoảng cách đổi mức của một vật, mét, tính tới tâm vật */
@@ -184,7 +203,7 @@ export function buildCells(
   })
   const items = matrices.map((matrix, i) => createItem(matrix, box, detail, colors?.[i]))
   const far = levels.slice(1)
-  return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail }]
+  return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail, solids: solidsOf(root, name, levels, items) }]
 }
 
 /** Dồn cây của other sang cell cùng loài, cùng lưới để vẽ chung một lượt. Gọi trước khung hình đầu tiên */
