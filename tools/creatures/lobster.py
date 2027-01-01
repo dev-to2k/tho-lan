@@ -407,6 +407,21 @@ def crouch(bk, n=36, drop=.025):
         for k in range(6): p[f'abd{k+1}'] = quat(X, (.075, .05, .02, -.005, -.02, -.03)[k] + .012 * np.sin(2 * w - k * .5))
         f = .07 * np.sin(w + .5); p['uro_L'] = quat(YY, -f); p['uro_R'] = quat(YY, f); return p
     C.clips[0] = ('idle', 6., idle, n)
+    # walk: cùng độ thấp với idle để lúc bắt đầu bò con tôm không nhổm lên; sải chân giữ .046 m vì game tính vận tốc theo nó
+    k_, st, duty = 20, .046, .66; goal, pole, nhip = {k: [] for k in legs}, {}, []
+    for t in np.arange(k_ + 1) / k_:
+        w = TAU * t; nhip.append((quat(X, 0.), V(.0012 * np.sin(w), -drop + .003 + .0015 * np.sin(2 * w), 0)))
+        for i, sd, nme, s_, H, K_, F in LEGS:
+            k = f'{nme}_{s_}'; out = V(F[0] - H[0], 0, F[2] - H[2]); foot = V(H[0], 0, H[2]) + out * (1.02, 1.12, 1.12, 1.12, 1.0)[i]; pole[k] = [V(H[0], 0, H[2]) + out * .5 + V(0, .16, 0)] * (k_ + 1); c = (t + i * .21 + (.5 if sd > 0 else 0)) % 1; A = st * (1, 1.05, 1, .95, .85)[i]
+            if c < duty: goal[k].append(foot + V(0, 0, A * (.5 - c / duty)))
+            else: q_ = (c - duty) / (1 - duty); goal[k].append(foot + V(-sd * .004 * np.sin(np.pi * q_), .014 * np.sin(np.pi * q_), A * (q_ * q_ * (3 - 2 * q_) - .5)))
+    step, old = bk.solve_legs(legs, goal, pole, nhip, 'IK_bo'), C.clips[1][2]
+    def walk(t):
+        j = int(round(t * k_)); p = old(t); p['root'], p['root@t'] = nhip[j]
+        for i, sd, nme, s_, *_ in LEGS: p[f'{nme}a_{s_}'], p[f'{nme}b_{s_}'] = step[f'{nme}_{s_}'][j]
+        for k in range(6): p[f'abd{k+1}'] = qmul(quat(X, (.075, .05, .02, -.005, -.02, -.03)[k]), p[f'abd{k+1}'])
+        return p
+    assert C.clips[1][0] == 'walk'; C.clips[1] = ('walk', C.clips[1][1], walk, k_)
 
 # lưới chính dưới 18.000 tam giác: (mảnh, số vòng, số cạnh)
 MAIN = [('carapace', 17, 24), ('spine', 2, 5), ('horn', 7, 9), ('eye', 7, 11), ('ped', 7, 13), ('flagellum', 30, 6), ('spl', 1, 3), ('anp', 5, 5), ('anf', 10, 4), ('leg', 6, 8), ('mxp', 5, 7), ('mand', 3, 8), ('epistome', 3, 10),

@@ -521,7 +521,7 @@ export default {
   "Game gửi cho nhóm làm game vài số liệu không kèm tên hay mã người chơi: lúc mở và rời trang, lần bắt và bán đầu tiên, lúc hết hơi, loại máy, mức đồ họa và lỗi, để biết chỗ cần sửa.": "The game sends the team a few statistics with no name or player ID: when you open and leave the page, your first catch and first sale, when you run out of air, device type, graphics level and errors, so we know what to fix.",
   "Nơi đặt trang web thấy địa chỉ IP của bạn khi trang được tải, như mọi trang web khác.": "The web host sees your IP address when the page loads, as with any website.",
   "Hình ảnh": "Visuals",
-  "Đá, cát, gỗ, bầu trời và cá mập dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.": "Rocks, sand, wood, sky and shark are built from Poly Haven assets. Rope from ambientCG. Hands are built from a MakeHuman model. All three are CC0.",
+  "Đá, cát, gỗ và bầu trời dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.": "Rocks, sand, wood and sky are built from Poly Haven assets. Rope from ambientCG. Hands are built from a MakeHuman model. All three are CC0.",
   "Tiếng nước và tiếng xu từ OpenGameArt, của {names}.": "Water and coin sounds from OpenGameArt, by {names}.",
   "Chữ và phần mềm": "Fonts and software",
   "gãy càng": "broken claw",
