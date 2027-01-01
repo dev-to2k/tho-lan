@@ -58,7 +58,11 @@ const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
   'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 2048, quality: { color: 45, data: 50 } },
+  // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được
+  'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 68, data: 50 } },
 }
+/** Cảnh rộng có bản ráp riêng cho điện thoại, tên file game tải vẫn như cũ */
+const PHONE_SOURCE: Record<string, string> = { [path.join(SOURCE, 'shore/ben.glb')]: 'tools/shore/ben-dien-thoai.glb' }
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Đồ dưới đáy và khối rạn: lưới dày, làm tròn tới 1 mm vẫn không thấy khác */
 const isSet = (source: string) => /[\\/](seabed|hero|coral)[\\/]/.test(source)
@@ -86,7 +90,7 @@ function roundPositions(document: Document, grid: number) {
 
 async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
-  const document = await io.read(source)
+  const document = await io.read((profile.halveImages && PHONE_SOURCE[source]) || source)
   const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
   const isPhoneSet = profile.halveImages && isSet(source)
   const quality = closeUp?.quality ?? (isPhoneSet ? { ...profile.quality, data: SET_DATA_QUALITY } : profile.quality)
