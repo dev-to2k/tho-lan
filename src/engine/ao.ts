@@ -93,7 +93,7 @@ const BLUR_FRAG = /* glsl */ `
 
 /** Chèn vào shader ghép cuối, sau LINEAR_DEPTH: `c *= occlusion(uv, z, c)` trước khi cộng tia nắng và bloom */
 export const AO_GLSL = /* glsl */ `
-  uniform highp sampler2D tAo; uniform vec3 uWaterCol;
+  uniform highp sampler2D tAo; uniform vec3 uWaterCol; uniform float uCamY;
   // z là khoảng cách tại uv
   vec3 occlusion(vec2 uv, float z, vec3 color){
     if (z > ${MAX_DISTANCE.toFixed(1)}) return vec3(1.0);
@@ -116,8 +116,9 @@ export const AO_GLSL = /* glsl */ `
     // chỗ nắng hoặc đèn chiếu thẳng thì bóng nhạt đi
     float light = dot(color, vec3(0.2126, 0.7152, 0.0722)) * uExposure;
     ao = mix(ao, 1.0, 0.65 * smoothstep(0.45, 1.3, light));
-    // bóng ngả màu nước chứ không đen hẳn
+    // bóng ngả màu nước chứ không đen hẳn; trên bờ thì ngả ấm, khỏi xanh rêu ở cổ người
     vec3 tint = uWaterCol / max(max(uWaterCol.r, uWaterCol.g), uWaterCol.b);
+    if (uCamY > 0.0) tint = vec3(1.0, 0.8, 0.68);
     return mix(tint * 0.22, vec3(1.0), ao);
   }`
 
@@ -134,7 +135,7 @@ export class AoPass {
 
   constructor(depth: THREE.DepthTexture, taps: number) {
     const shared = { tDepth: { value: depth }, uNearFar: { value: this.nearFar } }
-    this.uniforms = { ...shared, tAo: { value: this.smooth.texture }, uWaterCol: waterUniforms.uWaterCol }
+    this.uniforms = { ...shared, tAo: { value: this.smooth.texture }, uWaterCol: waterUniforms.uWaterCol, uCamY: waterUniforms.uCamY }
     this.aoQuad = aoQuad(AO_FRAG, { ...shared, uTan: { value: this.tan }, uExt: waterUniforms.uExt }, { TAPS: taps })
     this.blurQuad = aoQuad(BLUR_FRAG, { tAo: { value: this.raw.texture } })
   }
