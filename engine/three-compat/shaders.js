@@ -59,7 +59,7 @@ const LIGHTS_BEGIN = /* glsl */ `
   vec3 R = normalize(mix(reflect(-eyeDir, N), N, alphaR * alphaR));
   // Đèn nền cũng có ánh phản chiếu; mặt càng bóng thì ranh trời đất trong đó càng gắt (như three)
   float blur = 2.0 * alphaR / (1.0 + alphaR);
-  vec3 radiance = skyLight(R) + fillLight(R, inversesqrt(max(mix(R.y * R.y, 1.0, blur * blur), 1e-4))) * 0.31830989;`;
+  vec3 radiance = skyMirror(R, rough) + fillLight(R, inversesqrt(max(mix(R.y * R.y, 1.0, blur * blur), 1e-4))) * 0.31830989;`;
 
 const LIGHTS_END = /* glsl */ `
   #ifdef LAMBERT
@@ -81,12 +81,18 @@ const LIGHT_GLSL = /* glsl */ `
 #ifdef HAS_MAP
 #define USE_MAP
 #endif
+#ifdef MASK
+#define USE_ALPHATEST
+#define alphaTest uAlphaCutoff
+#endif
 #define NUM_DIR_LIGHTS 1
 #define faceDirection (gl_FrontFacing ? 1.0 : -1.0)
 uniform vec3 uEye;
 uniform mat4 uView;
 uniform vec3 uSunDir, uSunColor;
 uniform vec3 uSkyLight[9]; // ánh sáng trời theo hướng, hệ số cầu điều hòa bậc 2
+uniform sampler2D uSkyPhoto; // ảnh trời toàn cảnh, mức mờ có sẵn trong các mip
+uniform float uSkyPhotoPower;
 uniform vec3 uFill[4]; // tổng đèn nền (Ambient, Hemisphere): phần đều và phần nghiêng theo x, y, z
 uniform int uSpotCount;
 uniform vec3 uSpotPos[${MAX_SPOTS}], uSpotDir[${MAX_SPOTS}], uSpotColor[${MAX_SPOTS}];
@@ -151,6 +157,15 @@ vec3 skyShine(vec3 f0, vec2 dfg) {
 vec3 crevice(float open, vec3 albedo) {
   vec3 a = 2.0404 * albedo - 0.3324, b = -4.7951 * albedo + 0.6417, c = 2.7552 * albedo + 0.6903;
   return max(vec3(open), ((open * a + b) * open + c) * open);
+}
+// Trời soi trong mặt vật. 9 hệ số của skyLight chỉ đúng với mặt nhám; mặt bóng (cát ướt) thì đọc thêm ảnh trời,
+// mức mờ khớp với tích phân GGX. Nhám từ 0,6 thì 9 hệ số lệch không quá 8%, khỏi tốn một lượt đọc ảnh.
+vec3 skyMirror(vec3 r, float rough) {
+  vec3 soft = skyLight(r);
+  if (uSkyPhotoPower <= 0.0 || rough > 0.6) return soft;
+  vec2 at = vec2(atan(r.z, r.x) * 0.15915494, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989) + 0.5;
+  float level = log2(float(textureSize(uSkyPhoto, 0).x)) - 3.3 - 0.45 / rough;
+  return mix(textureLod(uSkyPhoto, at, level).rgb * uSkyPhotoPower, soft, smoothstep(0.2, 0.6, rough));
 }
 float specularGGX(float ndl, float ndv, float ndh, float a);
 float sunShadow();

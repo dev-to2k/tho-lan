@@ -8,14 +8,14 @@ import { Frustum, Matrix4, Sphere, Vector3 } from './math.js';
 import { compressTexture } from '../src/texture-compress.js';
 import { BufferAttribute, BufferGeometry } from './geometry.js';
 import { MAX_POINTS, MAX_SPOTS, ShaderChunk, rawShader, shadowShader, standardShader } from './shaders.js';
-import { DataArrayTexture, DataTexture, LinearSRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, SRGBColorSpace, Texture, WebGLRenderTarget, createTarget, storage, uploadTexture } from './textures.js';
+import { DataArrayTexture, DataTexture, LinearFilter, LinearSRGBColorSpace, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Texture, WebGLRenderTarget, createTarget, storage, uploadTexture } from './textures.js';
 
 export { ShaderChunk };
 
-const SHADOW_UNIT = 5, JOINT_UNIT = 6, UPLOAD_UNIT = 8;
+const SHADOW_UNIT = 5, JOINT_UNIT = 6, SKY_UNIT = 7, UPLOAD_UNIT = 8;
 // Ảnh riêng của từng program lấy các unit còn lại; post của engine giữ 0, 1
-const MAP_UNITS = { uMap: 0, uNormalMap: 1, uOrmMap: 2, uEmissiveMap: 3, uAoMap: 4, uShadow: SHADOW_UNIT, uJoints: JOINT_UNIT };
-const FREE_UNITS = [4, 7, 9, 10, 11, 12, 13, 14, 15, 3, 2, 1, 0];
+const MAP_UNITS = { uMap: 0, uNormalMap: 1, uOrmMap: 2, uEmissiveMap: 3, uAoMap: 4, uShadow: SHADOW_UNIT, uJoints: JOINT_UNIT, uSkyPhoto: SKY_UNIT };
+const FREE_UNITS = [4, 9, 10, 11, 12, 13, 14, 15, 3, 2, 1, 0];
 // Ảnh 1 điểm: khỏi tải hình vân sáng mặc định của engine
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -685,6 +685,12 @@ class CompatRenderer extends Renderer {
     uniform1i(gl, u.uPointCount, this.pointCount);
     uniform4fv(gl, u.uPointPos, this.pointData.position);
     uniform4fv(gl, u.uPointColor, this.pointData.color);
+    if (u.uSkyPhoto) {
+      const { environment, environmentIntensity } = this.scene, photo = environment?.panorama ?? environment;
+      const blurs = !!photo && photo.minFilter !== NearestFilter && photo.minFilter !== LinearFilter; // không có mip thì chỉ dùng 9 hệ số
+      this.bind(SKY_UNIT, gl.TEXTURE_2D, blurs ? this.threeTexture(photo).handle : this.blank2D);
+      uniform1f(gl, u.uSkyPhotoPower, blurs ? environmentIntensity : 0);
+    }
     this.setShadowUniforms(u);
   }
 
@@ -914,7 +920,7 @@ export class WebGLRenderer {
 
 /**
  * Ánh sáng môi trường từ ảnh trời toàn cảnh. Thay vì chuỗi ảnh mờ như three, rút thành 9 màu theo hướng:
- * đủ cho cảnh dưới nước vì bề mặt nhám, đọc không tốn lượt lấy ảnh nào.
+ * đủ cho bề mặt nhám, đọc không tốn lượt lấy ảnh nào. Mặt bóng thì shader đọc thêm mip của chính ảnh trời.
  */
 export class PMREMGenerator {
   constructor(renderer) { this.renderer = renderer; }
@@ -956,6 +962,7 @@ export class PMREMGenerator {
     }
     const result = new Texture(texture.image);
     result.sky = Float32Array.from(sums);
+    result.panorama = texture; // mặt bóng soi thẳng ảnh này
     result.colorSpace = LinearSRGBColorSpace;
     return { texture: result, dispose() { result.dispose(); } };
   }
