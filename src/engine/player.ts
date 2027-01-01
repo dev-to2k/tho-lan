@@ -9,6 +9,8 @@ const BODY_CLEARANCE = 0.45
 /** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
 /** Ra quá mép từng này mét thì lực đẩy gần bằng sức bơi */
 const EDGE_FEEL = 0.9
+/** Mắt gần mặt đá hơn mức này là đang bị ép vào khe */
+const SQUEEZE_GAP = 0.15
 const EYE_GAP = 0.3
 
 export interface SwimStats {
@@ -30,6 +32,8 @@ export class Player {
   pitch = -0.25
   /** Vật lý viết bằng Rust; null thì dùng cách tính đơn giản ở cuối move() */
   body: BodyPhysics | null = null
+  /** chỗ gần nhất không bị ép vào đá */
+  private lastFree = new THREE.Vector3()
   private wish = new THREE.Vector3()
   private forward = new THREE.Vector3()
   private right = new THREE.Vector3()
@@ -100,6 +104,14 @@ export class Player {
       p.y = waterTop + SURFACE_Y
       this.velocity.y = Math.min(0, this.velocity.y)
     }
+    this.avoidSqueeze(solids)
+  }
+
+  /** Khe thấp hơn người: đáy đẩy lên, đá đẩy xuống. Đứng lại ở chỗ vừa rồi chứ không lọt qua đá. */
+  private avoidSqueeze(solids: Solids) {
+    const isSqueezed = solids.clearance(this.position, SQUEEZE_GAP) < SQUEEZE_GAP
+    if (isSqueezed && this.position.distanceTo(this.lastFree) < 0.5) this.position.copy(this.lastFree)
+    else this.lastFree.copy(this.position)
   }
 
   /** Ở sát mặt nước mà không chủ động lặn thì phổi đầy hơi tự đẩy lên */

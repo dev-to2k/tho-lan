@@ -6,6 +6,8 @@ import * as THREE from 'three'
 const LEAF_SIZE = 6
 /** Hai tảng kề nhau đẩy qua đẩy lại: vài lượt là đủ nằm yên */
 const PASSES = 4
+/** Số cạnh hở trên số tam giác, từ mức này coi là tấm mỏng */
+const SHEET_SHARE = 0.2
 
 interface Branch {
   box: THREE.Box3
@@ -18,6 +20,8 @@ interface Shape {
   /** 9 số mỗi tam giác, tọa độ trong model */
   corners: Float32Array
   root: Branch
+  /** san hô phiến, san hô sừng là tấm mỏng hở mép: không có trong ngoài */
+  isSheet: boolean
 }
 
 interface Solid {
@@ -73,11 +77,24 @@ function grow(corners: Float32Array, faces: number[]): Branch {
   return { box, faces: null, sides: [grow(corners, sorted.slice(0, half)), grow(corners, sorted.slice(half))] }
 }
 
+/** Nhiều cạnh chỉ thuộc một tam giác thì là tấm hở */
+function hasOpenEdges(corners: Float32Array) {
+  const edges = new Map<string, number>()
+  const name = (corner: number) => [0, 1, 2].map((axis) => Math.round(corners[corner * 3 + axis] * 2000)).join()
+  for (let corner = 0; corner < corners.length / 3; corner++) {
+    const next = corner % 3 === 2 ? corner - 2 : corner + 1
+    const edge = [name(corner), name(next)].sort().join('|')
+    edges.set(edge, (edges.get(edge) ?? 0) + 1)
+  }
+  const open = [...edges.values()].filter((uses) => uses === 1).length
+  return open > (corners.length / 9) * SHEET_SHARE
+}
+
 function shapeOf(geometry: THREE.BufferGeometry) {
   const known = shapes.get(geometry)
   if (known) return known
   const corners = readCorners(geometry)
-  const shape = { corners, root: grow(corners, Array.from({ length: corners.length / 9 }, (_, i) => i)) }
+  const shape = { corners, root: grow(corners, Array.from({ length: corners.length / 9 }, (_, i) => i)), isSheet: hasOpenEdges(corners) }
   shapes.set(geometry, shape)
   return shape
 }
@@ -137,7 +154,7 @@ export class Solids {
     const near = this.around(position, radius * 3).list
     for (let pass = 0; pass < PASSES; pass++) {
       contact.distance = radius
-      contact.facing = 0
+      contact.facing = -2
       near.forEach((solid) => touch(solid, position))
       if (contact.distance >= radius) return
       // mắt đã lọt vào sau mặt đá thì kéo ra phía trước, không đẩy sâu thêm
@@ -151,7 +168,7 @@ export class Solids {
 }
 
 /** Ghi vào contact điểm gần nhất nếu nó gần hơn điểm đang giữ */
-function touch({ shape: { corners, root }, matrix, inverse, scale: smallest, flip }: Solid, position: THREE.Vector3) {
+function touch({ shape: { corners, root, isSheet }, matrix, inverse, scale: smallest, flip }: Solid, position: THREE.Vector3) {
   local.copy(position).applyMatrix4(inverse)
   const search = (branch: Branch) => {
     if (branch.box.distanceToPoint(local) * smallest > contact.distance) return
@@ -164,13 +181,14 @@ function touch({ shape: { corners, root }, matrix, inverse, scale: smallest, fli
       const distance = point.distanceTo(position)
       if (distance > contact.distance + 1e-5) return
       triangle.getNormal(normal).multiplyScalar(flip)
-      const facing = normal.dot(away.subVectors(position, point).normalize())
-      // điểm gần nhất nằm trên cạnh chung: tin mặt nhìn thẳng vào người hơn
-      if (distance > contact.distance - 1e-5 && Math.abs(facing) <= Math.abs(contact.facing)) return
+      const side = normal.dot(away.subVectors(position, point).normalize())
+      const facing = isSheet ? Math.abs(side) : side
+      // điểm gần nhất nằm trên cạnh chung: có một mặt hướng về phía người là người đang ở ngoài
+      if (distance > contact.distance - 1e-5 && facing <= contact.facing) return
       contact.distance = distance
       contact.facing = facing
       contact.point.copy(point)
-      contact.normal.copy(normal)
+      contact.normal.copy(normal).multiplyScalar(isSheet && side < 0 ? -1 : 1)
     })
   }
   search(root)

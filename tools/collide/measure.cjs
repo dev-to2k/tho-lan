@@ -152,12 +152,18 @@ async function audit({ zone, old, sweep }) {
   }
 
   const still = new V(), moved = new V()
+  const robot = new __qa.game.player.constructor()
   /** Một bước bơi: cùng thứ tự với Game.simulate */
   const stepSwim = (p, dir, dt) => {
     p.addScaledVector(dir, 1.4 * dt)
     __qa.game.player.keepInside.call({ position: p }, world.bounds.halfWidth, world.bounds.length, dt)
-    if (!old) world.solids.push(p, EYE, still.set(0, 0, 0))
-    else for (const { center, radius } of world.obstacles) {
+    if (!old) {
+      robot.position.copy(p)
+      robot.collide(collideGround, world.solids, 0)
+      p.copy(robot.position)
+      return
+    }
+    for (const { center, radius } of world.obstacles) {
       const distance = p.distanceTo(center)
       if (distance < radius + EYE && distance > 0.001) p.sub(center).multiplyScalar((radius + EYE) / distance).add(center)
     }
@@ -167,7 +173,7 @@ async function audit({ zone, old, sweep }) {
   const swimEverywhere = (grid) => {
     const { halfWidth, length } = world.bounds
     const count = { 'chỗ thử': 0, 'lượt bơi': 0, 'bị đá chặn': 0, 'chặn mà trước mặt trống': 0, 'xuyên đá': 0, 'mép vùng': 0, 'kẹt': 0 }
-    const empty = [], through = new Map(), stuck = []
+    const empty = [], passed = [], through = new Map(), stuck = []
     const TILE = 9
     for (let tx = -halfWidth + 2; tx < halfWidth - 2; tx += TILE) for (let tz = -6; tz < length - 2; tz += TILE) {
       const things = gather(tx + TILE / 2, -5, tz + TILE / 2, TILE + 8)
@@ -197,6 +203,7 @@ async function audit({ zone, old, sweep }) {
             if (hit.thing) {
               count['xuyên đá']++
               through.set(hit.thing.kind, (through.get(hit.thing.kind) ?? 0) + 1)
+              passed.push([hit.thing.kind, ...last.toArray().map((v) => +v.toFixed(2)), +(last.y - collideGround(last.x, last.z)).toFixed(2), k * 45, n])
               break
             }
             held = move.dot(dir) < 0.07 * 0.25 ? held + 1 : 0
@@ -211,7 +218,7 @@ async function audit({ zone, old, sweep }) {
         if (farthest < 0.5) { count['kẹt']++; stuck.push(from.toArray().map((v) => +v.toFixed(1))) }
       }
     }
-    return { zone, balls: world.solids.list.length, rows: [count, Object.fromEntries(through)], worst: { empty: empty.slice(0, 12), stuck: stuck.slice(0, 12) } }
+    return { zone, balls: world.solids.list.length, rows: [count, Object.fromEntries(through)], worst: { empty: empty.slice(0, 12), passed: passed.filter((_, i) => i % 7 === 0).slice(0, 24), stuck: stuck.slice(0, 12) } }
   }
 
   let seed = 1

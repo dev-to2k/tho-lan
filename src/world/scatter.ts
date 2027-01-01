@@ -96,12 +96,14 @@ export interface Cell {
   shadows: THREE.InstancedMesh[][]
   items: Item[]
   detail: Detail
-  /** Lưới nhẹ để người lặn chạm vào, chỉ có ở vật cứng. Mọi máy dùng cùng một lưới */
+  /** Lưới nhẹ để người lặn chạm vào, chỉ có ở vật cứng. Mọi máy dùng cùng một lưới, trừ vách lớn */
   solids: SolidSource[]
 }
 
 /** Đá và san hô cứng. Cuội, rong, quạt biển, san hô mềm thì bơi lướt qua được */
 const HARD = /^(tang_a|cliff|boulder|rock_\d|wall_\d+|den_\d+|hang|brain_coral|table_coral|plate_coral|staghorn|tube_sponge|pipe|pipe_broken|anchor|trap|wreck_boat)$/
+/** Vách lớn thì bản nhẹ lệch bản đang thấy cả gang tay, nên chạm theo bản đầy đủ */
+const HUGE = /^(cliff|wall_\d+)$/
 /** Vật nhỏ hơn ngần này thì gạt qua được, mét */
 const SOLID_RADIUS = 0.25
 
@@ -109,7 +111,7 @@ function solidsOf(root: THREE.Object3D, name: string, levels: THREE.InstancedMes
   if (!HARD.test(name)) return []
   // máy yếu đã bỏ bản nặng nhất thì bản đầu tiên của nó chính là _lod1 của máy mạnh
   const isLightened = root.getObjectByName(`${name}_unused`) !== undefined
-  const light = isLightened ? levels[0] : levels[1] ?? levels[0]
+  const light = isLightened || HUGE.test(name) ? levels[0] : levels[1] ?? levels[0]
   const matrices = items.filter(({ radius }) => radius > SOLID_RADIUS).map(({ matrix }) => matrix)
   return light.map(({ geometry }) => ({ geometry, matrices }))
 }
