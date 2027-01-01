@@ -92,6 +92,7 @@ export class Walker {
       mesh.castShadow = true
       mesh.receiveShadow = true
       underwater(mesh.material as THREE.MeshStandardMaterial)
+      if ((mesh.material as THREE.Material).name === 'toc') (mesh.material as THREE.Material).alphaToCoverage = true
     })
     this.root.add(gltf.scene)
     this.dress()

@@ -67,6 +67,7 @@ def paint_skin(p, n, at):
     big, mid, fine = fbm(p * 9, 4, 41), fbm(p * 52, 4, 42), fbm(p * 330, 3, 43)
     ao, crease = at['ao'][:, 0], at['crease'][:, 0]
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
+    sun = np.maximum(sun, .62 * ss(.555, .60, y))                                              # cổ bắt nắng như vai, không nhạt hơn ngực
     c = mix(lin(NGUOI['mau']['da']), lin(NGUOI['mau']['da_nang']), sun * .62)
     c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .22)          # máu dưới da
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
@@ -84,8 +85,10 @@ def paint_skin(p, n, at):
     for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
         for s in 'lr':
             if f'{k}_{s}' in J:
-                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .050 ** 2) * (.35 + .25 * mid))
-    wet = .27 + .24 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
+                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .050 ** 2) * (.48 + .30 * mid))
+    wet = .30 + .24 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
+    wet = wet + .24 * ss(.45, -.15, n[:, 1])                                                    # chỗ không ngửa lên thì ráo: bóng quá nó soi trời thành vệt tím
+    wet = np.maximum(wet, .68 * np.maximum(*[np.exp(-((p - J[f'forearm_{s}']) ** 2).sum(1) / .075 ** 2) for s in 'lr']))      # khuỷu tay không loé thành mảng
     fore = np.maximum(*[ss(.2, .6, B.arm_t(p, s)) * ss(2.1, 1.9, B.arm_t(p, s)) * (p[:, 0] * k > J['upperarm_l'][0]) for s, k in (('l', 1), ('r', -1))])
     vein = ss(.045, .012, np.abs(fbm(p * [26, 14, 26], 2, 88) - .5)) * ss(.45, .62, fbm(p * 11, 2, 89)) * fore
     c = mix(c, lin('a9908c'), vein * .22)                                                       # gân tay

@@ -84,31 +84,31 @@ def new_webbing(seed=231):
     return f
 
 
+CELL = .0013                                                 # bề rộng một bó sợi
+TILE = 32 * CELL                                             # ô vân lặp: cả lá dùng chung một ô nên vân mịn mà không tốn ảnh
+
+
 def carbon(c):
-    """Sợi carbon dệt chéo 2/2 dưới lớp nhựa bóng; gờ cao su hai mép; hai vạch chữ V cam gần đầu lá."""
-    side, L = np.abs((c['U'] * 2) % 1 * 2 - 1), c['V']
-    x, y = c['u'] / .0052, c['v'] / .0052
-    i, j = np.floor(x), np.floor(y)
+    """Sợi carbon dệt chéo 2/2 dưới lớp nhựa bóng. Ô nướng dư 2 bó mỗi bên để lọc ảnh không lem ở mép ô."""
+    x, y = c['U'] * 36 - 2, c['V'] * 36 - 2
+    i, j = np.floor(x) % 32, np.floor(y) % 32
     warp = (i + j) % 4 < 2
-    across = np.where(warp, x - i, y - j) - .5
-    along = np.where(warp, y, x)
-    fibre = noise(np.stack([across * 9 + i * 3.1, along * .6 + j * .2, warp * 9.], -1), 241)
-    bright = np.where(warp, .060, .013) * (.75 + .5 * fibre) * (1 - 1.6 * across ** 2)
-    col = bright[..., None] * A([.93, 1., 1.07])
-    h = .00010 * (1 - 4 * across ** 2)
-    rough = .17 + .10 * fibre + .10 * fbm(c['P'] * 18, 3, 242)
-    chevron = sum(ss(.0045, .0035, np.abs(L - at + .10 * (1 - side) ** 1.3 * .35)) for at in (.865, .885))
-    rail = ss(.875, .885, side) * ss(.86, .84, L)
-    paint = np.clip(chevron, 0, 1) * (1 - rail)
-    col = mix(col, lin(ORANGE), paint * .95)
-    rim = ss(.985, .995, side) * (1 - rail)
-    col = mix(mix(col, lin('33383b'), rim * .8), lin('1b1f22') * (.8 + .5 * fbm(c['P'] * 60, 2, 243))[..., None], rail)
-    s = G.scratches(c, 240, .12, 244) * ss(.5, 1, L) * (1 - rail)
-    return mix(col, lin('7d8588'), s * .35), h * (1 - rail) * (1 - paint), (rough + .2 * s) * (1 - rail) + .55 * rail, 0 * s
+    across = np.where(warp, x, y) % 1 - .5
+    strand = np.where(warp, i, j + 40)
+    tone = noise(np.stack([strand * 3.1, strand * 0, warp * 9.], -1), 241)
+    bright = np.where(warp, .036, .010) * (.80 + .4 * tone) * (1 - 1.5 * across ** 2)
+    return bright[..., None] * A([.93, 1., 1.07]), .00004 * (1 - 4 * across ** 2), .20 + .06 * tone, 0 * x
 
 
 # ---------- chân vịt carbon ----------
 BLADE = .80
+
+
+def curl(a, length):
+    """Trọng số xương để độ dốc của lá tăng đều từ 0 tới trọn góc quay trên đoạn length rồi giữ nguyên: lá cong một chiều,
+    không vọt quá rồi dội lại thành khúc gãy như khi cho trọng số tăng thẳng từ 0 tới 1."""
+    t = np.clip(a / length, 0, 1)
+    return np.where(a < length, t ** 2 - t ** 3 / 2, 1 - length / 2 / np.maximum(a, length))
 
 
 def fins_pro():
@@ -124,9 +124,9 @@ def fins_pro():
 
     def weight(p):
         a = (p - o) @ d
-        one, two = ss(.03, .36, a), ss(.20, .66, a)
+        one, two = curl(a, .42), curl(a - .25, .40)            # fin2 cách fin1 0,25 m
         w = np.zeros((*a.shape, len(sk.NAMES)))
-        w[..., bone('foot_l')], w[..., bone('fin1_l')], w[..., bone('fin2_l')] = 1 - one, one * (1 - two), one * two
+        w[..., bone('foot_l')], w[..., bone('fin1_l')], w[..., bone('fin2_l')] = 1 - one, one - two, two
         return w
     world = lambda x, y, z: base + x[..., None] * side + y[..., None] * A([0, 1, 0]) + z[..., None] * f
     sink = lambda x: -.014 * ss(.09, -.02, x)                   # gốc lá lặn xuống dưới gan chân, không chọc ra hông bàn chân
@@ -160,28 +160,49 @@ def fins_pro():
         return x, np.where(z < instep, np.minimum(y, brim), y), z
     rows = [world(*ring(lo + z, k, shrink=w)) for z, k, w in ((-.010, 0, 0), (-.0095, 0, .5), (-.0065, .002, .80), (-.001, .0045, .95))]
     rows += [world(*ring(lo + (hi - lo) * t, .0064 + .003 * ss(.5, .62, t) * ss(1, .88, t))) for t in (.06, .18, .34, .48, .585, .64, .74, .86, .95)]
-    rows += [world(*ring(hi + z, k, w)) for z, k, w in ((.009, .0064, .97), (.020, .004, .80), (.031, -.004, .52), (.040, -.016, .22), (.041, -.03, 0))]
+    rows += [world(*ring(hi + z, k, w)) for z, k, w in ((.009, .0060, .94), (.019, .0025, .72), (.028, -.005, .42), (.034, -.016, .14), (.035, -.045, 0))]
     P = A(rows)
     parts = [G.Patch(G.close(P), over(new_rubber('23282b', 251, .5, sole_grip), pocket_stripe, ORANGE, .45), weight, key='pro_pocket', density=1.1)]
-    # lá
-    us = A([-1, -.985, -.945, -.885, -.45, 0, .45, .885, .945, .985, 1])
-    au = np.abs(us)
-    rows, stations = [], A([-.0301, -.03, .0, .05, .10, .16, .22, .29, .38, .48, .60, .72, .798, .80])
-    for x in stations:
+    # lá: lưới vuông theo mét, mỗi ô khít một ô vân nên vân không giãn; hàng đều 4 cm để cong mượt
+    half = lambda x: np.interp(x, np.linspace(-.03, BLADE, 60), G.gaussian_filter1d(np.interp(np.linspace(-.03, BLADE, 60), [-.03, 0, .07, .16, .30, .50, .70, .80], [.018, .040, .061, .075, .087, .096, .101, .100]), 2.))
+    end = lambda y: BLADE - .085 * np.exp(-(y / .042) ** 2) - .018 * (y / .1) ** 8     # đuôi én; y ngang, mét
+
+    def at(x, u, h):
+        """x dọc lá (mét), u ngang -1..1, h cao hơn mặt giữa lá."""
+        x, u = np.broadcast_arrays(x, u)
         t = np.clip(x / BLADE, 0, 1)
-        half = np.interp(x, [-.03, 0, .07, .16, .30, .50, .70, .80], [.018, .040, .061, .075, .087, .096, .101, .100])
-        rail = .0095 * ss(.86, .60, t) * ss(-.03, .03, x)
-        skin = (.0022 - .0010 * t) * np.where(au > .99, .2, 1)
-        h = np.maximum(skin, rail * np.interp(au, [.88, .945, .985, 1], [0, 1, .75, 0]))
-        if x in stations[[0, -1]]:
-            h = h * (.3 if x > 0 else 0)
-        along = x - (.085 * np.exp(-(us / .42) ** 2) + .018 * au ** 8) * ss(.55, 1, t) ** 1.5
-        arch = sink(x) - .020 * np.sin(np.pi * t) + .006 * (us ** 2) * t
-        line = o + along[:, None] * d + (us * half)[:, None] * side + arch[:, None] * up
-        rows.append(np.vstack([line + h[:, None] * up, (line - h[:, None] * up)[::-1][1:-1]]))
-    parts.append(G.Patch(G.close(A(rows)), carbon, weight, key='pro_blade', density=1.15))
-    n = len(us)
-    parts.append(G.Patch(A([rows[-1][:n], np.vstack([rows[-1][:1], rows[-1][n:][::-1], rows[-1][n - 1:n]])]), new_rubber('3a4043', 252), weight, outward=d, key='pro_tip'))
+        arch = sink(x) - .020 * np.sin(np.pi * t) + .006 * u ** 2 * t
+        return o + x[..., None] * d + (u * half(x))[..., None] * side + (arch + h)[..., None] * up
+    thick = lambda x: (.0022 - .0010 * np.clip(x / BLADE, 0, 1)) * ss(-.032, -.02, x)
+    xs = BLADE - TILE * np.arange(20, -1, -1)
+    cols = TILE * A([-3, -2, -1.5, -1, -.6, -.3, 0, .3, .6, 1, 1.5, 2, 3])
+    ri, ci = np.repeat(np.arange(len(xs)), 2)[1:-1], np.repeat(np.arange(len(cols)), 2)[1:-1]   # mỗi ô có bốn đỉnh riêng để quay về đầu ô vân
+    x = np.broadcast_to(xs[ri][:, None], (len(ri), len(ci)))
+    wide = .90 * half(xs[ri])[:, None]
+    c = np.clip(cols[ci][None], -wide, wide)
+    c[:, 0], c[:, -1] = -wide[:, 0], wide[:, 0]
+    x = np.minimum(x, end(c))
+    left = TILE * np.floor(np.repeat(cols[ci].reshape(-1, 2).mean(1), 2) / TILE)               # mép trái ô vân của từng cột
+    uv = np.stack([c - left, x - np.repeat(xs[ri][::2], 2)[:, None]], -1) / TILE
+    for s in (1, -1):
+        face = G.Patch(at(x, c / half(x), s * thick(x)), carbon, weight, outward=s * up, key='pro_weave')
+        face.uv01 = np.clip(uv, 0, 1)
+        parts.append(face)
+    # gờ cao su hai mép, mỏng dần về đầu lá
+    rail = lambda x: np.maximum(thick(x) + .0005, .0095 * ss(.86, .60, x / BLADE) * ss(-.03, .03, x))
+    for s in (1, -1):
+        prof = A([(.875, .0), (.915, .9), (.965, .9), (1.0, 0), (.965, -.9), (.915, -.9), (.875, 0)])
+        u, h = s * prof[:, 0], prof[:, 1]
+        rows = [at(np.minimum(x0, end(u * half(x0))), u, rail(x0) * h) for x0 in xs]
+        rows.append(np.broadcast_to(rows[-1].mean(0), rows[-1].shape))
+        parts.append(G.Patch(A(rows), new_rubber('1d2124', 243, .55), weight, key='pro_rail', density=.6))
+    # mép đuôi én và hai vạch chữ V, đỉnh trùng cột của lá để không hở
+    w = half(BLADE)
+    y = np.unique(np.clip(cols, -.90 * w, .90 * w))
+    parts.append(G.Patch(np.stack([at(end(y) + k, y / w, h) for k, h in ((-.005, .0019), (.0010, .0010), (.0010, -.0010), (-.005, -.0019))]), new_rubber('3a4043', 252), weight, key='pro_tip', outward=d))
+    for back in (.030, .046):
+        for s in (1, -1):
+            parts.append(G.Patch(np.stack([at(end(y) - back - k, y / w, s * (thick(end(y)) + .0011)) for k in (0, .009)]), gloss(ORANGE, 245), weight, outward=s * up, key='pro_chevron'))
     return parts + [p.mirrored() for p in parts]
 
 
@@ -339,6 +360,23 @@ def tank_twin():
 
 
 # ---------- atlas đồ cứng ----------
+def weave():
+    """Ô vân carbon phẳng, chỉ để nướng."""
+    x, z = np.meshgrid([0, TILE * 36 / 32], [0, TILE * 36 / 32])
+    return G.Patch(np.stack([x, 0 * x, z], -1), carbon, G.rigid('foot_l'), outward=A([0, 1, 0]), key='pro_weave', density=6.)
+
+
+def patch_uv(p, rect):
+    """Như G.patch_uv, thêm mảnh có UV riêng từng đỉnh trong ô (uv01)."""
+    if not hasattr(p, 'uv01'):
+        return G.patch_uv(p, rect)
+    x, y, w, h, turn = rect
+    U, V = np.moveaxis((p.uv01 * 32 + 2) / 36, -1, 0)
+    if turn:
+        U, V = V, U
+    return np.stack([(x + .5 + U * (w - 1)) / G.ATLAS, 1 - (y + .5 + V * (h - 1)) / G.ATLAS], -1)
+
+
 def hard(groups, size):
     import bpy  # noqa: F401  (mang theo mathutils)
     from mathutils.bvhtree import BVHTree
@@ -346,7 +384,7 @@ def hard(groups, size):
     unique = {}
     for ps in groups.values():
         for p in ps:
-            unique.setdefault(p.key, p)
+            unique.setdefault(p.key, p if p.key != 'pro_weave' else weave())
     rects = G.pack(list(unique.values()))
     color, normal, orm = np.full((size, size, 3), .12), np.tile([.5, .5, 1.], (size, size, 1)), np.tile([1., .6, 0.], (size, size, 1))
     near, done, parts = G.body_mesh(), set(), []
@@ -357,11 +395,11 @@ def hard(groups, size):
         for p in ps:
             if p.key not in done:
                 done.add(p.key)
-                G.bake(p, rects[p.key], np.maximum(G.occlusion(p, tree), .35), color, normal, orm)
+                G.bake(unique[p.key], rects[p.key], np.maximum(G.occlusion(p, tree), .35) if p.key != 'pro_weave' else np.ones((2, 2)), color, normal, orm)
         W = np.vstack([p.W.reshape(-1, len(sk.NAMES)) for p in ps])
         J = np.argsort(-W, 1)[:, :4]
         w = np.take_along_axis(W, J, 1)
-        parts.append((name, P, np.vstack([p.N.reshape(-1, 3) for p in ps]), np.vstack([G.patch_uv(p, rects[p.key]).reshape(-1, 2) for p in ps]), F, J, w / w.sum(1, keepdims=True)))
+        parts.append((name, P, np.vstack([p.N.reshape(-1, 3) for p in ps]), np.vstack([patch_uv(p, rects[p.key]).reshape(-1, 2) for p in ps]), F, J, w / w.sum(1, keepdims=True)))
         print(name, len(F), 'tam giác')
     images = img(color), img(normal), img(orm).resize((size // 2, size // 2), Image.BOX)
     return [build.Part(*p, *images) for p in parts]
