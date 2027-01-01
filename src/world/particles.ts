@@ -79,8 +79,10 @@ export function createMarineSnow(quality: Quality) {
     depthWrite: false,
     uniforms,
     vertexShader: /* glsl */ `
-      attribute vec4 aSeed; varying float vA; varying vec3 vW; varying vec4 vShape;
-      uniform float uTime, uFocal, uWide;
+      attribute vec4 aSeed; varying vec4 vColor; varying vec4 vShape;
+      uniform float uFocal, uWide;
+      ${WATER_GLSL.replaceAll(' texture(', ' textureLod(')}
+      ${LAMP_GLSL}
       void main(){
         // 1% là mảnh vụn trôi sát kính, nằm ngoài vùng nét nên nhòe
         float flake = step(0.99, aSeed.w);
@@ -90,12 +92,15 @@ export function createMarineSnow(quality: Quality) {
         p = mod(p - cameraPosition + box * 0.5, box) - box * 0.5;
         // mờ hẳn trước khi tới mép hộp nên không thấy hạt nhảy chỗ
         float fade = 1.0 - smoothstep(0.5, 0.96, length(p) / (box * 0.5));
+        // hạt mờ hẳn, sau lưng hoặc khi mắt ở trên nước: bỏ sớm
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        gl_PointSize = 1.0;
+        if (fade <= 0.0 || cameraPosition.y > 0.0 || dot(p, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) > 0.3) return;
         p += cameraPosition;
         // sóng lừng đẩy cả đám đi cùng nhau, thêm chút xoáy riêng
         float swell = exp(p.y * 0.07);
         p += vec3(0.13, 0.035, 0.08) * swell * sin(uTime * vec3(0.9, 1.1, 0.75) + p.zxy * vec3(0.5, 0.6, 0.4));
         p += 0.035 * sin(uTime * (0.25 + 0.3 * rnd) + aSeed.yzx * 40.0);
-        vW = p;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = max(length(mv.xyz), 0.05);
         float size = mix(0.003 + 0.006 * rnd * rnd * rnd, 0.007 + 0.008 * rnd, flake);
@@ -103,29 +108,29 @@ export function createMarineSnow(quality: Quality) {
         float shown = clamp(px, 4.5, max(uWide * 0.009, 5.0));
         // nhỏ hơn cỡ vẽ tối thiểu thì giảm độ đậm, nhờ vậy hạt xa không lấp lánh như sao
         float cover = pow(min(px / shown, 1.0), 0.75);
-        vA = fade * cover * smoothstep(0.02, 0.2, -p.y) * step(cameraPosition.y, 0.0);
-        vA *= mix(smoothstep(0.2, 0.6, d) * (0.12 + 0.55 * fract(aSeed.w * 613.0)), smoothstep(0.22, 0.5, d) * 0.24, flake);
+        float a = fade * cover * smoothstep(0.02, 0.2, -p.y);
+        a *= mix(smoothstep(0.2, 0.6, d) * (0.12 + 0.55 * fract(aSeed.w * 613.0)), smoothstep(0.22, 0.5, d) * 0.24, flake);
         float turn = aSeed.x * 40.0 + uTime * (rnd - 0.5) * 0.6;
         vShape = vec4(cos(turn), sin(turn), 1.0 + 1.1 * aSeed.y * smoothstep(4.5, 8.0, shown), flake);
         gl_PointSize = shown;
         gl_Position = projectionMatrix * mv;
+        // cả hạt chung một màu nên tính ở đây, khỏi lặp lại cho từng điểm ảnh
+        float depth = max(-p.y, 0.0);
+        vec3 sun = sunAtDepth(depth);
+        float spark = mix(0.55, causticAt(p, 0.0).g, uCausticGain * exp(-depth * 0.05));
+        vec3 c = (uWaterCol * 2.6 + 0.12) * sun * (0.5 + 1.1 * spark) + min(lampAt(p) * 0.1, 0.9) * (1.0 - 0.75 * flake);
+        vColor = vec4(applyWaterColumn(c, cameraPosition, p), a);
       }`,
     fragmentShader: /* glsl */ `
-      varying float vA; varying vec3 vW; varying vec4 vShape;
-      ${WATER_GLSL}
-      ${LAMP_GLSL}
+      varying vec4 vColor; varying vec4 vShape;
       void main(){
         vec2 q = (gl_PointCoord - 0.5) * 2.0;
         q = vec2(q.x * vShape.x + q.y * vShape.y, (q.y * vShape.x - q.x * vShape.y) * vShape.z);
         float r2 = dot(q, q);
         float soft = exp(-r2 * mix(4.0, 2.2, vShape.w)) * (1.0 - smoothstep(0.3, 1.0, r2));
-        float a = vA * soft;
+        float a = vColor.a * soft;
         if (a < 0.003) discard;
-        float depth = max(-vW.y, 0.0);
-        vec3 sun = sunAtDepth(depth);
-        float spark = mix(0.55, causticAt(vW, 1.0).g, uCausticGain * exp(-depth * 0.05));
-        vec3 c = (uWaterCol * 2.6 + 0.12) * sun * (0.5 + 1.1 * spark) + min(lampAt(vW) * 0.1, 0.9) * (1.0 - 0.75 * vShape.w);
-        gl_FragColor = vec4(applyWaterColumn(c, cameraPosition, vW), a);
+        gl_FragColor = vec4(vColor.rgb, a);
       }`,
   })
   const points = new THREE.Points(geometry, material)
