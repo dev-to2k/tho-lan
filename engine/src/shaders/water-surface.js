@@ -2,16 +2,28 @@
 import { WATER_GLSL } from '../water.js';
 import { WAVES, WAVES_GLSL } from '../waves.js';
 
-// Lưới mặt biển: các vòng tròn quanh mắt, ô to dần ra xa. 96 x 96 x 2 = 18432 tam giác.
-export const SURFACE_RINGS = 96;
-const RING_GROWTH = 0.1;
-export function surfaceVertex(u, v) {
-  const ring = Math.round(v * SURFACE_RINGS), a = -u * Math.PI * 2;
+// Lưới mặt biển: các vòng tròn quanh mắt, ô to dần ra xa. 96 vòng là 18432 tam giác.
+// Mắt chìm sâu thì dùng lưới 40 vòng: tam giác nhỏ vài điểm ảnh bắt card tô lại viền nhiều lần.
+export const SURFACE_RINGS = { near: 96, deep: 40 };
+export const ringGrowth = (rings) => 9.6 / rings;
+export const surfaceVertex = (rings) => (u, v) => {
+  const ring = Math.round(v * rings), a = -u * Math.PI * 2;
   // 3 vòng cuối kéo thẳng tới chân trời
-  const r = ring === 0 ? 0 : ring > SURFACE_RINGS - 3 ? 500 * 4 ** (ring - SURFACE_RINGS + 3) : 0.03 * Math.exp(RING_GROWTH * (ring - 1));
+  const r = ring === 0 ? 0 : ring > rings - 3 ? 500 * 4 ** (ring - rings + 3) : 0.03 * Math.exp(ringGrowth(rings) * (ring - 1));
   // Vòng đầu nhỏ hơn near: tam giác có đỉnh ngay trong mắt thì card đồ họa vẽ thiếu
   return [Math.cos(a) * r, 0, Math.sin(a) * r];
-}
+};
+
+// Các tầng gợn nhỏ, tính sẵn để shader khỏi gọi cos, sin, sqrt cho từng điểm ảnh
+const RIPPLES = Array.from({ length: 7 }, (_, i) => {
+  const r = i * i * 0.77 + i * 2.1 + 0.5, k = 4.2 * 1.62 ** i;
+  return { wave: [Math.cos(r) * k, Math.sin(r) * k, Math.sqrt(9.8 * k), r * 3], size: 1 / k };
+});
+const num = (x) => x.toFixed(7);
+const RIPPLES_GLSL = `
+// hướng x số sóng, tốc độ pha, pha
+const vec4 RIPPLE[7] = vec4[7](${RIPPLES.map((r) => `vec4(${r.wave.map(num).join(', ')})`).join(', ')});
+const float RIPPLE_SIZE[7] = float[7](${RIPPLES.map((r) => num(r.size)).join(', ')});`;
 
 const SKY = `
 // Hướng mặt trời thật trên không, bẻ ngược từ hướng đã khúc xạ dưới nước
@@ -88,12 +100,13 @@ layout(location = 0) in vec3 aPosition;
 uniform mat4 uViewProjection;
 uniform vec3 uEye;
 uniform float uTime;
+uniform float uGrowth; // ô lưới to dần: cỡ ô = khoảng cách x uGrowth
 ${WAVES_GLSL}
 out vec3 vWorld;
 out vec2 vSlope;
 void main() {
   vec2 p = aPosition.xz + uEye.xz;
-  vec3 w = waveAt(p, uTime, length(aPosition.xz) * ${RING_GROWTH});
+  vec3 w = waveAt(p, uTime, length(aPosition.xz) * uGrowth);
   vSlope = w.xy;
   vWorld = vec3(p.x, w.z, p.y);
   gl_Position = uViewProjection * vec4(vWorld, 1.0);
@@ -106,14 +119,15 @@ export const SURFACE_FS = `#version 300 es
 precision highp float;
 ${WATER_GLSL}
 ${WAVES_GLSL}
+${RIPPLES_GLSL}
 ${SKY}
 in vec3 vWorld;
 in vec2 vSlope;
 out vec4 outColor;
 
 // xy: độ dốc mặt nước. z: phần dốc đã bỏ vì sóng nhỏ hơn điểm ảnh (phương sai)
-vec3 surfaceSlope(vec2 p) {
-  vec2 dx = dFdx(p), dy = dFdy(p), g = vec2(0.0);
+vec3 surfaceSlope(vec2 p, vec2 dx, vec2 dy) {
+  vec2 g = vec2(0.0);
   float lost = 0.0;
 #ifdef LOW
   g = vSlope;
@@ -131,18 +145,18 @@ vec3 surfaceSlope(vec2 p) {
   vec2 warp = sin(p.yx * vec2(1.13, 0.87) + p * vec2(0.47, -0.59) + uTime * vec2(0.21, -0.17));
   float gust = 0.085 * (1.0 + 0.45 * warp.x * warp.y);
   p += warp * 0.24 + sin(p.yx * vec2(2.9, -2.3) + warp * 2.0) * 0.07;
-  float k = 4.2;
   for (int i = 0; i < DETAIL; i++) {
-    float r = float(i * i) * 0.77 + float(i) * 2.1 + 0.5;
-    vec2 d = vec2(cos(r), sin(r)) * k;
-    float a = dot(d, p) - uTime * sqrt(9.8 * k) + r * 3.0;
+    vec4 w = RIPPLE[i];
+    vec2 d = w.xy;
+    // Uốn cong từng ngọn gợn: ngọn thẳng bắt chéo nhau thì thành lưới chấm
+    float bend = sin(dot(vec2(-d.y, d.x), p) * 0.27 + w.w * 1.7);
+    float a = dot(d, p) - uTime * w.z + w.w + bend * 1.8;
     vec2 q = vec2(dot(d, dx), dot(d, dy));
     float keep = exp(-0.6 * dot(q, q));
-    vec2 s = d / k * (gust * cos(a));
+    vec2 s = d * (RIPPLE_SIZE[i] * gust * (0.95 + 0.45 * bend) * cos(a));
     g += s * keep;
     lost += 0.0036 * (1.0 - keep * keep);
-    p += s * 1.6 / k;
-    k *= 1.62;
+    p += s * (1.6 * RIPPLE_SIZE[i]);
   }
   return vec3(g, lost);
 }
@@ -151,17 +165,23 @@ vec3 fromBelow(vec3 v, vec3 slope) {
   vec3 n = normalize(vec3(slope.x, -1.0, slope.y));
   float ci = dot(-v, n);
   if (ci < 0.03) { n = normalize(n - v * (0.03 - ci)); ci = 0.03; }
-  vec3 up = refract(v, n, 1.333);
-  float s2 = 1.777 * (1.0 - ci * ci);
-  float F = s2 >= 1.0 ? 1.0 : 0.02 + 0.98 * pow(1.0 - sqrt(1.0 - s2), 5.0);
+  // x = cos² góc khúc xạ, âm là phản xạ toàn phần. Ngay góc tới hạn độ truyền sáng dốc đứng, nên lấy trung bình
+  // trên bề rộng w của một điểm ảnh, cộng phần gợn nhỏ hơn điểm ảnh
+  float x = 1.0 - 1.777 * (1.0 - ci * ci);
+  float w = clamp(fwidth(x) + 1.5 * sqrt(slope.z), 0.02, 0.7), ct = sqrt(0.5 * (x + sqrt(x * x + w * w * 0.25)));
+  float F = 1.0 - 0.98 * (1.0 - pow(1.0 - min(ct, 1.0), 5.0)) * smoothstep(-w, w, x);
+  vec3 up = normalize(1.333 * v + (1.333 * ci - ct) * n);
+  up.y = abs(up.y);
   vec3 down = reflect(v, n);
   down.y = -abs(down.y);
   // Phản xạ toàn phần soi lại lòng nước và nền cát sáng nắng: nhờ vậy trần nước có màu bạc
   float path = 3.5 / (0.12 - down.y);
-  vec2 sand = vWorld.xz + down.xz * path;
-  float lod = clamp(0.6 + log2(1.0 + distance(vWorld, uEye) / (abs(v.y) + 0.05)) * 0.8, 1.5, 7.0);
-  float net = min(causticsTex(sand * 0.27 + 0.021 * uTime, lod).g, causticsTex(sand.yx * 0.21 - 0.02 * uTime, lod).g) * 1.75;
-  net = mix(net, 1.0, smoothstep(2.0, 7.0, distance(vWorld, uEye))); // xa thì vân sáng vụn thành hạt, lấy trung bình
+  float away = smoothstep(2.0, 7.0, distance(vWorld, uEye)), net = 1.0; // xa thì vân sáng vụn thành hạt, lấy trung bình
+  if (away < 1.0) {
+    vec2 sand = vWorld.xz + down.xz * path;
+    float lod = clamp(0.6 + log2(1.0 + distance(vWorld, uEye) / (abs(v.y) + 0.05)) * 0.8, 1.5, 7.0);
+    net = mix(min(causticsTex(sand * 0.27 + 0.021 * uTime, lod).g, causticsTex(sand.yx * 0.21 - 0.02 * uTime, lod).g) * 1.75, 1.0, away);
+  }
   vec3 refl = waterInscatter(down, path) + uSunColor * vec3(0.17, 0.165, 0.14) * (0.5 + 0.6 * net) * depthLight(-4.0) * waterTransmit(path);
   vec3 sky = vec3(0.0);
   // 1.777: chùm sáng bó hẹp lại khi vào nước nên trời trong cửa sổ Snell sáng hơn
@@ -201,7 +221,13 @@ void main() {
   vec3 v = vWorld - uEye;
   float dist = length(v);
   v /= dist;
-  vec3 slope = surfaceSlope(vWorld.xz);
+  vec2 dx = dFdx(vWorld.xz), dy = dFdy(vWorld.xz);
+  // Xa quá thì chỉ còn màu nước, khỏi tính sóng
+  if (uEye.y < -0.5 && min(uWaterC.g, uWaterC.b) * dist > 7.0) {
+    outColor = vec4(waterInscatter(v, dist), 1.0);
+    return;
+  }
+  vec3 slope = surfaceSlope(vWorld.xz, dx, dy);
   vec4 c = gl_FrontFacing ? fromAbove(v, slope, dist) : vec4(fromBelow(v, slope), 1.0);
   outColor = vec4(min(c.rgb, vec3(40.0)), c.a);
 }`;

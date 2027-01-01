@@ -1,7 +1,7 @@
 import type { CareerSpecies, SaleLine } from '../../game/career/types.ts'
 import { careerSaleAmount, payDebt, sellCareerBag, useCareer } from '../../game/career/career.ts'
 import { quoteBag, SPECIES_IDS, speciesName } from '../../game/career/rules.ts'
-import { formatKg, formatMoney } from '../../game/actions.ts'
+import { formatMoney } from '../../game/actions.ts'
 import { bagWeight } from '../../game/balance.ts'
 import economy from '../../game/data/economy.json' with { type: 'json' }
 import { useGame } from '../../game/store.ts'
@@ -72,7 +72,7 @@ function ShoreReceipt() {
     <section className="receipt">
       <header>
         <h2>{t('Phiếu cân')}</h2>
-        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatKg(bagWeight(bag)) })}</span>
+        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatNumber(bagWeight(bag), 2) })}</span>
       </header>
       {isEmpty ? <EmptyReceipt /> : <FullReceipt />}
     </section>

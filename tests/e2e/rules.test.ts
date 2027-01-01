@@ -319,12 +319,12 @@ test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nư�
   await pokeTwice(lobster.index)
   const { creatures } = await diver.read()
   const out = creatures[lobster.index].position
-  const gap = (creature: any) => Math.hypot(creature.position.x - out.x, creature.position.z - out.z)
-  const [shell] = creatures.filter(isSpecies('top_shell')).sort((a: any, b: any) => gap(a) - gap(b))
-  const middle = { x: (out.x + shell.position.x) / 2, y: out.y + 0.8, z: (out.z + shell.position.z) / 2 }
-  await placeFacing(middle, out)
+  const shell = creatures.find(isSpecies('top_shell'))
+  const above = ({ x, y, z }: any) => ({ x, y: y + 0.8, z: z + 0.3 })
+  await placeFacing(above(out), out)
   await diver.grab(0.4)
-  await diver.aimAt(shell.position)
+  // ốc nằm ngẫu nhiên, có khi xa tôm, nên dời thẳng tới để kịp nhặt lúc tôm còn đang trên tay
+  await placeFacing(above(shell.position), shell.position)
   await diver.grab(0.6)
   await diver.wait(3)
   const state = await diver.read()
