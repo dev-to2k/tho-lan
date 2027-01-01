@@ -99,14 +99,15 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }
-  roundPositions(document, isPhoneSet ? profile.grid.scene : profile.grid[kind])
+  const grid = isPhoneSet ? profile.grid.scene : profile.grid[kind]
+  roundPositions(document, grid)
   // POSITION giữ float: shader rong và cá đọc position theo mét
   await document.transform(quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD|COLOR|JOINTS|WEIGHTS)/, quantizeNormal: profile.normalBits, quantizeTexcoord: profile.texcoordBits }))
   // đỉnh và tam giác gần nhau đứng cạnh nhau: gzip nén chặt hơn, hình không đổi
   await MeshoptEncoder.ready
   await document.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }))
   // giữ đuôi .glb để máy chủ không tự giải nén; loadModel nhận ra gzip qua hai byte đầu
-  await writeFile(target, gzipSync(packModel(await io.writeBinary(document), profile.grid[kind]), { level: 9 }))
+  await writeFile(target, gzipSync(packModel(await io.writeBinary(document), grid), { level: 9 }))
 }
 
 async function shrinkFile(file: string, profile: Profile) {
