@@ -1,13 +1,16 @@
 // Luật bắt, hết hơi, túi đầy và cua trong game thật. Vị trí đặt sẵn bằng __qa, thao tác qua phím thật.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { DIVE, FJORD, REEF, SPECIES } from '../../src/game/balance.ts'
+import { demoStats, DIVE, FJORD, pinchLoss, REEF, SPECIES } from '../../src/game/balance.ts'
+import type { UpgradeId } from '../../src/game/types.ts'
 import { closeAll, openGame, step, type ProfileName, type Session } from './browser.ts'
 import { createDiver, enterSea, press, type Diver, type Vec } from './diver.ts'
 
 const OPEN_WATER = { x: 0.8, y: -2, z: 12 }
 const DEN_MOUTH = { ahead: 1.1, above: 0.6 }
 const OVER_BACK = { ahead: 0.2, above: 0.9 }
+/** kính, túi lưới 4 kg và que được tặng kèm */
+const KIT: UpgradeId[] = ['mask_old', 'bag_net', 'tool_lure']
 
 let session: Session
 let diver: Diver
@@ -43,10 +46,17 @@ function waitForRespawn() {
   })
 }
 
-/** Sang một lượt lặn mới từ bất kỳ màn nào; preset là túi, tiền, đồ nghề có sẵn. */
-async function newDive(preset: Record<string, unknown> = {}) {
+interface Preset {
+  bag?: object[]
+  money?: number
+  day?: number
+  upgrades?: UpgradeId[]
+}
+
+/** Sang một lượt lặn mới từ bất kỳ màn nào. Không ghi gì là tay không: túi 1,2 kg, chưa có que. */
+async function newDive({ upgrades = [], ...preset }: Preset = {}) {
   await diver.releaseAll()
-  const clean = { phase: 'market', bag: [], money: 0, saleMult: 1, upgrades: [] }
+  const clean = { phase: 'market', bag: [], money: 0, saleMult: 1, upgrades, bagCapacityKg: demoStats(upgrades).bagKg }
   await session.page.evaluate((state: unknown) => (window as any).__qa.setState(state), { ...clean, ...preset })
   await enterSea(session, /Ngày mới/)
   await waitForRespawn()
@@ -137,7 +147,7 @@ test('hơi tụt 1 mỗi giây, bơi nhanh tụt 1,8', async () => {
 })
 
 test('tạm dừng thì hơi, vị trí và tôm đứng yên', async () => {
-  await newDive()
+  await newDive({ upgrades: KIT })
   const lobster = await find('green_lobster')
   await pokeTwice(lobster.index)
   await place(OPEN_WATER)
@@ -174,7 +184,7 @@ test('nổi lên thì đầy hơi sau 3 giây', async () => {
 })
 
 test('hết hơi 5 giây thì ngất, mất 200.000đ, hàng còn đủ', async () => {
-  await newDive({ money: 500_000, bag: itemsOf('top_shell', 0.4, 2) })
+  await newDive({ money: 500_000, bag: itemsOf('top_shell', 0.4, 2), upgrades: ['mask_old'] })
   await place(OPEN_WATER)
   await breatheDownTo(0)
   await diver.wait(4.7)
@@ -183,6 +193,18 @@ test('hết hơi 5 giây thì ngất, mất 200.000đ, hàng còn đủ', async 
   const state = await diver.read()
   assert.equal(state.phase, 'blackout')
   assert.equal(state.money, 300_000)
+  assert.equal(state.bag.length, 2)
+  assert.equal(state.saleMult, 0.5)
+})
+
+test('chưa có kính mà ngất thì không mất tiền cứu, hàng vẫn nửa giá', async () => {
+  await newDive({ money: 150_000, bag: itemsOf('top_shell', 0.4, 2) })
+  await place(OPEN_WATER)
+  await breatheDownTo(0)
+  await diver.wait(5.3)
+  const state = await diver.read()
+  assert.equal(state.phase, 'blackout')
+  assert.equal(state.money, 150_000)
   assert.equal(state.bag.length, 2)
   assert.equal(state.saleMult, 0.5)
 })
@@ -221,7 +243,7 @@ test('đang giữ bắt thì hết hơi: không bắt được, con vật còn n
 })
 
 test('túi đầy ốc thì bỏ bớt ốc lấy tôm', async () => {
-  await newDive({ bag: itemsOf('top_shell', 0.5, 8) })
+  await newDive({ bag: itemsOf('top_shell', 0.5, 8), upgrades: KIT })
   const lobster = await find('green_lobster')
   await pokeTwice(lobster.index)
   await placeBy(lobster.index, OVER_BACK)
@@ -234,7 +256,7 @@ test('túi đầy ốc thì bỏ bớt ốc lấy tôm', async () => {
 })
 
 test('túi đầy hàng đắt thì báo đầy, ốc và tôm vẫn còn đó', async () => {
-  await newDive({ bag: itemsOf('green_lobster', 1, 4) })
+  await newDive({ bag: itemsOf('green_lobster', 1, 4), upgrades: KIT })
   const before = (await diver.read()).bag
   const shell = await find('top_shell')
   await placeBy(shell.index, { ahead: 0.3, above: 0.7 })
@@ -253,6 +275,32 @@ test('túi đầy hàng đắt thì báo đầy, ốc và tôm vẫn còn đó',
   }
 })
 
+test('chưa mua túi thì hai tay chỉ giữ được 1,2 kg', async () => {
+  await newDive({ bag: itemsOf('green_lobster', 0.55, 2) })
+  const shell = await find('top_shell')
+  await placeBy(shell.index, { ahead: 0.3, above: 0.7 })
+  await diver.grab(0.7)
+  await session.page.getByText('Túi đầy rồi').waitFor({ timeout: 3000 })
+  const state = await diver.read()
+  assert.equal(state.bag.length, 2)
+  assert.equal(state.creatures[shell.index].state, 'idle')
+})
+
+test('chưa có que thì chọc mấy lần tôm cũng không ra', async () => {
+  await newDive({ upgrades: ['mask_old'] })
+  const lobster = await find('green_lobster')
+  await placeBy(lobster.index, DEN_MOUTH)
+  for (let i = 0; i < 3; i++) {
+    await diver.poke()
+    await diver.wait(1)
+  }
+  const { state, pokes } = await session.page.evaluate((i: number) => {
+    const { prey } = (window as any).__qa.game.world.creatures[i]
+    return { state: prey.state, pokes: prey.pokes }
+  }, lobster.index)
+  assert.deepEqual([state, pokes], ['idle', 0])
+})
+
 test('bắt vội trong hang thì gãy râu, bán nửa giá', async () => {
   await newDive()
   const lobster = await find('green_lobster')
@@ -266,7 +314,7 @@ test('bắt vội trong hang thì gãy râu, bán nửa giá', async () => {
 })
 
 test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nước', async () => {
-  await newDive()
+  await newDive({ upgrades: KIT })
   const lobster = await find('green_lobster')
   await pokeTwice(lobster.index)
   const { creatures } = await diver.read()
@@ -286,8 +334,20 @@ test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nư�
   assert.equal(await isVisible(lobster.index), false)
 })
 
+test('hai ngày đầu ca lặn 90 giây, từ ngày ba 300 giây', async () => {
+  // ván mới, mỗi lần bấm Ngày mới sau khi lặn là thêm một ngày
+  for (const [before, seconds] of [[1, 90], [2, 300]]) {
+    await newDive()
+    await place(OPEN_WATER)
+    await newDive({ day: before })
+    const { day, shiftLeft } = await diver.read()
+    assert.equal(day, before + 1)
+    near(shiftLeft, seconds, 2, `ca lặn ngày ${day}`)
+  }
+})
+
 test('hết ca 300 giây: khóa bắt, nổi lên thì về chợ', async () => {
-  await newDive()
+  await newDive({ day: 3 })
   await place({ ...OPEN_WATER, y: 0.1 })
   await step(session.page, 285, 0.05)
   const floating = await diver.read()
@@ -365,7 +425,7 @@ test('Vịnh Sương: cua kẹp mất 8 giây hơi, bắt sau lưng thì đượ
   await diver.wait(2)
   await diver.hold('grab', false)
   const pinched = await diver.read()
-  near(waited - pinched.oxygen - (start - waited), FJORD.king_crab.pinchAirLossSec, 0.3, 'hơi mất thêm vì bị kẹp')
+  near(waited - pinched.oxygen - (start - waited), pinchLoss(FJORD.king_crab.airLoss, FJORD.airMaxSec), 0.3, 'hơi mất thêm vì bị kẹp')
   assert.equal(pinched.bag.length, 0)
   assert.equal(pinched.creatures[crab.index].state, 'flee', 'kẹp xong cua bỏ chạy')
   await diver.wait(17)
@@ -383,7 +443,7 @@ test('suốt các bài trên không có lỗi JavaScript', () => {
 
 test('điện thoại: túi đầy thì báo, hết hơi vẫn kịp bấm nổi lên', async () => {
   await open('phone')
-  await newDive({ money: 500_000, bag: itemsOf('green_lobster', 1, 4) })
+  await newDive({ money: 500_000, bag: itemsOf('green_lobster', 1, 4), upgrades: KIT })
   const shell = await find('top_shell')
   await placeBy(shell.index, { ahead: 0.3, above: 0.7 })
   await diver.grab(0.7)
