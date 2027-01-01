@@ -71,7 +71,7 @@ def brow_hairs(rng, box, n):
     step = L[:, None] / (K - 1)
     x, y = px[:, None] + np.cumsum(np.cos(a) * step, 1), py[:, None] + np.cumsum(np.sin(a) * step, 1)
     z = rng.random(n)[:, None] * 12 + 8 * np.sin(t * np.pi)
-    return np.stack([X0 + 3 + np.clip(x, 0, w) * (W - 6) / w, Y0 + np.clip(y, 2, h - 2) * H / h, z], -1), 2.0 * rng.uniform(.8, 1.15, n)[:, None] * (1 - .80 * t ** 1.6)
+    return np.stack([X0 + 3 + np.clip(x, 0, w) * (W - 6) / w, Y0 + np.clip(y, 2, h - 2) * H / h, z], -1), 2.5 * rng.uniform(.8, 1.15, n)[:, None] * (1 - .80 * t ** 1.6)
 
 
 def strands():
@@ -85,7 +85,7 @@ def strands():
         out.append(lock(rng, b, 52, .8, 7, .5, (.55, 1.0), .16, 1.7))
     for i, b in enumerate(O['ngan']):
         out.append(lock(rng, b, [120, 60, 30][i], 1., [22, 20, 16][i], .22, (.35, 1.0), .10, 1.7, .50))
-    for b, n in zip(O['may'], (250, 130)):
+    for b, n in zip(O['may'], (430, 230)):
         out.append(brow_hairs(rng, b, n))
     return out
 
@@ -400,7 +400,7 @@ def paint(nguoi):
     brow = y >= O['may'][0][2]
     c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
-    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 3.0, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
+    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 4.2, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
     c = c * (.30 + 1.15 * own)[..., None] * (.35 + .75 * high)[..., None] * (1 - .45 * ss(.22, 0, along) * ~brow)[..., None]
     nm = fill(nm, solid) * 2 - 1
     nm[..., :2] *= 1.25
