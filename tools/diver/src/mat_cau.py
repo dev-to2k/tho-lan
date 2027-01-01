@@ -48,7 +48,7 @@ def paint(p, at, nguoi):
     collar = np.exp(-((t - .52 - .05 * (fine - .5)) / .07) ** 2)                                  # vành hoa quanh đồng tử
     iris = mix(base, warm, np.clip(collar * .8 + .25 * wide, 0, 1)) * light[:, None]
     iris = iris * np.clip(1.10 - .95 * up / np.sin(IRIS), .45, 1.6)[:, None]                     # sáng xuyên giác mạc dồn xuống dưới
-    iris = mix(iris, base * .10, ss(.74, 1.0, t) * .88)                                           # viền mống
+    iris = mix(iris, base * .10, ss(.70, .98, t) * .95)                                           # viền mống
     iris = mix(iris, lin('060404'), ss(PUPIL + .035, PUPIL - .025, t + .02 * (fine - .5)))
 
     # lòng trắng: ngà, hồng dần về khoé, gân mảnh
@@ -66,7 +66,7 @@ def paint(p, at, nguoi):
         lid[k] = np.interp(side[k], lx, ly)
     drop = lid - d[:, 1]                                                                           # cách mép mí trên, hướng xuống
     shade = ss(.25, -.02, drop)
-    c = c * mix(np.ones(3), lin('85706c'), shade * .92)
+    c = c * mix(np.ones(3), lin('85706c'), shade * .97)
 
     # đốm sáng nướng: một ô mềm phía nắng, một vệt mờ đối diện
     spot = lambda x, y, rx, ry: ss(1.25, .70, ((np.abs(side - x) / rx) ** 2.6 + (np.abs(up - y) / ry) ** 2.6) ** (1 / 2.6))

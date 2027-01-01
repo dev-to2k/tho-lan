@@ -73,7 +73,18 @@ def nostrils(m, k):
     return hole[:, None] * np.stack([0 * x, 0 * x + .0062, 0 * x - .0015], 1) * k
 
 
-def lower(hi, target):
+def calm(m):
+    """Pháp tuyến da, trừ gờ mi, mép môi, rãnh cánh mũi: gờ mảnh ở đó lấy pháp tuyến của da liền bên, để sáng tối cùng da quanh nó.
+    Từng ép chúng nhìn thẳng ra trước: bên má khuất nắng thì riêng bờ môi vẫn bắt nắng, thành chấm trắng ở khoé miệng và cánh mũi."""
+    n, x, y, z = m.normals(), np.abs(m.A['goc'][:, 0]), m.A['goc'][:, 1], m.A['goc'][:, 2]
+    wing = np.exp(-((x - .020) / .007) ** 2 - ((y + .036) / .011) ** 2) * ss(-.055, -.025, z)
+    rim = np.clip(np.maximum.reduce([m.A['bo_mi'], m.A['slit'], wing * 1.3]), 0, 1)
+    own = (1 - rim) ** 4 + 1e-5
+    skin = m.smooth(np.column_stack([n * own[:, None], own]), 40)            # trung bình của da ngoài gờ, lan vào trong gờ
+    return unit(n + (unit(skin[:, :3]) - n) * (.92 * rim)[:, None])
+
+
+def lower(hi, target, up):
     """Lưới nhẹ: đầu giữ nguyên các vòng lưới MakeHuman (mí, miệng, tai gọn), chỉ thân giảm tam giác. Cùng một lưới nên cổ không hở."""
     Q, n = hi.cage
     face, corner = np.nonzero(hi.Q < n)                      # đỉnh gốc đứng đầu, mỗi mặt gốc chia thành một cụm mặt liền nhau
@@ -82,12 +93,16 @@ def lower(hi, target):
         on = Q[owner, k] == hi.Q[face, corner]
         T[owner[on], k] = hi.T[face[on], corner[on]]
     assert (T.reshape(-1, 2).any(1)).all()
-    low = B.Mesh(hi.P[:n], Q, T, N=hi.normals()[:n], W=hi.A['W'][:n])
+    low = B.Mesh(hi.P[:n], Q, T, N=hi.N[:n], W=hi.A['W'][:n])
     o = B.to_bpy(low)
     mod = o.modifiers.new('d', 'DECIMATE')
     mod.ratio = min(1, target / len(low.tri()[0]))
     free = o.vertex_groups.new(name='free')                  # trọng số 0 là không đụng tới
-    for i, k in enumerate(1 - ss(.0, .5, hi.A['headw'][:n])):
+    up = up[::len(hi.Q) // len(Q)]
+    ring = np.intersect1d(Q[up], Q[~up])                     # vòng cổ nơi hai bộ ảnh gặp nhau: khoá cứng, không thì hở hoặc lệch hình
+    k = 1 - ss(.0, .5, hi.A['headw'][:n])
+    k[ring] = 0
+    for i, k in enumerate(k):
         free.add([i], float(k), 'REPLACE')
     mod.vertex_group, mod.vertex_group_factor = 'free', .1
     lo = B.from_bpy(o)
@@ -186,14 +201,18 @@ def lashes(rims, strips, mi):
     return out
 
 
-def mouth_plug(ring, strips):
-    """Tấm tối sau khe miệng: khoang miệng đã bỏ, không có tấm này thì nhìn xuyên qua đầu ở khoé môi"""
-    x = np.linspace(ring[:, 0].min() - .0015, ring[:, 0].max() + .0015, 12)
-    near = np.exp(-((x[:, None] - ring[:, 0]) / .002) ** 2) + 1e-9
-    mid = near @ ring / near.sum(1)[:, None]
-    P = np.concatenate([np.stack([x, mid[:, 1] + d, mid[:, 2] - .0035], 1) for d in (-.0035, .0035)])
-    F = [f for k in range(11) for f in ([k, k + 1, k + 13], [k, k + 13, k + 12])]
-    return [piece(P, np.tile([0, -.9, .44], (24, 1)), F, strips.T[0], np.full(24, .5), np.full(24, .5))]
+def mouth_plug(skin, strips):
+    """Lòng miệng tối, dính liền vào mép môi của lưới nhẹ: khoang miệng đã bỏ, hở một chút ở khoé là nhìn xuyên qua đầu ra nước."""
+    Q, n = skin.cage
+    e = np.sort(np.concatenate([Q[:, [k, (k + 1) % 4]] for k in range(4)]), 1)
+    e, c = np.unique(e[e[:, 0] != e[:, 1]], axis=0, return_counts=True)
+    e = e[(c == 1) & skin.A['mep_moi'][e].min(1).astype(bool)]
+    a, b = skin.P[e[:, 0]], skin.P[e[:, 1]]
+    ring, k = np.concatenate([a, b]), len(e)
+    P = np.concatenate([ring, [[0, ring[:, 1].mean(), ring[:, 2].min() - .004]]])      # mọi cạnh về một điểm sau răng: kín theo cách dựng
+    F = np.stack([np.arange(k), np.arange(k) + k, np.full(k, 2 * k)], 1)
+    F = np.concatenate([F, F[:, ::-1]])                                     # vật liệu một mặt: dựng cả hai chiều
+    return [piece(P, np.tile([0, -.9, .44], (len(P), 1)), F, strips.T[0], np.full(len(P), .5), np.full(len(P), .5))]
 
 
 def brow_mask(P, may):
@@ -201,7 +220,7 @@ def brow_mask(P, may):
     x, d = np.abs(P[:, 0]) * 10, (P[:, 1] - EYE[1]) * 10
     c = np.clip(x, may['x'][0], may['x'][-1])
     mid, w = PchipInterpolator(may['x'], may['cao'])(c), PchipInterpolator(may['x'], may['rong'])(c)
-    return np.exp(-np.abs((d - mid) / (w * 1.25)) ** 2.6) * ss(.11, .22, x) * ss(.61, .50, x) * (P[:, 2] > EYE[2] - .04)
+    return np.exp(-np.abs((d - mid) / (w * 1.25)) ** 2.6) * ss(may['x'][0] - .04, may['x'][0] + .07, x) * ss(may['x'][-1] + .095, may['x'][-1] - .015, x) * (P[:, 2] > EYE[2] - .04)
 
 
 def brows(tree, strips, may):

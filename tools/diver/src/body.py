@@ -139,10 +139,15 @@ def subdivide(m, levels):
     return r
 
 
-def decimate(m, target):
+def decimate(m, target, keep=None):
+    """keep: đỉnh không được gộp, ví dụ mép cổ áo cần tròn đều"""
     o = to_bpy(m)
     mod = o.modifiers.new('d', 'DECIMATE')
     mod.ratio = min(1, target / len(m.tri()[0]))
+    if keep is not None:
+        free = o.vertex_groups.new(name='free')
+        free.add(np.flatnonzero(~keep).tolist(), 1, 'REPLACE')
+        mod.vertex_group, mod.vertex_group_factor = 'free', .1
     r = from_bpy(o)
     drop(o)
     return r
@@ -683,14 +688,14 @@ def finish(name, lows, baked, double=False, flat=()):
     return Part(name, P, N, UV, F, ix, w, img(srgb(color)), img(nm * .5 + .5), orm, double)
 
 
-def lower(hi, target, lip=False):
+def lower(hi, target, lip=False, keep=None, inset=.0035):
     """Giảm lưới -> các bộ (P,N,UV,F,W,extra)."""
-    lo = decimate(hi, target)
+    lo = decimate(hi, target, keep)
     W = transfer(lo.P, Mesh(hi.P, hi.Q, hi.T, W=hi.A['W']))['W']
     ix, uv, f = weld_split(lo)
     out = [(lo.P[ix], lo.normals()[ix], uv, f, W[ix], False)]
     if lip:
-        P, N, UV, F, src = hem_lip(lo)
+        P, N, UV, F, src = hem_lip(lo, inset=inset)
         out.append((P, N, UV, F, W[src], True))
     return out
 

@@ -50,11 +50,17 @@ def make_suit():
         h = h + ss(.4, .8, leg) * (19.0 * folds(m.P, tl, 1.0, .17, 8, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
     waist = ss(.6, .9, 1 - m.A['arm'].max(1)) * ss(.5, .3, x / .3)
     h = h + 15.0 * waist * folds(m.P, y, .14, .06, 18, 35)
+    rim = m.border() & ((m.P - NECK[0]) @ NECK[1] > -.03)                    # mép cổ áo
+    near = ss(.040, .012, m.distance(rim))
+    h = h + near * (2.0 + m.smooth(muscle.sculpt(m.P, n, m.A['W'], 1.3), 5) - m.smooth(muscle.sculpt(m.P, n, m.A['W'], .8), 5))   # da ở đây tạc sâu hơn áo: theo đúng da, không thì xương đòn chọc qua cổ áo
     m.P = m.P + n * (m.smooth(h, 1) * .001)[:, None]
     b = m.border()
+    m.A['co_ao'] = rim * 1.
     m.A['edge'] = m.distance(b)
     m.A['limb'] = m.smooth(m.A['limb'], 80)
     m.P = B.smooth_border(m, 6)
+    tall = (m.P - NECK[0]) @ NECK[1]
+    m.P = m.P + NECK[1] * ((np.median(tall[rim]) - tall) * near ** 2 * rim)[:, None]        # mép cổ nằm gọn trên một mặt phẳng
     return m
 
 

@@ -17,7 +17,7 @@ if [ $mon = gear-pro ]; then
   gioi_byte=1000000 gioi_gpu=25
 else
   nguon=${1:-/tmp/d1.glb}
-  gioi_byte=2200000 gioi_gpu=46
+  gioi_byte=2200000 gioi_gpu=48
 fi
 ra=${2:-$nha/public/assets/diver/$mon.glb}
 tam=$(mktemp -d)
@@ -36,7 +36,7 @@ for muc in 0.9/82 1.0/82 1.1/82 1.1/76 1.2/76 1.3/76; do
       --co-anh fins_pro=1024/1024/512,tank_big=1024/1024/512,tank_twin=1024/1024/512,suit_dry=1024/1024/512
   else
     set -- --chi body,suit,mask,snorkel,fins,belt,tank --sai "$sai,body=0,toc=0,skin=0,hands=0,gloves=0,tank=1.1" \
-      --co-anh body=1024/1152/512,toc=512/512/512,suit=1280/1024/512,shorts=768/512/256,tank=768/512/256,mask_old=512/256/256,mask_old_kinh=512/256/256,mask_kinh=512/256/256
+      --co-anh body=768/1024/384,skin=960/768/256,toc=512/512/512,suit=1280/1024/512,shorts=768/512/256,tank=768/512/256,mask_old=512/256/256,mask_old_kinh=512/256/256,mask_kinh=512/256/256
   fi
   rm -f "$tam/$mon.glb"
   # xuat.py thoát mã 1 vì mức chung của nhân vật là 600 KB; giới hạn riêng xét ngay dưới

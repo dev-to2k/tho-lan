@@ -12,7 +12,7 @@ H.pack(skin,eyes,strips) if hasattr(H,'pack') else B.pack([skin,eyes,strips],[1.
 tree=B.bvh(skin.P,skin.tri()[0]);body=[('skin',skin),('eyes',eyes),('strips',strips)];B.add_ao(body,[tree],9000);print('ao',time.time()-T)
 B.SIZE=int(sys.argv[2]) if len(sys.argv)>2 else 1024
 H.suit.NECK=(np.array([0,-1.,0]),H.suit.NECK[1])
-parts=H.split_head(skin,eyes,strips,B.bake(body,H.paint),7600)
+parts=H.split_head(skin,eyes,strips,7600)
 parts=[p for p in parts if len(p.F)]
 build.build(sys.argv[1],parts,{});print(time.time()-T)
 c=parts[0].P[parts[0].F].mean(1);print('tam giác da đầu',sum((c[:,1]>.62)&(np.arange(len(c))<7000)))
