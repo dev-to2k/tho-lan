@@ -5,7 +5,7 @@ import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
-import { loadCoral, loadSet, REMADE_CORALS } from '../world/reefModels'
+import { hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
 import { buildCells, obstacleFor, solid, swaying, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
@@ -118,7 +118,7 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2, middle: 6, reach: 60 },
+  low: { near: 2, middle: 7, reach: 60 },
   medium: { near: 2.5, middle: 7, reach: 60 },
   high: { near: 2, middle: 8, reach: 80 },
 }
@@ -288,7 +288,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   const roots = { hang, tang_a: stones }
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
-    if (REMADE_CORALS[kind]) return
+    if (hasOwnFar(kind)) return
     addLighterLevel(corals[i], kind, far.scene, 2)
     addLighterLevel(corals[i], kind, lighter.scene, 3)
   })
@@ -315,7 +315,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 3, middle: 40, reach: 90 }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 2.5, middle: 9, reach: 90 }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -341,7 +341,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
       }),
     )
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, random, detail)
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, random, { ...detail, lightShadow: true })
     // mỗi khóm một màu, không để buildCells bốc màu ngẫu nhiên
     coral.forEach(({ items }) => items.forEach((item, k) => (item.color = colonies[k].color)))
     if (quality !== 'low') materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0))

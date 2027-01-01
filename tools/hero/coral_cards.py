@@ -20,10 +20,12 @@ OUT = ASSETS / 'hero/san-ho-canh-xa.glb'
 CELL = 512
 CUTOFF = 0.4
 MARGIN = 1.03
+CAMERA_GAP = 3
 ANGLES = [0, math.pi / 3, math.pi * 2 / 3]
 TOP_HEIGHT = 0.6
 # bản lưới sáng tối theo từng cành, tấm phẳng thì sáng đều: hệ số đo từ ảnh so để độ sáng trung bình bằng nhau
-GAIN = 1.0
+SIDE_GAIN = (1.33, 1.47, 1.47)
+TOP_GAIN = (1.4, 1.55, 1.5)
 
 
 def albedo(image):
@@ -35,11 +37,17 @@ def albedo(image):
     picture, paint, crease = nodes.new('ShaderNodeTexImage'), nodes.new('ShaderNodeVertexColor'), nodes.new('ShaderNodeAmbientOcclusion')
     picture.image = image
     paint.layer_name = 'Color'
-    crease.inputs['Distance'].default_value = 0.06
+    crease.inputs['Distance'].default_value = 0.12
     soft = nodes.new('ShaderNodeMapRange')
-    soft.inputs['To Min'].default_value = 0.55
+    soft.inputs['To Min'].default_value = 0.35
+    # mặt dưới cành ít ánh nước hơn mặt trên: giữ độ tròn của cành trên tấm phẳng
+    shape, tall, under = nodes.new('ShaderNodeNewGeometry'), nodes.new('ShaderNodeSeparateXYZ'), nodes.new('ShaderNodeMapRange')
+    under.inputs['From Min'].default_value = -1
+    under.inputs['To Min'].default_value = 0.3
+    links.new(shape.outputs['Normal'], tall.inputs[0])
+    links.new(tall.outputs['Z'], under.inputs['Value'])
     links.new(crease.outputs['AO'], soft.inputs['Value'])
-    times = [nodes.new('ShaderNodeVectorMath') for _ in range(2)]
+    times = [nodes.new('ShaderNodeVectorMath') for _ in range(4)]
     for node in times:
         node.operation = 'MULTIPLY'
     links.new(picture.outputs['Color'], times[0].inputs[0])
@@ -47,7 +55,16 @@ def albedo(image):
     links.new(times[0].outputs[0], times[1].inputs[0])
     links.new(soft.outputs[0], times[1].inputs[1])
     glow, out = nodes.new('ShaderNodeEmission'), nodes.new('ShaderNodeOutputMaterial')
-    links.new(times[1].outputs[0], glow.inputs['Color'])
+    links.new(times[1].outputs[0], times[2].inputs[0])
+    links.new(under.outputs[0], times[2].inputs[1])
+    # cành phía sau tối dần để tấm phẳng vẫn có lớp trước lớp sau
+    lens, depth = nodes.new('ShaderNodeCameraData'), nodes.new('ShaderNodeMapRange')
+    for name, value in {'From Min': CAMERA_GAP - 0.25, 'From Max': CAMERA_GAP + 0.25, 'To Min': 1, 'To Max': 0.3}.items():
+        depth.inputs[name].default_value = value
+    links.new(lens.outputs['View Z Depth'], depth.inputs['Value'])
+    links.new(times[2].outputs[0], times[3].inputs[0])
+    links.new(depth.outputs[0], times[3].inputs[1])
+    links.new(times[3].outputs[0], glow.inputs['Color'])
     links.new(glow.outputs[0], out.inputs['Surface'])
     return material
 
@@ -87,7 +104,7 @@ def shoot(camera, view, path):
     """view: tâm, trục ngang, trục đứng của ảnh và cạnh ô tính bằng mét"""
     centre, right, up, size = view
     toward = right.cross(up)
-    camera.matrix_world = Matrix.Translation(centre + toward * 3) @ Matrix((right, up, toward)).transposed().to_4x4()
+    camera.matrix_world = Matrix.Translation(centre + toward * CAMERA_GAP) @ Matrix((right, up, toward)).transposed().to_4x4()
     camera.data.ortho_scale = size
     bpy.context.scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
@@ -125,9 +142,9 @@ def bleed(cell):
     return np.dstack([cell[..., :3][tuple(nearest)], cell[..., 3]])
 
 
-def brighten(cell):
+def brighten(cell, gain):
     """Nhân độ sáng trong không gian tuyến tính"""
-    color = np.clip(cell[..., :3], 0, 1) ** 2.2 * GAIN
+    color = np.clip(cell[..., :3], 0, 1) ** 2.2 * gain
     return np.dstack([np.clip(color, 0, 1) ** (1 / 2.2), cell[..., 3]])
 
 
@@ -150,8 +167,8 @@ def build(views, cells, atlas_path, height):
             quad = [corner(index, spot) for spot in outline(cells[index][..., 3])]
             faces += [tuple(quad[k] for k in order[:3]), tuple(quad[k] for k in order[3:])]
     rim = outline(cells[3][..., 3])
-    middle = corner(3, np.mean(rim, 0), 0.03)
-    edge = [corner(3, spot, -0.03) for spot in rim]
+    middle = corner(3, np.mean(rim, 0), 0.015)
+    edge = [corner(3, spot, -0.015) for spot in rim]
     faces += [(middle, edge[i], edge[(i + 1) % 4]) for i in range(4)]
 
     mesh = bpy.data.meshes.new('staghorn_card')
@@ -160,9 +177,14 @@ def build(views, cells, atlas_path, height):
     for loop in mesh.loops:
         layer.data[loop.index].uv = uvs[loop.vertex_index]
     mesh.shade_smooth()
-    # pháp tuyến toả từ gốc như quả cầu, nghiêng lên
+    # pháp tuyến như quả cầu: toả từ gốc, nghiêng lên, và phồng về phía người nhìn ở mỗi mặt tấm đứng
     root = Vector((views[0][0].x, views[0][0].y, 0))
-    mesh.normals_split_custom_set_from_vertices([((p - root) / height + Vector((0, 0, 0.7))).normalized() for p in points])
+    bulge = [Vector() for _ in points]
+    for face in faces[:12]:
+        a, b, c = (points[k] for k in face)
+        for k in face:
+            bulge[k] = (b - a).cross(c - a).normalized() * 0.7
+    mesh.normals_split_custom_set_from_vertices([((p - root) / height + out + Vector((0, 0, 0.25))).normalized() for p, out in zip(points, bulge)])
     obj = bpy.data.objects.new('staghorn_card', mesh)
     bpy.context.scene.collection.objects.link(obj)
     mesh.materials.append(card_material(atlas_path))
@@ -175,7 +197,7 @@ def card_material(path):
     material.use_backface_culling = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
     surface = nodes['Principled BSDF']
-    surface.inputs['Roughness'].default_value = 0.85
+    surface.inputs['Roughness'].default_value = 1
     surface.inputs['Metallic'].default_value = 0
     picture, cut = nodes.new('ShaderNodeTexImage'), nodes.new('ShaderNodeMath')
     picture.image = bpy.data.images.load(str(path))
@@ -209,10 +231,10 @@ def main():
     views.append(view((1, 0, 0), (0, 1, 0), low[2] + (high[2] - low[2]) * TOP_HEIGHT))
     cells = [shoot(camera, v, work / f'{i}.png') for i, v in enumerate(views[:3])]
     # tấm ngang treo lưng chừng nên chỉ chụp phần cành, không chụp đế
-    camera.data.clip_end = 3 + views[3][0].z - 0.1
+    camera.data.clip_end = CAMERA_GAP + views[3][0].z - 0.1
     cells.append(shoot(camera, views[3], work / '3.png'))
 
-    filled = [brighten(bleed(cell)) for cell in cells]
+    filled = [brighten(bleed(cell), gain) for cell, gain in zip(cells, [SIDE_GAIN] * 3 + [TOP_GAIN])]
     atlas = np.concatenate([np.concatenate(filled[:2], 1), np.concatenate(filled[2:], 1)], 0)
     atlas_path = work / 'staghorn_card.webp'
     Image.fromarray((atlas * 255).round().astype('uint8')).save(atlas_path, quality=82, alpha_quality=90, method=6, exact=True)

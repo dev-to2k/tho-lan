@@ -2,10 +2,13 @@ import * as THREE from 'three'
 import { loadModel } from '../engine/assets'
 
 /** Loài san hô đã có model mới do đội mô hình dựng: file và tên node. Chưa có thì lấy env/coral/<loài>.glb */
-export const REMADE_CORALS: Record<string, [string, string] | undefined> = {
+const REMADE_CORALS: Record<string, [string, string] | undefined> = {
   brain_coral: ['hero/san-ho-nao.glb', 'san-ho-nao'],
   table_coral: ['hero/san-ho-ban.glb', 'san_ho_ban'],
 }
+
+/** Loài nào đã mang sẵn bản rất xa trong model thì không cần mượn bản xa chung */
+export const hasOwnFar = (kind: string) => kind === 'staghorn' || REMADE_CORALS[kind] !== undefined
 
 /** Đội mô hình đặt tên _LOD0/1/2, buildCells tìm theo <tên>, <tên>_lod1, <tên>_lod2 */
 export async function loadSet(path: string) {
@@ -14,7 +17,19 @@ export async function loadSet(path: string) {
   return scene
 }
 
+/** San hô cành nhìn xa là mấy tấm ảnh cắt nhau: nhánh vẫn mảnh và tròn mà chỉ tốn 16 tam giác */
+async function loadStaghorn() {
+  const [{ scene }, card] = await Promise.all([loadModel('env/coral/staghorn.glb'), loadModel('hero/san-ho-canh-xa.glb')])
+  const mesh = card.scene.getObjectByName('staghorn_card') as THREE.Mesh
+  // tấm nào cũng có sẵn hai mặt trong lưới, bật DoubleSide là mặt sau tối đen
+  ;(mesh.material as THREE.Material).alphaToCoverage = true
+  mesh.name = 'staghorn_lod2'
+  scene.add(mesh)
+  return scene
+}
+
 export async function loadCoral(kind: string): Promise<THREE.Object3D> {
+  if (kind === 'staghorn') return loadStaghorn()
   const remade = REMADE_CORALS[kind]
   if (!remade) return (await loadModel(`env/coral/${kind}.glb`)).scene
   const [file, node] = remade

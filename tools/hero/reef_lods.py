@@ -23,13 +23,13 @@ def read(obj):
     loops = np.array([t.loops for t in mesh.loop_triangles])
     verts = np.array([v.vertex_index for v in mesh.loops])[loops]
     point = lambda items, size: np.array(items, float).reshape(-1, size)
-    color = mesh.color_attributes[0]
-    color_index = verts if color.domain == 'POINT' else loops
+    color = next(iter(mesh.color_attributes), None)
+    color_index = verts if color and color.domain == 'POINT' else loops
     sway = mesh.attributes.get('_SWAY')
     return {
         'pos': point([obj.matrix_world @ v.co for v in mesh.vertices], 3)[verts],
         'uv': point([d.uv for d in mesh.uv_layers[0].data], 2)[loops],
-        'col': point([d.color for d in color.data], 4)[color_index],
+        'col': point([d.color for d in color.data], 4)[color_index] if color else np.ones((*loops.shape, 4)),
         'nrm': point([n.vector for n in mesh.corner_normals], 3)[loops],
         'sway': point([d.value for d in sway.data], 1)[verts] if sway else np.zeros((*loops.shape, 1)),
     }
@@ -77,10 +77,9 @@ def nearest(source):
     return look
 
 
-def at_uv(part, u, v):
-    """Điểm trên tấm lá ứng với một toạ độ ảnh"""
-    uv, spot = part['uv'], np.array([u, v])
-    a, ab, ac = uv[:, 0], uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+def locate(corners, spot):
+    """Tam giác phẳng chứa điểm (hoặc gần nhất) và trọng số ba góc"""
+    a, ab, ac = corners[:, 0], corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
     det = ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
     det = np.where(abs(det) < 1e-12, 1e-12, det)
     d = spot - a
@@ -89,8 +88,20 @@ def at_uv(part, u, v):
     w = np.stack([1 - wb - wc, wb, wc], 1)
     face = np.argmax(w.min(1))
     w = np.clip(w[face], 0, 1)
-    w /= w.sum()
+    return face, w / w.sum()
+
+
+def at_uv(part, u, v):
+    """Điểm trên tấm lá ứng với một toạ độ ảnh"""
+    spot = np.array([u, v])
+    face, w = locate(part['uv'], spot)
     return {**{k: w @ part[k][face] for k in FIELDS}, 'uv': spot}
+
+
+def from_above(part, spot):
+    """Điểm trên mặt đĩa ứng với một chỗ nhìn từ trên xuống"""
+    face, w = locate(part['pos'][..., :2], spot)
+    return {k: w @ part[k][face] for k in FIELDS}
 
 
 def mesh_of(tris):
@@ -323,6 +334,65 @@ def staghorn_middle(parts):
     return join([decimate(parts[0], 24), mesh_of(tris)])
 
 
+def table_coral(parts):
+    """San hô bàn: đĩa tròn 20 cạnh, hàng nụ ở mép là một vành liền mang hình nụ trắng có sẵn ở rìa ảnh mặt dưới"""
+    sides = 20
+    under, top, stem = parts[:3]
+    points = top['pos'].reshape(-1, 3)[:, :2]
+    centre = (points.min(0) + points.max(0)) / 2
+    angles = np.arange(sides) / sides * math.tau
+    ways = np.stack([np.cos(angles), np.sin(angles)], 1)
+    offset = points - centre
+    around = np.arctan2(offset[:, 1], offset[:, 0])
+    reach = np.linalg.norm(offset, axis=1)
+    radius = np.array([reach[np.cos(around - a) > math.cos(math.pi / sides)].max() for a in angles])
+
+    def circle(part, share, step=1):
+        return [from_above(part, centre + ways[i] * radius[i] * share) for i in range(0, sides, step)]
+
+    def widen(inner, outer):
+        """Nối vòng 10 đỉnh với vòng 20 đỉnh"""
+        tris = []
+        for i in range(10):
+            a, b = inner[i], inner[(i + 1) % 10]
+            left, middle, right = outer[2 * i], outer[2 * i + 1], outer[(2 * i + 2) % sides]
+            tris += [[a, left, middle], [a, middle, b], [b, middle, right]]
+        return tris
+
+    heart, half, rim = from_above(top, centre), circle(top, 0.5, 2), circle(top, 0.985)
+    tris = [[heart, half[i], half[(i + 1) % 10]] for i in range(10)] + widen(half, rim)
+    low_rim = circle(under, 0.985)
+    tris += widen(circle(under, 0.28, 2), low_rim)
+    inner = circle(under, 0.9)
+    for i in range(sides):
+        k = (i + 1) % sides
+        lit = [np.array([*ways[n] * 0.7, 0.7]) for n in (i, k)]
+        tip = [{**low_rim[n], 'pos': rim[n]['pos'] + [*ways[n] * 0.03, 0.018], 'nrm': out, 'col': np.ones(4)} for n, out in zip((i, k), lit)]
+        for edge in (low_rim, rim):  # vành dưới nhìn từ ngoài, vành trên nhìn từ trên
+            foot = [{**edge[n], 'nrm': out, 'uv': inner[n]['uv'], 'col': np.ones(4)} for n, out in zip((i, k), lit)]
+            band = [[foot[0], foot[1], tip[1]], [foot[0], tip[1], tip[0]]]
+            tris += band if edge is low_rim else [list(reversed(tri)) for tri in band]
+    column, _ = tube(stem, rows_of(stem, 0, 0.35, 1), 8, (1.05, 1.05, 1.05), lowest=12)
+    return mesh_of([facing(tri) for tri in tris] + column)
+
+
+def pebble(parts):
+    """Cuội: dáng của tảng đá, mỗi mặt chiếu phẳng theo trục vào một vùng đá sáng đều trong ảnh"""
+    stone = decimate(join(parts), 36)
+    low, size = stone['pos'].min((0, 1)), np.ptp(stone['pos'], axis=(0, 1)).max()
+    for face in range(len(stone['pos'])):
+        a, b, c = stone['pos'][face]
+        out = np.cross(b - a, c - a)
+        axis = int(np.argmax(abs(out)))
+        across, along = ((1, 2), (0, 2), (0, 1))[axis]
+        spot = (stone['pos'][face] - low) / size
+        # lật trục ngang theo phía nhìn để ảnh nổi không bị lộn trong ngoài
+        mirror = (out[axis] < 0) != (axis == 1)
+        u = 1 - spot[:, across] if mirror else spot[:, across]
+        stone['uv'][face] = np.stack([PALE_ROCK[0] + u * PALE_ROCK[2], PALE_ROCK[1] + spot[:, along] * PALE_ROCK[2]], 1)
+    return stone
+
+
 def plate_coral(parts):
     return join([shell(p, 8, 5) for p in parts[:6]] + [decimate(parts[6], 6)])
 
@@ -356,6 +426,8 @@ CRUSTS = {
     'tao_voi_b': leafy_algae,
     'bo_tao': turf_algae,
 }
+# góc dưới trái và bề rộng vùng đá sáng đều trong ảnh tang-ran.glb (màu trung bình đúng bằng cả tảng)
+PALE_ROCK = (0.022, 0.545, 0.095)
 MATS = ('mang_reu_a', 'mang_reu_b', 'mang_reu_c')
 CORALS = {
     'staghorn': staghorn,
@@ -403,6 +475,10 @@ def main():
         source = bpy.data.objects[f'{name}_lod1' if name == 'sea_fan' else name]
         made.append(build(f'{name}_lod3', maker(split(read(source))), '_SWAY' in source.data.attributes))
     made.append(build('staghorn_lod2', staghorn_middle(split(read(bpy.data.objects['staghorn']))), False))
+    load('hero/san-ho-ban.glb')
+    made.append(build('table_coral_lod2', table_coral(split(read(bpy.data.objects['san_ho_ban_LOD0']))), False))
+    load('hero/tang-ran.glb')
+    made.append(build('tang_a_lod3', pebble(split(read(bpy.data.objects['tang_a_LOD0']))), False))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in made:
         obj.select_set(True)

@@ -5,7 +5,7 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
-import { loadCoral, loadSet, REMADE_CORALS } from './reefModels'
+import { hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -45,6 +45,8 @@ export interface Detail {
   middle: number
   reach: number
   shadow?: boolean
+  /** bóng vẽ bằng bản xa nhất: vật có cả trăm cây thì bóng nhòe lẫn vào nhau, không cần dáng kỹ */
+  lightShadow?: boolean
   /** màu nhuộm khi buildCells có truyền tint */
   palette?: THREE.Color[]
 }
@@ -157,7 +159,7 @@ export function buildCells(
   if (!node || matrices.length === 0) return []
   const nodes = [node, root.getObjectByName(`${name}_lod1`), root.getObjectByName(`${name}_lod2`)].filter((n) => n !== undefined)
   const levels = nodes.map((n, i) => instanced(n, matrices.length, prepare, i))
-  const casters = levels.length > 1 ? levels.slice(1) : levels
+  const casters = detail.lightShadow ? levels.slice(-1) : levels.slice(Math.min(1, levels.length - 1))
   const shadows = detail.shadow === false ? [] : casters.map((meshes) => meshes.map(shadowOnly))
   const box = new THREE.Box3()
   levels[0].forEach((mesh) => {
@@ -684,7 +686,7 @@ const thin = <T,>(list: T[], keep: number, random: Random) => list.filter(() => 
 async function loadCorals(far: THREE.Object3D | undefined) {
   const roots = await Promise.all(CORALS.map(({ name }) => loadCoral(name)))
   // model mới đã có sẵn bản rất xa của nó
-  roots.forEach((root, i) => !REMADE_CORALS[CORALS[i].name] && addFarLevel(root, CORALS[i].name, far))
+  roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, CORALS[i].name, far))
   return roots
 }
 
@@ -712,7 +714,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const root = corals[kind]
     if (!root) return
     const matrices = planted.filter((coral) => coral.kind === kind).map((coral) => coral.matrix)
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, random, { ...detail, palette, reach }))
+    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, random, { ...detail, palette, reach, lightShadow: true }))
   })
   const grass = thin(placeGrass(site, random, dens), DENSITY[quality], random)
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
