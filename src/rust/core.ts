@@ -43,6 +43,9 @@ interface Exports {
   add_model(core: number, levels: number, transparent: number, castsShadow: number, x: number, y: number, z: number, radius: number, near: number, middle: number, reach: number): number
   add_part(core: number, model: number, node: number, joints: number, data: number): number
   set_visible(core: number, part: number, visible: number): void
+  add_actor(core: number, animator: number, root: number, firstPart: number, parts: number, clip: number): void
+  actor_rows(core: number): number
+  forget_actors(core: number): void
 }
 
 const LAYOUT = 1
@@ -78,6 +81,8 @@ export interface SchoolInput {
 
 /** Số ô của PreyRow trong rust/src/prey_row.rs */
 const PREY_ROW = 20
+/** Số f32 của ActorRow trong rust/src/actors.rs: chỗ đứng 3, góc xoay 4, độ phóng 3, nhịp, clip, các lưới đang hiện */
+export const ACTOR_ROW = 13
 export const NO_PARENT = 0xffffffff
 export const PATHS = ['translation', 'rotation', 'scale'] as const
 const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
@@ -333,6 +338,21 @@ export class Core {
     this.wasm.set_visible(this.core, part, Number(visible))
   }
 
+  /** Giao con vật cho actorRows: gốc nhánh, lưới đầu và số lưới, clip đang phát */
+  addActor(animator: number, root: number, firstPart: number, parts: number, clip: number) {
+    this.wasm.add_actor(this.core, animator, root, firstPart, parts, clip)
+  }
+
+  /** ACTOR_ROW số mỗi con theo thứ tự addActor, ghi trước khi gọi frame. Lấy lại mỗi khung vì bộ nhớ có thể nở ra */
+  actorRows(count: number) {
+    return new Float32Array(this.wasm.memory.buffer, this.wasm.actor_rows(this.core), count * ACTOR_ROW)
+  }
+
+  /** Bỏ mọi node, lưới addModel và con vật. Bộ clip addRig còn nguyên */
+  forgetActors() {
+    this.wasm.forget_actors(this.core)
+  }
+
   /** Ma trận nhìn từ mặt trời và nửa bề rộng vùng bóng, mét. Chưa gọi thì không có lượt bóng */
   setShadow(matrix: ArrayLike<number>, halfWidth: number) {
     const at = this.wasm.input(this.core)
@@ -341,12 +361,21 @@ export class Core {
 
   /** viewProjection: 16 số xếp theo cột. margin: nới cầu bao khi lọc, mét */
   frame(time: number, dt: number, eye: ArrayLike<number>, viewProjection: ArrayLike<number>, margin: number): FrameView {
+    return this.read(this.run(time, dt, eye, viewProjection, margin))
+  }
+
+  /** Như frame nhưng chỉ trả địa chỉ vùng FRAME, cho bên tự đọc bộ nhớ */
+  run(time: number, dt: number, eye: ArrayLike<number>, viewProjection: ArrayLike<number>, margin: number) {
     const at = this.wasm.input(this.core)
     new Float64Array(this.wasm.memory.buffer, at, 5).set([time, dt, eye[0], eye[1], eye[2]])
     const view = new Float32Array(this.wasm.memory.buffer, at + 40, 17)
     view.set(viewProjection)
     view[16] = margin
-    return this.read(this.wasm.frame(this.core))
+    return this.wasm.frame(this.core)
+  }
+
+  get memory() {
+    return this.wasm.memory
   }
 
   private read(at: number): FrameView {

@@ -7,6 +7,7 @@ import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
 import type { Quality, SpeciesId, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
+import { guaranteedKg, spawnCount } from '../game/spawnCount'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
@@ -36,9 +37,6 @@ const DENS: DenSpot[] = [
   { x: 17, z: 34, yaw: Math.PI + 0.9 },
   { x: -7.5, z: 38, yaw: Math.PI - 0.2 },
 ]
-
-// species.json: countPerDive của tôm hùm xanh ở zone_wall
-const WALL_LOBSTER_COUNT = 6
 
 /** Phần tôm nằm trong hang, số còn lại rải ra ngoài */
 const DEN_SHARE = 0.4
@@ -99,7 +97,7 @@ export class World {
     this.ground = createGround(this.site, quality)
   }
 
-  static async create(zone: ZoneId, quality: Quality) {
+  static async create(zone: ZoneId, quality: Quality, renderer: THREE.WebGLRenderer) {
     const rust = await openRust(zone)
     const world = new World(zone, quality, rust?.site ?? createSite(zone))
     setWaterZone(zone)
@@ -135,7 +133,7 @@ export class World {
     world.turtle = createTurtle(world.site, zone, quality, world.obstacles)
     world.seabed.add(world.turtle.group)
     forgetReefModels()
-    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
+    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles, { renderer, group: world.group })
     world.bubbles.source = world.rust?.bubbles ?? null
     world.sandPuff.source = world.rust?.sand ?? null
     return world
@@ -143,13 +141,15 @@ export class World {
 
   /** Nhận nguyên đàn con vật đang sống từ cảnh cũ */
   adopt(old: World) {
+    old.rust?.view?.releaseCreatures()
     this.creatures = old.creatures
     this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.rust?.view?.takeCreatures(this.creatures)
   }
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, (cells) => this.reef?.gather(cells))
     this.terrain!.addMounds(this.props.mounds)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
@@ -171,9 +171,11 @@ export class World {
     this.creatures = creatures
     lastSpots.set(this.zone, creatures.map(({ prey }) => ({ ...prey.home, yaw: prey.yaw })))
     this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.rust?.view?.takeCreatures(this.creatures)
   }
 
   private clearCatch() {
+    this.rust?.view?.releaseCreatures()
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
@@ -191,13 +193,13 @@ export class World {
   private async createCatch() {
     const { height } = this.ground
     if (this.zone === 'zone_fjord') {
-      const spots = this.scatter('king_crab', FJORD.king_crab.count, [])
-      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality)
+      const spots = this.scatter('king_crab', spawnCount('zone_fjord', 'king_crab'), [])
+      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality, guaranteedKg('zone_fjord', 'king_crab'))
     }
     if (this.zone === 'zone_wall') {
       const facingOut = (spot: Placement) => ({ ...spot, yaw: openYaw(this.site, spot) })
-      const greenSpots = this.placeLobsters('green_lobster', WALL_LOBSTER_COUNT, WALL_LOBSTER_SPOTS, facingOut)
-      const ornateSpots = this.placeLobsters('ornate_lobster', SPECIES.ornate_lobster.count, WALL_ORNATE_SPOTS, facingOut, greenSpots)
+      const greenSpots = this.placeLobsters('green_lobster', spawnCount('zone_wall', 'green_lobster'), WALL_LOBSTER_SPOTS, facingOut)
+      const ornateSpots = this.placeLobsters('ornate_lobster', spawnCount('zone_wall', 'ornate_lobster'), WALL_ORNATE_SPOTS, facingOut, greenSpots)
       const [greens, ornates] = await Promise.all([
         createCreatures('green_lobster', SPECIES.green_lobster, greenSpots, height, this.quality),
         createCreatures('ornate_lobster', SPECIES.ornate_lobster, ornateSpots, height, this.quality),
@@ -206,13 +208,16 @@ export class World {
     }
     // tôm trong hang nằm sát miệng, râu chìa ra chỗ có nắng
     const atMouth = ({ x, z, yaw }: Placement) => ({ x: x + Math.sin(yaw) * 0.18, z: z + Math.cos(yaw) * 0.18, yaw })
-    const lobsterSpots = this.placeLobsters('green_lobster', SPECIES.green_lobster.count, DENS, atMouth)
     const wading = isWading()
+    // hai lượt tập ở bãi cạn theo poc.json
+    const lobsterCount = wading ? SPECIES.green_lobster.count : spawnCount('zone_reef', 'green_lobster')
+    const shellCount = wading ? SPECIES.top_shell.count + 1 : spawnCount('zone_reef', 'top_shell')
+    const lobsterSpots = this.placeLobsters('green_lobster', lobsterCount, DENS, atMouth)
     // wadeNests bỏ hai ổ, thêm một ổ ngay trước mặt
-    const nests = this.scatter('top_shell', SPECIES.top_shell.count + Number(wading), lobsterSpots)
+    const nests = this.scatter('top_shell', shellCount, lobsterSpots)
     const shellSpots = wading ? wadeNests(nests) : nests
     // hai lượt tập chỉ nhặt ốc tay không, chưa gặp ghẹ kẹp
-    const crabSpots = wading ? [] : this.scatter('blue_crab', SPECIES.blue_crab.count, [...lobsterSpots, ...shellSpots])
+    const crabSpots = wading ? [] : this.scatter('blue_crab', spawnCount('zone_reef', 'blue_crab'), [...lobsterSpots, ...shellSpots])
     const [lobsters, shells, crabs] = await Promise.all([
       createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height, this.quality),
       createCreatures('top_shell', SPECIES.top_shell, shellSpots, height, this.quality),
@@ -296,6 +301,7 @@ export class World {
 
   dispose() {
     this.spawnTurn++
+    this.rust?.view?.dispose()
     freeMemory(this.group)
     this.textures.forEach((texture) => texture.dispose())
   }

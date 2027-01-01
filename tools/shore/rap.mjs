@@ -9,7 +9,7 @@ import sharp from 'sharp'
 
 const [out, blockout, dir, layoutPath] = process.argv.slice(2)
 const isPhone = process.env.DIEN_THOAI === '1'
-const FAR_ON_PHONE = /^(nha_|choi_tu|ghenh_da|bo_ke|bai_cat|doi|cot_dien|tiem_do|gian_|thung_chai|vai_nha|vai_xom|vai_mai_bat2|vai_phu_thuyen|cau_go|cay)/
+const FAR_ON_PHONE = /^(nha_|choi_tu|ghenh_da|bo_ke|bai_cat|doi|cot_dien|tiem_do|vua_ngan|quay_ca_phe|gian_|thung_chai|vai_nha|vai_xom|vai_mai_bat2|vai_phu_thuyen|cau_go|cay)/
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
 const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
 const document = await io.read(blockout)
@@ -109,11 +109,11 @@ for (const name of ['can_kim']) {
   if (!node) continue
   node.addChild(document.createNode(`${name}_luoi`).setMesh(node.getMesh())).setMesh(null)
 }
-// Vật liệu chung (ch_*) mỗi file mang một bản nén khác nhau: gom về bản nét nhất
+// Vật liệu chung (ch_*, vua_*) mỗi file mang một bản nén khác nhau: gom về bản nét nhất
 const shared = {}
 const sharpness = (material) => material.getBaseColorTexture()?.getImage().length ?? 0
-const nameOf = (material) => material.getName().replace(/\.\d+$/, '')
-for (const material of root.listMaterials().filter((item) => /^(ch_|vai_phu)/.test(item.getName()))) {
+const nameOf = (material) => `${material.getName().replace(/\.\d+$/, '')} ${material.getDoubleSided()}`
+for (const material of root.listMaterials().filter((item) => /^(ch_|vai_phu|vua_)/.test(item.getName()))) {
   const best = shared[nameOf(material)]
   if (!best || sharpness(material) > sharpness(best)) shared[nameOf(material)] = material
 }
@@ -121,6 +121,12 @@ for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitive
   const material = primitive.getMaterial()
   const best = material && shared[nameOf(material)]
   if (best) primitive.setMaterial(best)
+}
+// Gỗ bạc, giấy và vách kè cháy trắng khi nắng sáng chiếu thẳng: hạ độ sáng cho giống ngoài đời
+const DIM = { bang_viec: 0.6, bang_giay: 0.62, ch_go: 0.82, ke_tuong: 0.7 }
+for (const material of root.listMaterials()) {
+  const dim = DIM[material.getName().replace(/\.\d+$/, '')]
+  if (dim) material.setBaseColorFactor([dim, dim, dim, 1])
 }
 // Màu đỉnh chỉ là bóng khuất: 32 bậc là đủ mịn và nén chặt hơn hẳn
 for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -136,11 +142,11 @@ for (const node of scene.listChildren().filter((item) => NO_SHADE.test(item.getN
 await document.transform(dedup(), instance({ min: 3 }), prune({ keepLeaves: true }), weld(), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 8 }), unpartition())
 // Cạnh ảnh chẵn bội số 4 cho bước thu ảnh điện thoại, tối đa 1024 trừ mặt sàn kè, bạt sọc và núi nhìn gần
 const KEEP_BIG = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen/
-const NEAR_ON_PHONE = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen|can_/
+const NEAR_ON_PHONE = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen|can_|bang_giay/
 function sideLimit(owner, isRoughness) {
   const isNear = NEAR_ON_PHONE.test(owner)
-  // ảnh núi dài gấp bốn lần rộng: cao 512 thì bước thu ảnh không chia đôi nữa
-  if (isPhone && /nui_xa/.test(owner)) return 2368
+  // ảnh núi dài gấp tám lần rộng, cao 512 nên bước thu ảnh không chia đôi nữa
+  if (isPhone && /nui_xa/.test(owner)) return 4096
   if (isPhone && isRoughness) return isNear ? 512 : 256
   if (isPhone) return isNear ? 1024 : 512
   return KEEP_BIG.test(owner) ? 4096 : 1024
