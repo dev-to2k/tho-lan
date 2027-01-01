@@ -3,7 +3,7 @@
 import { GLSL3 } from './materials.js';
 import { CHUNKS, MESH_FS_SOURCE, MESH_VS_SOURCE, SHADOW_FS, SHADOW_VS, resolveChunks } from '../src/shaders/mesh.js';
 
-export const MAX_SPOTS = 2;
+export const MAX_SPOTS = 4, MAX_POINTS = 4;
 
 // Chất liệu bề mặt; game chỉnh độ bóng ngay sau mốc này.
 const PHYSICAL = /* glsl */ `
@@ -47,6 +47,13 @@ const LIGHTS_BEGIN = /* glsl */ `
     getSpotLightInfo( spotLight, geometryPosition, directLight );
     if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, material.specularColor, f0, alphaR);
   }
+  #ifdef POINT_LIGHTS
+  for (int i = 0; i < uPointCount; i++) {
+    PointLight pointLight = PointLight(uPointPos[i].xyz, uPointColor[i].rgb, uPointPos[i].w, uPointColor[i].w);
+    getPointLightInfo( pointLight, geometryPosition, directLight );
+    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, material.specularColor, f0, alphaR);
+  }
+  #endif
   reflectedLight.directSpecular *= 1.0 + f0 * (1.0 / (dfg.x + dfg.y) - 1.0); // bù phần sáng dội nhiều lần trên mặt nhám
   vec3 irradiance = skyLight(N) * 3.14159265 + fillLight(N, 1.0);
   vec3 R = normalize(mix(reflect(-eyeDir, N), N, alphaR * alphaR));
@@ -55,10 +62,14 @@ const LIGHTS_BEGIN = /* glsl */ `
   vec3 radiance = skyLight(R) + fillLight(R, inversesqrt(max(mix(R.y * R.y, 1.0, blur * blur), 1e-4))) * 0.31830989;`;
 
 const LIGHTS_END = /* glsl */ `
+  #ifdef LAMBERT
+  reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * ao;
+  #else
   vec3 shineBare = skyShine(material.specularColor, dfg); // phần không phải kim loại
   float aoShine = clamp(pow(ndv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
   reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * (1.0 - shineBare) * crevice(ao, diffuse);
-  reflectedLight.indirectSpecular += radiance * mix(shineBare, skyShine(diffuseColor.rgb, dfg), metalnessFactor) * crevice(aoShine, f0);`;
+  reflectedLight.indirectSpecular += radiance * mix(shineBare, skyShine(diffuseColor.rgb, dfg), metalnessFactor) * crevice(aoShine, f0);
+  #endif`;
 
 /** Chỉ có những mốc game đang dùng. */
 export const ShaderChunk = { lights_physical_fragment: PHYSICAL, lights_fragment_begin: LIGHTS_BEGIN, lights_fragment_end: LIGHTS_END };
@@ -80,6 +91,8 @@ uniform vec3 uFill[4]; // tổng đèn nền (Ambient, Hemisphere): phần đề
 uniform int uSpotCount;
 uniform vec3 uSpotPos[${MAX_SPOTS}], uSpotDir[${MAX_SPOTS}], uSpotColor[${MAX_SPOTS}];
 uniform vec4 uSpotCone[${MAX_SPOTS}]; // cos mép trong, cos mép ngoài, tầm chiếu, độ tắt
+uniform int uPointCount;
+uniform vec4 uPointPos[${MAX_POINTS}], uPointColor[${MAX_POINTS}]; // số thứ tư: tầm chiếu, độ tắt
 uniform vec2 uNormalScale;
 uniform sampler2D uAoMap;
 in vec3 vWorld;
@@ -96,13 +109,22 @@ struct DirectionalLight { vec3 direction; vec3 color; };
 // Như three: vị trí và hướng của đèn nằm trong hệ tọa độ của mắt
 struct SpotLight { vec3 position; vec3 direction; vec3 color; vec4 cone; };
 void getDirectionalLightInfo(DirectionalLight l, out IncidentLight o) { o = IncidentLight(l.color, l.direction, true); }
+struct PointLight { vec3 position; vec3 color; float distance; float decay; };
+float fadeOut(float d, float reach, float decay) {
+  float window = reach > 0.0 ? clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0) : 1.0;
+  return window * window / max(pow(d, decay), 0.01);
+}
+void getPointLightInfo(PointLight l, vec3 viewPosition, out IncidentLight o) {
+  vec3 v = l.position - viewPosition;
+  float d = length(v), power = fadeOut(d, l.distance, l.decay);
+  o = IncidentLight(l.color * power, v / max(d, 1e-4), power > 0.0);
+}
 void getSpotLightInfo(SpotLight l, vec3 viewPosition, out IncidentLight o) {
   vec3 v = l.position - viewPosition;
   float d = length(v);
   v /= max(d, 1e-4);
   float cone = smoothstep(l.cone.y, l.cone.x, dot(v, l.direction));
-  float window = l.cone.z > 0.0 ? clamp(1.0 - pow(d / l.cone.z, 4.0), 0.0, 1.0) : 1.0;
-  float power = cone * window * window / max(pow(d, l.cone.w), 0.01);
+  float power = cone * fadeOut(d, l.cone.z, l.cone.w);
   o = IncidentLight(l.color * power, v, power > 0.0);
 }
 vec3 BRDF_Lambert(vec3 color) { return color * 0.31830989; }
@@ -136,10 +158,14 @@ void addLight(inout ReflectedLight o, IncidentLight l, float amount, vec3 n, vec
   float ndl = dot(n, l.direction);
   if (ndl <= 0.0) return;
   vec3 h = normalize(l.direction + v), light = l.color * amount;
+  #ifdef LAMBERT
+  o.directDiffuse += light * ndl * diffuse * 0.31830989;
+  #else
   float edge = pow(1.0 - max(dot(v, h), 0.0), 5.0);
   vec3 f = f0 + (1.0 - f0) * edge;
   o.directDiffuse += light * ndl * diffuse * 0.31830989 * (1.0 - bare - (1.0 - bare) * edge); // phần đã phản xạ thì không vào lớp màu
   o.directSpecular += light * f * specularGGX(ndl, ndv, max(dot(n, h), 0.0), a);
+  #endif
 }
 `;
 

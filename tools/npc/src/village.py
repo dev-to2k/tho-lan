@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 import body as B
 import garments as G
 import head as H
@@ -65,8 +66,26 @@ def whole_skin(c):
 def make_skin(c):
     skin = dict(head=whole_skin(c) if bare(c) else H.make_head(c), eyes=H.make_eyes(), tail=H.tied_hair(c), strips=H.hair_strips(c), feet=H.make_feet(c))
     if not bare(c):
-        skin |= {'hand_' + s: m for s, m in zip('lr', H.make_hands(c))}
+        skin |= {'hand_' + s: m for s, m in zip('lr', bare_shoulders() if sleeveless(c) else H.make_hands(c))}
     return {k: m for k, m in skin.items() if m is not None}
+
+
+def sleeveless(c):
+    return c.TOP['sleeve'] <= 0 and not bare(c)
+
+
+def bare_shoulders():
+    """Áo ba lỗ: da tay lấy lên tận đầu vai và hõm nách."""
+    return [H.region((B.W_ARM[s][B.BF].mean(1) > .12) & (H.CEN[:, 0] * sg > 0)) for s, sg in (('l', 1), ('r', -1))]
+
+
+def cut_sleeves(top):
+    """Bỏ hẳn hai mảnh tay áo (mảnh số 3, 4 của rập) rồi vuốt tròn mép lỗ nách."""
+    keep = top.part < 3
+    less = top.take(np.flatnonzero(keep))
+    less.part, less.sheet, less.cut, less.pat = top.part[keep], top.sheet, top.cut, top.pat[keep]
+    less.P = B.smooth_border(less, 25)
+    return less
 
 
 def paint_skin(c, name, p, n, at):
@@ -98,14 +117,41 @@ def unfolded(o):
     return m
 
 
+def shaded(shirt, P, N):
+    """1 chỗ da có áo che ngay phía ngoài (bắn tia theo pháp tuyến), 0 chỗ hở."""
+    tree = B.bvh(shirt.P, shirt.tri()[0])
+    return np.array([tree.ray_cast((p - n * .006).tolist(), n.tolist(), .05)[0] is not None for p, n in zip(P, N)], float)
+
+
 def tucked(c, low):
-    """Da nằm dưới áo lùi vào 15 mm để không đâm qua lưới áo đã giảm."""
+    """Da nằm dưới áo lùi vào 15 đến 37 mm, khuất sâu thì bỏ, để không đâm qua lưới áo đã giảm."""
     P, N, *rest = low
     sleeve = np.where(P[:, 0] > 0, H.arm_t(P, 'l'), H.arm_t(P, 'r'))
     on_arm = (np.abs(P[:, 0]) > B.J['upperarm_l'][0]) & (P[:, 1] > B.J['shin_l'][1])
-    under = np.where(on_arm, ss(-.04, -.12, sleeve - c.TOP['sleeve']), ss(-.003, -.016, H.neckline(P, c.TOP)))
+    by_arm = on_arm | sleeveless(c) & (np.abs(P[:, 0]) > .09)
+    hide = shaded(c.SHIRT, P, N) if sleeveless(c) else ss(-.04, -.12, sleeve - c.TOP['sleeve'])
+    under = np.where(by_arm, hide, ss(-.003, -.016, H.neckline(P, c.TOP)))
     body = (P[:, 1] > B.J['shin_l'][1]) & (on_arm | (P[:, 1] < B.J['head'][1] - .02))
-    return (P - N * (.015 * under * body)[:, None], N, *rest)
+    UV, F, *more = rest
+    deep = body & ~by_arm & (H.neckline(P, c.TOP) < -.030)                  # khuất hẳn dưới áo thì bỏ, khỏi lo đâm qua
+    sink = .015 * under + .022 * ss(-.020, -.045, H.neckline(P, c.TOP)) * ~by_arm      # càng xa mép cổ càng lùi sâu, vì tam giác ở đây dài
+    return (P - N * (sink * body)[:, None], N, UV, F[~deep[F].all(1)], *more)
+
+
+def hug(top, trousers, gap=.014):
+    """Ép vạt áo dưới eo về sát quần. Vạt đi theo xương đùi, nên phồng xa quần bao nhiêu thì lúc ngồi vểnh lên khỏi đùi bấy nhiêu."""
+    near = cKDTree(trousers.P).query(top.P, k=12)[1]
+    out = trousers.normals()[near].mean(1) * [1, 0, 1]
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+    far = ((top.P - trousers.P[near].mean(1)) * out).sum(1) - gap
+    pull = -out * (np.maximum(far, 0) * ss(.06, -.07, top.P[:, 1]))[:, None]
+    top.P = top.P + top.smooth(pull, 25)
+
+
+def lit_neck(c, top):
+    """Mép cổ áo nằm dưới lá cổ bị bóng khe làm đen, mà mặt trong của nó lại lộ ra ở cổ: nâng sáng dải này."""
+    near = ss(-.055, -.035, H.neckline(top.A['hung'], c.TOP))
+    top.A['ao'] = np.maximum(top.A['ao'], (.72 * near).reshape(top.A['ao'].shape))
 
 
 def lower_skin(c, skin, tris, hidden, head):
@@ -201,8 +247,14 @@ def printed_cloth(cfg):
 
 def one(c, wear):
     """-> [Part] duy nhất, tên 'all'. wear là kết quả garments.dress(c)."""
+    if sleeveless(c):
+        c.SHIRT = wear['top'] = cut_sleeves(wear['top'])
     skin = make_skin(c)
     head, hats = skin['head'], headwear.make(c, skin['head'])
+    if 'collar' in wear:
+        lit_neck(c, wear['top'])
+    if 'top' in wear and 'apron' not in wear:
+        hug(wear['top'], wear['trousers'])
     pieces, tris, kind = skin | wear | hats, {**TRIS, **getattr(c, 'TRIS', {})}, G.kind
     B.add_ao(list((skin | hats).items()), [B.bvh(m.P, m.tri()[0]) for k, m in pieces.items() if k not in ('eyes', 'strips')])
     if bare(c):

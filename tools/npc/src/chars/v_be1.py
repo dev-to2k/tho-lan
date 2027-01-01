@@ -18,7 +18,7 @@ BROW = dict(color='2a1c15', width=.75, strength=.62, lift=.010)
 ATLAS = 1
 TOP = dict(sleeve=.78, hem=-.10, v=(.035, .030), neck=.060, ease=1.26, box=1.20, hip=1.22, armhole=.105, drop=.010, slit=-.10, bicep=.28, cuff=.27, stiff=.06, crease=.07, h=.015,
            color='cbc8bb', faded='e0dccb', fade=.3, salt=.1, dirt=.35, button='efe9da', gap=.055, thread=.0015, pockets=[(.060, .10, .032, .036, 0)])
-WEAR = dict(shoes=dict(kind='nhua', sole=.012, top='a86a72', side='874f58', strap='c0808a'))
+WEAR = dict(collar=dict(stand=.012, fall=.030, point=.008, **{'from': .02}), shoes=dict(kind='nhua', sole=.012, top='a86a72', side='874f58', strap='c0808a'))
 TROUSERS = dict(hem=-.50, leg=.28, ease=1.16, stiff=.05, crease=.07, h=.015, color='323c4f', faded='7f8797', fade=.5, mud=.35)
 MOTION = dict(stoop=0, sway=1.2, energy=1.4)
 CLIPS = ('play', 'stand', 'talk', 'walk', 'run')
