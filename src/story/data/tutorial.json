@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "note": "Năm phút đầu. Câu nhắc hiện một lần một câu, ở giữa dưới màn hình. Thời gian targetSec tính từ lúc có điều khiển, chỉ để đo khi kiểm thử, không ép người chơi. Không khóa điều khiển ở bước nào. Người chơi làm trước thì bước đó tự xong.",
+  "rules": {
+    "repeatAfterSec": 20,
+    "stopAfterSuccess": 2,
+    "lowAirHintsInterrupt": true,
+    "firstDive": {
+      "eggBearing": false
+    }
+  },
+  "steps": [
+    {
+      "id": "look",
+      "showWhen": "có điều khiển",
+      "doneWhen": "xoay góc nhìn từ 30 độ",
+      "hint": "Rê chuột để nhìn",
+      "hintTouch": "Vuốt bên phải để nhìn",
+      "voice": "Thở cho đều. Bơi từ từ thôi.",
+      "targetSec": 5
+    },
+    {
+      "id": "swim",
+      "showWhen": "xong look",
+      "doneWhen": "bơi được 4 m",
+      "hint": "W A S D để bơi theo hướng nhìn",
+      "hintTouch": "Cần gạt bên trái để bơi",
+      "targetSec": 12
+    },
+    {
+      "id": "dive",
+      "showWhen": "xong swim và độ sâu dưới 1 m",
+      "doneWhen": "độ sâu từ 2 m",
+      "hint": "Giữ C để lặn xuống",
+      "hintTouch": "Giữ nút Lặn",
+      "targetSec": 20
+    },
+    {
+      "id": "pickup",
+      "showWhen": "có top_shell trong 8 m",
+      "doneWhen": "nhặt được top_shell đầu tiên",
+      "hint": "Giữ E: nhặt ổ ốc hương",
+      "hintTouch": "Giữ nút Bắt",
+      "voice": "Ổ ốc trên cát kìa con.",
+      "targetSec": 45
+    },
+    {
+      "id": "breathe",
+      "showWhen": "hơi lần đầu còn 50%",
+      "doneWhen": "air đầy lại ở mặt nước",
+      "hint": "Giữ Space để ngoi lên thở",
+      "hintTouch": "Giữ nút Nổi",
+      "voice": "Hết hơi thì ngoi lên. Ốc nó không chạy đâu.",
+      "targetSec": 60
+    },
+    {
+      "id": "find_lobster",
+      "showWhen": "xong breathe hoặc đã nhặt 2 ổ ốc",
+      "doneWhen": "có green_lobster trong 6 m",
+      "hint": "Tìm hang có râu thò ra",
+      "voice": "Thấy râu thò ra cửa hang là có tôm.",
+      "targetSec": 75
+    },
+    {
+      "id": "sneak",
+      "showWhen": "cách green_lobster dưới 6 m",
+      "doneWhen": "trong 1,8 m mà tôm chưa chạy",
+      "hint": "Giữ chuột phải để áp sát",
+      "hintTouch": "Đẩy cần gạt nhẹ để áp sát",
+      "voice": "Nhẹ thôi. Ào ào là nó chạy.",
+      "targetSec": 90
+    },
+    {
+      "id": "lure",
+      "showWhen": "trong 1,8 m và tôm còn trong hang",
+      "doneWhen": "chọc trúng 2 lần",
+      "hint": "Q: chọc que 2 lần",
+      "hintTouch": "Nút Chọc que 2 lần",
+      "voice": "Chọc hai cái cho nó bò ra.",
+      "targetSec": 100
+    },
+    {
+      "id": "grab",
+      "showWhen": "tôm ở trạng thái LURED",
+      "doneWhen": "bắt được green_lobster không damaged",
+      "hint": "Lên trên lưng nó rồi giữ E",
+      "hintTouch": "Lên trên lưng nó rồi giữ nút Bắt",
+      "voice": "Rồi, bắt từ trên lưng!",
+      "targetSec": 120
+    },
+    {
+      "id": "surface",
+      "showWhen": "đã có tôm, hoặc ca còn 60 giây, hoặc túi đầy",
+      "doneWhen": "giữ E ở thuyền",
+      "hint": "Nổi lên và về thuyền theo la bàn",
+      "hintTouch": "Nổi lên và về thuyền theo la bàn",
+      "voice": "Được rồi, về thuyền đi con.",
+      "targetSec": 240
+    },
+    {
+      "id": "sell",
+      "showWhen": "vào SHORE với hàng trong hold",
+      "doneWhen": "bán xong",
+      "hint": "Bán hàng cho chị Ngân",
+      "targetSec": 270
+    },
+    {
+      "id": "buy",
+      "showWhen": "đủ tiền mua fins_basic",
+      "doneWhen": "mua fins_basic hoặc bấm Ngày mới",
+      "hint": "Chân vịt thường: bơi nhanh hơn 36%",
+      "targetSec": 285
+    },
+    {
+      "id": "next_day",
+      "showWhen": "xong sell",
+      "doneWhen": "bấm Ngày mới",
+      "hint": "Ngày mới: giá đổi, tôm lại về hang",
+      "targetSec": 300
+    }
+  ],
+  "failHints": [
+    {
+      "when": "tôm chạy vì bơi từ 1 m/s trở lên trong tầm cảm nhận",
+      "hint": "Bơi nhanh quá, áp sát nhẹ thôi"
+    },
+    {
+      "when": "tôm chạy vì người chơi thấp hơn tôm lúc bắt",
+      "hint": "Thấp quá, phải ở trên lưng nó"
+    },
+    {
+      "when": "bắt khi tôm còn trong hang",
+      "hint": "Gãy râu, còn nửa giá. Lần sau dụ nó ra trước"
+    },
+    {
+      "when": "LURED hết giờ",
+      "hint": "Chậm quá, nó về hang rồi. Chọc lại 2 lần"
+    },
+    {
+      "when": "cua kẹp",
+      "hint": "Bị kẹp! Vòng ra sau lưng nó"
+    },
+    {
+      "when": "ngất",
+      "hint": "Ngất: mất nửa tiền hàng. Hơi còn một phần ba thì quay lên"
+    }
+  ]
+}
