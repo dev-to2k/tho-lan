@@ -4,7 +4,8 @@ import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
 import type { Motion } from '../world/motion'
 import type { ParticleSource } from '../world/particles'
-import { detailScale, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
+import { CAPACITY, createFadeMesh } from '../world/crossfade'
+import { detailScale, needsFade, SWAY_MARGIN, trianglesOf, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
 import type { ZoneId } from '../game/types'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
@@ -27,6 +28,10 @@ export interface Stage {
   group: THREE.Object3D
 }
 
+/** Bốn số phụ của mỗi bản sao: màu riêng, nhịp bơi, hoặc màu kèm độ tan của cây đang đổi mức */
+type Extra = 'color' | 'swim' | 'fade'
+const ATTRIBUTE = { color: undefined, swim: 'aSwim', fade: 'aFade' }
+
 /** Chỗ nhận instance của một mức chi tiết */
 interface Target {
   meshes: THREE.InstancedMesh[]
@@ -37,14 +42,15 @@ interface Target {
 const buffer = (count: number, size: number) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage)
 
 /** Các mesh con cùng một mức dùng chung bộ đệm, chỉ gửi lên card một lần */
-function createTarget(meshes: THREE.InstancedMesh[], capacity: number, extraName: 'color' | 'swim' | null): Target {
+function createTarget(meshes: THREE.InstancedMesh[], capacity: number, extraName: Extra | null): Target {
   const matrix = buffer(capacity, 16)
   const extra = extraName && buffer(capacity, 4)
+  const attribute = extraName && ATTRIBUTE[extraName]
   for (const mesh of meshes) {
     mesh.instanceMatrix = matrix
     mesh.count = 0
-    if (extra && extraName === 'color') mesh.instanceColor = extra
-    if (extra && extraName === 'swim') mesh.geometry.setAttribute('aSwim', extra)
+    if (extra && extraName !== 'swim') mesh.instanceColor = extra
+    if (extra && attribute) mesh.geometry.setAttribute(attribute, extra)
   }
   return { meshes, matrix, extra }
 }
@@ -105,7 +111,7 @@ export type RustCore = Awaited<ReturnType<typeof openCore>>
 interface Batch {
   batch: number
   levels: THREE.InstancedMesh[][]
-  extra?: 'color' | 'swim'
+  extra?: Extra
   shadowOnly?: boolean
   capacity: number
 }
@@ -117,11 +123,17 @@ function createCopier(core: Core, batches: Batch[]) {
     levels.forEach((meshes, level) => targets.set(batch * 4 + level, createTarget(meshes, capacity, extra)))
   }
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
+  // khung đầu vẽ một cây cỡ 0 để dịch shader tan dần lúc còn màn hình tải
+  const unseen = batches.flatMap(({ levels, extra }) => (extra === 'fade' ? levels.flat() : []))
   return (time: number, dt: number, camera: THREE.Vector3) => {
     const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
     for (const mesh of all) {
       mesh.count = 0
       mesh.visible = false // three.js vẫn tốn công cho mesh rỗng
+    }
+    for (const mesh of unseen.splice(0)) {
+      mesh.count = 1
+      mesh.visible = true
     }
     for (let at = 0; at < draws.length; at += 8) {
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
@@ -134,8 +146,8 @@ async function openView(core: Core, batches: Batch[], { renderer, group }: Stage
   if (!globalThis.OWN_ENGINE) return null
   const { OwnEngineView } = await import('./ownEngine')
   // game chỉ tạo màu riêng ở khung đầu tiên, còn engine hỏi ngay lúc này để chọn shader; số thật nó đọc từ Rust
-  for (const { levels, extra } of batches) if (extra === 'color') levels.flat().forEach((mesh) => (mesh.instanceColor ??= buffer(1, 4)))
-  const still = batches.map(({ batch, levels, extra, shadowOnly }) => ({ batch, levels, shadowOnly, extra: extra === 'swim' ? 'aSwim' : undefined }))
+  for (const { levels, extra } of batches) if (extra && extra !== 'swim') levels.flat().forEach((mesh) => (mesh.instanceColor ??= buffer(1, 4)))
+  const still = batches.map(({ batch, levels, extra, shadowOnly }) => ({ batch, levels, shadowOnly, extra: extra && ATTRIBUTE[extra] }))
   return new OwnEngineView(renderer, group, core, still)
 }
 
@@ -148,6 +160,12 @@ export async function driveWithRust({ core, site }: RustCore, cells: Cell[], sch
     const batch = core.addBatch(cell.levels.length, packItems(cell.items))
     scenery.push(batch)
     batches.push({ batch, levels: cell.levels, extra: cell.items[0].color ? 'color' : undefined, capacity: cell.items.length })
+    const isFading = needsFade(cell)
+    const fades = core.smoothBatch(batch, SWAY_MARGIN, isFading)
+    if (isFading) {
+      const levels = cell.levels.map((meshes) => meshes.map((mesh) => createFadeMesh(mesh, buffer(CAPACITY, 4))))
+      batches.push({ batch: fades, levels, extra: 'fade', capacity: CAPACITY })
+    } else core.setTriangles(batch, cell.levels.map(trianglesOf))
     if (cell.shadows.length === 0) continue
     const casters = core.addBatch(cell.shadows.length, packItems(cell.items, (item) => item.shadowLimits))
     batches.push({ batch: casters, levels: cell.shadows, shadowOnly: true, capacity: cell.items.length })

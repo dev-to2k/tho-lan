@@ -32,7 +32,7 @@ def zones(P, toc):
     """-> phần có tóc, phần tóc dài, độ nâng của khối nền; 0 tới 1"""
     over, side = margins(P, toc)
     hair = ss(-.02, .07, over)
-    return hair, ss(.0, .06, over) * ss(-.03, .03, side), ss(.02, .48, over) * ss(-.03, .22, side)
+    return hair, ss(.0, .06, over) * ss(-.03, .03, side), ss(.02, .48, over) * ss(-.03, .42, side)
 
 
 def piece(P, N, F, t4, u, v):
@@ -65,7 +65,7 @@ def volume(P):
     a, d = around(P)
     front = np.clip((P[:, 2] - AXIS + .01) / .075, 0, 1)
     top = ss(.45, .80, d)
-    return .0045 + .0035 * top + .016 * front ** 1.3 * ss(.050, .026, np.abs(P[:, 0]))
+    return .0045 + .0035 * top + .0112 * front ** 1.3 * ss(.050, .026, np.abs(P[:, 0]))
 
 
 def flow(P):

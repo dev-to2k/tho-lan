@@ -5,7 +5,7 @@ const { chromium } = require('playwright')
 const [prefix, wanted = 'vua,can', part = 'evening', device = 'pc,dt'] = process.argv.slice(2)
 // vị trí camera, chỗ nhìn, fov dọc
 const VIEWS = {
-  vua: [[6.4, 2.8, 1.0], [12, 2.0, -5], 42], can: [[9.9, 2.85, -0.9], [9.2, 2.5, -2.7], 50], mat: [[8.3, 2.8, 0.6], [11.5, 2.2, -4.6], 55],
+  vua: [[6.4, 2.8, 1.0], [12, 2.0, -5], 58], can: [[9.9, 2.85, -0.9], [9.2, 2.5, -2.7], 50], mat: [[8.3, 2.8, 0.6], [11.5, 2.2, -4.6], 55],
   tu: [[0.7, 2.0, 15.9], [-0.9, 1.85, 16.4], 45],
   ngan: [[9.65, 2.74, -2.82], [9.9, 2.72, -3.5], 40], sat: [[9.15, 2.95, -2.05], [9.2, 3.0, -2.6], 50],
   toan: [[2, 5, 27], [3, 1, -4], 42], nha: [[-16.5, 2.9, -5.5], [-2, .9, 3], 48], bat: [[10.6, 2.6, -1.2], [12.2, 3.7, -4.6], 55],
@@ -46,7 +46,7 @@ for (const name of device.split(',')) {
       document.querySelectorAll('pre').forEach((e) => { e.style.display = 'none' })
     }, { at, look, fov })
     await page.setViewportSize(viewport)
-    await page.evaluate(() => new Promise((done) => { let n = 0; const tick = () => (++n > 4 ? done() : requestAnimationFrame(tick)); tick() }))
+    await page.evaluate(() => new Promise((done) => { let n = 0; const tick = () => (window.__qa.game.shore.placeCamera(0, window.__qa.game.camera), ++n > 4 ? done() : requestAnimationFrame(tick)); tick() }))
     await page.screenshot({ path: `${prefix}-${view}-${name}.png`, timeout: 400000 })
     console.log(view, name, JSON.stringify(await page.evaluate(() => window.__qa.stats())))
   }

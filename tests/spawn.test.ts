@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Placement } from '../src/world/creatures.ts'
 import type { Rock } from '../src/world/rocks.ts'
-import { scatterPlacements, scatterSpecies } from '../src/world/spawn.ts'
+import { scatterPlacements, scatterSpecies, tightSpots } from '../src/world/spawn.ts'
 
 const flat = (depth: number, taken: Placement[] = [], rocks: Rock[] = [], before: Placement[] = []) => ({
   height: () => -depth, rocks, taken, before, bounds: { halfWidth: 40, length: 64 },
@@ -87,4 +87,12 @@ test('không rải lên sườn dốc, nơi người lặn bị nâng lên quá 
   const places = scatterSpecies('zone_fjord', 'king_crab', 5, { ...flat(17), height: slope })
   assert.equal(places.length, 5)
   assert.ok(places.every(({ x }) => x <= 0))
+})
+
+test('khe cho con vật ngắm không bao giờ trùng chỗ con bắt được', () => {
+  for (const [zone, species, count, depth] of ZONES) {
+    const tight = tightSpots(zone)
+    const places = scatterSpecies(zone, species, count, flat(depth))
+    assert.ok(places.every((place) => tight.every(([x, z]) => gap(place, { x, z }) > 1)))
+  }
 })

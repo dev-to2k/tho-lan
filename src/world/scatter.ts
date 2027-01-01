@@ -72,7 +72,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
 const SHADOW_RADII = 30 // lon, chai nhỏ cỡ bàn tay thì xa vài mét là bóng nhỏ hơn một điểm của bản đồ bóng
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
-const SWAY_MARGIN = 0.4 // chỗ cho cây ngả theo dòng nước
+export const SWAY_MARGIN = 0.4 // chỗ cho cây ngả theo dòng nước
 
 export let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
@@ -294,7 +294,7 @@ const CLOSE_FADE_RADIUS = 0.2
 /** ra xa hơn ngưỡng chừng này mới đổi sang bản nhẹ, để đứng ngay ngưỡng không đổi qua đổi lại */
 const SWITCH_SLACK = 1.06
 
-const needsFade = ({ levels, items }: Cell) => levels.length > 1 && items.some(({ radius }) => radius > FADE_RADIUS)
+export const needsFade = ({ levels, items }: Cell) => levels.length > 1 && items.some(({ radius }) => radius > FADE_RADIUS)
 
 /** Camera nhảy xa hơn chừng này trong một khung hình là sang chỗ khác, không có gì để tan vào nhau */
 const JUMP = 1.5
@@ -335,7 +335,7 @@ function addFading(fades: FadeLayer[][], item: Item, now: number) {
 
 /** Thêm ngần này tam giác để bớt một lượt vẽ thì có lời */
 const CHEAP_MERGE = 2500
-const trianglesOf = (meshes: THREE.InstancedMesh[]) => meshes.reduce((sum, { geometry }) => sum + (geometry.index ?? geometry.attributes.position).count / 3, 0)
+export const trianglesOf = (meshes: THREE.InstancedMesh[]) => meshes.reduce((sum, { geometry }) => sum + (geometry.index ?? geometry.attributes.position).count / 3, 0)
 
 /** Bản xa chỉ còn lác đác vài cây thì vẽ luôn bằng bản nét hơn đang có sẵn, khỏi tốn riêng một lượt vẽ */
 function mergeFew(levels: THREE.InstancedMesh[][]) {
