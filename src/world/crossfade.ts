@@ -3,7 +3,7 @@ import * as THREE from 'three'
 /** Đổi mức chi tiết thì hai bản tan vào nhau trong chừng này giây, không nhảy hình trước mắt */
 export const FADE_SEC = 0.4
 /** nhiều hơn số này cùng đổi một lúc thì phần dư nhảy thẳng như cũ */
-const CAPACITY = 24
+export const CAPACITY = 24
 
 const HEAD = '#include <common>'
 
@@ -11,13 +11,13 @@ const HEAD = '#include <common>'
  * Vật liệu chạy theo bản gốc, thêm bước bỏ bớt điểm ảnh theo lưới chấm.
  * Để riêng vì `discard` làm GPU điện thoại hết bỏ qua được phần bị che: chỉ vật đang đổi mức mới phải chịu.
  */
-function fading(source: THREE.Material) {
+function fading(source: THREE.Material, isPacked: boolean) {
   const material = source.clone()
   material.onBeforeCompile = (shader, renderer) => {
     source.onBeforeCompile(shader, renderer)
     shader.vertexShader = shader.vertexShader
-      .replace(HEAD, `${HEAD}\nattribute float aFade; varying float vFade;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;')
+      .replace(HEAD, `${HEAD}\nattribute ${isPacked ? 'vec4' : 'float'} aFade; varying float vFade;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFade = ${isPacked ? 'aFade.w' : 'aFade'};`)
     shader.fragmentShader = shader.fragmentShader
       .replace(HEAD, `${HEAD}\nvarying float vFade;`)
       .replace(
@@ -28,8 +28,26 @@ function fading(source: THREE.Material) {
         if (vFade > 0.0 ? fadeDot > vFade : fadeDot <= -vFade) discard;`,
       )
   }
-  material.customProgramCacheKey = () => `${source.customProgramCacheKey()}-fade`
+  material.customProgramCacheKey = () => `${source.customProgramCacheKey()}-fade${isPacked ? '-packed' : ''}`
   return material
+}
+
+/** Lưới vẽ các cây đang đổi mức của source. fade có 4 số mỗi cây (lõi Rust) thì độ tan là số cuối, ba số đầu là màu */
+export function createFadeMesh(source: THREE.InstancedMesh, fade: THREE.InstancedBufferAttribute) {
+  // dùng chung lưới với bản gốc, chỉ thêm một con số cho mỗi cây
+  const geometry = new THREE.BufferGeometry()
+  Object.assign(geometry.attributes, source.geometry.attributes)
+  geometry.setIndex(source.geometry.index)
+  geometry.setAttribute('aFade', fade)
+  const mesh = new THREE.InstancedMesh(geometry, fading(source.material as THREE.Material, fade.itemSize === 4), CAPACITY)
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  mesh.name = source.name
+  mesh.receiveShadow = source.receiveShadow
+  mesh.frustumCulled = false
+  mesh.renderOrder = source.renderOrder
+  mesh.count = 0
+  source.parent!.add(mesh)
+  return mesh
 }
 
 /** Chỗ vẽ riêng cho các cây đang đổi mức của một InstancedMesh */
@@ -38,19 +56,7 @@ export class FadeLayer {
   private fade = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY), 1).setUsage(THREE.DynamicDrawUsage)
 
   constructor(source: THREE.InstancedMesh) {
-    // dùng chung lưới với bản gốc, chỉ thêm một con số cho mỗi cây
-    const geometry = new THREE.BufferGeometry()
-    Object.assign(geometry.attributes, source.geometry.attributes)
-    geometry.setIndex(source.geometry.index)
-    geometry.setAttribute('aFade', this.fade)
-    this.mesh = new THREE.InstancedMesh(geometry, fading(source.material as THREE.Material), CAPACITY)
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.mesh.name = source.name
-    this.mesh.receiveShadow = source.receiveShadow
-    this.mesh.frustumCulled = false
-    this.mesh.renderOrder = source.renderOrder
-    this.mesh.count = 0
-    source.parent!.add(this.mesh)
+    this.mesh = createFadeMesh(source, this.fade)
     // một cây cỡ 0 ở khung đầu để dịch shader lúc còn màn hình tải
     this.add(new THREE.Matrix4().makeScale(0, 0, 0), 1)
   }
