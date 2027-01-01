@@ -81,6 +81,8 @@ export interface Contract {
   count: number
   minKg: number
   allowDamaged: boolean
+  /** lượt này chắc chắn có ít nhất một con đạt minKg */
+  guaranteedSpawn?: boolean
   brief: string
 }
 
