@@ -183,7 +183,7 @@
           1,
           1,
           2,
-          3
+          2
         ]
       },
       "zone_wall": {
@@ -234,7 +234,8 @@
         "text": "Thêm một con nữa cùng loài",
         "add": 1
       }
-    }
+    },
+    "spawnRule": "Số con sinh ra mỗi lượt lấy từ species.json countPerDive. Nếu vùng đang có ít con hơn đơn đòi thì sinh thêm cho đủ số đơn cộng 1, không tính con ôm trứng."
   },
   "activities": {
     "breath": {
