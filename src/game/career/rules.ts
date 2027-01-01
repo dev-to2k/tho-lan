@@ -8,6 +8,7 @@ import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
   SaleLine, Treasure,
 } from './types.ts'
+import { t } from '../../i18n/i18n.ts'
 
 const CHAPTER_NAMES: Record<ChapterId, string> = {
   ch0: 'Tay trắng', ch1: 'Có nghề', ch2: 'Chủ thuyền', ch3: 'Ông chủ nhỏ',
@@ -56,11 +57,18 @@ export const initialCareer = (): CareerState => ({
 
 const chapterRank = (id: ChapterId) => CHAPTERS.findIndex((chapter) => chapter.id === id)
 
+/** Tên ngắn cho thẻ giá trên điện thoại, chỉ rộng chừng 90 px. */
+const SHORT_NAMES: Partial<Record<GearId, string>> = {
+  mask_old: 'kính', bag_net: 'túi lưới', bag_crate: 'thùng lưới', fins_basic: 'chân vịt', suit_dry: 'đồ lặn khô',
+  tank_small: 'bình nhỏ', tank_big: 'bình lớn', tank_twin: 'bình đôi', boat_basket: 'thuyền thúng',
+  boat_fix_1: 'trám thuyền', boat_fix_2: 'thay ván', boat_wood: 'thuyền của cha',
+}
+
 /** Thứ đầu tiên còn thiếu, null khi đủ. */
 export function missingRequirement({ gear = [], chapter }: Requires, career: CareerState) {
   const needed = GEAR.find((item) => gear.includes(item.id) && !career.gear.includes(item.id))
-  if (needed) return `Cần ${needed.name}`
-  if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return `Mở ở chặng ${CHAPTER_NAMES[chapter]}`
+  if (needed) return t('Cần {name}', { name: t(SHORT_NAMES[needed.id] ?? needed.name.toLowerCase()) })
+  if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return t('Mở ở chặng {name}', { name: t(CHAPTER_NAMES[chapter]) })
   return null
 }
 

@@ -29,7 +29,7 @@ def sheet_net(n, m, fn, uv, drop=None, name='net'):
 LEN, TALL = 5.6, 2.25; NX, NY = 70, 34
 def top(s):
     """Day phao: mac cao o mot phan ba, xe xuong day o cuoi."""
-    z = 1.72 * math.exp(-((s - .30) / .22) ** 2) + .62 * math.exp(-((s - .74) / .10) ** 2) + .07; return V((-1.75 + 3.5 * s + .10 * math.sin(s * 9), .38 * math.sin(s * 4.2) + .10 * math.sin(s * 13), z))
+    z = 1.72 * math.exp(-((s - .30) / .155) ** 2) + .62 * math.exp(-((s - .74) / .10) ** 2) + .07; return V((-1.75 + 3.5 * s + .10 * math.sin(s * 9), .38 * math.sin(s * 4.2) + .10 * math.sin(s * 13), z))
 start = lambda a, b: top(a) + V((.03 * math.sin(a * 40) * b, -TALL * b, .02 + .10 * b))
 net = sheet_net(NX, NY, start, lambda a, b: (a * LEN / CELL, b * TALL / CELL)); g = net.vertex_groups.new(name='pin'); g.add([i * (NY + 1) for i in range(NX + 1)], 1, 'REPLACE')
 bpy.ops.mesh.primitive_plane_add(size=14, location=(0, 0, 0)); fl = C.object; fl.modifiers.new('c', 'COLLISION'); fl.collision.thickness_outer = .012; fl.collision.cloth_friction = 30
@@ -39,7 +39,7 @@ C.scene.frame_end = 90; md.point_cache.frame_end = 90
 for fr in range(1, 91): C.scene.frame_set(fr)
 ev = net.evaluated_get(C.evaluated_depsgraph_get()); me = D.meshes.new_from_object(ev); O = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', O); O = O.reshape(-1, 3); print('luoi', O.min(0), O.max(0), flush=True)
 for o in (net, fl, rk): D.objects.remove(o)
-tear = lambda a, b: math.hypot((a - .46) / .055, (b - .42) / .15) + .5 * nz((a * 14, b * 7, 0), 1, 5) < 1 or math.hypot((a - .86) / .05, (b - .2) / .12) + .5 * nz((a * 14, b * 7, 3), 1, 6) < 1 or nz((a * 9, b * 5, 1), 1, 9) > .78
+tear = lambda a, b: math.hypot((a - .46) / .085, (b - .45) / .24) + .5 * nz((a * 14, b * 7, 0), 1, 5) < 1 or math.hypot((a - .70) / .06, (b - .35) / .22) + .5 * nz((a * 14, b * 7, 3), 1, 6) < 1 or nz((a * 9, b * 5, 1), 1, 9) > .68
 P_ = lambda a, b: V(O[round(a * NX) * (NY + 1) + round(b * NY)])
 lod = []
 for i, (n_, m_) in enumerate(((NX, NY), (35, 17), (14, 7))): o = netmat(sheet_net(n_, m_, P_, lambda a, b: (a * LEN / CELL, b * TALL / CELL), tear, f'ghost_net_LOD{i}')); smooth(o); lod.append(o)
@@ -65,7 +65,7 @@ for x in (-W_ / 2, -W_ / 6, W_ / 6, W_ / 2): bars.append(([V((x, -D_ / 2, 0)), V
 for y, z in ((-D_ / 2, 0), (D_ / 2, 0), (D_ / 2, H_ * .7), (-D_ / 2, H_ * .7), (D_ / 4, H_), (-D_ / 4, H_)): bars.append(([V((-W_ / 2, y, z)), V((W_ / 2, y, z))], False))
 bars.append(([V((-W_ / 2 + .22, .10 * math.cos(a), .19 + .10 * math.sin(a))) for a in np.linspace(0, 6.283, 12, False)], True))
 def dense(p, closed, st): q = p + [p[0]] if closed else p; out = []; [out.extend(a.lerp(b, i / max(1, int((b - a).length / st))) for i in range(max(1, int((b - a).length / st)))) for a, b in zip(q, q[1:])]; return out if closed else out + [q[-1]]
-H = [tube([cr(q) for q in dense(p, c_, .02)], .0078, 10, c_) for p, c_ in bars]; Lw = [tube([cr(q) for q in dense(p, c_, .16)], .0086, 5, c_) for p, c_ in bars]
+H = [tube([cr(q) for q in dense(p, c_, .02)], .0100, 10, c_) for p, c_ in bars]; Lw = [tube([cr(q) for q in dense(p, c_, .16)], .0110, 5, c_) for p, c_ in bars]
 bridle = [cr(V((-W_ / 6, 0, H_))) + V((.33 * t, .10 * math.sin(t * 6), .10 * math.sin(t * 3.14) + .01)) for t in np.linspace(0, 1, 16)] + [V((.28 + .07 * i, -.10 - .09 * i, .0 + max(.012, .30 - .10 * i))) for i in range(1, 8)]; H.append(tube(bridle, .007, 8)); Lw.append(tube(bridle[::2] + [bridle[-1]], .008, 4))
 iron = join(H, 'khung'); low = join(Lw, 'low'); rough_up(iron, .004, 22, 2); mi = mat('khung'); n = K(mi); co = n.co(); f = n.noise(24, co, 7, .66, 1); c = n.mix((.155, .068, .035), (.30, .135, .058), n.ss(.36, .62, f)); c = n.mix(c, (.062, .042, .034), n.ss(.54, .68, n.noise(60, co, 5, .7, 2))); grow(mi, c, co, .30, 5, .80, .9, f, .65); put(iron, mi)
 bn = put(barnacles(iron, 260, .0070, 7, lambda p, q: p.z > .015), mat_barnacle(2, .2)); T = build('trap', [iron, bn], low, 512, ext=.016, lods=(.45, .2)); HI += [iron, bn]
