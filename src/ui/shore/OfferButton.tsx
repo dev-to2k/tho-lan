@@ -18,7 +18,7 @@ function offerNote(offer: Offer) {
 /** Nút mua: giá ở trên, lý do chưa mua được ở dưới. */
 export function OfferButton({ offer, ownedText, label, onBuy }: Props) {
   if (offer.kind === 'owned') return <span className="offer-owned">{ownedText}</span>
-  const price = formatShortMoney(offer.price)
+  const price = offer.price > 0 ? formatShortMoney(offer.price) : 'Quà'
   const note = offerNote(offer)
   return (
     <button

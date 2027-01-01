@@ -15,7 +15,7 @@ interface PostPreset {
   aoTaps: number
 }
 const PRESETS: Record<Quality, PostPreset> = {
-  low: { pixelRatio: 1, samples: 0, raySteps: 8, rayScale: 0.25, aoTaps: 0 },
+  low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 0 },
   medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33, aoTaps: 7 },
   high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
 }
@@ -80,6 +80,12 @@ export class PostPipeline {
         float m = min(a, b);
         return m * m * 6.0;
       }
+      // Nắng lọt từng mảng: chỗ có tia chỗ không, cho thưa và lệch như ngoài biển
+      float patchAt(vec3 p){
+        vec2 q = p.xz - uSunW.xz / uSunW.y * p.y;
+        float n = sin(q.x * 0.43 + 1.7 * sin(q.y * 0.31 + uTime * 0.05)) + sin(q.y * 0.57 - q.x * 0.19 - uTime * 0.07);
+        return smoothstep(0.1, 1.5, n);
+      }
       // Độ lệch sáng so với trung bình: nền tán xạ đã có trong vật liệu, tia chỉ làm sáng tối quanh nó.
       // Mẫu nằm trên các ống trụ quanh trục nắng đi qua mắt: vệt chạy dọc mặt trụ nên luôn liền,
       // ít mẫu vẫn không đứt khúc và không cần rung ngẫu nhiên.
@@ -96,7 +102,7 @@ export class PostPipeline {
           float w = exp(-uExt.g * t - uKd.g * depth) * dt * clamp((far - t) / dt + 0.5, 0.0, 1.0);
           // vệt sát mặt thì bỏ, nếu không sẽ thành mảng mờ to
           float keep = smoothstep(1.0, 6.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
-          sum += w * keep * (focusAt(p) - 0.774);
+          sum += w * keep * (focusAt(p) - 0.774) * patchAt(p);
           total += w;
         }
         return sum / (total + 0.05);

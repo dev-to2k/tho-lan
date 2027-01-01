@@ -97,14 +97,16 @@ class Level {
   }
 }
 
-class School {
+export class School {
   flock: Flock
   levels: Level[]
-  private detailDistance: number
-  private drawDistance: number
+  seed: number
+  detailDistance: number
+  drawDistance: number
   private dummy = new THREE.Object3D()
 
   constructor(spec: SchoolSpec, meshes: THREE.Mesh[], quality: Quality, seed: number) {
+    this.seed = seed
     this.flock = new Flock(spec, seeded(seed))
     this.levels = meshes.map((mesh, i) => new Level(mesh, spec.count, i === 0 && spec.length > 0.15))
     this.detailDistance = DETAIL_DISTANCE[quality]

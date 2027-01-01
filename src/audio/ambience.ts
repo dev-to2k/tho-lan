@@ -174,6 +174,109 @@ function creakBuffer(ctx: BaseAudioContext) {
   return toBuffer(ctx, LOW_RATE, level(mix, 0.05))
 }
 
+/** Miệng hang trong vách: bịt một đầu nên chỉ ngân các bội lẻ, lẫn nước lùa chậm. */
+const caveBuffer = (ctx: BaseAudioContext) =>
+  waterBuffer(ctx, { seconds: 11.9, bands: [[260, 0.7, 0.6], [124, 10, 1], [372, 10, 1], [620, 10, 0.55]], sway: 0.45, cycles: [1, 2, 3], rms: 0.08 })
+
+/** Dòng nước trườn dọc vách đá, từng đợt dồn qua. */
+const currentBuffer = (ctx: BaseAudioContext) =>
+  waterBuffer(ctx, { seconds: 8.3, bands: [[560, 0.8, 0.6], [900, 0.9, 1]], sway: 0.85, cycles: [1, 2, 3], rms: 0.06 })
+
+/** Nước lăn tăn trong cảng, thỉnh thoảng phao gỗ cụng nhau. */
+function harbourBuffer(ctx: BaseAudioContext, seconds: number) {
+  const white = whiteNoise(seconds)
+  const mix = sift(white, LOW_RATE, 'band', 480, 0.8)
+  addTo(mix, sift(white, LOW_RATE, 'band', 1300, 0.9), 0.5)
+  const data = seamless(mix, LOW_RATE)
+  swell(data, 0.85, [5, 8, 13])
+  level(data, 0.022)
+  const knock = (start: number, loudness: number) => {
+    const wood = between(210, 330)
+    for (let i = 0; i < 0.3 * LOW_RATE; i++) {
+      const t = i / LOW_RATE
+      const turn = 2 * Math.PI * wood * t
+      const ring = Math.sin(turn) + 0.6 * Math.sin(turn * 1.72) + 0.3 * Math.sin(turn * 2.9)
+      data[(start + i) % data.length] += ring * loudness * Math.min(1, t / 0.002) * Math.exp(-t / 0.035)
+    }
+  }
+  for (let at = between(0.3, 1.5); at < seconds - 0.5; at += between(1.6, 4)) {
+    const loudness = between(0.02, 0.055)
+    knock(Math.floor(at * LOW_RATE), loudness)
+    if (Math.random() < 0.6) knock(Math.floor((at + between(0.13, 0.28)) * LOW_RATE), loudness * 0.6)
+  }
+  return toBuffer(ctx, LOW_RATE, data)
+}
+
+/** Máy dầu nhỏ nổ chậm ở xa, khoảng 7 nhịp mỗi giây, nhịp mạnh nhịp nhẹ. */
+function engineBuffer(ctx: BaseAudioContext, seconds: number) {
+  const raw = new Float32Array(Math.floor(seconds * LOW_RATE))
+  const body = new Float32Array(Math.floor(0.13 * LOW_RATE))
+  const fade = new Float32Array(body.length)
+  for (let i = 0; i < body.length; i++) {
+    const t = i / LOW_RATE
+    const turn = 2 * Math.PI * 92 * t
+    body[i] = Math.sin(turn) + 0.7 * Math.sin(turn * 2.1) + 0.55 * Math.sin(turn * 3.9) + 0.35 * Math.sin(turn * 6.2)
+    fade[i] = Math.min(1, t / 0.004) * Math.exp(-t / 0.028) * (1 - i / body.length)
+  }
+  const strokes = Math.round(seconds * 7)
+  for (let stroke = 0; stroke < strokes; stroke++) {
+    const start = Math.floor(((stroke + between(0, 0.1)) / strokes) * raw.length)
+    const loudness = (stroke % 2 === 0 ? 1 : 0.7) * between(0.8, 1.1)
+    let puff = 0
+    for (let i = 0; i < body.length; i++) {
+      puff += 0.3 * (Math.random() * 2 - 1 - puff)
+      raw[(start + i) % raw.length] += (body[i] + puff * 1.5) * loudness * fade[i]
+    }
+  }
+  return toBuffer(ctx, LOW_RATE, level(raw, 0.022))
+}
+
+/** Người nói rì rầm phía xa: giọng rung qua hai khoang miệng, không ra lời. */
+function crowdBuffer(ctx: BaseAudioContext, seconds: number) {
+  const open = new Float32Array(Math.floor(seconds * LOW_RATE))
+  const closed = new Float32Array(open.length)
+  for (let voice = 0; voice < 5; voice++) {
+    const pitch = between(105, 230)
+    for (let at = between(0, 1); at < seconds - 0.5; at += between(0.14, 0.28)) {
+      if (Math.random() < 0.15) at += between(0.5, 1.6)
+      const length = Math.floor(between(0.12, 0.26) * LOW_RATE)
+      const start = Math.floor(at * LOW_RATE)
+      const target = Math.random() < 0.5 ? open : closed
+      const tune = pitch * between(0.88, 1.15)
+      for (let i = 0; i < length && start + i < open.length; i++) {
+        const buzz = 1 - 2 * (((i * tune) / LOW_RATE) % 1)
+        target[start + i] += (buzz + (Math.random() - 0.5) * 0.5) * Math.sin((Math.PI * i) / length) ** 2
+      }
+    }
+  }
+  const data = sift(open, LOW_RATE, 'band', 680, 4)
+  addTo(data, sift(open, LOW_RATE, 'band', 1250, 6), 0.5)
+  addTo(data, sift(closed, LOW_RATE, 'band', 420, 4), 1)
+  addTo(data, sift(closed, LOW_RATE, 'band', 1850, 7), 0.35)
+  return toBuffer(ctx, LOW_RATE, level(data, 0.009))
+}
+
+/** Hải âu ở xa: vài tiếng "kia" vút lên rồi rơi xuống, có vọng. */
+function gullBuffer(ctx: BaseAudioContext) {
+  const data = new Float32Array(3.4 * LOW_RATE)
+  const calls = 2 + Math.floor(Math.random() * 3)
+  for (let call = 0; call < calls; call++) {
+    const start = Math.floor((0.05 + call * between(0.38, 0.46)) * LOW_RATE)
+    const length = Math.floor(between(0.24, 0.34) * LOW_RATE)
+    const top = between(1150, 1350)
+    let turn = 0
+    for (let i = 0; i < length; i++) {
+      const part = i / length
+      turn += (2 * Math.PI * top * (0.68 + 0.32 * Math.sin(Math.PI * part ** 0.6))) / LOW_RATE
+      const voice = Math.sin(turn) + 0.5 * Math.sin(turn * 2) + 0.25 * Math.sin(turn * 3)
+      data[start + i] += voice * Math.sin(Math.PI * part) * 0.8 ** call
+    }
+  }
+  const gap = Math.floor(0.27 * LOW_RATE)
+  for (let i = gap; i < data.length; i++) data[i] += data[i - gap] * 0.3
+  return toBuffer(ctx, LOW_RATE, level(data, 0.012))
+}
+
 /** Một nguồn lặp mãi, bắt đầu ở chỗ ngẫu nhiên. */
 function keepLooping(ctx: BaseAudioContext, buffer: AudioBuffer, out: AudioNode) {
   const source = ctx.createBufferSource()
@@ -229,10 +332,19 @@ function startDeep({ ctx, deep }: Mixer) {
   }
 }
 
-/** Tiếng cọt kẹt xa. Tiếng đầu hẹn sẵn lúc khởi động, sau đó thưa và ngẫu nhiên. */
-function startCreaks(ctx: BaseAudioContext, out: AudioNode, isHeard: () => boolean) {
-  const buffers = [creakBuffer(ctx), creakBuffer(ctx), creakBuffer(ctx)]
-  const creak = (delay: number) => {
+interface Rare {
+  buffers: AudioBuffer[]
+  out: AudioNode
+  /** giây chờ tiếng đầu tiên */
+  first: number
+  /** quãng nghỉ ngắn nhất và dài nhất, giây */
+  rest: [number, number]
+  isHeard: () => boolean
+}
+
+/** Tiếng hiếm ở xa. Tiếng đầu hẹn sẵn lúc khởi động, sau đó thưa và ngẫu nhiên. */
+function startRare(ctx: BaseAudioContext, { buffers, out, first, rest, isHeard }: Rare) {
+  const sound = (delay: number) => {
     const source = ctx.createBufferSource()
     source.buffer = buffers[Math.floor(Math.random() * buffers.length)]
     source.playbackRate.value = between(0.75, 1.15)
@@ -241,12 +353,69 @@ function startCreaks(ctx: BaseAudioContext, out: AudioNode, isHeard: () => boole
   }
   const wait = () => {
     setTimeout(() => {
-      if (ctx.state === 'running' && isHeard()) creak(0)
+      if (ctx.state === 'running' && isHeard()) sound(0)
       wait()
-    }, between(14, 38) * 1000)
+    }, between(...rest) * 1000)
   }
-  creak(5)
+  sound(first)
   wait()
+}
+
+/** Vách Hòn Mây, chỉ dựng khi ghé lần đầu. */
+function startWall(ctx: BaseAudioContext, out: AudioNode) {
+  const wall = layer(ctx, caveBuffer(ctx), out)
+  keepLooping(ctx, currentBuffer(ctx), wall)
+  return wall
+}
+
+/** Bến cá, chỉ dựng khi ghé lần đầu. */
+function startDock({ ctx, world }: Mixer, isHeard: () => boolean) {
+  const dock = layer(ctx, harbourBuffer(ctx, 11.6), world)
+  keepLooping(ctx, engineBuffer(ctx, 8.7), dock)
+  keepLooping(ctx, crowdBuffer(ctx, 10.9), dock)
+  startRare(ctx, { buffers: [gullBuffer(ctx), gullBuffer(ctx)], out: dock, first: 4, rest: [12, 35], isHeard })
+  return dock
+}
+
+/** Độ to từng lớp dưới nước ở một độ sâu, riêng cho mỗi vùng. */
+interface Blend {
+  tone: number
+  water: number
+  rumble: number
+  nearSnaps: number
+  farSnaps: number
+  fjord: number
+  wall: number
+}
+
+const BLENDS: Record<ZoneId, (depth: number) => Blend> = {
+  zone_reef: (depth) => ({
+    tone: 480 + 900 * fall(depth, 1, 14),
+    water: 0.68,
+    rumble: 0.75 - 0.5 * fall(depth, 1, 14),
+    nearSnaps: 0.85 * fall(depth, 2, 13),
+    farSnaps: 0.2 + 0.45 * fall(depth, 5, 25),
+    fjord: 0,
+    wall: 0,
+  }),
+  zone_wall: (depth) => ({
+    tone: 620 + 900 * fall(depth, 4, 24),
+    water: 0.2,
+    rumble: 0.75 - 0.55 * fall(depth, 15, 26),
+    nearSnaps: 0,
+    farSnaps: 0.1 + 0.7 * fall(depth, 8, 26),
+    fjord: 0,
+    wall: 0.8,
+  }),
+  zone_fjord: (depth) => ({
+    tone: 560 + 900 * fall(depth, 1, 14),
+    water: 0.45,
+    rumble: 0.55 - 0.5 * fall(depth, 1, 14),
+    nearSnaps: 0,
+    farSnaps: 0,
+    fjord: 0.5,
+    wall: 0,
+  }),
 }
 
 /** Gọi sau khi đã nạp xong các file tiếng. */
@@ -254,26 +423,42 @@ export function startAmbience(mixer: Mixer) {
   const { ctx, filter, surface, deep } = mixer
   startSurface(mixer)
   const { tone, water, rumble, nearSnaps, farSnaps, fjord } = startDeep(mixer)
+  let wall: GainNode | null = null
+  let dock: GainNode | null = null
   let inFjord = false
-  startCreaks(ctx, fjord, () => inFjord)
+  let isAshore = false
+  startRare(ctx, { buffers: [creakBuffer(ctx), creakBuffer(ctx), creakBuffer(ctx)], out: fjord, first: 5, rest: [14, 38], isHeard: () => inFjord })
 
   /** Độ sâu (mét) khi đầu ở dưới nước, null khi trên mặt. Gọi khoảng 10 lần mỗi giây. */
   const setDepth = (depth: number | null, zone: ZoneId) => {
     const now = ctx.currentTime
-    const cold = zone === 'zone_fjord'
-    inFjord = cold && depth !== null
+    inFjord = zone === 'zone_fjord' && depth !== null
     filter.frequency.setTargetAtTime(depth === null ? 18000 : Math.max(260, 900 - depth * 35), now, 0.04)
-    surface.gain.setTargetAtTime(depth === null ? 0.8 : 0.03 + 0.32 * fall(depth, 0, 12), now, 0.06)
     deep.gain.setTargetAtTime(depth === null ? 0 : 0.42, now, 0.1)
-    if (depth === null) return
+    if (depth === null) {
+      // vào bến thì sóng ngoài khơi lùi xa, chậm hơn lúc ngoi lên
+      surface.gain.setTargetAtTime(isAshore ? 0.28 : 0.8, now, isAshore ? 0.6 : 0.15)
+      return
+    }
 
-    const shallow = fall(depth, 1, 14)
-    tone.frequency.setTargetAtTime((cold ? 560 : 480) + 900 * shallow, now, 0.3)
-    water.gain.setTargetAtTime(cold ? 0.45 : 0.68, now, 0.3)
-    rumble.gain.setTargetAtTime((cold ? 0.55 : 0.75) - 0.5 * shallow, now, 0.3)
-    nearSnaps.gain.setTargetAtTime(cold ? 0 : 0.85 * fall(depth, 2, 13), now, 0.3)
-    farSnaps.gain.setTargetAtTime(cold ? 0 : 0.2 + 0.45 * fall(depth, 5, 25), now, 0.3)
-    fjord.gain.setTargetAtTime(cold ? 0.5 : 0, now, 0.3)
+    surface.gain.setTargetAtTime(0.03 + 0.32 * fall(depth, 0, 12), now, 0.06)
+    if (zone === 'zone_wall') wall ??= startWall(ctx, tone)
+    const blend = BLENDS[zone](depth)
+    tone.frequency.setTargetAtTime(blend.tone, now, 0.3)
+    water.gain.setTargetAtTime(blend.water, now, 0.3)
+    rumble.gain.setTargetAtTime(blend.rumble, now, 0.3)
+    nearSnaps.gain.setTargetAtTime(blend.nearSnaps, now, 0.3)
+    farSnaps.gain.setTargetAtTime(blend.farSnaps, now, 0.3)
+    fjord.gain.setTargetAtTime(blend.fjord, now, 0.3)
+    wall?.gain.setTargetAtTime(blend.wall, now, 0.3)
   }
-  return { setDepth }
+
+  /** Đang ở bến cá hay không. Gọi dồn dập cũng được, chỉ làm gì khi có thay đổi. */
+  const setAshore = (ashore: boolean) => {
+    if (ashore === isAshore) return
+    isAshore = ashore
+    dock ??= startDock(mixer, () => isAshore)
+    dock.gain.setTargetAtTime(ashore ? 1 : 0, ctx.currentTime, 0.6)
+  }
+  return { setDepth, setAshore }
 }
