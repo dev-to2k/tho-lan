@@ -63,9 +63,17 @@ function isOpenGround(x: number, z: number, margin: number) {
 
 // ---------- Đá ----------
 
-// fjN là pháp tuyến đã gồm ảnh quét; cộng thêm gờ của vân rồi trả về không gian nhìn
+// Ảnh quét trên tảng phóng to bị kéo giãn nên chỉ giữ mảng lớn của nó (đọc mức mờ), vân nhỏ lấy từ đá nền.
+// Trục chiếu theo mặt thật của tam giác và gần như chọn hẳn một trục: trộn nhiều trục thì vân bị kéo thành sợi.
 const GRAIN_GLSL = /* glsl */ `
-          vec3 fjW = pow(abs(fjN), vec3(4.0)); fjW /= fjW.x + fjW.y + fjW.z;
+          #if defined(USE_MAP) && defined(USE_NORMALMAP_TANGENTSPACE)
+            diffuseColor.rgb *= clamp(texture2D(map, vMapUv, 4.0).rgb / max(texture2D(map, vMapUv).rgb, 0.02), 0.3, 3.0);
+            vec3 fjBroad = texture2D(normalMap, vNormalMapUv, 3.0).xyz * 2.0 - 1.0;
+            fjBroad.xy *= normalScale;
+            fjN = inverseTransformDirection(normalize(tbn * fjBroad), viewMatrix);
+          #endif
+          fjUp = fjN.y;
+          vec3 fjW = pow(abs(normalize(cross(dFdx(vWPos), dFdy(vWPos)))), vec3(12.0)); fjW /= fjW.x + fjW.y + fjW.z;
           vec3 fjAt = vWPos * 1.2;
           diffuseColor.rgb *= 0.25 + 3.9 * (texture2D(uGrainC, fjAt.zy).rgb * fjW.x + texture2D(uGrainC, fjAt.xz).rgb * fjW.y + texture2D(uGrainC, fjAt.xy).rgb * fjW.z);
           vec2 fjX = texture2D(uGrainN, fjAt.zy).xy * 2.0 - 1.0, fjY = texture2D(uGrainN, fjAt.xz).xy * 2.0 - 1.0, fjZ = texture2D(uGrainN, fjAt.xy).xy * 2.0 - 1.0;
@@ -96,6 +104,7 @@ const coldRock = (grain?: RockGrain) => (material: THREE.MeshStandardMaterial) =
           '#include <normal_fragment_maps>',
           /* glsl */ `#include <normal_fragment_maps>
           vec3 fjN = inverseTransformDirection(normal, viewMatrix);
+          float fjUp = fjN.y;
           ${grain ? GRAIN_GLSL : ''}
           float fjGrain = dot(diffuseColor.rgb, vec3(0.33));
           float fjBlotch = fjNoise(vWPos * 2.3) * 0.6 + fjNoise(vWPos * 7.1) * 0.28 + fjNoise(vWPos * 23.0) * 0.12;
@@ -106,7 +115,7 @@ const coldRock = (grain?: RockGrain) => (material: THREE.MeshStandardMaterial) =
           // chấm trắng giun ống và hà
           float fjDot = smoothstep(0.83, 0.9, fjNoise(vWPos * 46.0)) * smoothstep(0.35, 0.6, fjNoise(vWPos * 3.1 + 9.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.57, 0.5), fjDot * 0.7);
-          float fjSilt = smoothstep(0.55, 0.95, fjN.y + (fjBlotch - 0.5) * 0.5);
+          float fjSilt = smoothstep(0.55, 0.95, mix(fjUp, fjN.y, 0.35) + (fjBlotch - 0.5) * 0.5);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.185, 0.145), fjSilt * 0.7);
           roughnessFactor = mix(0.82, 1.0, fjSilt);`,
         )
