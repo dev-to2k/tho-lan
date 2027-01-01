@@ -49,6 +49,20 @@ def soft(P):
     return np.clip(g(.032, -.026, .026, .012) + g(.039, -.050, .012, .020), 0, 1)
 
 
+def wings(m, k):
+    """Cánh mũi: rãnh vòng trên cánh và phần cánh phồng nhẹ, vẽ theo mặt gốc. Trả độ nhô (mét) dọc pháp tuyến."""
+    g3 = m.A['goc'] * 1e3
+    x, y = np.abs(g3[:, 0]), g3[:, 1]
+    near, side = np.full(len(x), 99.), np.array([(11.5, -32), (15, -29.8), (18.8, -32.5), (20.6, -38), (19.8, -44)])
+    for a, b in zip(side[:-1], side[1:]):
+        d = b - a
+        t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d @ d), 0, 1)
+        near = np.minimum(near, np.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1]))
+    front = ss(14, 19, g3[:, 2])
+    bump = np.exp(-((x - 15.5) / 3.4) ** 2 - ((y + 38) / 5) ** 2)
+    return m.smooth((bump * .0009 - np.exp(-(near / 1.7) ** 2) * .0011) * front * k, 1)
+
+
 def lower(hi, target):
     """Lưới nhẹ: đầu giữ nguyên các vòng lưới MakeHuman (mí, miệng, tai gọn), chỉ thân giảm tam giác. Cùng một lưới nên cổ không hở."""
     Q, n = hi.cage
@@ -128,7 +142,7 @@ def double_lid(c, h, at, mi):
     """Nếp mí đôi: khe mảnh chạy song song mép mí, da phía trên gờ nhẹ xuống. Vẽ ở từng điểm ảnh nên nét gọn."""
     up, u = at['mi'][:, 0] * 10, at['mi'][:, 1]
     high = mi['cao'] * np.interp(u, [-.2, .1, .5, 1, 1.35], [.45, .72, 1, .95, .8])
-    edge = ss(-.18, .12, u) * ss(1.38, 1.02, u)
+    edge = ss(-.18, .12, u) * ss(1.2, .96, u)
     d = up - high
     fold = np.exp(-(d / .55) ** 2) * edge
     shade = np.exp(-(np.minimum(d, 0) / 1.1) ** 2 - (np.maximum(d, 0) / .5) ** 2) * edge
