@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
-import { DIVE, FJORD, PLAYER } from '../game/balance'
+import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
+import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
+import { screenSize } from '../input/landscape'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -11,6 +12,7 @@ import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
+import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
 import { View } from './view'
@@ -30,7 +32,7 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(72, 1, 0.04, 2500)
   private post: PostPipeline
   private sun = new THREE.DirectionalLight('#fff3dc', 6.5)
-  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.5, 0.95, 1.6)
+  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.8, 1, 1.6)
   private hunt!: Hunt
   private hands = new Hands()
   private view = new View()
@@ -47,6 +49,7 @@ export class Game {
   private boardHold = 0
   private bayEnding = 0
   private frameTimes: number[] = []
+  private resolution: AdaptiveResolution
   /** Kiểm thử đặt camera cố định */
   freeze = false
 
@@ -59,6 +62,7 @@ export class Game {
     this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.post = new PostPipeline(this.renderer, quality)
+    this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
     this.setupLights()
     window.addEventListener('resize', this.resize)
     this.resize()
@@ -79,7 +83,7 @@ export class Game {
     game.scene.environment = pmrem.fromEquirectangular(sky).texture
     game.scene.environmentIntensity = 0.75
     pmrem.dispose()
-    await Promise.all([game.enterZone(zone), game.hands.load()])
+    await game.enterZone(zone)
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
@@ -94,7 +98,6 @@ export class Game {
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
   }
 
-  private renderScale = 1
   private hasDived = false
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
@@ -108,6 +111,7 @@ export class Game {
   }
 
   async enterZone(zone: ZoneId) {
+    const handsReady = this.hands.load(zone, (model) => this.renderer.compileAsync(model, this.camera, this.scene))
     if (this.world?.zone !== zone) {
       if (this.world) {
         this.scene.remove(this.world.group)
@@ -118,7 +122,7 @@ export class Game {
     }
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await this.world.respawn()
+    await Promise.all([this.world.respawn(), handsReady])
   }
 
   private resetDive() {
@@ -129,8 +133,8 @@ export class Game {
     this.player.pitch = -0.25
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
-    this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
-    this.shiftLeft = DIVE.shiftTimeSec
+    this.air = breathingKit().airMaxSec
+    this.shiftLeft = breathingKit().shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0
@@ -154,20 +158,9 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
-  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
-  private keepSmooth() {
-    if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
-    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
-    this.frameTimes.length = 0
-    if (mean < 1 / 38) return
-    this.renderScale = Math.max(0.5, this.renderScale - 0.12)
-    this.resize()
-  }
-
   private resize = () => {
-    const width = window.innerWidth
-    const height = window.innerHeight
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio) * this.renderScale)
+    const { width, height } = screenSize()
+    this.renderer.setPixelRatio(this.resolution.value)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -187,9 +180,10 @@ export class Game {
   }
 
   private breathe(dt: number) {
-    const scuba = this.world.zone === 'zone_fjord'
-    if (this.player.atSurface && !scuba) {
-      this.air = Math.min(DIVE.airMaxSec, this.air + (DIVE.airMaxSec / DIVE.airRefillSec) * dt)
+    const { airMaxSec, hasTank: scuba, restsAtSurface } = breathingKit()
+    if (this.player.atSurface && restsAtSurface) {
+      // Bình hơi không nạp lại giữa lượt, ngoi lên chỉ là thôi hao.
+      if (!scuba) this.air = Math.min(airMaxSec, this.air + (airMaxSec / DIVE.airRefillSec) * dt)
       this.graceLeft = DIVE.blackoutGraceSec
       return
     }
@@ -278,7 +272,8 @@ export class Game {
     if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
     this.safetyStop.update(dt, -player.position.y)
-    this.shiftLeft -= dt
+    // Có bình thì hơi chính là đồng hồ, không tính giờ ca.
+    if (!breathingKit().hasTank) this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
     if (this.view.blocksCatch) input.poke = false
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0 && !this.view.blocksCatch, (species, weight, damaged) => addCatch(species, weight, damaged))
@@ -292,7 +287,7 @@ export class Game {
     setState({
       phase: player.atSurface ? 'surface' : 'diving',
       oxygen: this.air,
-      oxygenMax: world.zone === 'zone_fjord' ? FJORD.airMaxSec : DIVE.airMaxSec,
+      oxygenMax: breathingKit().airMaxSec,
       depth: Math.max(0, -player.position.y),
       prompt: this.promptFor(boarding, hunt.prompt),
       grabProgress: boarding && this.boardHold > 0 ? this.boardHold / 0.8 : hunt.progress,
@@ -353,7 +348,7 @@ export class Game {
     const dt = Math.min(elapsed - this.last, 0.05)
     this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
-    this.keepSmooth()
+    if (this.resolution.sample(elapsed - this.last)) this.resize()
     this.last = elapsed
     const { phase, lightOn } = getState()
     waterUniforms.uTime.value = elapsed
@@ -388,7 +383,7 @@ export class Game {
   stats() {
     const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
     const { render, memory } = this.renderer.info
-    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures }
+    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures, resolution: `${this.renderer.domElement.width}x${this.renderer.domElement.height}` }
   }
 
   destroy() {
