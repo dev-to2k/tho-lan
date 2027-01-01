@@ -6,7 +6,9 @@ use crate::random::Random;
 
 const FLOOR_GAP: f64 = 0.45;
 const SURFACE_GAP: f64 = 0.6;
-const FEAR_RADIUS: f64 = 2.5;
+/// Mặc định bên JavaScript truyền sang
+#[cfg(test)]
+pub const FEAR_RADIUS: f64 = 2.5;
 const BURST: f64 = 3.2;
 const MAX_PITCH: f64 = 0.45;
 const NEIGHBOURS: usize = 7;
@@ -21,6 +23,8 @@ pub struct Spec {
     pub spread: f64,
     pub speed: f64,
     pub align: f64,
+    /// Thợ lặn vào trong khoảng này thì cá né, mét
+    pub shy: f64,
 }
 
 pub struct Flock {
@@ -148,7 +152,7 @@ impl Flock {
 
         let scare = [p[0] - diver[0], p[1] - diver[1], p[2] - diver[2]];
         let distance = length3(scare[0], scare[1], scare[2]);
-        let danger = (1.0 - distance / FEAR_RADIUS).max(0.0);
+        let danger = (1.0 - distance / spec.shy).max(0.0);
         // giật mình tức thì, nguôi từ từ
         self.fear[i] = danger.max(f64::from(self.fear[i]) - dt * 0.5) as f32;
         let fear = f64::from(self.fear[i]);

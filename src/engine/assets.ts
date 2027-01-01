@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { TextureCompressor } from './compress'
+import { unpackModel } from './unpack'
 
 /** Điện thoại đọc bản nhẹ do tools/assets/shrink.ts sinh ra, cùng tên file */
 const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
@@ -67,7 +68,8 @@ function download(path: string) {
 }
 
 export async function loadModel(path: string): Promise<GLTF> {
-  const gltf = await gltfLoader.parseAsync(await unzip(await download(path)), '')
+  // unpackModel sửa thẳng trên buffer: bản build luôn nén gzip nên unzip trả ra bản mới, bản đã tải không bị động tới
+  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(await download(path))), '')
   if (compressor) await compressModel(gltf, compressor)
   return gltf
 }

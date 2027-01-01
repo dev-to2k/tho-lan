@@ -30,8 +30,8 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 370_000, drawCalls: 105, textureMB: 311, downloadMB: 9.1, textures: 190 },
-    over: { triangles: '336 nghìn', textureMB: '283 MB', downloadMB: '8,3 MB' },
+    ceiling: { triangles: 370_000, drawCalls: 105, textureMB: 311, downloadMB: 8, textures: 190 },
+    over: { triangles: '336 nghìn', textureMB: '283 MB' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,

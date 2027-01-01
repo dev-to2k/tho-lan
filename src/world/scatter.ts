@@ -6,7 +6,7 @@ import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
 import { flows, PLANTS, type Flow, type Plant } from './flow'
-import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
+import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -62,12 +62,12 @@ const REACH_LIMIT = 24
 const SHADOW_REACH = 10
 /** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
 const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
-  low: { near: 1.5, middle: 4 },
+  low: { near: 1.5, middle: 9 },
   medium: { near: 2.5, middle: 7 },
   high: { near: 6, middle: 18 },
 }
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
-const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
+export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
 let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
@@ -107,7 +107,7 @@ interface Limits {
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
 
 const viewFrustum = new THREE.Frustum()
-const viewMatrix = new THREE.Matrix4()
+export const viewMatrix = new THREE.Matrix4()
 const viewSphere = new THREE.Sphere()
 
 /** Gọi mỗi khung hình trước khi cập nhật cảnh, sau khi camera đã đứng yên chỗ */
@@ -764,10 +764,11 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   )
 }
 
-async function loadCorals() {
+async function loadCorals(quality: Quality) {
   const [lighter, ...roots] = await Promise.all([loadSet('hero/reef-lod.glb'), ...CORALS.map(({ name }) => loadCoral(name))])
   // model mới đã có sẵn bản rất xa của nó
   roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, lighter.getObjectByName(`${CORALS[i].name}_lod3`)))
+  if (quality === 'low') roots.forEach((root, i) => root.getObjectByName(`${CORALS[i].name}_lod3`) && dropHeaviest(root, CORALS[i].name))
   return roots
 }
 
@@ -779,7 +780,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/reef-lod.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
-    loadCorals(),
+    loadCorals(quality),
     loadGrain(),
   ])
   const boulders = placeBoulders(site, random, dens)
@@ -804,9 +805,10 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
     cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
   })
+  // cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
-  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
+  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, near: DETAIL.high.near, shadow: false }))
 
   const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [

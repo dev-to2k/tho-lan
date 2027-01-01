@@ -7,6 +7,7 @@ import { BOAT_POSITION } from '../world/boat'
 import { distanceTo } from '../world/prey'
 import { waveHeight } from '../world/surface'
 import type { World } from '../world/world'
+import { isWading } from './wade'
 import { cameraReach, findRoom, SHOULDER, type Ball } from './cameraRig'
 import { Diver } from './diver'
 import type { Player } from './player'
@@ -95,7 +96,7 @@ export class View {
     const back = Math.max(0.85, halfTan(SHOULDER_FOV) / halfTan(camera.fov)) * (this.diver.hasLongFins ? LONG_FINS : 1)
     this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
-    const around = { obstacles: this.balls, ground: world.site.height, waterTop }
+    const around = { obstacles: isWading() ? world.obstacles : this.balls, ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
