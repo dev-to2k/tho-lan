@@ -94,7 +94,7 @@ function copySource(buffers: ReturnType<typeof instanced>, { place, look }: Retu
 }
 
 // Chỉ khoảng 5% lọt vào khung hình, mỗi hạt vài điểm ảnh
-const SNOW_COUNT: Record<Quality, number> = { low: 3000, medium: 8000, high: 16000 }
+const SNOW_COUNT: Record<Quality, number> = { low: 8000, medium: 8000, high: 16000 }
 
 /** Hạt lơ lửng, cuộn vòng quanh camera nên không bao giờ hết */
 export function createMarineSnow(quality: Quality) {
@@ -114,8 +114,8 @@ export function createMarineSnow(quality: Quality) {
       ${WATER_GLSL.replaceAll(' texture(', ' textureLod(')}
       ${LAMP_GLSL}
       void main(){
-        // 1% là mảnh vụn trôi sát kính, nằm ngoài vùng nét nên nhòe
-        float flake = step(0.99, aSeed.w);
+        // 1,6% là mảnh vụn trôi sát kính, nằm ngoài vùng nét nên nhòe
+        float flake = step(0.984, aSeed.w);
         float rnd = fract(aSeed.w * 97.0);
         float box = mix(7.0, 2.6, flake);
         vec3 p = aSeed.xyz * box - vec3(0.0, uTime * (0.006 + 0.02 * rnd), 0.0);
@@ -133,13 +133,15 @@ export function createMarineSnow(quality: Quality) {
         p += 0.035 * sin(uTime * (0.25 + 0.3 * rnd) + aSeed.yzx * 40.0);
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = max(length(mv.xyz), 0.05);
-        float size = mix(0.003 + 0.006 * rnd * rnd * rnd, 0.007 + 0.008 * rnd, flake);
+        float size = mix(0.0022 + 0.011 * pow(rnd, 6.0), 0.007 + 0.008 * rnd, flake);
         float px = size * uFocal / d;
         float shown = clamp(px, 4.5, max(uWide * 0.009, 5.0));
         // nhỏ hơn cỡ vẽ tối thiểu thì giảm độ đậm, nhờ vậy hạt xa không lấp lánh như sao
         float cover = pow(min(px / shown, 1.0), 0.75);
         float a = fade * cover * smoothstep(0.02, 0.2, -p.y);
-        a *= mix(smoothstep(0.2, 0.6, d) * (0.12 + 0.55 * fract(aSeed.w * 613.0)), smoothstep(0.22, 0.5, d) * 0.24, flake);
+        a *= mix(smoothstep(0.2, 0.6, d) * (0.1 + 0.8 * pow(fract(aSeed.w * 613.0), 2.5)), smoothstep(0.22, 0.5, d) * 0.3, flake);
+        // chỗ dày chỗ thưa từng đám, không rải đều như sao
+        a *= 0.5 + 1.1 * smoothstep(-0.5, 1.2, sin(p.x * 1.1 + 1.6 * sin(p.z * 0.8)) + sin(p.y * 1.5 - p.z * 0.7));
         float turn = aSeed.x * 40.0 + uTime * (rnd - 0.5) * 0.6;
         vShape = vec4(cos(turn), sin(turn), 1.0 + 1.1 * aSeed.y * smoothstep(4.5, 8.0, shown), flake);
         gl_PointSize = shown;

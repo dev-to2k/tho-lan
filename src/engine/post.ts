@@ -17,7 +17,7 @@ interface PostPreset {
 const PRESETS: Record<Quality, PostPreset> = {
   low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 6 },
   medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33, aoTaps: 7 },
-  high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
+  high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.33, aoTaps: 12 },
 }
 /** tầng lớn nhất là 1/4 khung hình */
 const BLOOM_LEVELS = 4
@@ -57,7 +57,7 @@ export class PostPipeline {
   constructor(renderer: THREE.WebGLRenderer, quality: Quality) {
     this.renderer = renderer
     this.preset = PRESETS[quality]
-    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.preset.samples })
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: this.preset.samples })
     this.scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)
     if (this.preset.aoTaps) this.ao = new AoPass(this.scene.depthTexture, this.preset.aoTaps)
 
