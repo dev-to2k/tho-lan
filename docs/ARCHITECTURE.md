@@ -33,7 +33,14 @@ Mỗi phần một người giữ. Chỉ sửa file của phần mình; cần đ
 
 ## Ngân sách (toàn bộ tải về dưới ~35 MB)
 - creatures: 9 MB, env + textures: 20 MB, audio: 2 MB, code: 1 MB
+- Điện thoại: tải lần đầu dưới 8 MB. `tools/phone/build.ts` tự sinh `public/assets-phone` từ `public/assets` mỗi lần dev hoặc build; chỉ sửa file trong `public/assets`, đừng sửa bản sinh ra.
 
 ## Code
 - Không useMemo, không useCallback; hạn chế tối đa useEffect, đặt logic trong event handler.
 - Không ternary nhiều cấp. KISS, mỗi function một việc.
+
+## Đổi qua lại giữa three.js và engine riêng
+- Engine riêng xuất module cùng tên, cùng cách gọi với phần three.js mà game dùng. Vite đổi `three` bằng alias, code game giữ nguyên.
+- Luật chơi (`src/game`, `src/ui`, `src/input`, `src/audio`, `src/world/prey.ts`) không được import three.
+- Muốn dùng thêm một class hay addon của three chưa có trong `src`: báo CTO trước, vì engine riêng cũng phải làm theo.
+- Vật liệu nào cũng đi qua `underwater()`. Không gọi `onBeforeCompile` ở chỗ khác.
