@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { AO_GLSL, AoPass, LINEAR_DEPTH } from './ao'
 import { WATER_GLSL, waterUniforms } from './water'
 import type { Quality } from '../game/types'
 
@@ -10,11 +11,13 @@ interface PostPreset {
   samples: number
   raySteps: number
   rayScale: number
+  /** số mẫu bóng tiếp xúc, 0 là tắt hẳn */
+  aoTaps: number
 }
 const PRESETS: Record<Quality, PostPreset> = {
-  low: { pixelRatio: 1, samples: 0, raySteps: 8, rayScale: 0.25 },
-  medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33 },
-  high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5 },
+  low: { pixelRatio: 1, samples: 0, raySteps: 8, rayScale: 0.25, aoTaps: 0 },
+  medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33, aoTaps: 7 },
+  high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
 }
 const BLOOM_LEVELS = 5
 const LAMP_GAIN = 0.55
@@ -41,6 +44,7 @@ const hdrTarget = (samples = 0) =>
 export class PostPipeline {
   private preset: PostPreset
   private scene: THREE.WebGLRenderTarget
+  private ao: AoPass | null = null
   private rays = hdrTarget()
   private mips = Array.from({ length: BLOOM_LEVELS }, () => hdrTarget())
   private raysQuad
@@ -54,6 +58,7 @@ export class PostPipeline {
     this.preset = PRESETS[quality]
     this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.preset.samples })
     this.scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)
+    if (this.preset.aoTaps) this.ao = new AoPass(this.scene.depthTexture, this.preset.aoTaps)
 
     this.raysQuad = pass(
       /* glsl */ `
@@ -181,11 +186,12 @@ export class PostPipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
-      uniform sampler2D tDepth; uniform vec2 uRaySize; uniform vec2 uNearFar; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
+      uniform vec2 uRaySize; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
+      ${LINEAR_DEPTH}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // Phóng to lớp tia nắng theo độ sâu: điểm nào khác khoảng cách thì bỏ, tia không lem qua viền tay và đá
       vec3 raysAt(vec2 uv){
-        float z = uNearFar.x * uNearFar.y / (uNearFar.y - texture2D(tDepth, uv).r * (uNearFar.y - uNearFar.x));
+        float z = linearDepth(ivec2(clamp(uv, 0.0, 0.9999) * vec2(textureSize(tDepth, 0))));
         vec2 p = uv * uRaySize - 0.5; vec2 f = fract(p); ivec2 base = ivec2(floor(p)), top = ivec2(uRaySize) - 1;
         vec3 sum = vec3(0.0); float total = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -207,11 +213,13 @@ export class PostPipeline {
         v = clamp(mi * v, 0.0, 1.0);
         return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
       }
+      ${this.ao ? AO_GLSL : ''}
       void main(){
         vec2 uv = vUv;
         // giọt nước chảy trên kính khi vừa ngoi lên
         uv += uWetLens * 0.012 * vec2(sin(uv.y * 23.0 + uTime * 2.0), sin(uv.x * 19.0 - uTime * 5.0));
         vec3 c = texture2D(tScene, uv).rgb;
+        ${this.ao ? 'c *= occlusion(uv, c);' : ''}
         c = max(c + raysAt(uv), 0.0);
         c += texture2D(tBloom, uv).rgb * 0.055;
         c *= uDim;
@@ -222,6 +230,7 @@ export class PostPipeline {
         gl_FragColor = vec4(c, 1.0);
       }`,
       {
+        ...this.ao?.uniforms,
         tScene: { value: this.scene.texture },
         tRays: { value: this.rays.texture },
         tBloom: { value: this.mips[0].texture },
@@ -242,6 +251,7 @@ export class PostPipeline {
 
   setSize(width: number, height: number) {
     this.scene.setSize(width, height)
+    this.ao?.setSize(width, height)
     this.rays.setSize(Math.ceil(width * this.preset.rayScale), Math.ceil(height * this.preset.rayScale))
     this.mips.forEach((mip, i) => mip.setSize(Math.max(2, width >> (i + 1)), Math.max(2, height >> (i + 1))))
   }
@@ -273,6 +283,7 @@ export class PostPipeline {
 
     const autoClear = renderer.autoClear
     renderer.autoClear = false
+    this.ao?.render(renderer, camera)
     this.draw(this.raysQuad, this.rays)
 
     const down = (this.downQuad.material as THREE.ShaderMaterial).uniforms
@@ -299,6 +310,7 @@ export class PostPipeline {
 
   dispose() {
     this.scene.dispose()
+    this.ao?.dispose()
     this.rays.dispose()
     this.mips.forEach((mip) => mip.dispose())
   }
