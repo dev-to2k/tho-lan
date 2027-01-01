@@ -267,7 +267,8 @@ export class Game {
     })
     this.sun.shadow.bias = -0.0006
     this.sun.shadow.normalBias = 0.06
-    this.sun.shadow.radius = 3
+    // rộng hơn thì năm mẫu của three không đủ, mép bóng lộ lưới chấm
+    this.sun.shadow.radius = 1
     this.lamp.position.set(0.18, 0.12, 0)
     this.lamp.target.position.set(0, 0, -6)
     this.camera.add(this.lamp, this.lamp.target)
