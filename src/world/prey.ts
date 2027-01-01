@@ -152,3 +152,7 @@ export function grabPrey(prey: Prey, hunter: Point): GrabResult {
   if (prey.state === 'lured' && hunter.y - prey.position.y < (params.grabMinHeightM ?? 0)) return 'too_low'
   return params.catchType === 'lure' && prey.state === 'idle' ? 'damaged' : 'ok'
 }
+
+/** Bốn luật gom một chỗ để bản Rust thay được cả bộ */
+export const preyRules = { update: updatePrey, poke: pokePrey, scare, grab: grabPrey }
+export type PreyRules = typeof preyRules

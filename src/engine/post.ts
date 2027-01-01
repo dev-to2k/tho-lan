@@ -234,7 +234,8 @@ export class PostPipeline {
         uv += uWetLens * 0.012 * vec2(sin(uv.y * 23.0 + uTime * 2.0), sin(uv.x * 19.0 - uTime * 5.0));
         vec3 c = texture2D(tScene, uv).rgb;
         // chưa có kính: 60% giữa màn hình vẫn rõ, càng ra rìa càng nhòe và chao nhẹ
-        float blur = uBareEyes * smoothstep(0.6, 1.25, length(vUv * 2.0 - 1.0));
+        // nửa dưới nhòe ít hơn để hai tay vẫn rõ
+        float blur = uBareEyes * smoothstep(0.6, 1.25, length(vUv * 2.0 - 1.0)) * mix(0.45, 1.0, smoothstep(0.1, 0.5, vUv.y));
         if (blur > 0.01) {
           vec2 radius = blur * 0.022 * vec2(uRaySize.y / uRaySize.x, 1.0);
           vec2 sway = radius * 0.4 * vec2(sin(uTime * 1.3 + uv.y * 5.0), cos(uTime * 1.1 + uv.x * 4.0));
