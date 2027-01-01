@@ -44,7 +44,11 @@ export async function createReefBlocks(site: Site, quality: Quality, dens: DenSp
     },
     update(camera: THREE.Vector3) {
       showCells(cells, camera)
-      small.forEach(({ meshes, center }) => meshes.forEach((mesh) => (mesh.visible = center.distanceTo(camera) < SMALL_REACH)))
+      small.forEach(({ meshes, center, cull }) => {
+        const isNear = center.distanceTo(camera) < SMALL_REACH
+        meshes.forEach((mesh) => (mesh.visible = isNear))
+        if (isNear) cull()
+      })
       // chỉ hang gần nhất mới đủ gần để thấy rõ ánh sáng trong lòng
       const nearest = spots.reduce((best, spot) => (spot.position.distanceTo(camera) < best.position.distanceTo(camera) ? spot : best))
       setGrotto({ ...nearest, size: GROTTO_SIZE })
