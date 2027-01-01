@@ -66,7 +66,7 @@ def paint_skin(p, n, at):
     big, mid, fine = fbm(p * 9, 4, 41), fbm(p * 52, 4, 42), fbm(p * 330, 3, 43)
     ao, crease = at['ao'][:, 0], at['crease'][:, 0]
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
-    c = mix(lin(NGUOI['mau']['da']), lin(NGUOI['mau']['da_nang']), sun * .85)
+    c = mix(lin(NGUOI['mau']['da']), lin(NGUOI['mau']['da_nang']), sun * .62)
     c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .22)          # máu dưới da
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]

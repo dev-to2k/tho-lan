@@ -83,7 +83,8 @@ def face(p, skin, r, h, at, fine, nguoi):
     at['ao'] = soft[:, None]
 
     # nền: gần cổ là da thân, ra giữa mặt là màu da gốc
-    c = mix(skin, lin(mau['da']) * (.97 + .06 * big)[:, None], front * ss(-.118, -.085, y) * .75)
+    nen = mix(lin(mau['da']), lin(mau['da_nang']), .30 + .12 * (big - .5) + .10 * g(0, .060, .045, .022))     # mặt cũng bắt nắng như vai, ngực
+    c = mix(skin, nen * (.97 + .06 * big)[:, None], front * ss(-.118, -.085, y) * .70)
     cheek = np.clip(g(.047, -.030, .021, .017) + .45 * g(.038, -.018, .020, .010), 0, 1)
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
     ear = ss(.071, .077, x) * ss(-.040, -.055, z)
