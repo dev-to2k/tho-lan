@@ -34,6 +34,9 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'butterflyfish', count: 2, length: 0.18, center: [-9, -4, 18], roam: 3, spread: 0.5, speed: 0.28, align: 0.5 },
     { file: 'parrotfish', count: 5, length: 0.38, center: [9, -4.2, 18], roam: 6, spread: 2, speed: 0.5, align: 0.5 },
     { file: 'grouper', count: 1, length: 0.75, center: [14, -5.6, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
+    // cá mao tiên gần như treo một chỗ bên đá
+    { file: 'lionfish', count: 2, length: 0.3, center: [-10.5, -4, 21], roam: 0, spread: 0.7, speed: 0.06, align: 0, shy: 0.6 },
+    { file: 'barracuda', count: 14, length: 0.9, center: [-12, -3.2, 36], roam: 8, spread: 2.2, speed: 0.6, align: 0.95 },
   ],
   // tâm đàn theo fish_school trong wall/zone.json, đã đổi trục
   zone_wall: [
@@ -41,6 +44,9 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'fish_a', count: 36, length: 0.2, center: [-14, -9, 16], roam: 4, spread: 1.5, speed: 0.85, align: 0.9 },
     { file: 'grouper', count: 1, length: 0.75, center: [-4, -10, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
     { file: 'chromis', count: 40, length: 0.085, center: [4, -7, 14], roam: 2, spread: 1.2, speed: 0.22, align: 0.15 },
+    { file: 'lionfish', count: 2, length: 0.3, center: [-11, -9, 14], roam: 0, spread: 0.7, speed: 0.06, align: 0, shy: 0.6 },
+    { file: 'barracuda', count: 18, length: 1, center: [14, -6.5, 30], roam: 9, spread: 2.4, speed: 0.65, align: 0.95 },
+    { file: 'tuna', count: 7, length: 1.5, center: [-8, -10, 38], roam: 11, spread: 3, speed: 1.6, align: 0.95 },
     // cá mập rạn vây đen, hiền, chỉ lượn ngang cho người chơi ngắm
     { file: 'shark', count: 1, length: 1.4, center: [3, -7.6, 20], roam: 8, spread: 1, speed: 0.6, align: 0.3 },
   ],
@@ -93,6 +99,8 @@ function swimMaterial(source: THREE.MeshStandardMaterial) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += side;\nvThin = uv1.x;')
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vThin;')
+        // vây là lá mỏng phải thấy cả hai mặt; mặt trong của thân mà lọt ra rìa thì thành chấm trắng quanh con cá
+        .replace('#include <map_fragment>', 'if (!gl_FrontFacing && vThin < 0.03) discard;\n#include <map_fragment>')
         .replace('#include <lights_fragment_end>', FISH_LIGHT)
     },
   })

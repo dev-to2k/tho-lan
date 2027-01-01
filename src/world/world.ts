@@ -23,6 +23,7 @@ import { isStale, scatterSpecies, shuffleFresh } from './spawn'
 import { createBackdrop, createSurface } from './surface'
 import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
+import { createTurtle } from './turtle'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
@@ -85,6 +86,7 @@ export class World {
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
+  private turtle: ReturnType<typeof createTurtle> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
   private rust: Awaited<ReturnType<typeof startRust>> = null
 
@@ -129,6 +131,8 @@ export class World {
     }
     if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
+    world.turtle = createTurtle(world.site, zone, quality, world.obstacles)
+    world.seabed.add(world.turtle.group)
     forgetReefModels()
     world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
     world.bubbles.source = world.rust?.bubbles ?? null
@@ -278,6 +282,7 @@ export class World {
     this.boatGroup.visible = !isWading()
     if (this.coast) this.coast.visible = isWading()
     if (!this.rust) this.fish?.update(time, dt, camera)
+    this.turtle?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)
     this.creatures.forEach((creature) => {
