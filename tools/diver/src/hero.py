@@ -64,6 +64,8 @@ def paint_skin(p, n, at):
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
+    belly = ss(.12, .02, x) * ss(.34, .20, y) * ss(.2, .6, n[:, 2])                            # bụng ít nắng, nhạt hơn
+    c = mix(c, lin('efcfb8'), belly * .35)
     # quầng ngực
     d = np.hypot((x * muscle.KX - .104), (y - .398)) * (1 + .5 * (mid - .5))
     front = ss(.2, .5, n[:, 2])
@@ -75,8 +77,8 @@ def paint_skin(p, n, at):
     for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
         for s in 'lr':
             if f'{k}_{s}' in J:
-                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .045 ** 2) * .30)
-    wet = .25 + .20 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
+                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .050 ** 2) * (.35 + .25 * mid))
+    wet = .27 + .24 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
     fore = np.maximum(*[ss(.2, .6, B.arm_t(p, s)) * ss(2.1, 1.9, B.arm_t(p, s)) * (p[:, 0] * k > J['upperarm_l'][0]) for s, k in (('l', 1), ('r', -1))])
     vein = ss(.045, .012, np.abs(fbm(p * [26, 14, 26], 2, 88) - .5)) * ss(.45, .62, fbm(p * 11, 2, 89)) * fore
     c = mix(c, lin('a9908c'), vein * .22)                                                       # gân tay
