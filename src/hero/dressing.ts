@@ -145,21 +145,21 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 1.3, middle: 4, reach: 50, shadowReach: 6 },
-  medium: { near: 1.5, middle: 4, reach: 60, shadowReach: 8 },
+  low: { near: 2, middle: 6, reach: 50, shadowReach: 6 },
+  medium: { near: 2, middle: 6, reach: 60, shadowReach: 8 },
   high: { near: 2, middle: 7, reach: 80 },
 }
 // Khoảng đổi mức tính theo bán kính vật: vật bám bán kính 8 cm muốn nét tới 1 m thì near là 12, mức hai tới 4 m thì middle là 50
-const LEAF_DETAIL = { light: { near: 10, middle: 22 }, full: { near: 12, middle: 50 } }
-const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30 } }
+const LEAF_DETAIL = { light: { near: 12, middle: 30 }, full: { near: 12, middle: 50 } }
+const MAT_DETAIL = { light: { near: 9, middle: 22 }, full: { near: 7, middle: 30 } }
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
 /** Tán rộng cả mét, viền là thứ thấy rõ nhất */
-const TABLE_DETAIL = { light: { near: 5, middle: 14 }, full: { near: 4, middle: 14 } }
+const TABLE_DETAIL = { light: { near: 8, middle: 14 }, full: { near: 4, middle: 14 } }
 const LAYOUT_SEEDS = [7, 41, 89]
 /** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
 const TURF_PATCH = 0.5
-const TURF: Record<Quality, number> = { low: 450, medium: 1000, high: 5000 }
+const TURF: Record<Quality, number> = { low: 900, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -388,7 +388,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 4 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 5.5 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
