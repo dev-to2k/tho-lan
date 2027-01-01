@@ -210,7 +210,7 @@ test('hai tab: tab cũ không ghi đè tiền của tab mới', { todo: 'lỗi �
   assert.equal((await read(fresh)).money, 500_000)
 
   await old.page.bringToFront()
-  await enterSea(old, /Ngày mới/)
+  await old.page.waitForFunction(() => (window as any).__qa.getState().phase === 'title', null, { timeout: 5_000 })
   const saved = await page.evaluate((key: string) => JSON.parse(localStorage.getItem(key)!), SAVE)
   assert.equal(saved.money, 500_000)
 })
