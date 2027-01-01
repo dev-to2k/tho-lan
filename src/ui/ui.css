@@ -1,0 +1,204 @@
+@import './kit.css';
+@import './title.css';
+@import './market.css';
+@import './pause.css';
+@import './hud.css';
+
+.ui {
+  --safe-top: env(safe-area-inset-top);
+  --safe-right: env(safe-area-inset-right);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --safe-left: env(safe-area-inset-left);
+  --top: max(16px, var(--safe-top));
+  --right: max(16px, var(--safe-right));
+  --bottom: max(16px, var(--safe-bottom));
+  --left: max(16px, var(--safe-left));
+
+  position: fixed;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  color: var(--cream);
+  font: 500 16px/1.4 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Điện thoại cầm dọc: xoay cả trang 90 độ để luôn chơi khung ngang (xem input/landscape.ts).
+   Cỡ trong các màn tính theo khung .ui (cqw, cqh, @container), không theo cửa sổ. */
+@media (pointer: coarse) and (orientation: portrait) {
+  body {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform: rotate(90deg) translateY(-100%);
+    transform-origin: 0 0;
+  }
+
+  .ui {
+    --safe-top: env(safe-area-inset-right);
+    --safe-right: env(safe-area-inset-bottom);
+    --safe-bottom: env(safe-area-inset-left);
+    --safe-left: env(safe-area-inset-top);
+  }
+
+  /* dialog nằm trên cùng, ngoài trang, nên phải tự xoay */
+  .ui dialog {
+    inset: 50% auto auto 50% !important;
+    margin: 0 !important;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+}
+
+.ui *,
+.ui *::before {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.ui :is(ul, dl, nav) {
+  padding: 0;
+  list-style: none;
+}
+
+.ui small {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ui :is(h1, h2) {
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.ui h2 {
+  font-size: 30px;
+}
+
+/* --- Màn hình đầy --- */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  overflow-y: auto;
+  pointer-events: auto;
+  animation: fade-in 0.5s ease-out;
+}
+
+.loading {
+  --sign: min(92cqh, 84cqw);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 0;
+  background: radial-gradient(circle at 50% 30%, #1c7f8b, #0a3b46 55%, #03161c);
+}
+
+.ui .loading p {
+  margin-block: auto 12px;
+  font-size: max(16px, 2.5cqh);
+}
+
+.loading b {
+  margin-left: 6px;
+  color: var(--gold);
+}
+
+/* rãnh gỗ lõm, thẻ vàng lộ dần theo phần trăm */
+.ui .loading-bar {
+  flex: none;
+  width: min(560px, 52%);
+  height: max(36px, 4.6cqh);
+  margin-bottom: auto;
+  padding: 6px;
+  border: 0 solid transparent;
+  border-image: var(--plate);
+}
+
+.loading-bar i {
+  display: block;
+  height: 100%;
+  border: 0 solid transparent;
+  border-image: url('/assets/ui/khung/the-vang.webp') 48 fill / 24px / 15px;
+  transition: clip-path 0.3s;
+}
+
+@keyframes sway {
+  from {
+    rotate: -1.6deg;
+  }
+  to {
+    rotate: -0.4deg;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    scale: 1.7;
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bump {
+  40% {
+    scale: 1.06;
+  }
+}
+
+@keyframes stamp {
+  from {
+    scale: 1.8;
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes pulse {
+  30% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    translate: -50% 10px;
+  }
+  8%,
+  75% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vignette,
+  .sign,
+  .dial-time {
+    animation: none !important;
+  }
+}

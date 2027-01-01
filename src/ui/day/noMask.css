@@ -1,0 +1,152 @@
+/* Chưa có kính lặn: chỉ rìa nhòe. --clear là đường kính vùng rõ, lấy từ day.json. */
+
+.bare-eye,
+.bare-eye > i {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Nhòe phải nằm thẳng trên lớp này: cha có opacity hay mask thì backdrop-filter mất tác dụng. */
+.wet-edge {
+  --wet-mask: radial-gradient(closest-side, #0000 var(--clear), #000a calc(var(--clear) + 16%), #000 100%);
+  background: rgb(150 200 196 / 0.1);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  -webkit-mask-image: var(--wet-mask);
+  mask-image: var(--wet-mask);
+  opacity: 0.8;
+  transition: opacity 2.5s;
+  animation: wet-in 0.35s ease-out;
+}
+
+.wet-edge[data-strong='true'] {
+  backdrop-filter: blur(11px) brightness(1.08);
+  -webkit-backdrop-filter: blur(11px) brightness(1.08);
+  opacity: 1;
+}
+
+/* Điện thoại yếu: màng nước đục, không blur. */
+.bare-eye[data-low='true'] .wet-edge {
+  background:
+    radial-gradient(38% 46% at 3% 22%, rgb(206 232 226 / 0.5), #0000),
+    radial-gradient(34% 52% at 98% 70%, rgb(206 232 226 / 0.46), #0000),
+    radial-gradient(46% 30% at 74% 0%, rgb(222 242 236 / 0.42), #0000),
+    radial-gradient(50% 30% at 26% 100%, rgb(120 176 174 / 0.5), #0000),
+    rgb(122 172 170 / 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.bare-eye[data-low='true'] .wet-edge[data-strong='false'] {
+  opacity: 0.5;
+}
+
+@keyframes wet-in {
+  from { opacity: 0; }
+}
+
+/* Hai mí khép tới sát vùng rõ rồi mở, không che giữa màn hình. */
+.eyelids::before,
+.eyelids::after {
+  content: '';
+  position: absolute;
+  left: -15%;
+  width: 130%;
+  height: calc((100% - var(--clear)) / 2);
+  background: #02141a;
+  filter: blur(6px);
+  opacity: 0.55;
+  animation: blink-top 4.3s 0.9s backwards infinite;
+}
+
+.eyelids::before {
+  top: 0;
+  border-radius: 0 0 50% 50%;
+  translate: 0 -115%;
+}
+
+.eyelids::after {
+  bottom: 0;
+  border-radius: 50% 50% 0 0;
+  translate: 0 115%;
+}
+
+@keyframes blink-top {
+  3% { translate: 0 0; }
+  8% { translate: var(--open, 0 -115%); }
+}
+
+.eyelids::after {
+  --open: 0 115%;
+}
+
+.eye-bubbles b {
+  position: absolute;
+  bottom: -30px;
+  left: 6%;
+  width: 16px;
+  aspect-ratio: 1;
+  border: 1px solid rgb(232 250 246 / 0.7);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.85) 0 12%, rgb(210 240 236 / 0.14) 32%);
+  animation: eye-bubble 3.4s ease-in infinite backwards;
+}
+
+.eye-bubbles b:nth-child(2) { left: 11%; width: 9px; animation-delay: 0.5s; }
+.eye-bubbles b:nth-child(3) { left: 3%; width: 22px; animation-delay: 1.7s; }
+.eye-bubbles b:nth-child(4) { left: 92%; width: 13px; animation-delay: 0.3s; }
+.eye-bubbles b:nth-child(5) { left: 87%; width: 8px; animation-delay: 1.2s; }
+.eye-bubbles b:nth-child(6) { left: 95%; width: 19px; animation-delay: 2.2s; }
+
+@keyframes eye-bubble {
+  50% { translate: 9px -55vh; }
+  to { translate: -4px -112vh; }
+}
+
+/* Lượt đầu có kính: nước đọng quanh mép kính, chảy xuống rồi trong hẳn. */
+.mask-rinse {
+  --wet-mask: radial-gradient(closest-side, #0000 var(--clear), #000 92%), linear-gradient(#0000 40%, #000 60%);
+  background:
+    radial-gradient(closest-side, #0000 82%, rgb(226 246 242 / 0.5) 90%, #0000 98%),
+    linear-gradient(rgb(190 226 222 / 0.12), rgb(206 236 232 / 0.5));
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  -webkit-mask-image: var(--wet-mask);
+  mask-image: var(--wet-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-size: 100% 100%, 100% 250%;
+  mask-size: 100% 100%, 100% 250%;
+  animation: rinse 3.2s ease-in both;
+}
+
+.bare-eye[data-low='true'] .mask-rinse {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@keyframes rinse {
+  from { opacity: 0; }
+  10%, 80% { opacity: 1; }
+  from, 25% { -webkit-mask-position: 0 0, 0 100%; mask-position: 0 0, 0 100%; }
+  to { opacity: 0; -webkit-mask-position: 0 0, 0 0; mask-position: 0 0, 0 0; }
+}
+
+.bare-eye[data-paused='true'] *,
+.bare-eye[data-paused='true'] *::before,
+.bare-eye[data-paused='true'] *::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eyelids,
+  .eye-bubbles,
+  .mask-rinse {
+    display: none;
+  }
+
+  .wet-edge {
+    animation: none;
+  }
+}

@@ -1,0 +1,185 @@
+/* Trang xem con vật: dùng chung màu, phông và nút với game */
+@import './ui/ui.css';
+
+.viewer {
+  display: grid;
+  grid-template-columns: 1fr 372px;
+  background: var(--deep);
+}
+
+.viewer [hidden] {
+  display: none !important;
+}
+
+.viewer-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.viewer-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.viewer-stage canvas:active {
+  cursor: grabbing;
+}
+
+.viewer-stage canvas:focus-visible {
+  outline: 2px solid var(--hose);
+  outline-offset: -4px;
+}
+
+.viewer-stage h1 {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  font-size: clamp(30px, 4vw, 48px);
+  text-shadow: 0 2px 16px rgb(2 16 20 / 0.7);
+}
+
+#hint {
+  position: absolute;
+  bottom: var(--bottom);
+  left: var(--left);
+  right: 84px;
+  text-shadow: 0 1px 6px rgb(2 16 20 / 0.9);
+}
+
+.viewer-zoom {
+  position: absolute;
+  right: 16px;
+  bottom: var(--bottom);
+  display: grid;
+  gap: 8px;
+}
+
+.viewer-zoom button {
+  justify-content: center;
+  width: 48px;
+  padding: 0;
+  font-size: 24px;
+}
+
+.viewer-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.viewer-status p:not(:empty) {
+  max-width: 26em;
+  padding: 12px 18px;
+  border-radius: 6px;
+  background: rgb(4 26 32 / 0.85);
+  font-size: 18px;
+}
+
+.viewer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: var(--top) var(--right) var(--bottom) 16px;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.viewer-panel h2 {
+  margin-bottom: 8px;
+  color: var(--dim);
+  font: 600 15px/1.2 var(--body);
+}
+
+.viewer-models {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.viewer-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.viewer-choices button {
+  flex: 1 1 auto;
+  min-width: 52px;
+}
+
+.viewer-panel button {
+  justify-content: center;
+  padding: 6px 8px;
+  font-size: 16px;
+  text-align: center;
+}
+
+.viewer-panel button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--hose);
+  color: #1d1a05;
+}
+
+#lamp {
+  flex: none;
+}
+
+/* Màn hình dọc: con vật ở trên, nút ở dưới trong tầm ngón cái */
+@media (max-width: 760px) and (orientation: portrait) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  #hint {
+    bottom: 12px;
+    font-size: 14px;
+  }
+
+  .viewer-zoom {
+    bottom: 12px;
+  }
+
+  .viewer-panel {
+    gap: 10px;
+    max-height: 56dvh;
+    padding: 12px var(--right) var(--bottom) var(--left);
+  }
+
+  .viewer-panel h2 {
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+
+  .viewer-models {
+    display: flex;
+    margin: 0 calc(var(--right) * -1) 0 calc(var(--left) * -1);
+    padding: 3px var(--right) 3px var(--left);
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* mờ hai mép để biết còn kéo ngang được */
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 40px), transparent);
+  }
+
+  .viewer-models button {
+    flex: none;
+    padding: 6px 16px;
+  }
+
+  .viewer-choices {
+    gap: 6px;
+  }
+}

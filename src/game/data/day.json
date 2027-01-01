@@ -1,0 +1,323 @@
+{
+  "version": 2,
+  "status": "số đã mô phỏng, chưa có người thật",
+  "note": "Một ngày trên bến và đơn hàng. Chủ: phòng thiết kế. Vị trí các điểm ở studio/shore/layout.json. Lời thoại theo id cảnh trong dialogue.json.",
+  "goSea": {
+    "rule": "Chưa có tool_lure thì lội từ bãi cạn (wade). Có tool_lure thì đi nhờ thuyền ông Tư (boat). Có boat_basket hoặc boat_wood thì đi thuyền của mình. Ngất thì về thẳng bến.",
+    "wadeUntilGear": "tool_lure",
+    "rideSec": {
+      "first": 12,
+      "later": 5
+    },
+    "skippable": true
+  },
+  "steps": [
+    {
+      "id": "talk_ngan",
+      "spot": "board",
+      "required": true,
+      "doneWhen": "chọn một đơn trên bảng"
+    },
+    {
+      "id": "go_sea",
+      "spot": {
+        "wade": "beach",
+        "boat": "boat"
+      },
+      "required": true,
+      "doneWhen": "xuống nước"
+    },
+    {
+      "id": "dive",
+      "required": true,
+      "doneWhen": "về bến"
+    },
+    {
+      "id": "weigh",
+      "spot": "scale",
+      "required": true,
+      "doneWhen": "cân xong, xem kết quả so với đơn"
+    },
+    {
+      "id": "shore_free",
+      "required": false,
+      "doneWhen": "người chơi bấm Về nhà",
+      "note": "Cân gộp một lần, bấm để bỏ qua."
+    },
+    {
+      "id": "sleep",
+      "spot": "home",
+      "required": true,
+      "doneWhen": "sang ngày mới"
+    }
+  ],
+  "fixedDays": [
+    {
+      "go": "wade",
+      "shiftTimeSec": 90,
+      "kgEach": 0.3,
+      "marketMult": 1,
+      "zone": "zone_reef",
+      "main": {
+        "species": "top_shell",
+        "count": 2,
+        "cash": 50000
+      },
+      "bonus": {
+        "kind": "count",
+        "species": "top_shell",
+        "count": 3,
+        "cash": 30000
+      },
+      "why": "2 ổ x 0,3 kg x 250.000 + thưởng 50.000 = 200.000, vừa đúng giá kính.",
+      "id": "job_day1",
+      "scenes": {
+        "offer": [
+          "open_job"
+        ],
+        "voyage": [],
+        "done": [
+          "job_day1_done"
+        ],
+        "dinner": []
+      },
+      "when": {
+        "missing": "mask_old"
+      },
+      "partOfDay": "morning",
+      "firstNestM": 2,
+      "rescueFee": 0
+    },
+    {
+      "go": "wade",
+      "shiftTimeSec": 90,
+      "marketMult": 1,
+      "zone": "zone_reef",
+      "main": {
+        "species": "top_shell",
+        "count": 2,
+        "cash": 50000
+      },
+      "bonus": {
+        "kind": "count",
+        "species": "top_shell",
+        "count": 3,
+        "cash": 30000
+      },
+      "id": "job_day2",
+      "scenes": {
+        "offer": [
+          "job_day2_offer"
+        ],
+        "voyage": [],
+        "done": [
+          "job_day2_done"
+        ],
+        "dinner": [
+          "dinner_day1"
+        ],
+        "walkHome": [
+          "open_boat"
+        ]
+      },
+      "when": {
+        "missing": "bag_net"
+      },
+      "partOfDay": "afternoon",
+      "kgEach": 0.3,
+      "rescueFee": 0,
+      "why": "Cũng được 200.000: đủ mua túi 150.000 ngay tối đó, rồi ông Tư cho que.",
+      "show": "Râu tôm thò ra ở một khe đá cách ổ ốc thứ hai 2-3 m."
+    },
+    {
+      "go": "boat",
+      "zone": "zone_reef",
+      "main": {
+        "species": "green_lobster",
+        "count": 1,
+        "cash": 150000
+      },
+      "bonus": {
+        "kind": "no_damage",
+        "cash": 80000
+      },
+      "id": "job_day3",
+      "scenes": {
+        "offer": [
+          "job_day3_offer"
+        ],
+        "voyage": [
+          "ride_reef_first"
+        ],
+        "done": [
+          "job_day3_done"
+        ],
+        "dinner": []
+      },
+      "when": {
+        "has": "tool_lure",
+        "notCaught": "green_lobster"
+      },
+      "partOfDay": "morning",
+      "spawn": {
+        "green_lobster": 5,
+        "why": "Con tôm đầu tiên phải dễ gặp. Xong bước này thì về số trong species.json."
+      }
+    }
+  ],
+  "orders": {
+    "rule": "Mỗi sáng bảng có một đơn cho mỗi vùng vào được. Chọn đơn là chọn vùng lặn. Làm trượt không mất gì. Ngày có chuyến ký hợp đồng thì đề hợp đồng thay đơn của vùng đó.",
+    "levelRule": "Mỗi vùng một mức 1-4, bắt đầu từ 1. Xong mục tiêu chính thì mức tăng 1, trượt thì giảm 1. Ngày không chọn vùng đó thì giữ nguyên.",
+    "pick": "Loài bốc ngẫu nhiên trong vùng, không trùng loài của đơn liền trước ở vùng đó khi còn loài khác.",
+    "countByLevel": {
+      "zone_reef": {
+        "top_shell": [
+          3,
+          5,
+          6,
+          8
+        ],
+        "blue_crab": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "green_lobster": [
+          1,
+          1,
+          2,
+          2
+        ]
+      },
+      "zone_wall": {
+        "ornate_lobster": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "green_lobster": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "zone_fjord": {
+        "king_crab": [
+          1,
+          2,
+          3,
+          3
+        ]
+      }
+    },
+    "reward": {
+      "mainPct": 0.3,
+      "bonusPct": 0.15,
+      "roundTo": 10000,
+      "mainBrandAdd": 0.1,
+      "bonusBrandAdd": 0.05,
+      "rule": "tiền = Pct * count * (kgMin + (kgMax-kgMin)/3) * pricePerKg, tính trên mục tiêu chính, làm tròn. BrandAdd cộng thẳng vào hệ số thương hiệu của ngày, sau hệ số đổi món. Ngất thì không nhận thưởng."
+    },
+    "bonusKinds": {
+      "no_damage": {
+        "text": "Không con nào gãy râu",
+        "species": [
+          "green_lobster",
+          "ornate_lobster"
+        ]
+      },
+      "air_left": {
+        "text": "Về mặt nước khi còn ít nhất 20% hơi",
+        "minAir": 0.2,
+        "needs": "có bình"
+      },
+      "extra": {
+        "text": "Thêm một con nữa cùng loài",
+        "add": 1
+      }
+    },
+    "spawnRule": "Số con sinh ra mỗi lượt lấy từ species.json countPerDive. Nếu vùng đang có ít con hơn đơn đòi thì sinh thêm cho đủ số đơn cộng 1, không tính con ôm trứng."
+  },
+  "activities": {
+    "breath": {
+      "npc": "npc_tu",
+      "spot": "tu",
+      "maxPerDay": 1,
+      "lengthSec": 30,
+      "effect": {
+        "airMult": 1.08,
+        "lasts": "lượt lặn kế tiếp, không cộng dồn"
+      },
+      "how": "Giữ phím khi vòng tròn nở, thả khi vòng chạm vạch. Ba nhịp, mỗi nhịp dài hơn. Trúng từ 2 trên 3 nhịp thì đạt. Trượt thì làm lại được một lần.",
+      "unlock": "từ tối ngày đầu tiên có tool_lure",
+      "scene": "breath_first",
+      "priority": "chỉ làm nếu 06/01 còn dư giờ"
+    },
+    "boat_repair": {
+      "spot": "father_boat",
+      "gear": [
+        "boat_fix_1",
+        "boat_fix_2",
+        "boat_wood"
+      ],
+      "how": "Ba lần góp tiền, mỗi lần thuyền đổi hình thấy được: lật lên và trám, thay ván và sơn, gắn máy rồi hạ thủy.",
+      "unlock": "có boat_basket"
+    },
+    "dinner": {
+      "npc": "npc_may",
+      "spot": "home",
+      "how": "Mây đọc sổ: bán được bao nhiêu, xong đơn nào, còn thiếu bao nhiêu để tới mục tiêu. Rồi ngủ."
+    }
+  },
+  "fastTravel": {
+    "fromDay": 2,
+    "rule": "Nút Đi nhanh tới thẳng bảng, cân, kệ đồ, thuyền, nhà. Nút Ra khơi luôn ở mọi sáng."
+  },
+  "save": {
+    "add": {
+      "phase": "morning|evening",
+      "order": {
+        "zone": "",
+        "main": {},
+        "bonus": {}
+      },
+      "orderLevel": {
+        "zone_reef": 1,
+        "zone_wall": 1,
+        "zone_fjord": 1
+      },
+      "lastOrderSpecies": {},
+      "breathReady": false
+    }
+  },
+  "opening": {
+    "scenes": [
+      "open_scale",
+      "open_job",
+      "open_tu"
+    ],
+    "carry": {
+      "from": "landing",
+      "to": "scale",
+      "item": "giỏ cá",
+      "distanceM": 8
+    },
+    "skippable": true,
+    "targetWaterSec": 90
+  },
+  "fixedRule": "Chọn bước theo món đồ đang có, không theo số ngày: lấy bước đầu tiên có when khớp. Bắt chưa đủ hoặc bị ngất thì lặp lại bước đó, giữ tiền đã có. job_day1 và job_day2 là buổi sáng và buổi chiều của cùng một ngày: giữa hai buổi không ngủ, chỉ chuyển nắng. Trước khi có mask_old, ngất không trừ tiền cứu. Trước khi có bag_net, kệ đồ nghề chỉ bán món kế tiếp.",
+  "noMask": {
+    "rule": "Giữa màn hình luôn rõ. Chỉ rìa nhòe như nước vào mắt, kèm chớp mắt, bọt khí và dòng 'Chưa có kính'. Mờ mạnh tối đa 10 giây đầu rồi dịu. Lượt đầu có kính: nước tràn qua mép kính rồi trong hẳn.",
+    "strongSec": 10,
+    "clearCenter": 0.6,
+    "setting": "tắt được trong cài đặt"
+  },
+  "pace": {
+    "rule": "Từ ngày có que: từ lúc lên bờ tới lúc xuống nước lại không quá 35 giây và 4 lần bấm theo đường ngắn nhất.",
+    "maxSec": 35,
+    "maxClicks": 4
+  }
+}

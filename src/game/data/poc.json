@@ -1,0 +1,166 @@
+{
+  "version": 4,
+  "note": "Số tối thiểu cho demo POC. Đơn vị: m, m/s, giây, kg, đồng. Bản ra mắt dùng economy.json, species.json, zones.json. POC: marketMult=1, không uy tín, không con ôm trứng, không luật bán dồn, không có nợ.",
+  "zone": {
+    "id": "zone_reef",
+    "sizeM": [
+      60,
+      60
+    ],
+    "depthM": [
+      2,
+      8
+    ],
+    "visibilityM": 18,
+    "boat": "giữa cạnh nông",
+    "edgeFadeM": 5
+  },
+  "dive": {
+    "airMaxSec": 45,
+    "airRefillSec": 3,
+    "shiftTimeSec": 300,
+    "sprintAirMult": 1.8,
+    "warnAt": [
+      0.3,
+      0.15
+    ],
+    "blackoutGraceSec": 5,
+    "blackoutFee": 200000,
+    "blackoutSaleMult": 0.5,
+    "blackoutSwimSpeed": 1.0,
+    "blackoutSprint": false,
+    "depthAirFactor": 0
+  },
+  "player": {
+    "swimSpeed": 1.4,
+    "sprintMult": 1.6,
+    "sneakSpeed": 0.6,
+    "reachM": 1.2,
+    "bagKg": 1.2,
+    "startCash": 0,
+    "startDebt": 0,
+    "startTools": [],
+    "startGear": [
+      "mask_none",
+      "bag_none"
+    ]
+  },
+  "species": {
+    "top_shell": {
+      "name": "Ốc hương",
+      "catchType": "pickup",
+      "count": 10,
+      "kgMin": 0.2,
+      "kgMax": 0.5,
+      "pricePerKg": 250000,
+      "holdTime": 0.5
+    },
+    "green_lobster": {
+      "name": "Tôm hùm xanh",
+      "catchType": "lure",
+      "count": 5,
+      "kgMin": 0.3,
+      "kgMax": 0.9,
+      "pricePerKg": 1000000,
+      "senseRadius": 4,
+      "alertRate": 1.0,
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "lurePokes": 2,
+      "luredOutSec": 4,
+      "holdTime": 0.3,
+      "fleeSpeed": 3.5,
+      "fleeDurationSec": 1.2,
+      "hideTimeSec": 12,
+      "damagedMult": 0.5,
+      "lureRangeM": 1.8,
+      "lureAngleDeg": 25,
+      "lureCooldownSec": 0.8,
+      "lureAlertPerPoke": 0,
+      "luredCrawlM": 0.8,
+      "luredCrawlSec": 1,
+      "grabMinHeightM": 0.3,
+      "alertSignAt": 0.5
+    }
+  },
+  "upgrades": [
+    {
+      "id": "mask_old",
+      "name": "Kính lặn cũ",
+      "price": 200000,
+      "effect": {
+        "clearVision": true
+      }
+    },
+    {
+      "id": "bag_net",
+      "name": "Túi lưới Mây đan 4 kg",
+      "price": 150000,
+      "effect": {
+        "bagKg": 4
+      }
+    },
+    {
+      "id": "tool_lure",
+      "name": "Que tre dụ tôm",
+      "price": 0,
+      "effect": {
+        "canLure": true
+      },
+      "gift": true,
+      "requires": [
+        "mask_old",
+        "bag_net"
+      ]
+    },
+    {
+      "id": "fins_basic",
+      "name": "Chân vịt thường",
+      "price": 800000,
+      "effect": {
+        "swimSpeed": 1.9
+      }
+    }
+  ],
+  "respawn": "đầy lại mỗi ngày mới",
+  "stretch": {
+    "zone_fjord_preview": {
+      "depthM": [
+        15,
+        20
+      ],
+      "visibilityM": 12,
+      "airMaxSec": 240,
+      "airRefill": false,
+      "reward": null,
+      "king_crab": {
+        "name": "King crab (cua hoàng đế)",
+        "catchType": "back_grab",
+        "count": 1,
+        "kgMin": 2.0,
+        "kgMax": 5.5,
+        "pricePerKg": 2200000,
+        "backAngleDeg": 110,
+        "holdTime": 1.5,
+        "senseRadius": 4,
+        "alertRate": 0.8,
+        "alertSignAt": 0.5,
+        "fleeSpeed": 0.8,
+        "fleeDurationSec": 4,
+        "airLoss": {
+          "sec": 8,
+          "ratio": 0.12
+        },
+        "turnToPlayerDegPerSec": 8
+      }
+    }
+  },
+  "firstDay": {
+    "rule": "Theo data/day.json, mục noMask: giữa màn hình rõ, chỉ rìa nhòe. Hai lượt đầu tối đa 90 giây, chỉ cần 2-3 ổ ốc gần thuyền là mua được kính. Ngất trước khi có kính không trừ tiền.",
+    "shiftTimeSecFirst2Dives": 90,
+    "nearTopShell": 4,
+    "nearWithinM": 8,
+    "nearestTopShellM": 2
+  }
+}
