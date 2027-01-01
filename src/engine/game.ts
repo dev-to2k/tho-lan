@@ -25,6 +25,7 @@ import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
+import { t } from '../i18n/i18n.ts'
 
 const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 2048 }
 /** Điện thoại vẽ lại bóng mỗi ba khung. Nắng đứng yên nên bóng đá không đổi, chỉ cá và tay trễ một chút */
@@ -215,7 +216,7 @@ export class Game {
 
   /** Bỏ vùng cũ trước khi dựng vùng mới, điện thoại không đủ bộ nhớ cho cả hai */
   private async buildWorld(zone: ZoneId) {
-    if (this.isPlaying()) showToast('Đang ra chỗ lặn, chờ chút nhé')
+    if (this.isPlaying()) showToast(t('Đang ra chỗ lặn, chờ chút nhé'))
     this.isBuilding = true
     if (this.world) {
       this.scene.remove(this.world.group)
@@ -414,7 +415,7 @@ export class Game {
     const before = this.bayEnding
     this.bayEnding = hasCrab || this.player.atSurface ? before + dt : 0
     if (before <= lineAt && this.bayEnding > lineAt) {
-      showToast(hasCrab ? 'King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.' : 'Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.')
+      showToast(hasCrab ? t('King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.') : t('Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.'))
     }
     if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
