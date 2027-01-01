@@ -15,7 +15,9 @@ const DRAWN = [
   'dm_dao_lan',
   'dm_dien_thoai',
   'dm_dong_ho_lan',
+  'dm_bo_vest_may_do',
   'dm_dong_ho_lan_vang',
+  'dm_ho_ca_dai_duong',
   'dm_tuong_tom_hum_vang',
 ]
 const SHELF = TREASURES.filter(({ id }) => DRAWN.includes(id))

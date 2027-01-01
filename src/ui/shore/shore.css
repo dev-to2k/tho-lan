@@ -370,9 +370,21 @@
   padding-top: 14px;
 }
 
-/* Sắm sửa ít món hơn đồ nghề: bốn món một hàng cho đầy tủ */
+/* Sắm sửa: luôn bốn cột, hàng thiếu món vẫn thẳng cột với hàng trên */
 .treasures li {
-  flex-basis: 24%;
+  flex: 0 0 25%;
+}
+
+/* Xếp sát để ló tên món hàng thứ ba: còn nữa, cuộn xuống */
+.treasures {
+  align-content: flex-start;
+  row-gap: 0;
+  padding-bottom: 18px;
+  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+}
+
+.treasures .tag-hook {
+  height: 96px;
 }
 
 /* --- Tờ sổ: làm ăn và chặng đường --- */
@@ -867,7 +879,7 @@
     width: 44px;
   }
 
-  .rack .tag-hook {
+  .ui .rack .tag-hook {
     height: auto;
     margin: 0;
     padding: 0;
@@ -926,8 +938,13 @@
     display: none;
   }
 
+  /* Ló nửa nghề thứ tư để biết còn nữa */
   .businesses {
-    line-height: 1.3;
+    line-height: 1.2;
+  }
+
+  .businesses li {
+    padding-block: 3px 4px;
   }
 
   .chapters li {
@@ -1016,8 +1033,31 @@
 
   .stall.books {
     display: block;
+    padding-bottom: 14px;
     overflow-y: auto;
     scrollbar-width: thin;
+    mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+  }
+
+  /* Chọn vùng và xuống nước chỉ ở thẻ Bán hàng, thẻ khác lấy chỗ đó cho danh sách */
+  .shore:has(#shore-tab-sell[aria-selected='false']) .sail {
+    display: none;
+  }
+
+  /* Sổ làm ăn còn một dòng, nghề và nút mua lên trên */
+  .ledger:has(+ .businesses) :is(h2, dl) {
+    display: none;
+  }
+
+  .ledger:has(+ .businesses) .ledger-big {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 16px;
+  }
+
+  .ledger:has(+ .businesses) strong {
+    font-size: 24px;
   }
 
   .books > * {
