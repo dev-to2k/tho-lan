@@ -14,8 +14,6 @@ export interface Site {
   /** Độ nhô của dải rạn đá, 0 là lạch cát */
   mask(x: number, z: number): number
   normal(x: number, z: number, target: THREE.Vector3): THREE.Vector3
-  /** Bùn nâu phủ đáy: 0 là rạn sáng, 1 là đáy vịnh lạnh */
-  silt?: number
 }
 
 interface SiteShape {
@@ -24,7 +22,6 @@ interface SiteShape {
   /** biên độ gồ ghề của dải đá */
   rough: number
   ceiling: number
-  silt?: number
 }
 
 const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
@@ -41,7 +38,6 @@ const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
     relief: 0.75,
     rough: 0.6,
     ceiling: -12,
-    silt: 1,
   },
 }
 
@@ -93,7 +89,7 @@ export function createSite(zone: ZoneId): Site {
       .set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e))
       .normalize()
   }
-  return { height, mask, normal, silt: shape.silt }
+  return { height, mask, normal }
 }
 
 export const CHUNKS = 10
@@ -168,7 +164,6 @@ export async function createTerrain(site: Site, quality: Quality) {
   const material = underwater(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
     key: 'terrain',
     patch: (shader) => {
-      shader.uniforms.uSilt = { value: site.silt ?? 0 }
       LAYERS.forEach((name, i) => {
         shader.uniforms[`${name}C`] = { value: maps[i].color }
         shader.uniforms[`${name}N`] = { value: maps[i].normal }
@@ -182,108 +177,52 @@ export async function createTerrain(site: Site, quality: Quality) {
           '#include <common>',
           /* glsl */ `#include <common>
           varying float vRock; varying vec3 vWN;
-          uniform float uSilt;
           ${LAYERS.map((name) => `uniform sampler2D ${name}C, ${name}N, ${name}O;`).join('\n')}
           float tHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
           float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
             return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
-          // Chiếu ba trục để dốc không kéo giãn vân. Chỗ phẳng chỉ còn một trục nên chỉ đọc ảnh một lần;
-          // đọc trong nhánh if thì phải đưa sẵn đạo hàm để card chọn đúng mipmap
-          struct Spot { vec3 at, dx, dy, w; };
-          vec3 axisWeight(vec3 n){ vec3 w = pow(abs(n), vec3(5.0)); w = max(w / (w.x + w.y + w.z) - 0.03, 0.0); return w / (w.x + w.y + w.z); }
-          vec4 spotTex(sampler2D s, Spot p){
-            vec4 c = vec4(0.0);
-            if (p.w.x > 0.0) c += textureGrad(s, p.at.zy, p.dx.zy, p.dy.zy) * p.w.x;
-            if (p.w.y > 0.0) c += textureGrad(s, p.at.xz, p.dx.xz, p.dy.xz) * p.w.y;
-            if (p.w.z > 0.0) c += textureGrad(s, p.at.xy, p.dx.xy, p.dy.xy) * p.w.z;
-            return c; }
-          // độ lệch pháp tuyến trong không gian thế giới, cộng với pháp tuyến mặt đất rồi mới chuẩn hóa
-          vec3 spotBump(sampler2D s, Spot p){
-            vec3 n = vec3(0.0);
-            if (p.w.x > 0.0) n.zy += (textureGrad(s, p.at.zy, p.dx.zy, p.dy.zy).xy * 2.0 - 1.0) * p.w.x;
-            if (p.w.y > 0.0) n.xz += (textureGrad(s, p.at.xz, p.dx.xz, p.dy.xz).xy * 2.0 - 1.0) * p.w.y;
-            if (p.w.z > 0.0) n.xy += (textureGrad(s, p.at.xy, p.dx.xy, p.dy.xy).xy * 2.0 - 1.0) * p.w.z;
-            return n; }
-          Spot scaled(Spot p, float k){ return Spot(p.at * k, p.dx * k, p.dy * k, p.w); }
-          // hướng gợn cát thứ hai: xoay 40 độ quanh trục đứng
-          const mat3 TURN = mat3(0.766, 0.0, -0.643, 0.0, 1.0, 0.0, 0.643, 0.0, 0.766);`,
+          // đá chiếu theo trục trội để vách dốc không bị kéo giãn
+          vec4 triTex(sampler2D s, vec3 p, vec3 w){
+            return texture2D(s, p.zy) * w.x + texture2D(s, p.xz) * w.y + texture2D(s, p.xy) * w.z; }
+          vec3 triNormal(sampler2D s, vec3 p, vec3 w, vec3 n){
+            vec3 a = texture2D(s, p.zy).xyz * 2.0 - 1.0;
+            vec3 b = texture2D(s, p.xz).xyz * 2.0 - 1.0;
+            vec3 c = texture2D(s, p.xy).xyz * 2.0 - 1.0;
+            return normalize(vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, -b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z + n); }`,
         )
         .replace(
           '#include <map_fragment>',
           /* glsl */ `
           vec3 wn = normalize(vWN);
-          Spot ground = Spot(vWPos, dFdx(vWPos), dFdy(vWPos), axisWeight(wn));
+          vec3 w = pow(abs(wn), vec3(5.0)); w /= w.x + w.y + w.z;
           float big = tNoise(vWPos.xz * 0.23) * 0.6 + tNoise(vWPos.xz * 0.71) * 0.4;
-          // cát vịnh: hai hướng gợn chia nhau từng mảng, chỗ gợn rõ chỗ gần phẳng. Cát rạn một hướng, gợn thấp để nhường vân nắng
-          float veer = uSilt * smoothstep(0.42, 0.58, tNoise(vWPos.xz * 0.19 + 31.0) * 0.8 + tNoise(vWPos.xz * 0.83) * 0.2);
-          Spot sandA = scaled(ground, 0.42);
-          Spot sandB = Spot(TURN * vWPos * 0.37 + 0.37, TURN * ground.dx * 0.37, TURN * ground.dy * 0.37, axisWeight(TURN * wn));
-          vec4 so = vec4(0.0);
-          vec3 sc = vec3(0.0), sandBump = vec3(0.0);
-          if (veer < 1.0) {
-            so += spotTex(sandO, sandA) * (1.0 - veer);
-            sc += spotTex(sandC, sandA).rgb * (1.0 - veer);
-            sandBump += spotBump(sandN, sandA) * (1.0 - veer);
-          }
-          if (veer > 0.0) {
-            so += spotTex(sandO, sandB) * veer;
-            sc += spotTex(sandC, sandB).rgb * veer;
-            sandBump += (spotBump(sandN, sandB) * TURN) * veer;
-          }
-          sc *= 1.12;
-          sandBump *= mix(0.55, mix(0.35, 1.1, smoothstep(0.25, 0.7, tNoise(vWPos.xz * 0.37 + 5.0))), uSilt) * smoothstep(0.55, 0.9, wn.y);
-          Spot pieces = scaled(ground, 0.756);
-          vec4 bo = spotTex(rubbleO, pieces);
-          // lạch cát thuần thì khỏi đọc ảnh đá
-          Spot stone = scaled(ground, 0.72);
-          vec4 ro = vec4(1.0, 0.8, 0.5, 1.0);
-          vec3 rc = vec3(0.0), stoneBump = vec3(0.0);
-          if (vRock > 0.02) {
-            ro = spotTex(reefrockO, stone);
-            rc = spotTex(reefrockC, stone).rgb;
-            stoneBump = spotBump(reefrockN, stone) * mix(1.5, 1.0, uSilt);
-            // gờ và hốc cỡ 10-60 cm: cùng ảnh đá phóng to, chỗ trũng tối và đọng rêu
-            Spot lumps = scaled(stone, 0.28);
-            float rise = smoothstep(0.35, 0.72, spotTex(reefrockO, lumps).b);
-            rc *= mix(vec3(0.62, 0.62, 0.48), vec3(1.2), rise);
-            stoneBump += spotBump(reefrockN, lumps) * mix(1.1, 0.35, uSilt); // đèn pin rọi xiên nên vịnh cần ít hơn, không thì vân thành sóng xoáy
-            // dưới 1,5 m thì thêm một lớp vân mịn
-            float close = smoothstep(1.6, 0.5, length(vViewPosition));
-            if (close > 0.0) {
-              Spot pores = scaled(stone, 4.3);
-              rc *= mix(1.0, 0.45 + 3.6 * spotTex(reefrockC, pores).g, close * 0.7);
-              stoneBump += spotBump(reefrockN, pores) * 0.6 * close;
-            }
-          }
+          vec2 su = vWPos.xz * 0.42;
+          vec2 su2 = vec2(su.y, -su.x) * 0.31;
+          vec3 rp = vWPos * 0.72;
+          vec4 so = texture2D(sandO, su);
+          vec4 ro = triTex(reefrockO, rp, w);
+          vec4 bo = texture2D(rubbleO, su * 1.8);
           // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
-          float rk = vRock > 0.02 ? smoothstep(0.43, 0.57, vRock + (ro.b - so.b) * 0.6 + (big - 0.5) * 0.35) : 0.0;
-          // sỏi gom ở chân đá, và phủ sườn dốc vì cát không đọng được ở đó
-          float rb = (1.0 - rk) * max(smoothstep(0.04, 0.3, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5), smoothstep(0.88, 0.7, wn.y));
+          float rk = smoothstep(0.38, 0.62, vRock + (ro.b - so.b) * 0.35 + (big - 0.5) * 0.35);
+          float rb = (1.0 - rk) * smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5);
+          vec3 sc = mix(texture2D(sandC, su).rgb, texture2D(sandC, su2).rgb, 0.45) * 1.12;
+          vec3 rc = triTex(reefrockC, rp, w).rgb * mix(0.75, 1.2, triTex(reefrockC, rp * 0.17, w).g);
           // tảo và san hô vỏ loang lổ
           vec3 algae = mix(vec3(0.62, 0.55, 0.36), vec3(0.78, 0.5, 0.56), tNoise(vWPos.xz * 0.9 + 7.0));
           rc = mix(rc, rc * algae * 1.7, smoothstep(0.35, 0.8, big) * 0.75);
-          vec3 bc = spotTex(rubbleC, pieces).rgb;
+          vec3 bc = texture2D(rubbleC, su * 1.8).rgb;
           diffuseColor.rgb = mix(mix(sc, bc, rb), rc, rk) * mix(0.84, 1.1, big);
           float tAO = mix(mix(so.r, bo.r, rb), ro.r, rk);
-          diffuseColor.rgb *= mix(0.55, 1.0, tAO) * (1.0 - 1.4 * rk * (1.0 - rk));
-          // vịnh lạnh: bỏ sắc hồng, ngả nâu ô liu và tối đi, bùn mịn đọng ở mặt nằm ngang và chỗ trũng
-          float mud = 0.0;
-          if (uSilt > 0.0) {
-            float low = 0.5 - mix(mix(so.b, bo.b, rb), ro.b, rk);
-            mud = uSilt * mix(1.0, 0.4, rk) * smoothstep(0.72, 0.97, wn.y) * smoothstep(0.3, 0.65, big + low * 0.6);
-            float gray = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            float blotch = tNoise(vWPos.xz * 1.3 + vWPos.y * 2.0 + 11.0) * 0.6 + tNoise(vWPos.xz * 4.1 + vWPos.y * 5.0) * 0.4;
-            vec3 cold = gray * mix(vec3(0.72, 0.64, 0.46), mix(vec3(0.54, 0.51, 0.31), vec3(1.0, 0.86, 0.66), smoothstep(0.3, 0.68, blotch)), rk);
-            diffuseColor.rgb = mix(diffuseColor.rgb, cold, uSilt * 0.85);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.07) * (0.45 + 2.2 * gray), mud * 0.6);
-          }`,
+          diffuseColor.rgb *= mix(0.55, 1.0, tAO);`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(so.g, bo.g, rb), ro.g, rk);')
         .replace(
           '#include <normal_fragment_maps>',
           /* glsl */ `
-          vec3 groundBump = mix(mix(sandBump, spotBump(rubbleN, pieces) * 1.3, rb), stoneBump, rk) * (1.0 - mud * 0.5);
-          normal = normalize((viewMatrix * vec4(wn + groundBump, 0.0)).xyz);`,
+          vec3 sn = triNormal(sandN, vWPos * 0.42, vec3(0.0, 1.0, 0.0), wn);
+          vec3 rn = triNormal(reefrockN, rp, w * 1.5, wn);
+          vec3 bn = triNormal(rubbleN, vWPos * 0.756, vec3(0.0, 1.3, 0.0), wn);
+          normal = normalize((viewMatrix * vec4(mix(mix(sn, bn, rb), rn, rk), 0.0)).xyz);`,
         )
     },
   })
