@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
 import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
-import type { Quality, ZoneId } from '../game/types'
+import type { Phase, Quality, ZoneId } from '../game/types'
 import { bodySpec } from '../game/physics'
 import { getCareer } from '../game/career/career'
 import { isCareer, isTrialBay, session, type DiverPose } from '../game/save'
@@ -22,7 +22,11 @@ import { Player } from './player'
 import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
+import { endVoyage, getDay } from '../game/day'
 import { SafetyStop } from './ascent'
+import { Shore } from './shore'
+import { Voyage } from './voyage'
+import { isWading, WADE_DISTANCE, WADE_ENTRY, WADE_PITCH } from './wade'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 import { t } from '../i18n/i18n.ts'
@@ -56,6 +60,9 @@ export class Game {
   private view = new View()
   private shake = new Shake()
   private safetyStop = new SafetyStop(false)
+  /** bến, chỉ có khi đang ở bờ */
+  private shore: Shore | null = null
+  private voyage = new Voyage()
   private quality: Quality
   /** đồ nghề và vùng lặn quyết định, game.ts chỉ đọc từ store */
   private air = DIVE.airMaxSec
@@ -153,9 +160,35 @@ export class Game {
     if (view === 'third') void this.loadDiver()
     if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
     if (quality !== this.quality) void this.changeQuality(quality)
-    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
+    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
     if (starts) this.refillAir()
+    if (phase === 'shore' && (before.phase !== 'shore' || day !== before.day)) void this.goAshore(before.phase, day !== before.day)
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (before.phase === 'voyage' && phase !== 'voyage') this.voyage.end(this.world.boatGroup)
+    if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
+  }
+
+  /** Lên bến: nạp cảnh bến rồi giấu biển đi. Rời vựa hay hết tạm dừng thì đứng nguyên chỗ cũ. */
+  private async goAshore(from: Phase, isNewDay: boolean) {
+    if (this.shore && (from === 'market' || from === 'paused') && !isNewDay) return
+    const shore = this.shore ?? (await Shore.create(this.quality))
+    const { phase } = getState()
+    if (phase === 'surface' || phase === 'title' || (this.shore && this.shore !== shore)) return
+    this.shore = shore
+    shore.enter()
+    // cảnh thoại có thể mở ngay lúc này và dừng bến lại, nên đặt camera trước
+    shore.placeCamera(0, this.camera)
+    this.scene.add(shore.group)
+    this.world.group.visible = false
+  }
+
+  private leaveShore() {
+    this.world.group.visible = true
+    if (!this.shore) return
+    this.scene.remove(this.shore.group)
+    this.shore.dispose()
+    this.shore = null
   }
 
   /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
@@ -249,6 +282,10 @@ export class Game {
     this.player.position.set(0.8, cold ? -14.5 : 0.1, 2.2)
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
+    if (isWading()) {
+      this.player.position.copy(WADE_ENTRY)
+      this.player.pitch = WADE_PITCH
+    }
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
     this.refillAir()
@@ -379,6 +416,11 @@ export class Game {
     }
   }
 
+  /** Chỗ về: thuyền, hoặc chỗ xuống nước khi lội từ bãi */
+  private exitPoint() {
+    return isWading() ? WADE_ENTRY : BOAT_POSITION
+  }
+
   /** Vịnh Sương chơi thử thì thuyền cho mượn đủ đồ lặn bình */
   private gear(): readonly string[] {
     if (isTrialBay()) return ['suit_dry', 'tank_twin']
@@ -386,14 +428,15 @@ export class Game {
   }
 
   private nearBoat() {
+    if (isWading()) return Math.hypot(this.player.position.x - WADE_ENTRY.x, this.player.position.z - WADE_ENTRY.z) < WADE_DISTANCE
     return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
   }
 
   /** Hướng về thuyền so với hướng nhìn, radian, dương là bên phải */
   private boatBearing() {
     if (this.world.zone === 'zone_fjord') return null
-    const dx = BOAT_POSITION.x - this.player.position.x
-    const dz = BOAT_POSITION.z - this.player.position.z
+    const dx = this.exitPoint().x - this.player.position.x
+    const dz = this.exitPoint().z - this.player.position.z
     const offset = Math.atan2(dx, -dz) + this.player.yaw
     return Math.atan2(Math.sin(offset), Math.cos(offset))
   }
@@ -410,7 +453,7 @@ export class Game {
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
     if (!this.hasDived) return this.hunt.label('dive')
-    if (boarding) return this.hunt.label('board')
+    if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
     if (!this.view.blocksCatch) return huntPrompt
@@ -548,13 +591,17 @@ export class Game {
       this.view.hide()
       this.cinematic(elapsed)
     }
-    const swimming = this.isPlaying() || this.freeze
+    if (this.shore && phase === 'shore' && !this.freeze) this.shore.update(dt, this.camera)
+    else this.shore?.animate(0, this.camera)
+    const swimming = (this.isPlaying() || this.freeze) && !this.shore
     this.hands.root.visible = swimming && !this.player.atSurface && this.view.showsHands
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
     rememberView(this.camera)
-    this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.update(elapsed, dt, this.camera.position)
+    // sau world.update để ngồi đúng theo nhịp nhấp nhô của thuyền
+    if (phase === 'voyage' && this.voyage.update(dt, this.camera, this.world.boatGroup, getDay().isBack)) endVoyage()
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
     const isBay = this.world.zone === 'zone_fjord'
     this.lamp.decay = isBay ? 1.1 : 1.6

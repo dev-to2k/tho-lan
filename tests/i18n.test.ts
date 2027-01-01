@@ -20,7 +20,7 @@ test('câu thoại nào cũng có bản tiếng Anh', () => {
 test('câu hướng dẫn nào cũng có bản tiếng Anh', () => {
   const { steps, zoneSteps, shoreSteps, failHints } = tutorial
   const texts = [...steps, ...zoneSteps, ...shoreSteps, ...failHints].flatMap((step) =>
-    ['hint', 'hintTouch', 'hintWade', 'voice'].flatMap((key) => (step as Record<string, unknown>)[key] ?? []))
+    ['hint', 'hintTouch', 'hintWade', 'voice', 'voiceWade'].flatMap((key) => (step as Record<string, unknown>)[key] ?? []))
   assert.deepEqual(missing(texts as string[]), [])
 })
 
