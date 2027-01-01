@@ -4,7 +4,8 @@
 # tools/diver/nen.sh [nguồn, mặc định /tmp/d1.glb] [ra, mặc định public/assets/diver/diver.glb]
 # Giới hạn 2,2 triệu byte và 40 MB bộ nhớ GPU (không kể gear-pro.glb). Mỗi ảnh dưới 90 KB để shrink.ts không thu đôi trên điện thoại:
 # hai máy dùng đúng một cỡ ảnh. Thử từ mức giữ kỹ nhất: lệch bề mặt 0,9 mm, WebP 82; nới dần tới 1,3 mm, WebP 76
-# (ở 1 m trên màn 1080p, 1,25 mm là một điểm ảnh). Mặt và tóc (body) giữ nguyên lưới, da trần tối đa 0,8 mm. Vẫn vượt thì thoát mã 1 và KHÔNG thay file ra.
+# (ở 1 m trên màn 1080p, 1,25 mm là một điểm ảnh). Mặt, tóc, da, bàn tay, găng giữ nguyên lưới: bớt thêm thì shrink.ts trên điện thoại
+# làm hở cổ tay. Vẫn vượt thì thoát mã 1 và KHÔNG thay file ra. Nguồn phải là bản vừa dựng, đừng nén lại file đã nén.
 set -e
 nha=$(cd "$(dirname "$0")/../.." && pwd)
 nguon=${1:-/tmp/d1.glb}
@@ -16,7 +17,7 @@ for muc in 0.9/82 1.0/82 1.1/82 1.1/76 1.2/76 1.3/76; do
   rm -f "$tam/diver.glb"
   # xuat.py thoát mã 1 vì mức chung của nhân vật là 600 KB; giới hạn riêng của thợ lặn xét ngay dưới
   python3 "$nha/tools/blender/xuat.py" "$nguon" "$tam/diver.glb" --loai nhan-vat --kb 2148 \
-    --chi body,suit,mask,snorkel,fins,belt,tank --sai $sai,body=0,skin=0,hands=0,tank=1.1 --lod 0,5200,1600 --giu tank=2,belt=2,mask=1.5 \
+    --chi body,suit,mask,snorkel,fins,belt,tank --sai $sai,body=0,skin=0,hands=0,gloves=0,tank=1.1 --lod 0,5200,1600 --giu tank=2,belt=2,mask=1.5 \
     --co-anh body=1024/1152/512,suit=1280/1024/512,shorts=768/512/256,tank=896/512/512 --kb-anh 88 --chat-luong $nen > "$tam/log" 2>&1 || true
   if [ ! -f "$tam/diver.glb" ]; then cat "$tam/log"; exit 1; fi
   if python3 - "$nha" "$tam/diver.glb" <<'PY'
