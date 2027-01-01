@@ -60,6 +60,8 @@ export interface Treasure {
   /** một câu nói món này là gì với Bảy */
   line: string
   launch: boolean
+  /** không bán, tự có khi lên tới chapter */
+  gift?: boolean
 }
 
 export interface Business {

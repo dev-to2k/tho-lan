@@ -5,7 +5,7 @@ import { careerStore, save, session } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
-  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, GEAR, initialCareer, meetsContract,
+  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, dueTreasures, GEAR, initialCareer, meetsContract,
   canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, TREASURES, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
@@ -21,6 +21,7 @@ function settle() {
   const { money, debt } = getState()
   setCareer({ gear: [...getCareer().gear, ...dueGifts(getCareer())] })
   setCareer({ chapter: reachedChapter(money, debt, getCareer()) })
+  setCareer({ treasures: [...getCareer().treasures, ...dueTreasures(getCareer())] })
   save()
 }
 
@@ -64,7 +65,9 @@ export function gearOffer(id: GearId): Offer {
 export function treasureOffer(id: string): Offer {
   const item = TREASURES.find((treasure) => treasure.id === id)
   if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
-  return getCareer().treasures.includes(id) ? { kind: 'owned' } : offer(item.price, { chapter: item.chapter })
+  if (getCareer().treasures.includes(id)) return { kind: 'owned' }
+  if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item, getCareer()) ?? '' }
+  return offer(item.price, item)
 }
 
 /** Giá và điều kiện của cấp kế tiếp, 'owned' khi đã tối đa. */

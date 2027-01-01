@@ -183,6 +183,10 @@ export function openContract({ chapter, contractsDone }: CareerState): Contract 
 export const dueGifts = (career: CareerState) =>
   GEAR.filter((item) => item.gift && !career.gear.includes(item.id) && !missingRequirement(item.requires, career)).map(({ id }) => id)
 
+/** Món sắm được tặng khi lên chặng. */
+export const dueTreasures = (career: CareerState) =>
+  TREASURES.filter(({ id, gift, chapter }) => gift && !career.treasures.includes(id) && !missingRequirement({ chapter }, career)).map(({ id }) => id)
+
 /** số đồ nghề đang dùng, engine đọc */
 export function diveStats(gear: GearId[]) {
   const effects = GEAR.filter((item) => gear.includes(item.id)).map((item) => item.effect)

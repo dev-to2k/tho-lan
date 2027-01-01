@@ -378,6 +378,16 @@
     "launch": false
   },
   {
+    "id": "dm_tuong_tom_hum_vang",
+    "name": "Tượng tôm hùm vàng",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 0,
+    "line": "Đối tác tặng khi lên chặng này, Mây đem treo nón",
+    "launch": true,
+    "gift": true
+  },
+  {
     "id": "dm_robot_lan",
     "name": "Robot lặn",
     "group": "kit",
@@ -439,15 +449,6 @@
     "price": 60000000000,
     "line": "Tặng Má",
     "launch": false
-  },
-  {
-    "id": "dm_tuong_tom_hum_vang",
-    "name": "Tượng tôm hùm vàng",
-    "group": "daily",
-    "chapter": "ch6",
-    "price": 80000000000,
-    "line": "Đối tác tặng, Mây đem treo nón",
-    "launch": true
   },
   {
     "id": "dm_tranh_lon",

@@ -732,3 +732,15 @@ test('món sắm: ID không trùng, không lẫn với đồ nghề hay cơ sở
   const open = new Set(TREASURES.map((item) => item.chapter))
   assert.deepEqual(CHAPTERS.map((item) => item.id).filter((id) => !open.has(id)), [])
 })
+
+test('tượng tôm hùm vàng: không mua được, tự có khi lên chặng Tập đoàn, không tính vào tài sản', () => {
+  const statue = 'dm_tuong_tom_hum_vang'
+  setState({ money: 1e12 })
+  assert.equal(buyTreasure(statue), false)
+  setCareer({ chapter: 'ch6' })
+  const worth = netWorth(1e12, 0, getCareer())
+  dive([])
+  assert.ok(sail('zone_reef'))
+  assert.equal(getCareer().treasures.filter((id) => id === statue).length, 1)
+  assert.equal(netWorth(1e12, 0, getCareer()), worth)
+})
