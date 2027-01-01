@@ -26,9 +26,14 @@ export function groundHeight(x: number, z: number) {
   return deck ? deck.y : terrainHeight(x, z)
 }
 
+/** Vật đã dời đi chỗ khác thì chỗ cũ hết chắn đường */
+const moved = new Set<string>()
+export const openGround = (id: string) => moved.add(id)
+
 /** Có vật đặc ở điểm này không. Dùng cho người (có bán kính) và cho camera (margin nhỏ). */
 export function isBlocked(x: number, y: number, z: number, margin = BODY) {
   return colliders.some((box) => {
+    if (moved.has(box.id)) return false
     const cos = Math.cos(box.yaw)
     const sin = Math.sin(box.yaw)
     const dx = x - box.x
