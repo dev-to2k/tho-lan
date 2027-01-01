@@ -8,6 +8,7 @@ import { SUN_DIR_WATER, setWaterZone, underwater, updateWaterForDepth, waterUnif
 import type { Quality, ZoneId } from './game/types'
 import { createFish } from './world/fish'
 import { createBackdrop } from './world/surface'
+import { rememberView } from './world/scatter'
 import { createSite, createTerrain } from './world/terrain'
 
 const params = new URLSearchParams(location.search)
@@ -121,6 +122,8 @@ async function previewSchools(zone: ZoneId) {
     camera.lookAt(fish)
   }
   schools.update(seconds, 0, camera.position)
+  camera.updateMatrixWorld()
+  rememberView(camera)
   terrain.update(camera.position)
   if (params.has('lamp')) {
     const lamp = new THREE.SpotLight('#fff0d8', number('lamp', 60), 26, 0.42, 0.55, 1.6)

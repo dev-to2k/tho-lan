@@ -9,7 +9,7 @@ import { GpuProfiler } from './profiler.js';
 import { compressTexture, prepareCompressor } from './texture-compress.js';
 import { MAX_SPOTS, WATER_ZONES, setWaterUniforms, waterAt } from './water.js';
 import { ATTRIB, MESH_FS, MESH_VS, SHADOW_FS, SHADOW_VS } from './shaders/mesh.js';
-import { BACKGROUND_FS, SURFACE_DEFINES, SURFACE_FS, SURFACE_RINGS, SURFACE_VS, surfaceVertex } from './shaders/water-surface.js';
+import { BACKGROUND_FS, SURFACE_DEFINES, SURFACE_FS, SURFACE_RINGS, SURFACE_VS, ringGrowth, surfaceVertex } from './shaders/water-surface.js';
 import * as POST from './shaders/post.js';
 import { SPATIAL_FS } from './shaders/upscale.js';
 import { FULLSCREEN_VS } from './shaders/common.js';
@@ -21,12 +21,16 @@ export const QUALITY = {
   high: { shadowSize: 2048, shadowTaps: 10, msaa: 4, aoTaps: 10, rays: 12, bloom: 5, maxDistance: 40, maxPixelRatio: 1.5 },
 };
 const SHADOW_UNIT = 5, JOINT_UNIT = 6, SHADOW_RANGE = 32;
-const COMPRESS_PER_FRAME = 2; // không có màn chờ thì mỗi khung chỉ nén vài ảnh
+const DEEP = -0.5; // m: mắt thấp hơn mức này thì cả khung nằm dưới sóng
+const BAD_INVALIDATE = /\bOS 18_[01](?!\d)|Version\/18\.[01]\b/;
 const SHADOW_BIAS = new Float32Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1]);
 
 // Mỗi tính năng của shader vật là một bit, nhờ vậy tra program không phải ghép chuỗi mỗi lượt vẽ
-const FLAGS = ['INSTANCED', 'SKINNED', 'SWAY', 'VCOLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'TRIPLANAR', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'HAS_EMISSIVE_MAP', 'PLANT'];
+const FLAGS = ['INSTANCED', 'SKINNED', 'SWAY', 'VCOLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'TRIPLANAR', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'HAS_EMISSIVE_MAP', 'PLANT',
+  'INSTANCE_COLOR', 'SWIM', 'SHARED_JOINTS']; // ba cờ cuối: danh sách vẽ từ Rust (frame.js). Khóa program chỉ chừa 16 bit cho cờ
 const F = Object.fromEntries(FLAGS.map((name, i) => [name, 1 << i]));
+
+export { F as MESH_FLAGS, JOINT_UNIT };
 
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 4));
 const nearFirst = (a, b) => a.distance - b.distance, farFirst = (a, b) => b.distance - a.distance;
@@ -39,10 +43,11 @@ export class Renderer {
     this.canvas = canvas;
     this.water = WATER_ZONES.zone_reef;
     this.sunDirection = vec3.normalize([0, 0, 0], [0.35, 1, -0.25]); // hướng tới mặt trời, đã khúc xạ dưới nước
-    this.sunColor = [5.5, 4.97, 4.06]; // 5.5 x #fff4e0
-    this.ambient = [0.49, 0.6, 0.67]; // 2.1/pi x #dff4ff
-    this.grade = { bloom: 0.15, vignette: 0.25, rays: 1.1, exposure: 1 };
+    this.sunColor = [6.5, 5.83, 4.65]; // 6.5 x #fff3dc, như game
+    this.ambient = [0.43, 0.46, 0.46]; // nước nông tán ánh trời thành sáng đều, hơi ấm
+    this.grade = { bloom: 0.06, vignette: 0.4, rays: 1.1, exposure: 1 };
     this.passes = [];
+    this.sources = []; // danh sách vẽ từ ngoài cây vật thể: FrameSource của frame.js
     this.stats = { drawCalls: 0, triangles: 0 };
     this.causticsSource = null;
     this.draws = [];
@@ -61,7 +66,6 @@ export class Renderer {
     this.warming = false; // true: vẽ thử mọi thứ vào 1 điểm ảnh, không lọc
     this.profiler = null;
     this.compress = compress; // false: texture giữ nguyên RGBA8, để so sánh hoặc khi driver lỗi
-    this.compressLeft = COMPRESS_PER_FRAME;
     this.setQuality(quality);
     this.initGL();
     this.ready = Texture.load(causticsUrl).then((t) => { this.causticsSource = t; });
@@ -81,6 +85,7 @@ export class Renderer {
     this.colorFormat = full ? gl.R11F_G11F_B10F : half ? gl.RGBA16F : gl.RGBA8;
     this.alphaFormat = full || half ? gl.RGBA16F : gl.RGBA8;
     forgetPrepared(gl);
+    this.compressing = new Map(); // ảnh đang dùng bản thường, chờ tới lượt nén -> { kind, opaque }
     if (this.compress) prepareCompressor(gl);
     this.programs = new Map();
     this.gpu = new WeakMap(); // Geometry, Texture -> tài nguyên GPU
@@ -88,13 +93,18 @@ export class Renderer {
     this.targets = null;
     this.size = null;
     this.shadow = null;
-    this.surfaceVao = null;
-    this.msaaAttachments = [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT];
+    this.surfaceVaos = {};
+    // Safari 18.0, 18.1: bỏ bộ đệm khử răng cưa ngay sau khi gộp thì màn hình chớp rồi đen (WebKit 280799)
+    this.msaaAttachments = BAD_INVALIDATE.test(navigator.userAgent) ? [] : [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT];
+    // Biến flat trên Safari rất chậm, iOS 18 còn mất context (WebKit 246335, 289601). Ở đây mọi đỉnh của hình cùng giá trị nên đỉnh nào cũng được
+    const provoking = gl.getExtension('WEBGL_provoking_vertex');
+    provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
     this.colorAttachment = [gl.COLOR_ATTACHMENT0];
     if (this.profiler) this.profiler = new GpuProfiler(gl);
     this.emptyVao = gl.createVertexArray();
     this.whiteCaustics = uploadTexture(gl, new Texture({ data: new Uint8Array([104, 104, 104, 255]), width: 1, height: 1 }));
-    this.surface = parametric(surfaceVertex, SURFACE_RINGS, SURFACE_RINGS);
+    this.black = uploadTexture(gl, new Texture({ data: new Uint8Array([0, 0, 0, 255]), width: 1, height: 1 }));
+    this.surfaces = Object.fromEntries(Object.entries(SURFACE_RINGS).map(([name, n]) => [name, parametric(surfaceVertex(n), n, n)]));
     this.initShadow();
   }
 
@@ -159,10 +169,10 @@ export class Renderer {
   }
 
   /** taps = 0 là shader bóng đổ. */
-  startMeshProgram(flags, taps) {
-    if (!taps) flags &= F.INSTANCED | F.SKINNED | F.SWAY | F.PLANT | F.VCOLOR | F.MASK;
+  startMeshProgram(flags, taps, patch = (source) => source) {
+    if (!taps) flags &= F.INSTANCED | F.SKINNED | F.SWAY | F.PLANT | F.VCOLOR | F.MASK | F.SWIM | F.SHARED_JOINTS;
     const key = (taps << 16) | flags;
-    return this.programs.get(key) ?? this.startProgram(key, meshSource(flags, taps, this.flow));
+    return this.programs.get(key) ?? this.startProgram(key, patch(meshSource(flags, taps, this.flow)));
   }
 
   startPostProgram(name) {
@@ -170,9 +180,9 @@ export class Renderer {
   }
 
   postNames(level = this.qualityName, q = this.quality) {
-    const names = [`background-${level}`, `surface-${level}`, 'composite', 'upscale'];
-    if (q.aoTaps) names.push(`atmosphere-${q.aoTaps}-${q.rays}`, 'atmosphereBlur', 'atmosphereApply');
-    if (q.bloom) names.push('bloomDown', 'bloomUp');
+    const names = [`background-${level}`, `surface-${level}`, 'sea', 'composite', 'upscale'];
+    if (q.aoTaps) names.push(`ao-${q.aoTaps}`, `rays-${q.rays}`, 'atmosphereBlur', 'atmosphereApply');
+    if (q.bloom) names.push('bloomFirst', 'bloomDown', 'bloomUp');
     return names;
   }
 
@@ -195,6 +205,7 @@ export class Renderer {
         if (mesh.castShadow && !(flags & F.BLEND)) pending.add(this.startMeshProgram(flags, 0));
       }
     }
+    for (const s of this.sources) s.startPrograms(this, q.shadowTaps, pending);
     for (const name of this.postNames(level, q)) pending.add(this.startPostProgram(name));
     for (const p of this.passes) if (p.sources && !p.shader) pending.add(prepareProgram(gl, ...p.sources));
     const stale = () => gl.isContextLost() || programs !== this.programs;
@@ -214,7 +225,6 @@ export class Renderer {
     let t0 = performance.now();
     for (const mesh of meshes) {
       const m = mesh.material;
-      this.compressLeft = Infinity; // đang có màn chờ
       if (m.map) this.texture(m.map, 'color', m.alphaMode === 'OPAQUE');
       if (m.normalMap) this.texture(m.normalMap, 'normal', true);
       if (m.ormMap) this.texture(m.ormMap, 'data', true);
@@ -296,16 +306,17 @@ export class Renderer {
       const x = tex(gl.RGBA8, width, height);
       t.composite = { tex: x, fb: fb({ color: x }), width, height };
     }
+    const target = (f, w, h) => { const x = tex(f, w, h); return { tex: x, fb: fb({ color: x }), width: w, height: h }; };
+    t.sea = target(this.alphaFormat, hw, hh);
     t.bloom = [];
     if (this.quality.aoTaps) {
-      t.atmosphere = { tex: tex(this.alphaFormat, hw, hh), width: hw, height: hh };
-      t.atmosphere.fb = fb({ color: t.atmosphere.tex });
-      t.atmosphereBlur = { ...t.atmosphere, tex: tex(this.alphaFormat, hw, hh) };
-      t.atmosphereBlur.fb = fb({ color: t.atmosphereBlur.tex });
+      t.ao = target(gl.R8, hw, hh);
+      t.rays = target(this.alphaFormat, Math.ceil(hw / 2), Math.ceil(hh / 2)); // chỗ nắng bị che ra số âm nên cần kiểu có dấu
+      t.atmosphere = target(this.alphaFormat, hw, hh);
     }
-    for (let i = 0, w = hw, h = hh; i < this.quality.bloom && Math.min(w, h) > 4; i++, w >>= 1, h >>= 1) {
-      const b = tex(this.colorFormat, w, h);
-      t.bloom.push({ tex: b, fb: fb({ color: b }), width: w, height: h });
+    // Mức 1/2 độ phân giải tốn gấp bốn mà chỉ thêm viền vài điểm ảnh, nên bắt đầu từ 1/4
+    for (let i = 1, w = Math.ceil(hw / 2), h = Math.ceil(hh / 2); i < this.quality.bloom && Math.min(w, h) > 4; i++, w >>= 1, h >>= 1) {
+      t.bloom.push(target(this.colorFormat, w, h));
     }
   }
 
@@ -321,6 +332,7 @@ export class Renderer {
   /** Trả bộ nhớ card đồ họa của Mesh, Geometry hoặc Texture. Còn dùng lại thì lần vẽ sau tự nạp lại. */
   dispose(object) {
     const gl = this.gl, item = this.items.get(object), g = this.gpu.get(object);
+    this.compressing.delete(object);
     if (item) {
       item.levels.forEach((l) => gl.deleteVertexArray(l.vao));
       if (item.instanceBuffer) gl.deleteBuffer(item.instanceBuffer);
@@ -333,23 +345,37 @@ export class Renderer {
   }
 
   // ---------- Đưa dữ liệu lên GPU ----------
-  /** kind: 'color' | 'normal' | 'data' thì nén; bỏ trống thì giữ nguyên. opaque: vật đục, khỏi giữ alpha. */
+  /**
+   * kind: 'color' | 'normal' | 'data' thì nén; bỏ trống thì giữ nguyên. opaque: vật đục, khỏi giữ alpha.
+   * Ảnh mới nạp được dùng ngay ở dạng thường, nén sau ở compressNext().
+   */
   texture(t, kind, opaque = false) {
-    const g = this.gpu.get(t), fresh = g && g.version === t.version;
-    // Nạp lại khi: ảnh đổi; tới lượt nén ảnh còn chờ; ảnh đã nén bỏ alpha mà nay vật trong suốt cũng dùng
-    if (fresh && !(g.waiting && this.compressLeft > 0) && !(g.opaque && kind && !opaque)) return g.handle;
-    const gl = this.gl, anisotropy = this.qualityName === 'low' ? 2 : 8, wanted = this.compress && !!kind;
-    const waiting = wanted && this.compressLeft <= 0;
-    let handle = null;
-    if (wanted && !waiting) {
-      this.compressLeft--;
-      handle = compressTexture(gl, t, { kind, alpha: opaque ? false : undefined, anisotropy });
-    }
-    const compressed = !!handle;
-    handle ??= uploadTexture(gl, t, anisotropy);
+    const g = this.gpu.get(t), job = this.compressing.get(t);
+    if (job && kind && !opaque) job.opaque = false; // vật trong suốt dùng chung ảnh với vật đục: phải giữ alpha
+    // Nạp lại khi ảnh đổi, hoặc ảnh đã nén bỏ alpha mà nay vật trong suốt cũng dùng
+    if (g && g.version === t.version && !(g.opaque && kind && !opaque)) return g.handle;
+    const gl = this.gl, handle = uploadTexture(gl, t, this.anisotropy);
     if (g) gl.deleteTexture(g.handle);
-    this.gpu.set(t, { handle, version: t.version, waiting, opaque: compressed && opaque });
+    this.gpu.set(t, { handle, version: t.version, opaque: false });
+    if (this.compress && kind) this.compressing.set(t, { kind, opaque: opaque && job?.opaque !== false });
     return handle;
+  }
+
+  get anisotropy() { return this.qualityName === 'low' ? 2 : 8; }
+
+  /** Cuối mỗi khung nén một ảnh rồi thay bản thường. renderer.compressing.size = 0 là xong hết. */
+  compressNext() {
+    const gl = this.gl;
+    for (const [t, { kind, opaque }] of this.compressing) {
+      this.compressing.delete(t);
+      const g = this.gpu.get(t);
+      if (g.version !== t.version) continue; // ảnh vừa đổi, lần vẽ sau tự nạp lại
+      const handle = compressTexture(gl, t, { kind, alpha: opaque ? false : undefined, anisotropy: this.anisotropy, from: g.handle });
+      if (!handle) continue;
+      gl.deleteTexture(g.handle);
+      this.gpu.set(t, { handle, version: t.version, opaque });
+      return;
+    }
   }
 
   geometryBuffers(geo) {
@@ -479,6 +505,7 @@ export class Renderer {
     const limit = Math.min(mesh.maxDistance, this.quality.maxDistance);
     if (this.marks.length < count) this.marks = new Uint8Array(count * 2);
     const marks = this.marks;
+    let near = Infinity;
     for (let i = 0; i < count; i++) {
       let mark = 0;
       if (this.warming && i) mark = 0; // vẽ thử thì một bản là đủ
@@ -488,12 +515,16 @@ export class Renderer {
         const dx = x - ex, dy = y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
         if (d < limit) {
           const level = levels > 1 ? lodLevel(lods, d) + 1 : 1;
-          if (seen && inFrustum(this.planes, x, y, z, r)) mark = level;
+          if (seen && inFrustum(this.planes, x, y, z, r)) {
+            mark = level;
+            if (d < near) near = d;
+          }
           if (item.shadow && inShadow(this.shadow.matrix, x, y, z, r)) mark |= level << 4;
         }
       }
       marks[i] = mark;
     }
+    if (near < Infinity) item.distance = near; // thứ tự vẽ theo bản gần nhất, không theo khối bao cả bãi
     const { ids, starts } = set;
     let n = 0, dirty = set.sent !== version;
     for (let pass = 0; pass < 2; pass++) {
@@ -539,44 +570,11 @@ export class Renderer {
     const p = this.startMeshProgram(flags, shadow ? 0 : this.quality.shadowTaps);
     const u = (p.uniforms ? p : finishProgram(gl, p)).uniforms, state = this.meshLevel(item, level, geo);
     if (mesh.skin) this.uploadJoints(mesh, item);
-    if (this.current !== p) {
-      this.current = p;
-      this.material = null;
-      gl.useProgram(p.program);
-      // Uniform chung của khung hình nằm lại trong program, mỗi khung chỉ gán một lần
-      if (p.frame !== this.frame) {
-        p.frame = this.frame;
-        gl.uniformMatrix4fv(u.uViewProjection, false, shadow ? this.shadow.matrix : this.ctx.camera.viewProjection);
-        if (flags & F.SWAY) gl.uniform1f(u.uSwayTime, this.ctx.time);
-        if (!shadow) {
-          setWaterUniforms(gl, u, this.ctx);
-          this.setShadowUniforms(u);
-          gl.uniform1f(u.uLodBias, Math.log2(this.size[2])); // texture nét theo cỡ màn hình, không theo cỡ cảnh nhỏ
-        }
-      }
-    }
+    this.useProgram(p, u, flags, shadow);
     gl.uniformMatrix4fv(u.uWorld, false, mesh.world);
     if (flags & F.SWAY) gl.uniform3f(u.uSway, mat.sway, geo.min[1], Math.max(geo.max[1] - geo.min[1], 1e-3));
     if (flags & F.SKINNED) bindTexture(gl, JOINT_UNIT, item.jointTex, u.uJoints);
-    if (this.material !== mat) {
-      this.material = mat;
-      if (flags & F.PLANT) this.flow.setUniforms(gl, u, mat.plant);
-      if (flags & F.MASK || (!shadow && flags & F.HAS_MAP)) bindTexture(gl, 0, this.texture(mat.map, 'color', mat.alphaMode === 'OPAQUE'), u.uMap);
-      if (flags & F.MASK) gl.uniform1f(u.uAlphaCutoff, mat.alphaCutoff);
-      if (shadow) {
-        if (flags & F.MASK) gl.uniform1f(u.uUvScale, mat.uvScale);
-      } else {
-        if (flags & F.HAS_NORMAL_MAP) bindTexture(gl, 1, this.texture(mat.normalMap, 'normal', true), u.uNormalMap);
-        if (flags & F.HAS_ORM_MAP) bindTexture(gl, 2, this.texture(mat.ormMap, 'data', true), u.uOrmMap);
-        if (flags & F.HAS_EMISSIVE_MAP) bindTexture(gl, 3, this.texture(mat.emissiveMap, 'color', true), u.uEmissiveMap);
-        gl.uniform4fv(u.uColor, mat.color);
-        gl.uniform3fv(u.uEmissive, mat.emissive);
-        gl.uniform4f(u.uSurface, mat.metallic, mat.roughness, mat.normalScale, mat.translucency);
-        gl.uniform2f(u.uMisc, mat.uvScale, mat.caustics);
-      }
-      if (mat.doubleSided) gl.disable(gl.CULL_FACE);
-      else gl.enable(gl.CULL_FACE);
-    }
+    this.useMaterial(mat, u, flags, shadow);
     gl.frontFace(item.mirrored ? gl.CW : gl.CCW);
     gl.bindVertexArray(state.vao);
     const n = state.geo.count;
@@ -593,6 +591,48 @@ export class Renderer {
     else gl.drawArrays(gl.TRIANGLES, 0, n);
     this.stats.drawCalls++;
     this.stats.triangles += (n / 3) * instances;
+  }
+
+  /** Đổi program khi cần, gán uniform chung của khung hình. */
+  useProgram(p, u, flags, shadow) {
+    if (this.current === p) return;
+    const gl = this.gl;
+    this.current = p;
+    this.material = null;
+    gl.useProgram(p.program);
+    // Uniform chung của khung hình nằm lại trong program, mỗi khung chỉ gán một lần
+    if (p.frame !== this.frame) {
+      p.frame = this.frame;
+      gl.uniformMatrix4fv(u.uViewProjection, false, shadow ? this.shadow.matrix : this.ctx.camera.viewProjection);
+      if (flags & F.SWAY) gl.uniform1f(u.uSwayTime, this.ctx.time);
+      if (!shadow) {
+        setWaterUniforms(gl, u, this.ctx);
+        this.setShadowUniforms(u);
+        gl.uniform1f(u.uLodBias, Math.log2(this.size[2])); // texture nét theo cỡ màn hình, không theo cỡ cảnh nhỏ
+      }
+    }
+  }
+
+  useMaterial(mat, u, flags, shadow) {
+    if (this.material === mat) return;
+    const gl = this.gl;
+    this.material = mat;
+    if (flags & F.PLANT) this.flow.setUniforms(gl, u, mat.plant);
+    if (flags & F.MASK || (!shadow && flags & F.HAS_MAP)) bindTexture(gl, 0, this.texture(mat.map, 'color', mat.alphaMode === 'OPAQUE'), u.uMap);
+    if (flags & F.MASK) gl.uniform1f(u.uAlphaCutoff, mat.alphaCutoff);
+    if (shadow) {
+      if (flags & F.MASK) gl.uniform1f(u.uUvScale, mat.uvScale);
+    } else {
+      if (flags & F.HAS_NORMAL_MAP) bindTexture(gl, 1, this.texture(mat.normalMap, 'normal', true), u.uNormalMap);
+      if (flags & F.HAS_ORM_MAP) bindTexture(gl, 2, this.texture(mat.ormMap, 'data', true), u.uOrmMap);
+      if (flags & F.HAS_EMISSIVE_MAP) bindTexture(gl, 3, this.texture(mat.emissiveMap, 'color', true), u.uEmissiveMap);
+      gl.uniform4fv(u.uColor, mat.color);
+      gl.uniform3fv(u.uEmissive, mat.emissive);
+      gl.uniform4f(u.uSurface, mat.metallic, mat.roughness, mat.normalScale, mat.translucency);
+      gl.uniform2f(u.uMisc, mat.uvScale, mat.caustics);
+    }
+    if (mat.doubleSided) gl.disable(gl.CULL_FACE);
+    else gl.enable(gl.CULL_FACE);
   }
 
   setShadowUniforms(u) {
@@ -627,6 +667,7 @@ export class Renderer {
     gl.polygonOffset(1.5, 2);
     this.resetState();
     for (const item of this.draws) if (item.shadow) this.drawItem(item, true);
+    for (const s of this.sources) s.draw(this, 'shadow');
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
@@ -658,7 +699,6 @@ export class Renderer {
     if (gl.isContextLost()) return;
     const t = this.targets, { width, height } = t.main, timer = this.profiler;
     this.frame++;
-    this.compressLeft = this.warming ? Infinity : COMPRESS_PER_FRAME;
     this.stats.drawCalls = this.stats.triangles = 0;
     scene.updateWorld();
     camera.updateWorld();
@@ -681,6 +721,7 @@ export class Renderer {
     ctx.sunColor = this.sunColor;
     ctx.ambient = this.ambient;
     gl.disable(gl.BLEND);
+    for (const s of this.sources) s.prepare(this, camera, time, dt);
     timer?.begin('shadow');
     this.renderShadow();
 
@@ -692,24 +733,32 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.resetState();
     for (const item of this.solid) this.drawItem(item, false);
+    for (const s of this.sources) s.draw(this, 'solid');
 
     timer?.begin('water');
     const invVP = mat4.invert(this.invViewProjection, camera.viewProjection);
     gl.disable(gl.CULL_FACE);
     gl.frontFace(gl.CCW);
+    // Mắt chìm hẳn: mặt nước là lớp đục nên vẽ trước, nền chỉ tô chỗ còn trống. Không có mặt nước trong khung thì bỏ lượt.
+    // Mắt ở trên hoặc sát mặt nước: vẽ sau nền vì phải trộn lên cảnh dưới nước.
+    const deep = this.eye[1] < DEEP;
+    if (deep && this.surfaceInView(invVP, water)) this.drawSurface(ctx);
     gl.depthMask(false);
     gl.depthFunc(gl.LEQUAL);
     this.drawBackground(ctx, invVP);
     gl.depthFunc(gl.LESS);
-    gl.depthMask(true);
-    this.drawSurface(ctx); // sau nền: nhìn từ trên xuống thì mặt nước trộn lên cảnh dưới nước
-    gl.depthMask(false);
-    if (this.glass.length) {
+    if (!deep) {
+      gl.depthMask(true);
+      this.drawSurface(ctx);
+      gl.depthMask(false);
+    }
+    if (this.glass.length || this.sources.length) {
       timer?.begin('glass');
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.resetState();
       for (const item of this.glass) this.drawItem(item, false);
+      for (const s of this.sources) s.draw(this, 'glass');
       gl.disable(gl.BLEND);
       gl.frontFace(gl.CCW);
     }
@@ -747,12 +796,26 @@ export class Renderer {
     timer?.begin('composite');
     const g = this.grade;
     // Mắt thích nghi: bù khoảng 60% phần sáng mất theo độ sâu
-    const exposure = 1.25 * g.exposure * Math.min(Math.exp(0.6 * water.kd[1] * depth), 4);
+    const exposure = 0.9 * g.exposure * Math.min(Math.exp(0.6 * water.kd[1] * depth), 4);
+    // 0,45 x c: phần ánh sáng lệch góc nhẹ. Bán kính 0,35 độ quy ra điểm ảnh
+    const optics = [camera.near, camera.far, 0.0061 * camera.projection[5] * height * 0.5, depth > 0 ? water.c[1] * 0.45 : 0];
+    if (depth > 0 || this.warming) {
+      const sea = this.begin('sea', t.sea);
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
+      bindTexture(gl, 0, t.color, sea.uSource);
+      bindTexture(gl, 1, t.depth, sea.uDepth);
+      gl.uniform4fv(sea.uOptics, optics);
+      this.fill();
+    }
     // Lúc nạp trước thì không đụng vào màn hình
     const u = this.begin('composite', this.warming && t.atmosphere ? t.atmosphere : t.composite);
+    if (t.composite !== t.screen) gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
     bindTexture(gl, 0, t.color, u.uSource);
     bindTexture(gl, 1, t.bloom[0]?.tex ?? null, u.uBloom);
-    gl.uniform4f(u.uGrade, exposure, t.bloom.length ? g.bloom : 0, g.vignette, time);
+    bindTexture(gl, 2, t.depth, u.uDepth);
+    bindTexture(gl, 3, t.sea.tex, u.uSea);
+    gl.uniform4fv(u.uOptics, optics);
+    gl.uniform4f(u.uGrade, exposure, t.bloom.length ? g.bloom * (t.bloom.length + 1) / t.bloom.length : 0, g.vignette, time);
     this.fill();
     if (t.composite !== t.screen && !this.warming) {
       timer?.begin('upscale');
@@ -762,6 +825,7 @@ export class Renderer {
       this.fill();
     }
     timer?.collect();
+    if (!this.warming) this.compressNext();
     gl.bindVertexArray(null);
     gl.depthMask(true);
   }
@@ -773,24 +837,37 @@ export class Renderer {
     this.fill();
   }
 
+  /** Mắt dưới nước: có điểm ảnh nào nhìn lên đủ dốc để thấy mặt nước trước khi nó chìm hẳn vào màu nước không. */
+  surfaceInView(invVP, water) {
+    if (this.warming) return true;
+    let up = -1;
+    for (let i = 0; i < 9; i++) {
+      const x = i % 3 - 1, y = (i / 3 | 0) - 1, at = (k) => invVP[k] * x + invVP[4 + k] * y + invVP[8 + k] + invVP[12 + k], w = at(3);
+      const dy = at(1) / w - this.eye[1];
+      up = Math.max(up, dy / Math.hypot(at(0) / w - this.eye[0], dy, at(2) / w - this.eye[2]));
+    }
+    return Math.min(water.c[1], water.c[2]) * (-this.eye[1] - 0.3) < 7 * (up + 0.02); // 7: còn dưới một phần nghìn ánh sáng
+  }
+
   drawSurface(ctx) {
-    const gl = this.gl, s = this.geometryBuffers(this.surface);
-    if (!this.surfaceVao) {
+    const gl = this.gl, deep = this.eye[1] < DEEP, grid = this.eye[1] < -1.5 && this.qualityName !== 'low' ? 'deep' : 'near', s = this.geometryBuffers(this.surfaces[grid]);
+    if (!this.surfaceVaos[grid]) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, s.buffers.positions);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.buffers.indices);
-      this.surfaceVao = vao;
+      this.surfaceVaos[grid] = vao;
     }
     const p = finishProgram(gl, this.startPostProgram(`surface-${this.qualityName}`));
     gl.useProgram(p.program);
     gl.disable(gl.CULL_FACE);
     setWaterUniforms(gl, p.uniforms, ctx);
     gl.uniformMatrix4fv(p.uniforms.uViewProjection, false, ctx.camera.viewProjection);
-    gl.bindVertexArray(this.surfaceVao);
-    gl.enable(gl.BLEND);
+    gl.uniform1f(p.uniforms.uGrowth, ringGrowth(SURFACE_RINGS[grid]));
+    gl.bindVertexArray(this.surfaceVaos[grid]);
+    if (!deep) gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawElements(gl.TRIANGLES, s.count, s.indexType, 0);
     gl.disable(gl.BLEND);
@@ -799,38 +876,48 @@ export class Renderer {
   }
 
   renderAtmosphere(ctx, invVP) {
-    const gl = this.gl, t = this.targets, cam = ctx.camera, q = this.quality;
-    const u = this.begin(`atmosphere-${q.aoTaps}-${q.rays}`, t.atmosphere);
+    const gl = this.gl, t = this.targets, { near, far, projection } = ctx.camera, q = this.quality;
+    const begin = (name, target) => {
+      const u = this.begin(name, target);
+      bindTexture(gl, 0, t.depth, u.uDepth);
+      if (u.uNearFar) gl.uniform2f(u.uNearFar, near, far);
+      return u;
+    };
+    let u = begin(`ao-${q.aoTaps}`, t.ao);
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
     setWaterUniforms(gl, u, ctx);
-    this.setShadowUniforms(u);
-    bindTexture(gl, 0, t.depth, u.uDepth);
-    gl.uniformMatrix4fv(u.uInvViewProjection, false, invVP);
-    gl.uniform2f(u.uNearFar, cam.near, cam.far);
-    gl.uniform3f(u.uProjInfo, cam.projection[0], cam.projection[5], this.grade.rays);
+    gl.uniform2f(u.uTan, 1 / projection[0], 1 / projection[5]);
     this.fill();
-    this.blurAtmosphere('atmosphereBlur', t.atmosphere, t.atmosphereBlur, cam);
+    // Mắt trên mặt nước thì không có tia: dùng ảnh đen, khỏi chạy lượt này
+    const rays = this.warming || (this.eye[1] < 0 && this.grade.rays > 0);
+    if (rays) {
+      u = begin(`rays-${q.rays}`, t.rays);
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
+      setWaterUniforms(gl, u, ctx);
+      this.setShadowUniforms(u);
+      gl.uniformMatrix4fv(u.uInvViewProjection, false, invVP);
+      gl.uniform1f(u.uRays, this.grade.rays);
+      this.fill();
+    }
+    u = begin('atmosphereBlur', t.atmosphere);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
+    bindTexture(gl, 1, t.ao.tex, u.uAo);
+    bindTexture(gl, 2, rays ? t.rays.tex : this.black, u.uRayTex);
+    this.fill();
+    u = begin('atmosphereApply', t.apply);
+    bindTexture(gl, 1, t.atmosphere.tex, u.uSource);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
-    this.blurAtmosphere('atmosphereApply', t.atmosphereBlur, t.apply, cam);
-    gl.disable(gl.BLEND);
-  }
-
-  blurAtmosphere(name, source, target, cam) {
-    const gl = this.gl, u = this.begin(name, target);
-    bindTexture(gl, 0, source.tex, u.uSource);
-    bindTexture(gl, 1, this.targets.depth, u.uDepth);
-    gl.uniform2f(u.uNearFar, cam.near, cam.far);
     this.fill();
+    gl.disable(gl.BLEND);
   }
 
   renderBloom() {
     const gl = this.gl, { bloom, color } = this.targets;
     for (let i = 0; i < bloom.length; i++) {
-      const u = this.begin('bloomDown', bloom[i]);
+      const u = this.begin(i ? 'bloomDown' : 'bloomFirst', bloom[i]);
       gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);
       bindTexture(gl, 0, i ? bloom[i - 1].tex : color, u.uSource);
-      gl.uniform1f(u.uThreshold, i ? 0 : 0.9);
       this.fill();
     }
     gl.enable(gl.BLEND);
@@ -852,16 +939,19 @@ function meshSource(flags, taps, flow) {
 
 /** Nguồn của các shader không thuộc vật. Số trong tên là tham số của mức đồ họa. */
 function postSource(name) {
-  const [kind, a, b] = name.split('-');
+  const [kind, a] = name.split('-');
   switch (kind) {
     case 'background': return [FULLSCREEN_VS, BACKGROUND_FS, SURFACE_DEFINES[a]];
     case 'surface': return [SURFACE_VS, SURFACE_FS, SURFACE_DEFINES[a]];
-    case 'atmosphere': return [FULLSCREEN_VS, POST.ATMOSPHERE_FS, { AO_TAPS: a, RAY_STEPS: b }];
-    case 'atmosphereBlur': return [FULLSCREEN_VS, POST.ATMOSPHERE_BLUR_FS, { OFFSET: '1.0', CENTER: '0.5' }];
-    case 'atmosphereApply': return [FULLSCREEN_VS, POST.ATMOSPHERE_BLUR_FS, { OFFSET: '0.5', CENTER: '0.0' }];
+    case 'ao': return [FULLSCREEN_VS, POST.AO_FS, { AO_TAPS: a }];
+    case 'rays': return [FULLSCREEN_VS, POST.RAYS_FS, { RAY_STEPS: a }];
+    case 'atmosphereBlur': return [FULLSCREEN_VS, POST.ATMOSPHERE_BLUR_FS];
+    case 'atmosphereApply': return [FULLSCREEN_VS, POST.ATMOSPHERE_APPLY_FS];
     case 'upscale': return [FULLSCREEN_VS, SPATIAL_FS];
+    case 'bloomFirst': return [FULLSCREEN_VS, POST.BLOOM_FIRST_FS];
     case 'bloomDown': return [FULLSCREEN_VS, POST.BLOOM_DOWN_FS];
     case 'bloomUp': return [FULLSCREEN_VS, POST.BLOOM_UP_FS];
+    case 'sea': return [FULLSCREEN_VS, POST.SEA_FS];
     default: return [FULLSCREEN_VS, POST.COMPOSITE_FS];
   }
 }

@@ -29,14 +29,19 @@ export async function loadSkies() {
 /** Đèn không xuống thấp hơn chừng này, cho mặt đất còn sáng và bóng không dài vô tận */
 const LOWEST = 0.42
 
+/** Nắng xiên mạnh hơn để mảng nắng và mảng râm tách rõ */
+const SUNSET_POWER = 1.45
+
 /** Đổi màu đèn nắng. Nắng xiên nên bóng cần lệch thêm, không thì mặt đất nổi sọc. */
 function tintLamp(sun: THREE.DirectionalLight, { sun: color }: Mood) {
-  const before = { color: sun.color.clone(), bias: sun.shadow.bias, normalBias: sun.shadow.normalBias }
+  const before = { color: sun.color.clone(), intensity: sun.intensity, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias }
   sun.color.set(color)
+  sun.intensity *= SUNSET_POWER
   sun.shadow.bias = -0.0025
   sun.shadow.normalBias = 0.12
   return () => {
     sun.color.copy(before.color)
+    sun.intensity = before.intensity
     sun.shadow.bias = before.bias
     sun.shadow.normalBias = before.normalBias
   }
@@ -72,7 +77,7 @@ export class Daylight {
     uSunA.value.set(mood.toSun[0], mood.toSun[1], mood.toSun[2]).normalize()
     // đèn và bóng trong game.ts đi theo đúng vector uSunW này
     uSunW.value.copy(uSunA.value).setY(Math.max(uSunA.value.y, LOWEST)).normalize()
-    scene.environmentIntensity = before.fill * 1.25
+    scene.environmentIntensity = before.fill * 1.05
     if (sky) {
       uSky.value = sky
       scene.environment = sky

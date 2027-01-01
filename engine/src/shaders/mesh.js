@@ -57,7 +57,32 @@ vec3 sway(vec3 w) {
 }`;
 
 export const MESH_VS_SOURCE = `#version 300 es
+precision highp sampler2DShadow;
 ${VERTEX_COMMON}
+uniform sampler2DShadow uShadow;
+uniform mat4 uShadowMatrix;
+uniform vec3 uShadowInfo;
+out float vSky;
+// Bầu trời còn thấy được bao nhiêu: thử 4 điểm quanh đỉnh, cao hơn 0,3 m, trong bán kính 1,1 m.
+// Quá 12 m nước che hết khác biệt nên khỏi tính. Mức Thấp, và vật liệu của cầu nối three.js, bỏ hẳn
+#ifndef SHADOW_TAPS
+#define SHADOW_TAPS 0
+#endif
+float skyOpen(vec3 p) {
+  #if SHADOW_TAPS > 4 && !defined(PATCHED)
+  float d = (uViewProjection * vec4(p, 1.0)).w; // khoảng cách theo hướng nhìn, âm là sau lưng
+  if (d > 12.0 || d < -2.0 || uShadowInfo.z < 0.5) return 1.0;
+  vec3 c = (uShadowMatrix * vec4(p.x, p.y + 0.3, p.z, 1.0)).xyz, x = uShadowMatrix[0].xyz * 1.1, z = uShadowMatrix[2].xyz * 1.1;
+  vec2 e = smoothstep(0.34, 0.46, abs(c.xy - 0.5));
+  float far = max(max(e.x, e.y), smoothstep(7.0, 12.0, d));
+  if (far >= 1.0) return 1.0;
+  float sum = textureLod(uShadow, c + x * 0.35, 0.0) + textureLod(uShadow, c - x * 0.45 + z * 0.55, 0.0)
+    + textureLod(uShadow, c + x * 0.1 - z * 0.8, 0.0) + textureLod(uShadow, c + x * 0.5 + z * 0.87, 0.0);
+  return mix(sum * 0.25, 1.0, far);
+  #else
+  return 1.0;
+  #endif
+}
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUv;
@@ -75,6 +100,7 @@ void main() {
   mat3 n = mat3(m);
   float handed = sign(determinant(n));
   vNormal = (cross(n[1], n[2]) * objectNormal.x + cross(n[2], n[0]) * objectNormal.y + cross(n[0], n[1]) * objectNormal.z) * handed;
+  vSky = skyOpen(vWorld);
   vUv = aUv;
   #ifdef VCOLOR
   vColor = aColor;
@@ -125,6 +151,7 @@ in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUv;
 in vec4 vColor;
+in float vSky;
 out vec4 outColor;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
@@ -315,15 +342,17 @@ const LIGHTING = `// Bớt lấp lánh: normal đổi nhanh giữa hai điểm �
   // Ánh sáng trời qua nước, cộng nắng dội lên từ cát
   vec3 down = depthLight(vWorld.y);
   float up = N.y * 0.5 + 0.5;
-  vec3 bounce = uSunColor * down * vec3(0.20, 0.165, 0.12) * 0.31831;
-  vec3 ambient = uAmbient * down * mix(vec3(0.28, 0.34, 0.38), vec3(1.0), up) + bounce * (1.0 - up);
-  color += ambient * diffuse * ao * (1.0 + translucency * 0.5);
+  vec3 bounce = uSunColor * down * vec3(0.10, 0.083, 0.06) * 0.31831;
+  vec3 ambient = uAmbient * down * mix(vec3(0.28, 0.34, 0.38), vec3(1.0), up) + bounce * vSky * (1.0 - up);
+  // Dưới mái đá chỉ còn sáng hắt từ bên hông. Cát ở đó cũng nằm trong bóng nên nắng dội giảm theo bình phương
+  float sky = mix(0.15, 1.0, vSky);
+  color += ambient * sky * diffuse * ao * (1.0 + translucency * 0.5);
 
   // Phản chiếu môi trường: lấy chính màu nước theo hướng phản xạ
   vec3 R = reflect(-V, N);
   vec3 env = wet ? waterInscatter(R, 40.0) * mix(1.0, 2.2, smoothstep(0.2, 0.9, R.y)) : uAmbient * mix(0.3, 1.0, R.y * 0.5 + 0.5);
   float gloss = 1.0 - roughnessFactor;
-  color += env * ao * (f0 + (max(vec3(gloss * 0.35), f0) - f0) * pow(1.0 - ndv, 5.0));
+  color += env * sky * ao * (f0 + (max(vec3(gloss * 0.35), f0) - f0) * pow(1.0 - ndv, 5.0));
 
   for (int i = 0; i < uSpotCount; i++) {
     vec3 sl;
@@ -341,7 +370,7 @@ const LIGHTING = `// Bớt lấp lánh: normal đổi nhanh giữa hai điểm �
 export const CHUNKS = {
   common: '',
   water: WATER_GLSL,
-  clarity: 'float clear = dot(waterTransmit(waterPath(vWorld)), vec3(0.2, 0.5, 0.3));',
+  clarity: 'float clear = dot(objectTransmit(waterPath(vWorld)), vec3(0.2, 0.5, 0.3));',
   beginnormal_vertex: 'vec3 objectNormal = aNormal;',
   begin_vertex: 'vec3 transformed = aPosition;',
   project_vertex: 'gl_Position = uViewProjection * vec4(vWorld, 1.0);',

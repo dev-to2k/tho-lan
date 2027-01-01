@@ -5,9 +5,8 @@
 mod bubbles;
 #[allow(dead_code)]
 mod collision;
-#[allow(dead_code)]
 mod particles;
-#[allow(dead_code)] // `travel` chờ cử động con vật chuyển sang Rust
+mod motion;
 mod prey;
 mod prey_row;
 #[allow(dead_code)]
@@ -20,10 +19,12 @@ mod frame;
 mod ground;
 mod math;
 mod models;
+mod noise;
 mod random;
 mod scene;
 mod school;
 mod school_forces;
+mod site;
 mod skeleton;
 
 use cull::{Batch, HIDDEN, Item, ShadowBox};
@@ -32,11 +33,17 @@ use flow::{Flow, Zone};
 use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
 use models::{Model, Models, Part, Skin};
-use prey_row::PreyRow;
+use motion::{Motion, SAND_LIMIT};
+use particles::{Bubbles, ParticleList, SandPuff};
+use prey_row::{Mover, PreyRow};
 use scene::{Path, Scene};
 use school::{School, Water};
 use school_forces::Rock;
+use site::{Site, Wall};
 use skeleton::{Channel, ClipData, Interpolation, Skeletons};
+
+const BUBBLE_SEED: u32 = 21;
+const SAND_SEED: u32 = 22;
 
 pub struct Core {
     input: Input,
@@ -53,6 +60,11 @@ pub struct Core {
     models: Models,
     prey_row: PreyRow,
     prey_kinds: Vec<prey::Params>,
+    movers: Vec<Mover>,
+    site: Site,
+    bubbles: Bubbles,
+    sand: SandPuff,
+    particles: ParticleList,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -74,6 +86,11 @@ pub extern "C" fn create() -> Box<Core> {
         models: Models::default(),
         prey_row: PreyRow::default(),
         prey_kinds: Vec::new(),
+        movers: Vec::new(),
+        site: Site::fjord(),
+        bubbles: Bubbles::new(BUBBLE_SEED),
+        sand: SandPuff::new(SAND_SEED),
+        particles: ParticleList::of(&[], &[]),
     })
 }
 
@@ -108,6 +125,57 @@ pub extern "C" fn input(core: &mut Core) -> *mut Input {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn set_ground(core: &mut Core, x: f64, z: f64, step: f64, columns: usize, rows: usize, data: *mut f32) {
     core.ground = Ground { x, z, step, columns, rows, heights: unsafe { take(data, columns * rows) } };
+}
+
+/// Chọn vùng lặn. `zone`: 0 rạn, 1 vịnh sâu, 2 vách.
+/// Rạn nhận x, z, góc của từng hang; vách nhận mép, chân, x của khe nứt rồi từng cặp z, độ cao; vịnh không cần số nào.
+/// # Safety
+/// `data` lấy từ `alloc(count * 2)`, chứa `count` số f64
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn set_site(core: &mut Core, zone: u32, count: usize, data: *mut f32) {
+    let numbers = doubles(&unsafe { take(data, count * 2) });
+    core.site = match (zone, numbers.as_slice()) {
+        (0, dens) => Site::reef(dens.as_chunks::<3>().0),
+        (2, &[lip_z, foot_z, crack_x, ref profile @ ..]) => {
+            Site::wall(Wall { lip_z, foot_z, crack_x, profile: profile.as_chunks::<2>().0.to_vec() })
+        }
+        _ => Site::fjord(),
+    };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn site_height(core: &Core, x: f64, z: f64) -> f64 {
+    core.site.height(x, z)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn site_mask(core: &Core, x: f64, z: f64) -> f64 {
+    core.site.mask(x, z)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn emit_bubbles(core: &mut Core, x: f64, y: f64, z: f64, count: usize, spread: f64) {
+    core.bubbles.emit([x, y, z], count, spread);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn emit_sand(core: &mut Core, x: f64, y: f64, z: f64, count: usize, spread: f64) {
+    core.sand.emit([x, y, z], count, spread);
+}
+
+/// Trả về danh sách hạt còn sống trong `core.particles`
+#[unsafe(no_mangle)]
+pub extern "C" fn update_bubbles(core: &mut Core, dt: f64, time: f64) -> *const ParticleList {
+    core.bubbles.update(dt, time);
+    core.particles = ParticleList::of(&core.bubbles.place, &core.bubbles.look);
+    &core.particles
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn update_sand(core: &mut Core, dt: f64) -> *const ParticleList {
+    core.sand.update(dt);
+    core.particles = ParticleList::of(&core.sand.place, &core.sand.look);
+    &core.particles
 }
 
 const ITEM_FLOATS: usize = size_of::<Item>() / 4;
@@ -251,6 +319,16 @@ pub extern "C" fn play(core: &mut Core, animator: usize, clip: usize, fade: f64,
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn set_speed(core: &mut Core, animator: usize, speed: f64) {
+    core.skeletons.set_speed(animator, speed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_time(core: &mut Core, animator: usize, time: f64) {
+    core.skeletons.set_time(animator, time);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn stop(core: &mut Core, animator: usize, fade: f64) {
     core.skeletons.stop(animator, &mut core.scene, fade);
 }
@@ -332,6 +410,27 @@ pub extern "C" fn prey_poke(core: &mut Core, kind: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn prey_scare(core: &mut Core, kind: usize) {
     core.with_prey(kind, prey::Prey::scare);
+}
+
+/// Một con vật có cử động. `motion`: xem `Motion::new`. Trả về mã con vật.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_mover(core: &mut Core, kind: usize, motion: u32, walk_speed: f64) -> usize {
+    let (params, motion) = (core.prey_kinds[kind], Motion::new(motion, walk_speed));
+    core.movers.push(Mover { params, motion, dash: None, dash_mirror: false });
+    core.movers.len() - 1
+}
+
+/// Dời con vật đang nằm trong `prey_row` và ghi tư thế của nó vào cùng chỗ
+#[unsafe(no_mangle)]
+pub extern "C" fn mover_update(core: &mut Core, mover: usize, dt: f64) {
+    let Core { movers, prey_row, site, .. } = core;
+    let mover = &mut movers[mover];
+    let mut prey = prey_row.read(mover.params);
+    (prey.dash, prey.mirror) = (mover.dash, mover.dash_mirror);
+    let pose = mover.motion.update(&mut prey, prey_row.hunter, |x, z| site.mask(x, z) < SAND_LIMIT, dt);
+    (mover.dash, mover.dash_mirror) = (prey.dash, prey.mirror);
+    prey_row.write(&prey);
+    prey_row.write_pose(pose);
 }
 
 /// Mã kết quả theo thứ tự của `Grab`, không đổi trạng thái con vật

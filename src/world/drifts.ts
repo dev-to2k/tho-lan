@@ -5,8 +5,8 @@ import type { Site } from './terrain'
 /** x, z, bán kính, độ cao; x và z tính trong model của món đồ */
 export type Drift = [number, number, number, number]
 
-const RINGS = 7
-const SPOKES = 18
+const RINGS = 5
+const SPOKES = 14
 
 /** Đụn cát nhỏ vùi chân đồ vật. Cùng vật liệu với đáy biển, mép chìm xuống dưới mặt cát nên không thấy chỗ nối */
 export function createDrifts(site: Site, sand: THREE.Material, places: { matrix: THREE.Matrix4; scale: number; drifts: Drift[] }[]) {
