@@ -195,8 +195,9 @@ async function loadCaughtFish(site: Site) {
   return buildCells(gltf.scene, 'sergeant_major', matrices, solid, undefined, DETAIL)
 }
 
-/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
-export function createProps(site: Site) {
+/** gather: nhận bớt cây cùng loài với khối rạn để vẽ chung một lượt.
+ *  Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
+export function createProps(site: Site, gather: (cells: Cell[]) => void) {
   const group = new THREE.Group()
   const cells: Cell[] = []
   const show = (loaded: Cell[]) => {
@@ -220,7 +221,9 @@ export function createProps(site: Site) {
     if (farRequested) return
     farRequested = true
     await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)), into)
-    show(await growth)
+    const wreckGrowth = await growth
+    gather(wreckGrowth)
+    show(wreckGrowth)
     show(await loadCaughtFish(site))
   }
   return {

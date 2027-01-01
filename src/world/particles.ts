@@ -65,8 +65,7 @@ function keepInView({ place, look }: ReturnType<typeof instanced>, live: number)
     bounds.center.fromBufferAttribute(place, i)
     bounds.radius = place.getW(i) * 2
     if (!inView(bounds)) continue
-    place.copyAt(kept, place, i)
-    look.copyAt(kept, look, i)
+    for (const { array } of [place, look]) array.copyWithin(kept * 4, i * 4, i * 4 + 4)
     kept++
   }
   return kept
