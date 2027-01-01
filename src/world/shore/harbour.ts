@@ -129,13 +129,21 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
     vec2 texels = vMapUv * vec2(textureSize(map, 0));
     vec2 across = dFdx(texels);
     vec2 down = dFdy(texels);
-    diffuseColor.a *= 1.0 + 0.1 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+    diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+  #endif`
+/** Mép lá mềm đều hai bên ngưỡng cắt. Mặc định của three.js chỉ mềm vào phía trong nên lá mảnh bị ăn mòn thành chấm. */
+const SOFT_EDGE = /* glsl */ `
+  #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+    diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    if (diffuseColor.a == 0.0) discard;
+  #else
+    #include <alphatest_fragment>
   #endif`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
   },
 })
 
