@@ -110,6 +110,49 @@ test('ngưỡng gần là số âm thì không bao giờ dùng mức 0', async (
   assert.equal(core.frame(0, 0, [0, 0, 0], IDENTITY, 0).draws[0], batch * 4 + 1)
 })
 
+test('đổi mức êm: có khoảng chừa, hai bản tan vào nhau, nhảy chỗ thì đổi ngay', async () => {
+  const core = await Core.load(wasm)
+  const values = new Float32Array(ITEM_FLOATS)
+  values.set(IDENTITY)
+  values.set([0.1, 0.2, 0.3, 1, 0, 0, 0, 0.6, 1, 2, 3], 16)
+  const batch = core.addBatch(2, values)
+  const fades = core.smoothBatch(batch, 0.4, true)
+  const frame = (time: number, x: number) => {
+    const { draws, extras } = core.frame(time, 0, [x, 0, 0], IDENTITY, 0)
+    return Array.from({ length: draws.length / 8 }, (_, i) => [draws[i * 8], +extras[draws[i * 8 + 4] * 4 + 3].toFixed(2)])
+  }
+  assert.deepEqual(frame(0, 0.9), [[batch * 4, 1]])
+  assert.deepEqual(frame(1, 1.05), [[batch * 4, 1]], 'vừa qua ngưỡng thì giữ nguyên')
+  frame(2, 1.1)
+  assert.deepEqual(frame(2.1, 1.1), [[fades * 4, -0.25], [fades * 4 + 1, 0.25]])
+  assert.deepEqual(frame(2.5, 1.1), [[batch * 4 + 1, 1]])
+  assert.deepEqual(frame(3, 0.9).map(([mesh]) => mesh), [fades * 4, fades * 4 + 1], 'lại gần thì đổi ngay, không chừa')
+  frame(4, 2.95)
+  frame(5, 3.3)
+  assert.deepEqual(frame(5.1, 3.3), [[fades * 4 + 1, -0.25]], 'quá xa thì tan đi một mình')
+  assert.deepEqual(frame(5.6, 3.3), [])
+  assert.deepEqual(frame(6, 0.5), [[batch * 4, 1]], 'nhảy chỗ')
+})
+
+test('mức xa lác đác vài vật thì vẽ chung với bản nét hơn', async () => {
+  const core = await Core.load(wasm)
+  const item = (x: number) => {
+    const values = new Float32Array(ITEM_FLOATS)
+    values.set(IDENTITY)
+    values.set([x, 0, 0, 0.05, 0.3, 0.6, 9], 20)
+    return [...values]
+  }
+  const batch = core.addBatch(3, Float32Array.from([0.1, 0.4, 0.7].flatMap(item)))
+  const rows = () => {
+    const { draws } = core.frame(0, 0, [0, 0, 0], IDENTITY, 0)
+    return Array.from({ length: draws.length / 8 }, (_, i) => [draws[i * 8] - batch * 4, draws[i * 8 + 5]])
+  }
+  core.setTriangles(batch, [9000, 3000, 1000])
+  assert.deepEqual(rows(), [[0, 1], [1, 2]])
+  core.setTriangles(batch, [4000, 3000, 1000])
+  assert.deepEqual(rows(), [[0, 3]])
+})
+
 test('lượt bóng: giữ vật nằm ngoài khung nhìn nhưng đổ bóng vào vùng, bỏ lô không đổ bóng', async () => {
   const core = await Core.load(wasm)
   const item = (x: number) => {
