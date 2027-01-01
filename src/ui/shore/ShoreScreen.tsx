@@ -1,0 +1,73 @@
+import type { ComponentType } from 'react'
+import type { ShoreTab } from '../uiState.ts'
+import { useCareer } from '../../game/career/career.ts'
+import { CHAPTERS } from '../../game/career/rules.ts'
+import { useGame } from '../../game/store.ts'
+import { setUi, useUi } from '../uiState.ts'
+import { BusinessTab } from './BusinessTab.tsx'
+import { ChapterTab } from './ChapterTab.tsx'
+import { GearTab } from './GearTab.tsx'
+import { formatCash, formatShortMoney } from './money.ts'
+import { SailBar } from './SailBar.tsx'
+import { SellTab } from './SellTab.tsx'
+import './shore.css'
+
+const TABS: { id: ShoreTab; label: string; Content: ComponentType }[] = [
+  { id: 'sell', label: 'Bán hàng', Content: SellTab },
+  { id: 'gear', label: 'Đồ nghề', Content: GearTab },
+  { id: 'business', label: 'Làm ăn', Content: BusinessTab },
+  { id: 'chapters', label: 'Chặng đường', Content: ChapterTab },
+]
+
+function ShoreHead() {
+  const money = useGame((state) => state.money)
+  const debt = useGame((state) => state.debt)
+  const day = useGame((state) => state.day)
+  const current = useCareer((state) => state.chapter)
+  const chapter = CHAPTERS.find(({ id }) => id === current)
+  return (
+    <header className="shore-head">
+      <p className="money" key={money}>
+        {formatCash(money)}
+      </p>
+      <p className="shore-debt">{debt > 0 ? `Còn nợ ${formatShortMoney(debt)}` : 'Hết nợ'}</p>
+      <p className="shore-day">Ngày {day}</p>
+      <p className="shore-chapter">{chapter?.name}</p>
+    </header>
+  )
+}
+
+function ShoreTabs({ open }: { open: ShoreTab }) {
+  return (
+    <div className="shore-tabs" role="tablist" aria-label="Việc trên bến">
+      {TABS.map(({ id, label }) => (
+        <button
+          key={id}
+          id={`shore-tab-${id}`}
+          role="tab"
+          aria-selected={id === open}
+          aria-controls="shore-panel"
+          onClick={() => setUi({ shoreTab: id })}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Màn bến của bản đầy đủ: khung đứng yên, chỉ phần trong thẻ cuộn. */
+export function ShoreScreen() {
+  const open = useUi((state) => state.shoreTab)
+  const Content = TABS.find(({ id }) => id === open)!.Content
+  return (
+    <main className="screen shore">
+      <ShoreHead />
+      <ShoreTabs open={open} />
+      <section className="shore-panel" id="shore-panel" role="tabpanel" aria-labelledby={`shore-tab-${open}`} key={open}>
+        <Content />
+      </section>
+      <SailBar />
+    </main>
+  )
+}

@@ -1,0 +1,635 @@
+{
+  "version": 1,
+  "contract": "01-vong-choi-loi.md v2.0",
+  "species": {
+    "top_shell": {
+      "tier": "core",
+      "role": "catchable",
+      "nameVi": "Ốc hương",
+      "nameEn": "Spotted babylon",
+      "nameSci": "Babylonia areolata",
+      "zones": [
+        "zone_reef"
+      ],
+      "depthM": [
+        2,
+        8
+      ],
+      "realDepthM": [
+        10,
+        30
+      ],
+      "catchType": "pickup",
+      "kgMin": 0.2,
+      "kgMax": 0.5,
+      "pricePerKg": 250000,
+      "holdTime": 0.5,
+      "senseRadius": 0,
+      "alertRate": 0,
+      "fleeSpeed": 0,
+      "fleeDurationSec": 0,
+      "hideTimeSec": 0,
+      "hideMode": "none",
+      "eggBearingChance": 0,
+      "countPerDive": {
+        "zone_reef": 10
+      },
+      "habitat": "Ổ trên đáy cát, nửa vùi, ống hút thò lên",
+      "sizeM": {
+        "shellHeight": [
+          0.04,
+          0.065
+        ],
+        "nestDiameter": [
+          0.3,
+          0.5
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Không có tên trong Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026). Chưa kiểm quy định riêng của từng địa phương"
+      },
+      "individualsPerPickup": [
+        8,
+        15
+      ],
+      "substrate": "sand",
+      "note": "ID giữ tên cũ để không vỡ code. Một lần nhặt là cả ổ 8-15 con; cân nặng mỗi con là ước lượng. Ngoài đời ở 10-30 m, game đưa lên 2-8 m có chủ ý"
+    },
+    "blue_crab": {
+      "tier": "core",
+      "role": "catchable",
+      "nameVi": "Ghẹ xanh",
+      "nameEn": "Blue swimmer crab",
+      "nameSci": "Portunus pelagicus",
+      "zones": [
+        "zone_reef"
+      ],
+      "depthM": [
+        3,
+        8
+      ],
+      "realDepthM": null,
+      "catchType": "back_grab",
+      "kgMin": 0.2,
+      "kgMax": 0.5,
+      "pricePerKg": 450000,
+      "holdTime": 0.4,
+      "senseRadius": 4,
+      "alertRate": 1.0,
+      "fleeSpeed": 2.8,
+      "fleeDurationSec": 1.8,
+      "hideTimeSec": 12,
+      "hideMode": "bury_sand",
+      "eggBearingChance": 0.08,
+      "countPerDive": {
+        "zone_reef": 5
+      },
+      "habitat": "Vệt cát và cỏ biển giữa rạn, hay vùi mình chỉ lộ mắt",
+      "sizeM": {
+        "carapaceWidth": [
+          0.13,
+          0.18
+        ],
+        "clawSpan": [
+          0.35,
+          0.55
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Không có tên trong Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026). Chưa kiểm quy định riêng của từng địa phương"
+      },
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "alertSignAt": 0.5,
+      "damagedMult": 0.5,
+      "backAngleDeg": 110,
+      "airLoss": {
+        "sec": 8,
+        "ratio": 0.12
+      }
+    },
+    "green_lobster": {
+      "tier": "core",
+      "role": "catchable",
+      "nameVi": "Tôm hùm xanh",
+      "nameEn": "Scalloped spiny lobster",
+      "nameSci": "Panulirus homarus",
+      "zones": [
+        "zone_reef",
+        "zone_wall"
+      ],
+      "depthM": [
+        3,
+        22
+      ],
+      "realDepthM": [
+        1,
+        90
+      ],
+      "catchType": "lure",
+      "kgMin": 0.3,
+      "kgMax": 0.9,
+      "pricePerKg": 1000000,
+      "holdTime": 0.3,
+      "senseRadius": 4,
+      "alertRate": 1.0,
+      "fleeSpeed": 3.5,
+      "fleeDurationSec": 1.2,
+      "hideTimeSec": 12,
+      "hideMode": "hole",
+      "eggBearingChance": 0.08,
+      "countPerDive": {
+        "zone_reef": 3,
+        "zone_wall": 6
+      },
+      "habitat": "Hang và khe đá, sống theo nhóm, râu thò ra cửa hang",
+      "sizeM": {
+        "bodyLength": [
+          0.2,
+          0.31
+        ],
+        "antennaLength": [
+          0.25,
+          0.4
+        ]
+      },
+      "legal": {
+        "status": "GROUP_II",
+        "closedSeason": [
+          "04-01",
+          "05-30"
+        ],
+        "minSizeCm": null,
+        "postLaunchIdea": "mùa cấm 01/4-30/5 trong lịch game: không bán tôm hùm, chuyển sang ghẹ hoặc đi Vịnh Sương",
+        "note": "Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026): cấm khai thác 01/4-30/5, cột kích thước tối thiểu để trống. Chưa đọc được phụ lục điều kiện Nhóm II của Nghị định 37/2024"
+      },
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "alertSignAt": 0.5,
+      "damagedMult": 0.5,
+      "lurePokes": 2,
+      "lureRangeM": 1.8,
+      "lureAngleDeg": 25,
+      "lureCooldownSec": 0.8,
+      "lureAlertPerPoke": 0,
+      "luredCrawlM": 0.8,
+      "luredCrawlSec": 1,
+      "luredOutSec": 4,
+      "grabMinHeightM": 0.3
+    },
+    "ornate_lobster": {
+      "tier": "core",
+      "role": "catchable",
+      "nameVi": "Tôm hùm bông",
+      "nameEn": "Ornate spiny lobster",
+      "nameSci": "Panulirus ornatus",
+      "zones": [
+        "zone_wall"
+      ],
+      "depthM": [
+        10,
+        25
+      ],
+      "realDepthM": [
+        1,
+        50
+      ],
+      "catchType": "lure",
+      "kgMin": 0.7,
+      "kgMax": 2.5,
+      "pricePerKg": 1800000,
+      "holdTime": 0.5,
+      "senseRadius": 5,
+      "alertRate": 1.0,
+      "fleeSpeed": 4.0,
+      "fleeDurationSec": 1.2,
+      "hideTimeSec": 15,
+      "hideMode": "hole",
+      "eggBearingChance": 0.08,
+      "countPerDive": {
+        "zone_wall": 11
+      },
+      "habitat": "Hang sâu dưới mép vách và gầm tảng đá",
+      "sizeM": {
+        "bodyLength": [
+          0.28,
+          0.45
+        ],
+        "antennaLength": [
+          0.4,
+          0.65
+        ]
+      },
+      "legal": {
+        "status": "GROUP_II",
+        "closedSeason": [
+          "04-01",
+          "05-30"
+        ],
+        "minSizeCm": null,
+        "postLaunchIdea": "mùa cấm 01/4-30/5 trong lịch game: không bán tôm hùm, chuyển sang ghẹ hoặc đi Vịnh Sương",
+        "note": "Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026): cấm khai thác 01/4-30/5, cột kích thước tối thiểu để trống. Chưa đọc được phụ lục điều kiện Nhóm II của Nghị định 37/2024"
+      },
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "alertSignAt": 0.5,
+      "damagedMult": 0.5,
+      "lurePokes": 2,
+      "lureRangeM": 1.8,
+      "lureAngleDeg": 25,
+      "lureCooldownSec": 0.8,
+      "lureAlertPerPoke": 0,
+      "luredCrawlM": 0.8,
+      "luredCrawlSec": 1,
+      "luredOutSec": 4,
+      "grabMinHeightM": 0.3
+    },
+    "king_crab": {
+      "tier": "core",
+      "role": "catchable",
+      "nameVi": "Cua hoàng đế (king crab)",
+      "nameEn": "Red king crab",
+      "nameSci": "Paralithodes camtschaticus",
+      "zones": [
+        "zone_fjord"
+      ],
+      "depthM": [
+        15,
+        32
+      ],
+      "realDepthM": [
+        5,
+        400
+      ],
+      "catchType": "back_grab",
+      "kgMin": 2.0,
+      "kgMax": 5.5,
+      "pricePerKg": 2200000,
+      "holdTime": 1.5,
+      "senseRadius": 4,
+      "alertRate": 0.8,
+      "fleeSpeed": 0.8,
+      "fleeDurationSec": 4,
+      "hideTimeSec": 8,
+      "hideMode": "face_player",
+      "eggBearingChance": 0.08,
+      "countPerDive": {
+        "zone_fjord": 5
+      },
+      "habitat": "Dốc đá, bãi sỏi, quanh vật lớn; mỗi chỗ một con",
+      "sizeM": {
+        "carapaceWidth": [
+          0.13,
+          0.2
+        ],
+        "legSpan": [
+          0.9,
+          1.4
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Loài nước ngoài, không có trong danh mục Việt Nam. Chưa kiểm quy định Na Uy"
+      },
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "alertSignAt": 0.5,
+      "damagedMult": 0.5,
+      "backAngleDeg": 110,
+      "twoHands": true,
+      "bigFrom5kg": {
+        "chancePerCrab": 0.098,
+        "chancePerDive5Crabs": 0.4,
+        "chancePerDiveNoEggs": 0.38,
+        "contractDiveGuarantee": 1
+      },
+      "note": "Nghề thật bắt bằng lồng. Lặn bắt tay để bán là hư cấu có chủ ý. Chuyến ký hợp đồng luôn có contractDiveGuarantee con cỡ 5,0-5,5 kg, không ôm trứng, tính trong 5 con",
+      "airLoss": {
+        "sec": 8,
+        "ratio": 0.12
+      },
+      "turnToPlayerDegPerSec": 8
+    },
+    "sea_urchin": {
+      "tier": "extra",
+      "role": "catchable",
+      "nameVi": "Nhum (cầu gai đen)",
+      "nameEn": "Long-spined sea urchin",
+      "nameSci": "Diadema setosum",
+      "zones": [
+        "zone_reef"
+      ],
+      "depthM": [
+        2,
+        8
+      ],
+      "realDepthM": null,
+      "catchType": "pickup",
+      "kgMin": 0.1,
+      "kgMax": 0.2,
+      "pricePerKg": 200000,
+      "holdTime": 0.6,
+      "senseRadius": 0,
+      "alertRate": 0,
+      "fleeSpeed": 0,
+      "fleeDurationSec": 0,
+      "hideTimeSec": 0,
+      "hideMode": "none",
+      "eggBearingChance": 0,
+      "countPerDive": {
+        "zone_reef": 4
+      },
+      "habitat": "Khe đá, tụ thành đám",
+      "sizeM": {
+        "testDiameter": [
+          0.05,
+          0.07
+        ],
+        "spineLength": [
+          0.1,
+          0.2
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Không có tên trong Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026). Chưa kiểm quy định riêng của từng địa phương"
+      },
+      "individualsPerPickup": [
+        2,
+        3
+      ],
+      "noGlovesAirLossSec": 5
+    },
+    "abalone": {
+      "tier": "extra",
+      "role": "catchable",
+      "nameVi": "Bào ngư",
+      "nameEn": "Donkey's ear abalone",
+      "nameSci": "Haliotis asinina",
+      "zones": [
+        "zone_reef",
+        "zone_wall"
+      ],
+      "depthM": [
+        3,
+        14
+      ],
+      "realDepthM": [
+        0,
+        10
+      ],
+      "catchType": "pry",
+      "kgMin": 0.1,
+      "kgMax": 0.3,
+      "pricePerKg": 900000,
+      "holdTime": 2.0,
+      "senseRadius": 0,
+      "alertRate": 0,
+      "fleeSpeed": 0,
+      "fleeDurationSec": 0,
+      "hideTimeSec": 0,
+      "hideMode": "none",
+      "eggBearingChance": 0,
+      "countPerDive": {
+        "zone_reef": 3,
+        "zone_wall": 6
+      },
+      "habitat": "Mặt dưới tảng đá và gờ tối",
+      "sizeM": {
+        "shellLength": [
+          0.08,
+          0.12
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Không có tên trong Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026). Chưa kiểm quy định riêng của từng địa phương"
+      },
+      "pryFailHoldMult": 2
+    },
+    "snow_crab": {
+      "tier": "extra",
+      "role": "catchable",
+      "nameVi": "Cua tuyết",
+      "nameEn": "Snow crab",
+      "nameSci": "Chionoecetes opilio",
+      "zones": [
+        "zone_fjord"
+      ],
+      "depthM": [
+        24,
+        35
+      ],
+      "realDepthM": [
+        13,
+        2187
+      ],
+      "catchType": "back_grab",
+      "kgMin": 0.6,
+      "kgMax": 1.3,
+      "pricePerKg": 1100000,
+      "holdTime": 0.8,
+      "senseRadius": 3.5,
+      "alertRate": 1.0,
+      "fleeSpeed": 0.8,
+      "fleeDurationSec": 3,
+      "hideTimeSec": 6,
+      "hideMode": "face_player",
+      "eggBearingChance": 0.08,
+      "countPerDive": {
+        "zone_fjord": 8
+      },
+      "habitat": "Nền bùn cát phẳng, đứng lộ thiên",
+      "sizeM": {
+        "carapaceWidth": [
+          0.1,
+          0.14
+        ],
+        "legSpan": [
+          0.6,
+          0.9
+        ]
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Loài nước ngoài, không có trong danh mục Việt Nam. Chưa kiểm quy định Na Uy"
+      },
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "alertSignAt": 0.5,
+      "damagedMult": 0.5,
+      "backAngleDeg": 110,
+      "airLoss": {
+        "sec": 8,
+        "ratio": 0.12
+      }
+    },
+    "moray_eel": {
+      "tier": "extra",
+      "role": "hazard",
+      "nameVi": "Lươn biển",
+      "nameEn": "Giant moray",
+      "nameSci": "Gymnothorax javanicus",
+      "zones": [
+        "zone_reef",
+        "zone_wall"
+      ],
+      "depthM": [
+        3,
+        25
+      ],
+      "countPerDive": {
+        "zone_reef": 1,
+        "zone_wall": 3
+      },
+      "notBeforeDive": 2,
+      "habitat": "Chung hang với tôm, đầu luôn thò ra",
+      "sizeM": {
+        "bodyLength": [
+          1.2,
+          2.0
+        ]
+      },
+      "hazard": {
+        "trigger": "chọc que hoặc bắt trong hang có lươn",
+        "airLossSec": 10
+      },
+      "legal": {
+        "status": "NOT_LISTED",
+        "minSizeCm": null,
+        "note": "Không có tên trong Phụ lục III, Thông tư 88/2025/TT-BNNMT, bản hợp nhất 79/VBHN-BNNMT (2026). Chưa kiểm quy định riêng của từng địa phương"
+      },
+      "airLoss": {
+        "sec": 10,
+        "ratio": 0.15
+      }
+    },
+    "jellyfish": {
+      "tier": "extra",
+      "role": "hazard",
+      "nameVi": "Sứa",
+      "nameEn": "Sea nettle",
+      "nameSci": "Chrysaora sp.",
+      "zones": [
+        "zone_reef",
+        "zone_wall"
+      ],
+      "depthM": [
+        1,
+        12
+      ],
+      "countPerDive": {
+        "zone_reef": 3,
+        "zone_wall": 6
+      },
+      "notBeforeDive": 2,
+      "habitat": "Lơ lửng giữa nước, trôi chậm một hướng",
+      "sizeM": {
+        "bellDiameter": [
+          0.15,
+          0.3
+        ],
+        "tentacleLength": [
+          0.6,
+          1.2
+        ]
+      },
+      "hazard": {
+        "trigger": "chạm trong 0,5 m",
+        "touchRadiusM": 0.5,
+        "driftSpeed": 0.2,
+        "airLossSec": 5,
+        "cooldownSec": 3
+      },
+      "legal": {
+        "status": "NOT_CHECKED"
+      },
+      "airLoss": {
+        "sec": 5,
+        "ratio": 0.08
+      }
+    },
+    "fish_school": {
+      "tier": "background",
+      "role": "background",
+      "nameVi": "Đàn cá",
+      "nameEn": "Fish school",
+      "nameSci": "Caesio cuning (biển ấm), Pollachius virens (biển lạnh)",
+      "zones": [
+        "zone_reef",
+        "zone_wall",
+        "zone_fjord"
+      ],
+      "depthM": [
+        2,
+        30
+      ],
+      "countPerDive": {
+        "zone_reef": 3,
+        "zone_wall": 4,
+        "zone_fjord": 2
+      },
+      "fishPerSchool": [
+        30,
+        80
+      ],
+      "habitat": "Giữa nước, quanh mốc địa hình",
+      "sizeM": {
+        "bodyLengthWarm": [
+          0.18,
+          0.3
+        ],
+        "bodyLengthCold": [
+          0.35,
+          0.6
+        ]
+      },
+      "avoidRadiusM": 2.5,
+      "swimSpeed": 0.8,
+      "scatterSpeed": 3.0,
+      "legal": {
+        "status": "NOT_CHECKED"
+      }
+    }
+  },
+  "rules": {
+    "reachM": 1.2,
+    "frontAngleDeg": 90,
+    "kgExponent": 1.5,
+    "lightAlertPerSec": 0.05,
+    "stillSpeed": 0.15
+  },
+  "units": {
+    "tier": "core: có khi ra mắt; extra: sau ra mắt, code bỏ qua nếu chưa có; background: nền",
+    "depthM, realDepthM, sizeM, senseRadius và mọi trường ...M": "mét; mảng 2 số là [nhỏ nhất, lớn nhất]; realDepthM null là chưa tra được",
+    "alertRate": "phần alert mỗi giây khi v = 2 m/s, chưa nhân hệ số hướng",
+    "alertDecay, lightAlertPerSec": "phần alert mỗi giây",
+    "fleeSpeed, swimSpeed, driftSpeed, scatterSpeed, stillSpeed": "m/s",
+    "holdTime và mọi trường ...Sec": "giây",
+    "kgMin, kgMax": "kg mỗi lần bắt; kg = kgMin + (kgMax - kgMin) * random()^kgExponent",
+    "pricePerKg": "đồng/kg",
+    "eggBearingChance, chance...": "xác suất 0-1",
+    "countPerDive": "số lần bắt (hoặc số con, số đàn) sinh ra mỗi lượt theo vùng; loài core đủ đầy túi khi không có loài extra",
+    "frontAngleDeg, backAngleDeg, lureAngleDeg": "độ; hai góc đầu tính từ hướng mặt con vật tới người chơi",
+    "hideMode": "hole: chui hang; bury_sand: vùi cát; face_player: không trốn, quay mặt giơ càng, vẫn không bắt được tới hết hideTimeSec",
+    "substrate": "nền đáy bắt buộc dưới điểm đặt",
+    "individualsPerPickup": "số con vẽ trong một cụm, chỉ để hiển thị",
+    "notBeforeDive": "chỉ xuất hiện từ lượt lặn thứ mấy",
+    "legal": "ghi chú ngoài đời, code không đọc; kiểm ngày 2027-01-01",
+    "airLoss": "mất hơi = max(sec, ratio * airMax); tool_gloves nhân 0,5 khi bị kẹp",
+    "turnToPlayerDegPerSec": "độ/giây con vật xoay mặt về người chơi khi người chơi ở trong senseRadius"
+  }
+}
