@@ -5,7 +5,7 @@ import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
-import { hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
+import { createPebbles, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
 import { buildCells, obstacleFor, solid, swaying, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
@@ -286,6 +286,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     ...KINDS.map(loadCoral),
   ])
   const roots = { hang, tang_a: stones }
+  const pebbleSet = createPebbles(stones, lighter.scene)
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
     if (hasOwnFar(kind)) return
@@ -358,7 +359,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   )
   cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
-  cells.push(...buildCells(stones, 'tang_a', pebbles, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
+  cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 
   const tufts = layouts.map((layout) => createTurf(layout.turf, random))
   const twigMaterial = underwater(new THREE.MeshStandardMaterial({ color: '#b9ad92', roughness: 0.9 }))

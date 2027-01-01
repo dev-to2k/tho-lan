@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from scipy.spatial import ConvexHull
 
 ASSETS = Path(__file__).resolve().parents[2] / 'public/assets'
 OUT = ASSETS / 'hero/reef-lod.glb'
@@ -196,11 +197,11 @@ def ring(part, v, sides, axis, scale, phase, lowest):
     return corners, centre
 
 
-def tube(part, rows, sides, scales, pointed=False, phase=0.0, lowest=3):
+def tube(part, rows, sides, scales, pointed=False, phase=0.0, lowest=3, axis=None):
     """Ống theo các hàng ảnh rows, từ gốc tới ngọn; pointed thì chụm ngọn"""
     f = flat(part)
     middle = [f['pos'][np.argsort(abs(f['uv'][:, 1] - v))[:4]].mean(0) for v in (rows[0], rows[-1])]
-    axis = middle[1] - middle[0]
+    axis = middle[1] - middle[0] if axis is None else np.array(axis, float)
     axis /= np.linalg.norm(axis)
     rings = [ring(part, v, sides, axis, s, phase, lowest) for v, s in zip(rows, scales)]
     tris = []
@@ -362,23 +363,46 @@ def table_coral(parts):
     heart, half, rim = from_above(top, centre), circle(top, 0.5, 2), circle(top, 0.985)
     tris = [[heart, half[i], half[(i + 1) % 10]] for i in range(10)] + widen(half, rim)
     low_rim = circle(under, 0.985)
-    tris += widen(circle(under, 0.28, 2), low_rim)
+    tris += widen(circle(under, 0.19, 2), low_rim)
+    tris = [facing(tri) for tri in tris]
     inner = circle(under, 0.9)
+    cream = np.array([0.95, 0.86, 0.7, 1])  # nụ thật ngả vàng kem, và có khe tối xen giữa
+    edges = ((circle(under, 0.97), -1, cream * [0.7, 0.7, 0.7, 1]), (rim, 1, cream))  # vành dưới nhìn từ ngoài và từ dưới lên, vành trên nhìn từ trên
     for i in range(sides):
-        k = (i + 1) % sides
-        lit = [np.array([*ways[n] * 0.7, 0.7]) for n in (i, k)]
-        tip = [{**low_rim[n], 'pos': rim[n]['pos'] + [*ways[n] * 0.03, 0.018], 'nrm': out, 'col': np.ones(4)} for n, out in zip((i, k), lit)]
-        for edge in (low_rim, rim):  # vành dưới nhìn từ ngoài, vành trên nhìn từ trên
-            foot = [{**edge[n], 'nrm': out, 'uv': inner[n]['uv'], 'col': np.ones(4)} for n, out in zip((i, k), lit)]
-            band = [[foot[0], foot[1], tip[1]], [foot[0], tip[1], tip[0]]]
-            tris += band if edge is low_rim else [list(reversed(tri)) for tri in band]
-    column, _ = tube(stem, rows_of(stem, 0, 0.35, 1), 8, (1.05, 1.05, 1.05), lowest=12)
-    return mesh_of([facing(tri) for tri in tris] + column)
+        pair = (i, (i + 1) % sides)
+        for edge, side, tone in edges:
+            tip = [{**low_rim[n], 'pos': rim[n]['pos'] + [*ways[n] * 0.028, 0.006], 'col': tone} for n in pair]
+            foot = [{**edge[n], 'uv': inner[n]['uv'], 'col': tone} for n in pair]
+            for corners in (tip, foot):
+                for corner, n in zip(corners, pair):
+                    corner['nrm'] = np.array([*ways[n], side])
+            band = [facing([foot[0], foot[1], tip[1]]), facing([foot[0], tip[1], tip[0]])]
+            # nụ nào cũng chĩa lên nên hứng sáng, kể cả khi nhìn từ dưới
+            tris += [[{**corner, 'nrm': corner['nrm'] * [1, 1, 0] + [0, 0, 0.9]} for corner in tri] for tri in band]
+    column, _ = tube(stem, rows_of(stem, 0, 0.35, 1), 8, (1.05, 1.05, 1.05), lowest=12, axis=(0, 0, 1))
+    return mesh_of(tris + column)
 
 
 def pebble(parts):
     """Cuội: dáng của tảng đá, mỗi mặt chiếu phẳng theo trục vào một vùng đá sáng đều trong ảnh"""
-    stone = decimate(join(parts), 36)
+    # lưới gốc có nhiều kẽ lồng nhau nên decimate không xuống nổi: bọc 20 đỉnh quanh tảng, đúng 36 mặt
+    whole = join(parts)
+    points = whole['pos'].reshape(-1, 3)
+    centre = (points.min(0) + points.max(0)) / 2
+    half = np.ptp(points, axis=0) / 2
+    turns = (np.arange(20) + 0.5) / 20
+    tall, spin = 1 - 2 * turns, np.arange(20) * math.pi * (3 - math.sqrt(5))
+    ways = np.stack([np.cos(spin) * np.sqrt(1 - tall ** 2), np.sin(spin) * np.sqrt(1 - tall ** 2), tall], 1)
+    unit = (points - centre) / half
+    reach = np.linalg.norm(unit, axis=1)
+    corners = np.array([centre + way * half * 0.96 * reach[unit @ way > 0.9 * reach].max() for way in ways])
+    faces = ConvexHull(ways).simplices
+    faces = np.array([f if np.cross(ways[f[1]] - ways[f[0]], ways[f[2]] - ways[f[0]]) @ ways[f[0]] > 0 else f[::-1] for f in faces])
+    flat_normals = np.cross(corners[faces[:, 1]] - corners[faces[:, 0]], corners[faces[:, 2]] - corners[faces[:, 0]])
+    smooth = np.zeros_like(corners)
+    np.add.at(smooth, faces.ravel(), np.repeat(flat_normals, 3, 0))
+    smooth = smooth / np.linalg.norm(smooth, axis=1, keepdims=True) + [0, 0, 0.2]
+    stone = {'pos': corners[faces], 'nrm': smooth[faces], 'uv': np.zeros((36, 3, 2)), 'col': np.ones((36, 3, 4)), 'sway': np.zeros((36, 3, 1))}
     low, size = stone['pos'].min((0, 1)), np.ptp(stone['pos'], axis=(0, 1)).max()
     for face in range(len(stone['pos'])):
         a, b, c = stone['pos'][face]

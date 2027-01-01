@@ -235,7 +235,78 @@ def unwrap(obj, points, faces, share):
     uv = corner_uv(mesh)
     scale = math.sqrt(share / abs(signed_area(uv)).sum())
     mesh.uv_layers[0].data.foreach_set('uv', (uv * scale).ravel().astype(np.float32))
-    return label.max() + 1
+    return label
+
+
+def pack(uv, island):
+    """Xếp các mảnh UV vào ô vuông 0..1 kiểu xếp gạch: mảnh cao trước, thả vào chỗ thấp nhất.
+    Bộ xếp của Blender mất cả phút với lưới này nên tự viết."""
+    columns, gap = 1024, GAP / COLOR_SIZE
+    shapes = []
+    for number in np.unique(island):
+        here = np.flatnonzero(island == number)
+        flat = uv[here].reshape(-1, 2)
+        turned = []
+        for angle in np.arange(0, math.pi, math.pi / 24):
+            c, s = math.cos(angle), math.sin(angle)
+            spots = flat @ np.array([[c, s], [-s, c]])
+            spots -= spots.min(0)
+            turned.append((spots.max(0).prod() * (1 if np.ptp(spots[:, 1]) >= np.ptp(spots[:, 0]) else 1.0001), angle, spots))
+        shapes.append((here, min(turned, key=lambda t: t[:2])[2].reshape(-1, 3, 2)))
+    shapes.sort(key=lambda shape: -shape[1][..., 1].max())
+
+    def outline(tris, scale):
+        """Mép dưới và mép trên của mảnh theo từng cột"""
+        tris = tris * scale * columns
+        width = int(math.ceil(tris[..., 0].max() + gap * columns)) + 1
+        low, high = np.full(width, np.inf), np.full(width, -np.inf)
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            steps = np.linspace(0, 1, int(tris.max()) * 2 + 2)[:, None, None]
+            line = (tris[:, a] * (1 - steps) + tris[:, b] * steps).reshape(-1, 2)
+            spot = line[:, 0].astype(int)
+            np.minimum.at(low, spot, line[:, 1])
+            np.maximum.at(high, spot, line[:, 1])
+        pad = int(math.ceil(gap * columns))
+        for k in range(1, pad + 1):  # nới sang hai bên một khe
+            low[k:] = np.minimum(low[k:], low[:-k].copy())
+            high[k:] = np.maximum(high[k:], high[:-k].copy())
+        empty = np.isinf(low)
+        low[empty], high[empty] = tris[..., 1].max(), 0
+        return low, high + gap * columns
+
+    def place(scale):
+        floor, spots = np.zeros(columns), []
+        for here, tris in shapes:
+            best = None
+            for flip in (False, True):  # xoay nửa vòng thử thêm
+                shape = tris.max((0, 1)) - tris if flip else tris
+                low, high = outline(shape, scale)
+                if len(low) > columns:
+                    return None
+                windows = np.lib.stride_tricks.sliding_window_view(floor, len(low))
+                base = (windows - low).max(1)
+                base = np.maximum(base, 0)
+                waste = (base[:, None] + low - windows).sum(1)
+                x = int(np.argmin(base + high.max() + 0.5 * waste / len(low)))
+                score = base[x] + high.max() + 0.5 * waste[x] / len(low)
+                if best is None or score < best[0]:
+                    best = score, x, base[x], high, shape
+            _, x, y, high, shape = best
+            floor[x:x + len(high)] = np.maximum(floor[x:x + len(high)], y + high)
+            if floor.max() > columns:
+                return None
+            spots.append((here, shape * scale + np.array([x, y]) / columns + gap / 2))
+        return spots
+    total = abs(signed_area(uv)).sum()
+    low, high, best = math.sqrt(0.2 / total), math.sqrt(1 / total), None
+    for _ in range(9):
+        middle = (low + high) / 2
+        made = place(middle)
+        low, high, best = (middle, high, made) if made else (low, middle, best)
+    result = np.zeros_like(uv)
+    for here, tris in best:
+        result[here] = tris
+    return result
 
 
 # ---- nướng ----
@@ -387,9 +458,9 @@ def main():
         for level in (0, 1):
             points, faces = decimate(*full, config['tris'][level], config.get('rim', 0))
             obj = new_object(f'{name}_{level}', points, faces)
-            count = unwrap(obj, points, faces, config['share'][level])
+            label = unwrap(obj, points, faces, config['share'][level])
             flipped = (signed_area(corner_uv(obj.data)) <= 0).sum()
-            log(f'{name} mức {level}: {len(faces)} tam giác, {count} mảnh UV, {flipped} tam giác UV lật')
+            log(f'{name} mức {level}: {len(faces)} tam giác, {label.max() + 1} mảnh UV, {flipped} tam giác UV lật')
             # mỗi cặp nặng nhẹ đứng riêng một chỗ để nướng mọi model trong một lượt
             shift = Matrix.Translation((len(lights) * 6.0, 0, 0))
             obj.data.transform(shift)
@@ -398,18 +469,18 @@ def main():
             bpy.context.collection.objects.link(copy)
             copy.matrix_world = shift
             sources.append(copy)
-            lights.append(dict(name=name + '_lod1' * level, obj=obj, points=points, faces=faces, reach=config['reach'][level]))
+            lights.append(dict(name=name + '_lod1' * level, obj=obj, points=points, faces=faces, label=label, reach=config['reach'][level]))
     target = lights[0]['obj']
-    # Blender nối lưới theo thứ tự tên, không theo thứ tự chọn: đánh số để biết phần của ai
+    # Blender nối lưới theo thứ tự tên, không theo thứ tự chọn: ghi số model và số mảnh UV lên từng mặt
     for number, light in enumerate(lights):
-        owner = light['obj'].data.attributes.new('chu', 'INT', 'FACE')
-        owner.data.foreach_set('value', np.full(len(light['faces']), number, np.int32))
+        for key, value in (('chu', np.full(len(light['faces']), number)), ('manh', light['label'] + number * 10000)):
+            light['obj'].data.attributes.new(key, 'INT', 'FACE').data.foreach_set('value', value.astype(np.int32))
     select_only(*[light['obj'] for light in lights[1:]], target)
     if len(lights) > 1:
         bpy.ops.object.join()
-    edit_uv(target, lambda: bpy.ops.uv.pack_islands(rotate=True, rotate_method='CARDINAL', scale=True, margin_method='FRACTION', margin=GAP / COLOR_SIZE / 2, shape_method='CONVEX'))
     mesh = target.data
-    uv = corner_uv(mesh)
+    uv = pack(corner_uv(mesh), np.array([d.value for d in mesh.attributes['manh'].data]))
+    mesh.uv_layers[0].data.foreach_set('uv', uv.ravel().astype(np.float32))
     log(f'xếp UV xong, phủ {abs(signed_area(uv)).sum():.0%} atlas')
     spots = np.array([v.co for v in mesh.vertices])
     reach = np.array([lights[round(x / 6)]['reach'] for x in spots[:, 0]])

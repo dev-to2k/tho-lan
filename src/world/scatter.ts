@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { loadOptional, loadTexture } from '../engine/assets'
+import { loadModel, loadOptional, loadTexture } from '../engine/assets'
 import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
-import { hasOwnFar, loadCoral, loadSet } from './reefModels'
+import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -472,6 +472,8 @@ interface StoneKind {
 }
 
 const PEBBLE: StoneKind = { name: 'boulder', width: 1.37, sink: BOULDER_SINK, shade: 1 }
+/** nhỏ hơn chừng này, tính bằng mét, thì dùng lưới cuội */
+const PEBBLE_SIZE = 0.5
 // đá tảng rạn xếp lớp, cùng bộ với khối rạn có hang. Model cao hơn tảng tròn nên hạ bớt khi kéo cao
 const REEF_STONE: StoneKind = { name: 'tang_a', width: 1.85, sink: 0.25, shade: 1 }
 
@@ -694,8 +696,9 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
-  const [stoneSet, cliff, corals, grain] = await Promise.all([
+  const [stoneSet, lighter, cliff, corals, grain] = await Promise.all([
     loadSet('hero/tang-ran.glb'),
+    loadModel('hero/reef-lod.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
     loadCorals(far),
     loadGrain(),
@@ -703,20 +706,27 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const boulders = placeBoulders(site, random, dens)
   const stones = boulders.map((stone) => boulderMatrix(site, stone))
   const bigStones = (minSize: number) => stones.filter((_, i) => boulders[i].size > minSize)
+  const pebbles = stones.filter((_, i) => boulders[i].size <= PEBBLE_SIZE)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const cells = [
-    ...buildCells(stoneSet, REEF_STONE.name, stones, stoneLook(REEF_STONE, grain), undefined, detail),
+    ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
+    ...buildCells(createPebbles(stoneSet, lighter.scene), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
-  const planted = thin(placeCorals(site, random, boulders, topOf, dens), DENSITY[quality], random)
-  CORALS.forEach(({ name, soft, palette, reach = detail.reach }, kind) => {
+  // màu bốc trước khi bớt cây, để mọi máy thấy cùng một rạn; máy yếu chỉ bớt cây nhỏ
+  const planted = placeCorals(site, random, boulders, topOf, dens)
+    .map((coral) => ({ ...coral, color: pickTint(random, CORALS[coral.kind].palette), chance: random() }))
+    .filter(({ kind, matrix, chance }) => chance < DENSITY[quality] || matrix.getMaxScaleOnAxis() > CORALS[kind].scale * 0.85)
+  CORALS.forEach(({ name, soft, reach = detail.reach }, kind) => {
     const root = corals[kind]
     if (!root) return
-    const matrices = planted.filter((coral) => coral.kind === kind).map((coral) => coral.matrix)
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, random, { ...detail, palette, reach, lightShadow: true }))
+    const colonies = planted.filter((coral) => coral.kind === kind)
+    const grown = buildCells(root, name, colonies.map(({ matrix }) => matrix), soft ? swaying(0.08, '_sway', name) : solid, undefined, { ...detail, reach, lightShadow: true })
+    grown.forEach(({ items }) => items.forEach((item, i) => (item.color = colonies[i].color)))
+    cells.push(...grown)
   })
-  const grass = thin(placeGrass(site, random, dens), DENSITY[quality], random)
+  const grass = thin(placeGrass(site, random, dens), DENSITY[quality], seeded(43))
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 

@@ -7,6 +7,19 @@ const REMADE_CORALS: Record<string, [string, string] | undefined> = {
   table_coral: ['hero/san-ho-ban.glb', 'san_ho_ban'],
 }
 
+/** Cuội và đá vụn: cùng đá tảng thu nhỏ, lại gần thì 250 tam giác, xa thì 36. Gọi trước khi bỏ bớt mức của stones */
+export function createPebbles(stones: THREE.Object3D, lighter: THREE.Object3D) {
+  const near = stones.getObjectByName('tang_a_lod2') as THREE.Mesh
+  const far = lighter.getObjectByName('tang_a_lod3') as THREE.Mesh
+  const root = new THREE.Group()
+  ;[near, far].forEach(({ geometry }, level) => {
+    const mesh = new THREE.Mesh(geometry, near.material)
+    mesh.name = level === 0 ? 'cuoi' : 'cuoi_lod1'
+    root.add(mesh)
+  })
+  return root
+}
+
 /** Loài nào đã mang sẵn bản rất xa trong model thì không cần mượn bản xa chung */
 export const hasOwnFar = (kind: string) => kind === 'staghorn' || REMADE_CORALS[kind] !== undefined
 
