@@ -17,6 +17,7 @@ export function JobBoard() {
         <CatchPicture species={target.species} />
         <div>
           <h3>{t('Bắt {count} con {name}', { count: main.need, name: main.text.toLowerCase() })}</h3>
+          {hasJob && <p>{t('Đã được {done}/{need}', { done: main.done, need: main.need })}</p>}
           <p>{go === 'wade' ? t('Lội ra bãi cạn, nhặt bằng tay') : t('Đi nhờ thuyền ông Tư ra Bãi Rạn')}</p>
         </div>
         <dl>
@@ -28,7 +29,7 @@ export function JobBoard() {
         <small>{t('Tiền hàng cân ký tính riêng. Không kịp cũng không mất gì.')}</small>
       </div>
       {!hasJob && <button className="primary" autoFocus onClick={thenLook(acceptJob)}>{t('Nhận việc')}</button>}
-      {hasJob && <button className="primary" autoFocus onClick={thenLook(closePanel)}>{t('Đã nhận, đi thôi')}</button>}
+      {hasJob && <button className="primary" autoFocus onClick={thenLook(closePanel)}>{t('Làm tiếp')}</button>}
     </section>
   )
 }

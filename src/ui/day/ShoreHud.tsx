@@ -14,7 +14,6 @@ function NextStep() {
   useDay((state) => state)
   const day = useGame((state) => state.day)
   const part = useDay((state) => state.part)
-  useGame((state) => state.bag)
   const { text } = nextStep()
   return (
     <section className="next-step">
@@ -22,7 +21,6 @@ function NextStep() {
         {partName(part, day)}
       </span>
       <strong key={text}>{text}</strong>
-      <GoalLine />
     </section>
   )
 }
@@ -59,6 +57,7 @@ export function ShoreHud() {
     <div className="hud shore-hud" ref={bindKeys}>
       <div className="corner">
         <NextStep />
+        <GoalLine />
         <TravelButtons />
       </div>
       <p className="sheet shore-money" key={money}>{formatMoney(money)}</p>

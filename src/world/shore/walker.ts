@@ -121,6 +121,31 @@ export class Walker {
     this.root.children[0].position.y = -lowest
   }
 
+  /** Mặc thêm một món đồ lặn. Model cũ chưa có kính lặn cũ thì mượn kính mới. */
+  putOn(group: string) {
+    const names = group === 'mask' ? ['mask_old', 'mask'] : [group]
+    const node = names.map((name) => this.bones.get(name)).find(Boolean)
+    if (node) node.visible = true
+  }
+
+  /** Đưa hai tay lên mặt như đang chỉnh kính, gọi sau update. amount 0..1 */
+  raiseHands(amount: number) {
+    const chest = this.bones.get('chest')
+    if (!chest || amount === 0) return
+    this.root.updateMatrixWorld(true)
+    const body = this.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(chest.getWorldQuaternion(new THREE.Quaternion()))
+    for (const [side, sign] of SIDES) {
+      const arm = ['upperarm', 'forearm', 'hand'].map((name) => this.bones.get(`${name}_${side}`)!)
+      const before = arm.map((bone) => bone.quaternion.clone())
+      const upperarm = this.aim('upperarm', side, sign, body, unit([0.45, -0.3, 0.8], sign))
+      const forearm = this.aim('forearm', side, sign, upperarm, unit([-0.55, 0.8, -0.1], sign))
+      const rest = handFrame(unit(REST.hand, sign), unit(REST.palm, sign))
+      const wanted = handFrame(unit([-0.55, 0.8, -0.2], sign), unit([-0.5, -0.3, -0.8], sign))
+      this.turn(`hand_${side}`, forearm, new THREE.Quaternion().setFromRotationMatrix(wanted.multiply(rest.invert())))
+      arm.forEach((bone, i) => bone.quaternion.slerpQuaternions(before[i], bone.quaternion.clone(), amount))
+    }
+  }
+
   /** Chỗ đặt đáy giỏ cá, tính theo thế giới. */
   holdPoint(target: THREE.Vector3) {
     const hands = SIDES.map(([side]) => this.bones.get(`hand_${side}`))

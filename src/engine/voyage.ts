@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import dayData from '../game/data/day.json'
-import { getDay } from '../game/day'
+import { getDay, takeSkip } from '../game/day'
 import { BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
+import { DressUp } from './dressUp'
 
 const { first: FIRST_SEC, later: LATER_SEC } = dayData.goSea.rideSec
 const SPEED = 4.2
@@ -16,22 +17,28 @@ export class Voyage {
   private passed = 0
   private rideSec = LATER_SEC
   private hasRidden = false
+  private dressUp = new DressUp()
 
   /** Chuyến ra đầu tiên đi lâu hơn để ngắm biển và nghe ông Tư kể */
-  start() {
+  start(boat: THREE.Group) {
     const { isBack, hasCaughtLobster } = getDay()
     this.passed = 0
     this.rideSec = isBack || hasCaughtLobster || this.hasRidden ? LATER_SEC : FIRST_SEC
     this.hasRidden = true
+    takeSkip()
+    if (!isBack) void this.dressUp.prepare(boat)
   }
 
-  /** Gọi sau khi thuyền đã nhấp nhô theo sóng. Trả về true khi tới nơi. */
+  /** Gọi sau khi thuyền đã nhấp nhô theo sóng. Trả về true khi tới nơi và mặc đồ xong. */
   update(dt: number, camera: THREE.PerspectiveCamera, boat: THREE.Group, isHomeward: boolean) {
-    this.passed += dt
+    const isSkipped = takeSkip()
+    if (this.passed >= this.rideSec) return isSkipped || isHomeward || this.dressUp.update(dt, camera, boat)
+    this.passed = isSkipped ? this.rideSec : this.passed + dt
     const part = Math.min(1, this.passed / this.rideSec)
     this.moveBoat(boat, part, isHomeward)
     this.placeCamera(camera, boat, part)
-    return part >= 1
+    if (part >= 1) setAnchor(boat, !isHomeward)
+    return part >= 1 && isHomeward
   }
 
   /** Ra tới nơi thì chậm dần, lúc về thì rời chỗ neo rồi nhanh dần */
@@ -58,6 +65,7 @@ export class Voyage {
 
   /** Tới nơi hoặc bỏ qua: thuyền về đúng chỗ neo */
   end(boat: THREE.Group) {
+    this.dressUp.end()
     boat.position.set(BOAT_POSITION.x, boat.position.y, BOAT_POSITION.z)
     setAnchor(boat, true)
   }

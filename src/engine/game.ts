@@ -166,7 +166,7 @@ export class Game {
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
     if (starts) this.refillAir()
     if (phase === 'shore' && (before.phase !== 'shore' || day !== before.day)) void this.goAshore(before.phase, day !== before.day)
-    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start(this.world.boatGroup)
     if (before.phase === 'voyage' && phase !== 'voyage') this.voyage.end(this.world.boatGroup)
     if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)

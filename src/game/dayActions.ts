@@ -18,6 +18,9 @@ export function closePanel() {
   resume()
 }
 
+/** Mở lại bảng việc ở bất cứ đâu, cả lúc đang lặn. */
+export const openJob = () => openPanel('job')
+
 /** Chưa có túi thì kệ chỉ bày món kế tiếp, mở bảng nhỏ ngay trên bến. */
 function openShop() {
   if (starterGear()) return openPanel('shop')
@@ -39,7 +42,7 @@ function goToSea() {
 
 const USE: Record<SpotId, () => void> = {
   scale: atScale,
-  board: () => openPanel('job'),
+  board: openJob,
   shop: openShop,
   tu: () => signal('talk', 'npc_tu'),
   may: () => signal('talk', 'npc_may'),
