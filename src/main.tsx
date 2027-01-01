@@ -10,6 +10,13 @@ import { startStory } from './story/director'
 import { GameUI } from './ui/GameUI'
 import { setLoadingProgress } from './ui/uiState'
 
+declare global {
+  interface Window {
+    /** Có sẵn trong index.html */
+    showBootError(): void
+  }
+}
+
 const params = new URLSearchParams(location.search)
 
 /** Lần đầu chưa có lựa chọn: điện thoại chạy low, máy tính chạy high */
@@ -32,4 +39,7 @@ async function boot() {
   startStory(game)
 }
 
-void boot()
+boot().catch((error) => {
+  console.error(error)
+  window.showBootError()
+})
