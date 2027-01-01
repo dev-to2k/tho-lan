@@ -109,5 +109,6 @@ export function initialState(): GameState {
     muted: false,
     fov: FOV.normal,
     cameraShake: true,
+    bareEyeBlur: true,
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
   addCatch, backToTitle, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, loadSettings, newDay, newGame, readSave,
-  saleAmount, sellAll, setCameraShake, setFov, startBay, startDive, swimSpeed, toggleLight,
+  saleAmount, sellAll, setBareEyeBlur, setCameraShake, setFov, startBay, startDive, swimSpeed, toggleLight,
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
 import {
@@ -591,11 +591,12 @@ test('góc nhìn và rung hình: kẹp trong khoảng, lưu lại, không mất 
   assert.equal(getState().fov, FOV.max)
   setFov(80)
   setCameraShake(false)
+  setBareEyeBlur(false)
   newGame()
   backToTitle()
-  setState({ fov: FOV.normal, cameraShake: true })
+  setState({ fov: FOV.normal, cameraShake: true, bareEyeBlur: true })
   loadSettings()
-  assert.deepEqual([getState().fov, getState().cameraShake], [80, false])
+  assert.deepEqual([getState().fov, getState().cameraShake, getState().bareEyeBlur], [80, false, false])
   memory.set('tho-lan.settings', '{"quality":"low","fov":"rộng"}')
   loadSettings()
   assert.deepEqual([getState().fov, getState().cameraShake], [FOV.normal, true])

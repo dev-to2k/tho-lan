@@ -6,6 +6,7 @@
 
 /* Màu lấy từ nước sâu, bọt sóng, dây thở vàng của thợ lặn và phao cứu sinh. */
 .ui {
+  --harbor: url('/assets/ui/harbor.webp');
   --deep: #041a20;
   --sea: #0c3a44;
   --foam: #e6f0ea;
@@ -32,6 +33,12 @@
   color: var(--foam);
   font: 400 16px/1.4 var(--body);
   font-variant-numeric: tabular-nums;
+}
+
+@media (orientation: portrait) {
+  .ui {
+    --harbor: url('/assets/ui/harbor-phone.webp');
+  }
 }
 
 .ui *,
@@ -268,7 +275,7 @@
   padding-block: max(28px, var(--top)) max(20px, var(--bottom));
   background:
     linear-gradient(rgb(4 26 32 / 0.55), rgb(4 26 32 / 0.82)),
-    url('/assets/ui/harbor.webp') 60% 50% / cover;
+    var(--harbor) 60% 50% / cover;
 }
 
 .market-head {

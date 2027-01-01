@@ -1,7 +1,7 @@
 {
   "meta": {
-    "version": 2,
-    "basedOn": "01-vong-choi-loi.md 2.0",
+    "version": 3,
+    "basedOn": "01-vong-choi-loi.md 2.1 và 05-ngay-choi-va-ben.md",
     "lang": "vi",
     "player_name": "Bảy",
     "limits": {
@@ -15,11 +15,17 @@
       "egg_release": "Ghi nhận dưới nước, phát khi đã về bờ.",
       "zone_first_enter": "Phát ngay trước khi vào DIVING. Riêng zone_reef: phụ đề khi người chơi đã bơi được, không dừng game.",
       "low_air_first": "Phụ đề khi đang lặn, không dừng game.",
-      "chapter_enter": "ch0 phát ở lần về bờ đầu tiên, không phát lúc mở game. ch1 phát sau debt_paid. ch5, ch6, ch7 phát khi đủ cả tài sản lẫn hợp đồng; nếu cùng lúc thì sau contract_done.",
+      "chapter_enter": "ch0 phát ở lần về bờ đầu tiên, không phát lúc mở game. ch1 phát khi mua boat_wood. ch5, ch6, ch7 phát khi đủ cả tài sản lẫn hợp đồng; nếu cùng lúc thì sau contract_done.",
       "contract_start": "target = chặng đích. Cảnh của chN phát ở ngày đầu tiên sau khi chapter_enter của chặng trước đã phát (ch5 phát ở ch4, ch6 ở ch5, ch7 ở ch6), không cần đủ tài sản. Ngày đó không phát thêm cảnh day_start. Đề bài cụ thể do giao diện hiện, thoại không nêu. Trượt thì dùng bark contract_fail.",
       "contract_done": "target = chặng đích. Phát khi về bờ sau chuyến đạt đề bài. Xong sớm vẫn tính, chưa chắc lên chặng ngay.",
-      "day_start": "Phát sau khi bấm Ngày mới. target = chặng. Mỗi ngày tối đa 1 cảnh. Xét chặng nhỏ trước, rồi priority cao. Priority từ 80 là mạch chính: sang chặng mới vẫn phát bù. Dưới 80: bỏ khi rời chặng.",
-      "ending": "Phát vào ngày mới, sau ch7_enter và sau khi mạch chính (day_start của ch0-ch6, priority từ 80) đã phát hết."
+      "day_start": "Ba ngày cố định không phát cảnh day_start, bắt đầu sau khi xong job_day3. Phát sau khi bấm Ngày mới. target = chặng. Mỗi ngày tối đa 1 cảnh. Xét chặng nhỏ trước, rồi priority cao. Priority từ 80 là mạch chính: sang chặng mới vẫn phát bù. Dưới 80: bỏ khi rời chặng.",
+      "ending": "Phát vào ngày mới, sau ch7_enter và sau khi mạch chính (day_start của ch0-ch6, priority từ 80) đã phát hết.",
+      "opening": "Chỉ trong mở màn. target là điểm trên bến: lại gần điểm đó thì phát. Riêng open_boat phát trên đường về nhà cuối ngày đầu, khi vừa có tiền.",
+      "job_offer": "Phát khi mở bảng việc của ngày cố định đó, trước khi chọn đơn.",
+      "job_done": "Phát sau khi cân hàng, dù xong đơn hay không thì câu vẫn đúng; riêng job_day1 và job_day3 chỉ phát khi xong mục tiêu chính.",
+      "dinner": "Phát khi về nhà, trước khi ngủ.",
+      "voyage": "Phụ đề lúc thuyền chạy, chuyến đầu tiên tới vùng đó.",
+      "activity": "Lần đầu bấm vào hoạt động đó."
     },
     "featureScenes": {
       "note": "Cắt tính năng nào thì bỏ các id này.",
@@ -40,13 +46,6 @@
     "coreCut": {
       "note": "Bản rút gọn chỉ còn npc_tu và npc_ngan: chỉ phát các cảnh dưới đây, chỉ giữ dòng có số thứ tự (tính từ 0) được liệt kê. Barks lọc theo speaker.",
       "scenes": {
-        "start": [
-          0,
-          1,
-          3,
-          4,
-          5
-        ],
         "zone_reef_intro": [
           0
         ],
@@ -228,14 +227,62 @@
           1,
           2
         ],
-        "debt_paid": [
-          0,
-          3
-        ],
         "ending": [
           0,
           3,
           4
+        ],
+        "open_scale": [
+          0,
+          1
+        ],
+        "open_boat": [
+          0,
+          1
+        ],
+        "open_job": [
+          0,
+          1,
+          3
+        ],
+        "open_tu": [
+          0,
+          1
+        ],
+        "job_day1_done": [
+          0,
+          1
+        ],
+        "buy_mask_old": [
+          0
+        ],
+        "job_day2_offer": [
+          0
+        ],
+        "job_day2_done": [
+          0
+        ],
+        "gift_tool_lure": [
+          0,
+          1
+        ],
+        "job_day3_offer": [
+          0
+        ],
+        "ride_reef_first": [
+          0,
+          1
+        ],
+        "job_day3_done": [
+          0
+        ],
+        "breath_first": [
+          0,
+          1
+        ],
+        "buy_boat_fix_1": [
+          0,
+          1
         ]
       }
     },
@@ -246,12 +293,15 @@
       "brand_low": "điểm chuyến tới 0,3",
       "sell_high_price": "marketMult trung bình của hàng bán từ 1,1",
       "sell_low_price": "marketMult trung bình tới 0,9",
-      "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây"
+      "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây",
+      "zone_repeat": "lên bờ khi hệ số đổi món của lượt vừa rồi dưới 1 (lượt thứ ba trở đi ở cùng vùng trong 5 lượt gần nhất), và chỉ khi đã có cơ sở làm ăn",
+      "job_repeat": "nhận lại đúng bước ngày đầu vì lần trước chưa đủ; thay cho cảnh job_offer hoặc open_job",
+      "job_short": "về bờ mà chưa đủ mục tiêu chính của bước ngày đầu; thay cho cảnh job_done"
     }
   },
   "scenes": [
     {
-      "id": "start",
+      "id": "open_scale",
       "trigger": "game_start",
       "target": null,
       "once": true,
@@ -259,7 +309,7 @@
       "lines": [
         {
           "speaker": "narrator",
-          "text": "Bến Gành Rạn, năm giờ sáng. Bảy đặt giỏ tôm cuối lên cân."
+          "text": "Bến Gành Rạn, năm giờ sáng. Bảy vác cá thuê, công tính từng giỏ."
         },
         {
           "speaker": "npc_ngan",
@@ -267,19 +317,275 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Vậy vác đủ một ngàn giỏ nữa mới hết nợ. Hèn chi anh Bảy đòi làm chủ luôn cái cân."
+          "text": "Hai mươi ngàn. Đủ mua gạo bữa nay, rồi tối lại về số không."
+        }
+      ]
+    },
+    {
+      "id": "open_boat",
+      "trigger": "opening",
+      "target": "father_boat",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "narrator",
+          "text": "Chiếc thuyền của cha. Sáu năm trước, nhà bán nó để chữa chân cho cha."
         },
+        {
+          "speaker": "npc_ngan",
+          "text": "Chị mua rồi để đó, chưa cho ai ra giá. Chừng nào em góp đủ thì nó về lại nhà em."
+        }
+      ]
+    },
+    {
+      "id": "open_job",
+      "trigger": "opening",
+      "target": "board",
+      "once": true,
+      "priority": 100,
+      "lines": [
         {
           "speaker": "npc_ngan",
           "text": "Ở bến này, người vác thì đủ ăn, người bắt thì có dư, người có vựa có tàu mới giàu."
         },
         {
           "speaker": "npc_ngan",
-          "text": "Muốn giàu thì bắt đầu từ một giỏ của mình. Em đem hàng tới, chị cân đủ từng đồng."
+          "text": "Quán đang cần hai ổ ốc hương. Muốn bắt thì chị ghi tên em lên bảng."
+        },
+        {
+          "speaker": "npc_may",
+          "text": "Anh Bảy có đồ nghề gì đâu mà lặn?"
+        },
+        {
+          "speaker": "npc_ngan",
+          "text": "Có hai tay. Bãi cạn thì hai tay là đủ."
+        }
+      ]
+    },
+    {
+      "id": "open_tu",
+      "trigger": "opening",
+      "target": "beach",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Xuống thiệt hả con? Hít một hơi cho sâu rồi hẵng cúi đầu."
         },
         {
           "speaker": "npc_tu",
-          "text": "Muốn bắt tôm thì theo ông. Để coi vác cá riết rồi cái phổi còn xài được hông."
+          "text": "Không có kính thì nhìn nó mờ. Rà sát mặt cát, chỗ nào lùm lùm là ổ ốc."
+        }
+      ]
+    },
+    {
+      "id": "job_day1_done",
+      "trigger": "job_done",
+      "target": "job_day1",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_ngan",
+          "text": "Hai ổ, đủ cân. Tiền hàng với tiền thưởng đây, em đếm lại đi."
+        },
+        {
+          "speaker": "npc_ngan",
+          "text": "Trên kệ có cái kính lặn cũ. Chị để cái giá em mua nổi."
+        }
+      ]
+    },
+    {
+      "id": "dinner_day1",
+      "trigger": "dinner",
+      "target": "job_day2",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_may",
+          "text": "Bữa nay anh Bảy bán được mẻ hàng đầu tiên. Em lấy cuốn tập mới ra ghi cho đẹp."
+        },
+        {
+          "speaker": "npc_may",
+          "text": "Trang đầu em ghi vầy nè: bắt đầu từ số không."
+        }
+      ]
+    },
+    {
+      "id": "buy_mask_old",
+      "trigger": "first_buy",
+      "target": "mask_old",
+      "once": true,
+      "priority": 90,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Kính đó trầy mà còn kín nước. Xuống lại chỗ cũ coi, con khỏi nhận ra luôn."
+        }
+      ]
+    },
+    {
+      "id": "job_day2_offer",
+      "trigger": "job_offer",
+      "target": "job_day2",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_ngan",
+          "text": "Quán lấy hết ốc rồi, kêu thêm hai ổ nữa. Có kính rồi thì ngó luôn mấy khe đá nghen."
+        }
+      ]
+    },
+    {
+      "id": "job_day2_done",
+      "trigger": "job_done",
+      "target": "job_day2",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Thấy râu thò ra khe đá hả? Tôm hùm đó. Thò tay không vô là gãy râu, mà nó cũng chạy mất."
+        },
+        {
+          "speaker": "npc_may",
+          "text": "Mà anh Bảy ôm đồ bằng hai tay hoài sao được. Mua cước đi, em đan cho cái túi."
+        }
+      ]
+    },
+    {
+      "id": "buy_bag_net",
+      "trigger": "first_buy",
+      "target": "bag_net",
+      "once": true,
+      "priority": 90,
+      "lines": [
+        {
+          "speaker": "npc_may",
+          "text": "Túi em đan hai lớp. Rớt con nào là tại anh Bảy, không phải tại cái túi."
+        }
+      ]
+    },
+    {
+      "id": "gift_tool_lure",
+      "trigger": "first_buy",
+      "target": "tool_lure",
+      "once": true,
+      "priority": 89,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Que này ông chẻ hồi chiều. Chọc hai cái cho nó bò ra, rồi bắt từ trên lưng."
+        },
+        {
+          "speaker": "npc_tu",
+          "text": "Mai năm giờ ra cầu. Ông chở ra rạn, khỏi trả tiền dầu."
+        }
+      ]
+    },
+    {
+      "id": "job_day3_offer",
+      "trigger": "job_offer",
+      "target": "job_day3",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_ngan",
+          "text": "Nhà hàng hỏi tôm hùm xanh. Một con thôi, mà còn đủ râu thì họ thưởng thêm."
+        }
+      ]
+    },
+    {
+      "id": "ride_reef_first",
+      "trigger": "voyage",
+      "target": "zone_reef",
+      "once": true,
+      "priority": 100,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Chỗ con ngồi đó, hồi trước cha con ngồi."
+        },
+        {
+          "speaker": "npc_tu",
+          "text": "Ngoài này sâu hơn bãi cạn. Con cứ xuống, ông ngồi đây đếm."
+        }
+      ]
+    },
+    {
+      "id": "job_day3_done",
+      "trigger": "job_done",
+      "target": "job_day3",
+      "once": true,
+      "priority": 90,
+      "lines": [
+        {
+          "speaker": "npc_ngan",
+          "text": "Bữa trước em vác cả giỏ cho người ta. Con này là của em."
+        }
+      ]
+    },
+    {
+      "id": "breath_first",
+      "trigger": "activity",
+      "target": "breath",
+      "once": true,
+      "priority": 80,
+      "lines": [
+        {
+          "speaker": "npc_tu",
+          "text": "Ngồi xuống đây. Vòng nở thì hít vô, tới vạch thì thở ra. Ba nhịp thôi."
+        },
+        {
+          "speaker": "npc_tu",
+          "text": "Cha con hồi trước bữa nào cũng tập. Tập xong là giành ăn với con gà."
+        }
+      ]
+    },
+    {
+      "id": "buy_boat_fix_1",
+      "trigger": "first_buy",
+      "target": "boat_fix_1",
+      "once": true,
+      "priority": 90,
+      "lines": [
+        {
+          "speaker": "npc_ngan",
+          "text": "Góp lần đầu, chị ghi rồi. Em lật nó lên đi, nó úp mặt sáu năm rồi."
+        },
+        {
+          "speaker": "npc_tu",
+          "text": "Ván còn tốt lắm. Trét lại mấy đường hở là nó hết uống nước."
+        }
+      ]
+    },
+    {
+      "id": "buy_boat_fix_2",
+      "trigger": "first_buy",
+      "target": "boat_fix_2",
+      "once": true,
+      "priority": 90,
+      "lines": [
+        {
+          "speaker": "npc_may",
+          "text": "Em chọn sơn xanh. Hồi đó cha cũng sơn xanh."
+        },
+        {
+          "speaker": "npc_hai",
+          "text": "Ờ. Xanh đó đậm hơn một chút."
+        },
+        {
+          "speaker": "npc_may",
+          "text": "Sao ông biết?"
+        },
+        {
+          "speaker": "npc_hai",
+          "text": "Thì tui đoán."
         }
       ]
     },
@@ -363,7 +669,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Nợ hai mươi triệu, chị không tính lời mà cũng không bớt. Sòng phẳng cho dễ nhìn mặt nhau."
+          "text": "Chị không cho mượn tiền, mà cũng không ép giá. Sòng phẳng cho dễ nhìn mặt nhau."
         },
         {
           "speaker": "npc_ngan",
@@ -388,7 +694,7 @@
       "lines": [
         {
           "speaker": "npc_tu",
-          "text": "Hết nợ rồi. Giờ ai hỏi làm nghề gì, con nói thợ lặn được rồi đó."
+          "text": "Thuyền cha con xuống nước lại rồi. Giờ ai hỏi làm nghề gì, con nói thợ lặn được rồi đó."
         },
         {
           "speaker": "npc_tu",
@@ -542,7 +848,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Một tỷ đô. Mà hồi trả chị hai mươi triệu, em đếm từng tờ."
+          "text": "Một tỷ đô. Mà bữa đầu bán chị hai ổ ốc, em đếm từng tờ."
         },
         {
           "speaker": "npc_erik",
@@ -613,7 +919,7 @@
         },
         {
           "speaker": "npc_hai",
-          "text": "Nghề này lấy hai cái chân của cha Bảy, rồi lấy luôn ổng. Trả xong nợ thì nghỉ đi."
+          "text": "Nghề này lấy hai cái chân của cha Bảy, rồi lấy luôn ổng. Kiếm đủ ăn rồi thì nghỉ đi."
         },
         {
           "speaker": "npc_may",
@@ -634,11 +940,11 @@
       "lines": [
         {
           "speaker": "npc_may",
-          "text": "Em mượn sổ chị Ngân coi lại nè. Cha vay ba mươi triệu chữa chân, mà có ai trả bớt mười."
+          "text": "Em lục được tờ sổ cũ. Cha vay ba mươi triệu chữa chân, bán thuyền bán đồ trả được hai mươi."
         },
         {
           "speaker": "npc_may",
-          "text": "Hồi đó cha nằm một chỗ, anh Bảy vác cá, em vá lưới. Vậy ai trả? Chỗ ký có đúng một chữ H."
+          "text": "Còn mười triệu thì có người trả giùm. Ai vậy? Chỗ ký có đúng một chữ H."
         },
         {
           "speaker": "npc_tu",
@@ -1423,7 +1729,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Mà đừng bỏ lặn. Chuyến nào em bán được nhiều, cả nhà lời theo. Về tay không là còn một phần năm."
+          "text": "Mà đừng bỏ lặn. Chuyến nào em bán được nhiều, cả nhà lời theo. Về tay không là gần như trắng tay."
         },
         {
           "speaker": "npc_hai",
@@ -1615,31 +1921,6 @@
       ]
     },
     {
-      "id": "debt_paid",
-      "trigger": "debt_paid",
-      "target": null,
-      "once": true,
-      "priority": 100,
-      "lines": [
-        {
-          "speaker": "npc_ngan",
-          "text": "Chị đếm rồi, đủ. Hai mươi triệu, chị gạch sổ trước mặt em nè."
-        },
-        {
-          "speaker": "npc_may",
-          "text": "Chị gạch hai gạch cho chắc đi."
-        },
-        {
-          "speaker": "npc_ngan",
-          "text": "Một gạch là hết nợ. Hai gạch là nhà em không tin chị."
-        },
-        {
-          "speaker": "npc_ngan",
-          "text": "Tờ này em cầm về. Mai đem hàng tới thì mình tính lại từ số không."
-        }
-      ]
-    },
-    {
       "id": "ending",
       "trigger": "ending",
       "target": null,
@@ -1652,7 +1933,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Tờ sổ nợ cũ em cất vô tủ kiếng công ty rồi. Chỗ chữ H em để ngửa."
+          "text": "Tờ sổ cũ em cất vô tủ kiếng công ty rồi. Chỗ chữ H em để ngửa."
         },
         {
           "speaker": "npc_hai",
@@ -1889,16 +2170,6 @@
       ]
     },
     {
-      "id": "bark_debt_part",
-      "situation": "debt_partial",
-      "target": null,
-      "speaker": "npc_ngan",
-      "lines": [
-        "Nhận rồi, chị ghi liền. Còn nhiêu có nhiêu trả tiếp.",
-        "Trả từng chút cũng là trả. Ký đây nè em."
-      ]
-    },
-    {
       "id": "bark_brand_high",
       "situation": "brand_high",
       "target": null,
@@ -1930,19 +2201,95 @@
         "Hụt thì thôi, có mất gì đâu. Mai làm lại.",
         "Chị đọc lại đề cho nghe, rồi bữa khác mình đi tiếp."
       ]
+    },
+    {
+      "id": "bark_zone_repeat",
+      "situation": "zone_repeat",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Mấy bữa nay toàn một thứ, khách ngán rồi. Mai em đổi vùng đi.",
+        "Nhà hàng hỏi có món khác hông. Đổi chỗ lặn là được giá lại liền."
+      ]
+    },
+    {
+      "id": "talk_ngan",
+      "situation": "talk",
+      "target": "npc_ngan",
+      "speaker": "npc_ngan",
+      "lines": [
+        "Bảng việc ở đó, coi cái nào vừa sức thì nhận.",
+        "Cân này cha chị để lại. Nó chưa nói láo lần nào.",
+        "Xong đơn thì có thưởng. Trượt thì thôi, mai có đơn khác."
+      ]
+    },
+    {
+      "id": "talk_tu",
+      "situation": "talk",
+      "target": "npc_tu",
+      "speaker": "npc_tu",
+      "lines": [
+        "Nín thở là nghề, không phải là ráng. Tập đi con.",
+        "Biển bữa nay hiền. Mà hiền cũng phải coi chừng.",
+        "Con gà đó tên Thuyền Trưởng. Nó không nghe lời ai hết."
+      ]
+    },
+    {
+      "id": "talk_may",
+      "situation": "talk",
+      "target": "npc_may",
+      "speaker": "npc_may",
+      "lines": [
+        "Em ghi sổ đủ hết. Anh Bảy muốn coi trang nào?",
+        "Bữa nào dư tiền, mình thay cái mái lá nghe.",
+        "Anh Bảy tắm chưa? Mùi cá theo về tới nhà luôn."
+      ],
+      "untilChapter": "ch3"
+    },
+    {
+      "id": "talk_hai",
+      "situation": "talk",
+      "target": "npc_hai",
+      "speaker": "npc_hai",
+      "lines": [
+        "Ờ.",
+        "Tui nói rồi đó. Nghe hay không thì tùy Bảy.",
+        "Nước bữa nay đục phía nam. Tui nói vậy thôi."
+      ],
+      "requiresScene": "day_hai_intro"
+    },
+    {
+      "id": "bark_job_again",
+      "situation": "job_repeat",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Đơn cũ còn đó, chưa ai giành của em đâu.",
+        "Còn thiếu bao nhiêu thì xuống lấy bấy nhiêu."
+      ]
+    },
+    {
+      "id": "bark_job_short",
+      "situation": "job_short",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Chưa đủ số, nhưng hàng này chị vẫn cân, vẫn trả tiền.",
+        "Thiếu chút thôi. Nghỉ cho lại hơi rồi xuống nữa."
+      ]
     }
   ],
   "objectives": [
     {
       "id": "obj_ch0",
       "target": "ch0",
-      "text": "Bắt hải sản ở Bãi Rạn, bán cho chị Ngân và trả hết nợ 20 triệu.",
+      "text": "Bắt hải sản, sắm dần đồ nghề, rồi góp đủ ba lần để thuyền của cha xuống nước.",
       "hints": [
         "Tôm hùm: chọc que từ cửa hang 2 lần, tôm bò ra thì bắt từ trên lưng.",
         "Ốc hương: tìm ổ trên đáy cát, lại gần và giữ nút bắt.",
         "Ghẹ: vòng ra sau lưng rồi bắt.",
         "Con ôm trứng: thả ra để được uy tín.",
-        "Mua bình nhỏ và thuyền thúng trước thì trả nợ nhanh hơn."
+        "Mua bình nhỏ và thuyền thúng trước thì góp tiền thuyền nhanh hơn."
       ]
     },
     {
@@ -1958,7 +2305,7 @@
     {
       "id": "obj_ch2",
       "target": "ch2",
-      "text": "Mua tàu gỗ, thuê thợ lặn, nâng đồ nghề. Gây dựng tới 250 triệu.",
+      "text": "Thuê thợ lặn, nâng đồ nghề. Gây dựng tới 250 triệu.",
       "hints": [
         "Chuyến lặn của bạn càng đẹp, tiền làm ăn hôm đó càng cao."
       ]
@@ -1977,7 +2324,7 @@
       "target": "ch4",
       "text": "Gây dựng tới 50 tỷ đồng và lặn một chuyến đúng đề bài để ký hợp đồng đầu tiên.",
       "hints": [
-        "Tiền làm ăn nhân theo chuyến lặn: vùng càng sâu, trần càng cao. Vịnh Sương nhân tới gấp đôi.",
+        "Tiền làm ăn nhân theo chuyến lặn: Vịnh Sương nhân tới gấp đôi. Lặn mãi một vùng thì khách ngán, hệ số giảm.",
         "Ký hợp đồng sớm vẫn tính. Trượt thì làm lại, không mất gì."
       ]
     },

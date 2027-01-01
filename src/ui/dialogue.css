@@ -156,7 +156,8 @@
 
 .ui:has([data-coach='sell']) .sell,
 .ui:has([data-coach='buy']) .shop .primary:not(:disabled),
-.ui:has([data-coach='next_day']) .market footer .primary {
+.ui:has([data-coach='buy']) #shore-tab-gear,
+.ui:has([data-coach='next_day']) :is(.market footer .primary, .shore .go) {
   animation: coach 1.4s infinite;
 }
 
@@ -207,6 +208,15 @@
   .scene-line p {
     font-size: 19px;
   }
+}
+
+/* Ở bờ: nằm trên cùng, không che nút bán và nút ra khơi. */
+:root[data-input] .story[data-ashore='true'] .subtitle {
+  top: var(--top);
+  bottom: auto;
+  width: max-content;
+  max-width: min(560px, 100vw - 32px);
+  background: rgb(2 16 20 / 0.94);
 }
 
 @keyframes scale-out {

@@ -39,7 +39,11 @@ interface CareerSave {
   career: Omit<CareerState, 'active'>
 }
 
-const isFullPage = () => new URLSearchParams(globalThis.location?.search ?? '').get('full') === '1' || isDayMode
+// Link artifact không truyền tham số sau dấu hỏi, chỉ giữ phần sau dấu thăng
+const isFullPage = () => {
+  const { search = '', hash = '' } = globalThis.location ?? {}
+  return new URLSearchParams(search).get('full') === '1' || hash === '#full' || isDayMode
+}
 
 /** Nằm ở đây, không ở career.ts, để hai file không import vòng. Giao diện dùng getCareer, useCareer. */
 export const careerStore = createStore<CareerState>({ ...initialCareer(), active: isFullPage() })
@@ -248,8 +252,8 @@ export function load() {
 
 /** Các lựa chọn của người chơi, giữ nguyên khi đổi ván hay về màn hình chính. */
 export function pickSettings() {
-  const { quality, muted, view, autoView, fov, cameraShake } = getState()
-  return { quality, muted, view, autoView, fov, cameraShake }
+  const { quality, muted, view, autoView, fov, cameraShake, bareEyeBlur } = getState()
+  return { quality, muted, view, autoView, fov, cameraShake, bareEyeBlur }
 }
 
 export function saveSettings() {
@@ -264,6 +268,6 @@ export function loadSettings() {
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
   setState({ view: data.view === 'third' ? 'third' : 'first', autoView: data.autoView !== false })
   const isFov = isAmount(data.fov) && data.fov! >= FOV.min && data.fov! <= FOV.max
-  setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false })
+  setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false, bareEyeBlur: data.bareEyeBlur !== false })
   return quality !== undefined
 }

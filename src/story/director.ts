@@ -3,10 +3,14 @@ import type { GameEvent, GameState } from '../game/types.ts'
 import type { Line, Scene, StoryGame } from './types.ts'
 import { isPlaying, pause, resume } from '../game/actions.ts'
 import { LOW_OXYGEN } from '../game/balance.ts'
+import { isTrialBay } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { requestLook } from '../input/input.ts'
+import { startCareerStory } from './career.ts'
 import { getProgress, loadProgress, resetProgress, setProgress } from './progress.ts'
 import { barkFor, byPriority, chapterNumber, dayScene, findScene, linesFor, MAIN_PRIORITY, sceneFor } from './script.ts'
+import { startIdleTalk } from './idle.ts'
+import { isAshore, isAshorePhase } from './place.ts'
 import { startTutorial } from './tutorial.ts'
 import { getView, interrupt, say, setView } from './view.ts'
 
@@ -15,7 +19,10 @@ const SPOOKED_COOLDOWN_MS = 25_000
 /** Cảnh chờ tới sáng hôm sau, mọi cảnh khác trong hàng phát ở bờ. */
 const MORNING_TRIGGERS = ['zone_first_enter', 'contract_start', 'ending']
 /** Người chơi lên từ trước khi có cốt truyện thì coi như đã xem. */
-const OPENING_SCENES = ['start', 'zone_reef_intro', 'ch0_enter']
+const OPENING_SCENES = ['open_scale', 'open_boat', 'open_job', 'open_tu', 'zone_reef_intro', 'ch0_enter']
+const OPENING_AT_SEA = ['open_job', 'open_tu']
+/** Bắt được con tôm đầu là xong ba việc mở đầu, từ đó mới có cảnh đầu ngày */
+const FIRST_JOBS_END = 'catch_green_lobster'
 
 let last: GameState = getState()
 let scenesThisVisit = 0
@@ -23,9 +30,13 @@ let pausedByScene = false
 /** Lần ngất lặp lại, chờ lượt lặn sau mới nhắc */
 let owesBlackoutBark = false
 let spookedAt = -Infinity
+let greetedDay = 0
+/** Đang ở trên bờ, tạm dừng thì vẫn là chỗ cũ */
+let wasAshore = false
 
-const isFjord = () => getState().zone === 'zone_fjord'
-const isAshore = () => getState().phase === 'market'
+/** Lời chào của một vùng chỉ phát vào hôm ra đúng vùng đó. */
+const isInOtherZone = ({ trigger, target }: Scene) => trigger === 'zone_first_enter' && target !== getState().zone
+const isInWater = () => isPlaying() && !isAshore()
 const isMorningScene = (scene: Scene) => MORNING_TRIGGERS.includes(scene.trigger)
 
 // --- Cảnh chiếm màn hình ---
@@ -38,9 +49,10 @@ function markSeen(id: string) {
 function openScene(scene: Scene) {
   markSeen(scene.id)
   if (isAshore()) scenesThisVisit++
-  pausedByScene = isPlaying()
+  const { phase } = getState()
   setView({ scene: { ...scene, lines: linesFor(scene, getProgress().chapter) }, lineIndex: 0 })
-  if (pausedByScene) pause()
+  pause()
+  pausedByScene = getState().phase !== phase
 }
 
 /** Chờ hết lượt cập nhật hiện tại, để engine kịp thấy phase mới trước khi bị dừng. */
@@ -52,29 +64,38 @@ function openSoon(pick: () => Scene | null) {
   })
 }
 
-const openAtSea = (scene: Scene | null) => openSoon(() => (isPlaying() ? scene : null))
+/** Rời màn chính hay sang ngày: ở mặt nước, hoặc ở bến khi đã có bến */
+const openNow = (scene: Scene | null) => openSoon(() => (isPlaying() || isAshore() ? scene : null))
 
 function queuedScenes() {
   const scenes = getProgress().queue.flatMap((id) => findScene(id) ?? [])
   return scenes.sort(byPriority)
 }
 
-/** Hết lượt của chuyến này thì chỉ còn cảnh mua đồ được phát ngay. */
+/** Hết lượt của chuyến này thì chỉ còn cảnh đáp lại việc người chơi vừa làm. */
+const INSTANT_TRIGGERS = ['first_buy', 'opening', 'job_offer', 'job_done', 'dinner', 'activity']
+/** Thuyền của cha hạ thủy ngay lúc góp đủ */
+const isInstant = ({ id, trigger }: Scene) => INSTANT_TRIGGERS.includes(trigger) || id === 'ch1_enter'
+
 function nextShoreScene() {
   if (!isAshore()) return null
   const waiting = queuedScenes().filter((scene) => !isMorningScene(scene))
   if (scenesThisVisit < SCENES_PER_VISIT) return waiting[0] ?? null
-  return waiting.find((scene) => scene.trigger === 'first_buy') ?? null
+  return waiting.find(isInstant) ?? null
 }
 
 /** Cảnh kết nhường mạch chính, còn lại cảnh đang chờ đi trước cảnh đầu ngày. */
 function morningScene() {
-  const { chapter, seen } = getProgress()
-  const today = dayScene(chapter, seen)
+  const { chapter, seen, queue } = getProgress()
+  const isSettled = [...seen, ...queue].includes(FIRST_JOBS_END)
+  const today = isSettled ? dayScene(chapter, seen) : null
   const hasMainStory = today !== null && today.priority >= MAIN_PRIORITY
-  const waiting = queuedScenes().filter(isMorningScene)
+  const waiting = queuedScenes().filter((scene) => isMorningScene(scene) && !isInOtherZone(scene))
   return waiting.find((scene) => scene.trigger !== 'ending' || !hasMainStory) ?? today
 }
+
+/** Chưa có bến thì các cảnh mở màn phát nối nhau trên mặt nước. */
+const nextOpening = () => (isInWater() ? (queuedScenes().find(({ trigger }) => trigger === 'opening') ?? null) : null)
 
 export function advanceLine() {
   const { scene, lineIndex } = getView()
@@ -91,14 +112,17 @@ export function skipScene() {
     resume()
     void requestLook()
   }
-  openSoon(nextShoreScene)
+  openSoon(isAshore() ? nextShoreScene : nextOpening)
 }
 
 // --- Phụ đề ---
 
-function sayBark(situation: string, target: string | null = null) {
+/** Một câu ngắn. Ở bờ câu mới thay câu cũ, vì bấm nhanh hơn đọc. */
+export function sayBark(situation: string, target: string | null = null) {
   const line = barkFor(situation, target, getProgress())
-  if (line) say([line])
+  if (!line) return
+  if (isAshore()) interrupt([line])
+  else say([line])
 }
 
 function subtitleScene(trigger: string, target: string | null, show: (lines: Line[]) => void) {
@@ -114,7 +138,15 @@ function sayLowAir() {
 }
 
 function sayReefIntro() {
-  if (isPlaying() && getProgress().tutorialDone.includes('swim')) subtitleScene('zone_first_enter', 'zone_reef', say)
+  if (isInWater() && getProgress().tutorialDone.includes('swim')) subtitleScene('zone_first_enter', 'zone_reef', say)
+}
+
+/** Mỗi ngày một câu lúc chìm xuống, nhường cho ai đang nói. */
+function sayDiveBark() {
+  const { phase, day, zone } = getState()
+  if (phase !== 'diving' || day === greetedDay) return
+  greetedDay = day
+  if (day > 1 && !owesBlackoutBark && getView().subtitles.length === 0) sayBark('dive_start', zone)
 }
 
 function sayBlackoutBark() {
@@ -132,13 +164,14 @@ function saySpooked() {
 
 // --- Báo sự kiện ---
 
-function enterChapter(chapter: string) {
+export function enterChapter(chapter: string) {
   if (chapterNumber(chapter) > chapterNumber(getProgress().chapter)) setProgress({ chapter })
 }
 
 /** Ghi nhận một sự kiện. Cảnh vào hàng chờ tới lúc được phát, không có cảnh thì nói câu ngắn nếu có. */
 export function signal(trigger: string, target: string | null) {
-  if (isFjord()) return
+  if (isTrialBay()) return
+  if (trigger === 'voyage') return subtitleScene(trigger, target, say)
   if (trigger === 'low_air_first') return subtitleScene(trigger, target, interrupt)
   if (trigger === 'zone_first_enter' && target === 'zone_reef') return subtitleScene(trigger, target, say)
   if (trigger === 'chapter_enter' && target) enterChapter(target)
@@ -150,9 +183,8 @@ export function signal(trigger: string, target: string | null) {
 }
 
 function onGameEvent(event: GameEvent) {
-  if (isFjord()) return
+  if (isTrialBay()) return
   if (event.type === 'caught') signal('first_catch', event.item.species)
-  if (event.type === 'upgraded') signal('first_buy', event.id)
   if (event.type === 'hurt') signal('crab_pinched', null)
   // engine chưa có mã lý do, chỉ phân biệt được qua câu báo
   if (event.type === 'escaped' && event.reason.startsWith('Bơi nhanh')) saySpooked()
@@ -164,6 +196,7 @@ function clearStage() {
   pausedByScene = false
   owesBlackoutBark = false
   spookedAt = -Infinity
+  greetedDay = 0
   setView({ scene: null, lineIndex: 0, subtitles: [], hint: null, coach: null })
 }
 
@@ -178,9 +211,10 @@ function skipOpening() {
 }
 
 function leaveTitle() {
-  if (isNewGame()) {
+  if (getState().phase !== 'market' && isNewGame()) {
     resetProgress()
-    return openAtSea(sceneFor('game_start', null, []))
+    if (isInWater()) setProgress({ queue: OPENING_AT_SEA })
+    return openNow(sceneFor('game_start', null, []))
   }
   if (!loadProgress() && getState().totalEarned > 0) skipOpening()
 }
@@ -199,14 +233,27 @@ function comeAshore(afterBlackout: boolean) {
 }
 
 function startDay() {
+  setView({ subtitles: [] })
   const scene = morningScene()
-  if (scene) return openAtSea(scene)
+  if (scene) return openNow(scene)
   if (!owesBlackoutBark) sayBark('day_start_generic')
 }
 
-function payOffDebt() {
-  signal('debt_paid', null)
-  signal('chapter_enter', 'ch1')
+/** Mua một món có khi được tặng thêm món khác. */
+function announceUpgrades(before: GameState, state: GameState) {
+  const added = state.upgrades.filter((id) => !before.upgrades.includes(id))
+  added.forEach((id) => signal('first_buy', id))
+}
+
+function followPlace(before: GameState, { phase, day }: GameState) {
+  if (phase === 'paused') return
+  const cameFrom = { shore: wasAshore, title: before.phase === 'title', blackout: before.phase === 'blackout' }
+  wasAshore = isAshorePhase(phase)
+  if (phase === 'title' || phase === 'loading') return
+  if (cameFrom.title) leaveTitle()
+  if (cameFrom.title && phase !== 'market') return
+  if (wasAshore && !cameFrom.shore) comeAshore(cameFrom.blackout)
+  if (cameFrom.shore && day > before.day) startDay()
 }
 
 function followGame() {
@@ -214,14 +261,12 @@ function followGame() {
   const state = getState()
   last = state
   if (state.phase === 'title' && before.phase !== 'title') clearStage()
-  if (isFjord()) return
-  const isMarket = state.phase === 'market'
-  if (before.phase === 'title' && state.phase === 'surface') leaveTitle()
-  if (isMarket && before.phase !== 'market') comeAshore(before.phase === 'blackout')
-  if (isMarket && before.phase === 'market' && before.debt > 0 && state.debt === 0) payOffDebt()
-  if (before.phase === 'market' && state.phase === 'surface' && state.day > before.day) startDay()
+  if (isTrialBay()) return
+  followPlace(before, state)
+  if (before.phase === 'market' && state.phase === 'market') announceUpgrades(before, state)
   sayReefIntro()
   sayLowAir()
+  sayDiveBark()
   sayBlackoutBark()
 }
 
@@ -237,5 +282,7 @@ export function startStory(game: StoryGame) {
   subscribe(followGame)
   onEvent(onGameEvent)
   if (typeof document !== 'undefined') document.addEventListener('pointerlockchange', freePointer)
+  startCareerStory()
+  startIdleTalk()
   startTutorial(game)
 }
