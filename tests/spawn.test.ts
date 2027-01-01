@@ -81,3 +81,10 @@ test('ghẹ không nằm trùng chỗ ốc hay tôm dù quanh thuyền đã ch�
     assert.ok(crabs.every((crab) => shells.every((shell) => gap(crab, shell) >= 0.8)))
   }
 })
+
+test('không rải lên sườn dốc, nơi người lặn bị nâng lên quá tầm với', () => {
+  const slope = (x: number) => -17 + Math.max(0, x) * 0.5
+  const places = scatterSpecies('zone_fjord', 'king_crab', 5, { ...flat(17), height: slope })
+  assert.equal(places.length, 5)
+  assert.ok(places.every(({ x }) => x <= 0))
+})
