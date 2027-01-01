@@ -56,6 +56,7 @@ function Progress({ next }: { next: Chapter }) {
           <dd>{formatShortMoney(target ?? 0)}</dd>
         </div>
       </dl>
+      {ratio === 1 && hasContract(next) && <p className="ledger-ready">Đủ tiền, còn thiếu hợp đồng</p>}
     </>
   )
 }
