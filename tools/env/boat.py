@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,'/root/w/tho-lan/tools/env'); from common import *
 reset(); rnd=np.random.default_rng(4); L=7.2; P=[]
 # --- mau son (tuyen tinh)
-BLUE=(.030,.155,.29); RED=(.33,.030,.022); WHITE=(.60,.58,.51); WOOD=(.25,.16,.085); GREY=(.20,.17,.13); GREEN=(.045,.19,.13); BLACK=(.018,.018,.017); ALU=(.33,.33,.32); YEL=(.52,.33,.03); ROPE=(.33,.25,.14)
+BLUE=(.035,.215,.42); RED=(.42,.034,.022); WHITE=(.60,.58,.51); WOOD=(.25,.16,.085); GREY=(.20,.17,.13); GREEN=(.045,.19,.13); BLACK=(.018,.018,.017); ALU=(.33,.33,.32); YEL=(.52,.33,.03); ROPE=(.33,.25,.14)
 def put(name,v,f,g,paint,wear):
     """g: uv theo goc mat (m), van go doc U; paint+wear ghi vao vertex colour"""
     o=obj(name,[tuple(x) for x in v],f); uv=o.data.uv_layers.new(name='G').data; i=0
@@ -75,7 +75,14 @@ for sd in(1,-1):
 # suon, san, ghe ngang
 for t in np.linspace(.07,.86,12):
     for sd in(1,-1): q=[pt(t,u,.07) for u in np.linspace(.12,.98,6)]; tube([(sd*p.x,p.y,p.z) for p in q],.026,4,GREEN,.7)
-zf=-.10
+zf=.17
+g=[]; f=[]                                                            # san kin sat vo: khong lo nuoc ben trong
+for i in range(20):
+    t=.012+i/19*.86; lo,hi=0,1
+    for _ in range(16): m_=(lo+hi)/2; (lo,hi)=(m_,hi) if pt(t,m_,.03).z<zf-.02 else (lo,m_)
+    w=pt(t,hi,.0).x-.01; g+=[(-w,ymid(t),zf-.02),(0,ymid(t),zf-.02),(w,ymid(t),zf-.02)]
+    if i: a=i*3; f+=[(a-3,a,a+1,a-2),(a-2,a+1,a+2,a-1)]
+put('sole',g,f,lambda p,vi,o:(o.data.vertices[vi].co.y,o.data.vertices[vi].co.x+9),GREY,.8)
 for i in range(7):
     x=(i-3)*.19
     t0,t1=.05,.80
@@ -102,7 +109,7 @@ f+=[(a,a+nx*ny,c+nx*ny,c) for a,c in ed]; ro=put('roof',v,f,lambda p,vi,o:(o.dat
 for t in(.05,.38): y=ymid(t); tube([(x*.95,y,1.60+.20*(1-x*x)) for x in np.linspace(-1,1,9)],.022,5,WOOD,.6)
 for sd in(1,-1): tube([(sd*.94,ymid(.05),1.62),(sd*.94,ymid(.38),1.62)],.022,5,WOOD,.6)
 # may, hop may, banh lai, chan vit
-box((0,ymid(.22),.12),(0,ymid(.36),.12),.52,.42,BLUE,.55,bev=.02); box((0,ymid(.215),.345),(0,ymid(.365),.345),.58,.03,WOOD,.6); tube([(.17,ymid(.33),.3),(.17,ymid(.33),.62),(.17,ymid(.31),.72)],.028,7,BLACK,.3)
+box((0,ymid(.22),.36),(0,ymid(.36),.36),.52,.42,BLUE,.55,bev=.02); box((0,ymid(.215),.585),(0,ymid(.365),.585),.58,.03,WOOD,.6); tube([(.17,ymid(.33),.55),(.17,ymid(.33),.80),(.17,ymid(.31),.90)],.028,7,BLACK,.3)
 tube([(0,ymid(.18),-.36),(0,ymid(0)+.20,-.42)],.022,6,ALU,.2)
 for k in range(3):
     a=k*2*np.pi/3; c=Vector((0,ymid(0)+.17,-.42)); r=Vector((math.cos(a),0,math.sin(a))); s=Vector((-math.sin(a),0,math.cos(a))); ax=Vector((0,1,0)); v=[]
@@ -113,7 +120,7 @@ for z in(-.1,.45): box((0,ymid(0)-.02,z),(0,ymid(0)+.22,z),.05,.03,BLACK,.3)
 # day dai, ong ho hoi lan (day vang), thung, coc buoc
 def coil(c,r,n,rr,pa,w=.3,turn=14):
     tube([(c[0]+(r+.02*math.sin(i*2.3))*math.cos(i/turn*2*np.pi),c[1]+(r+.02*math.cos(i*1.7))*math.sin(i/turn*2*np.pi),c[2]+rr*1.7*(i/turn)+.012*math.sin(i*.9)) for i in range(n*turn)],rr,5,pa,w)
-coil((-.38,ymid(.60),-.06),.26,4,.016,YEL); coil((.40,ymid(.645),-.06),.20,3,.02,ROPE); coil((0,ymid(.845),pt(.845,.9).z+.03),.17,2,.018,ROPE,turn=12)
+coil((-.38,ymid(.60),zf+.03),.26,4,.016,YEL); coil((.40,ymid(.645),zf+.03),.20,3,.02,ROPE); coil((0,ymid(.845),pt(.845,.9).z+.03),.17,2,.018,ROPE,turn=12)
 for (x,t,pa) in((.42,.44,(.28,.05,.03)),(-.45,.43,(.05,.13,.26))):
     y=ymid(t); w,d,h=.24,.17,.26; 
     for (a,b_) in(((x-w,y-d),(x+w,y-d)),((x-w,y+d),(x+w,y+d)),((x-w,y-d),(x-w,y+d)),((x+w,y-d),(x+w,y+d))): box((*a,zf+h/2),(*b_,zf+h/2),.018,h,pa,.35,bev=0)
@@ -140,7 +147,7 @@ def shade(m):
     c=n.mix(pc,bare,peel); c=n.mix(c,(.02,.014,.010),n.math('MULTIPLY',seam,.85))
     rs=n.math('MULTIPLY',n.ss(.66,.74,n.noise(1,n.n('Mapping',i={0:co,'Scale':(5,5,.7)}).outputs[0],4,.6,6)),.55); c=n.mix(c,(.23,.085,.025),rs)
     j=n.math('ADD',z,n.math('MULTIPLY',n.math('SUBTRACT',md,.5),.16)); ax=n.n('SeparateXYZ',i={0:n.n('NewGeometry').outputs['Normal']}).outputs
-    under=n.ss(.02,-.03,j); af=n.mix(n.mix((.16,.035,.022),(.055,.05,.03),n.ss(.35,.65,big)),(.13,.15,.05),n.math('MULTIPLY',n.ss(.45,.62,n.noise(5,co,6,.7,8)),.7)); c=n.mix(c,af,under)
+    under=n.ss(.02,-.03,j); af=n.mix(n.mix((.27,.040,.024),(.12,.05,.03),n.ss(.45,.75,big)),(.13,.15,.05),n.math('MULTIPLY',n.ss(.52,.68,n.noise(5,co,6,.7,8)),.7)); c=n.mix(c,af,under)
     scum=n.math('MULTIPLY',n.ss(.13,.03,j),n.ss(-.12,-.02,j)); c=n.mix(c,(.045,.055,.018),n.math('MULTIPLY',scum,.85))
     v=n.n('TexVoronoi',i={'Vector':co,'Scale':55.,'Randomness':1.}).outputs[0]; bm=n.math('MULTIPLY',n.ss(.52,.60,n.noise(3.2,co,4,.6,9)),n.ss(-.02,-.10,j)); bar=n.math('MULTIPLY',n.ss(.42,.20,v),bm); c=n.mix(c,(.42,.39,.32),n.math('MULTIPLY',bar,.85))
     c=n.mix(c,n.n('Mix',data_type='RGBA',blend_type='MULTIPLY',i={0:1.,6:c,7:n.mix((.72,.72,.72),(1.2,1.2,1.2),fi)}).outputs[2],1.)

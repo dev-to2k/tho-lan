@@ -11,12 +11,12 @@ import { setLoadingProgress } from './ui/uiState'
 
 const params = new URLSearchParams(location.search)
 
-/** Lần đầu chưa có lựa chọn: điện thoại chạy medium, máy tính chạy high */
+/** Lần đầu chưa có lựa chọn: điện thoại chạy low, máy tính chạy high */
 function pickQuality(): Quality {
   const forced = params.get('quality')
   if (forced === 'low' || forced === 'medium' || forced === 'high') return forced
   if (loadSettings()) return getState().quality
-  return window.matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'
+  return window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high'
 }
 
 async function boot() {
@@ -26,7 +26,7 @@ async function boot() {
   onLoadingProgress(setLoadingProgress)
   const game = await Game.create(canvas, getState().quality, 'zone_reef')
   attachInput(canvas)
-  if (params.has('qa')) installQa(game)
+  if (params.has('qa') || location.hash === '#qa') installQa(game)
   setState({ phase: 'title' })
 }
 

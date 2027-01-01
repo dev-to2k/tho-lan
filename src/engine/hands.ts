@@ -11,9 +11,10 @@ export class Hands {
   private mixer: THREE.AnimationMixer | null = null
   private actions = new Map<string, THREE.AnimationAction>()
   private pose: HandPose | null = null
+  private rod: THREE.Object3D | null = null
 
   async load() {
-    const gltf = await loadOptional('hands/diver-hands.glb')
+    const [gltf, rod] = await Promise.all([loadOptional('hands/diver-hands.glb'), loadOptional('tools/lure_rod.glb')])
     if (!gltf) return
     gltf.scene.traverse((node) => {
       const mesh = node as THREE.Mesh
@@ -33,6 +34,23 @@ export class Hands {
       this.actions.set(clip.name, action)
     })
     this.setPose('idle')
+    const mesh = rod?.scene.getObjectByName('lure_rod') as THREE.Mesh | undefined
+    if (!mesh) return
+    underwater(mesh.material as THREE.MeshStandardMaterial)
+    mesh.frustumCulled = false
+    mesh.visible = false
+    gltf.scene.getObjectByName('grip_r')?.add(mesh)
+    this.rod = mesh
+  }
+
+  get rodVisible() {
+    return !!this.rod?.visible
+  }
+
+  /** Que nằm trong tay phải, chọc thì cả cánh tay thọc tới */
+  showRod(visible: boolean, thrust: number) {
+    if (this.rod) this.rod.visible = visible
+    this.root.position.z = visible ? -thrust : 0
   }
 
   setPose(pose: HandPose) {
