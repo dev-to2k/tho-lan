@@ -10,11 +10,13 @@ import { GearTab } from './GearTab.tsx'
 import { formatCash, formatShortMoney } from './money.ts'
 import { SailBar } from './SailBar.tsx'
 import { SellTab } from './SellTab.tsx'
+import { TreasureTab } from './TreasureTab.tsx'
 import './shore.css'
 
 const TABS: { id: ShoreTab; label: string; Content: ComponentType }[] = [
   { id: 'sell', label: 'Bán hàng', Content: SellTab },
   { id: 'gear', label: 'Đồ nghề', Content: GearTab },
+  { id: 'treasures', label: 'Sắm sửa', Content: TreasureTab },
   { id: 'business', label: 'Làm ăn', Content: BusinessTab },
   { id: 'chapters', label: 'Chặng đường', Content: ChapterTab },
 ]

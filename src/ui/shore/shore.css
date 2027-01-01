@@ -370,6 +370,11 @@
   padding-top: 14px;
 }
 
+/* Sắm sửa ít món hơn đồ nghề: bốn món một hàng cho đầy tủ */
+.treasures li {
+  flex-basis: 24%;
+}
+
 /* --- Tờ sổ: làm ăn và chặng đường --- */
 
 .ledger {
@@ -958,11 +963,19 @@
     gap: 10px;
   }
 
+  /* Năm thẻ không đủ chỗ: thẻ cuối ló nửa chừng, kéo lên là thấy */
   .shore-tabs {
     gap: 4px;
+    min-height: 0;
+    padding-bottom: 14px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
   }
 
   .shore .shore-tabs button {
+    flex: none;
+    min-height: 44px;
     font-size: 15px;
   }
 

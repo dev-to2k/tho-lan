@@ -6,7 +6,7 @@ import { useGame } from '../../game/store.ts'
 import { describeGear, LADDERS } from './gearText.ts'
 import { GearPicture } from '../pictures.tsx'
 import { formatShortMoney } from './money.ts'
-import { OfferButton } from './OfferButton.tsx'
+import { ShelfItem } from './ShelfItem.tsx'
 
 const MILLION = 1_000_000
 
@@ -41,25 +41,18 @@ interface GearItemProps {
   children?: ReactNode
 }
 
-/** Một món đứng trên kệ, thẻ giá treo dưới mép kệ. */
-function GearItem({ gear, current, ownedText, verb = 'Mua', children }: GearItemProps) {
+function GearItem({ gear, current, ownedText, verb, children }: GearItemProps) {
   return (
-    <li>
-      <div>
-        <h3>{gear.name}</h3>
-        {children ?? <p>{describeGear(gear, current)}</p>}
-      </div>
-      <GearPicture key={gear.id} id={gear.id} />
-      <div className="tag-hook">
-        <OfferButton
-          offer={gearOffer(gear.id)}
-          ownedText={ownedText}
-          label={`${verb} ${gear.name}`}
-          verb={verb}
-          onBuy={() => buyGear(gear.id)}
-        />
-      </div>
-    </li>
+    <ShelfItem
+      name={gear.name}
+      picture={<GearPicture key={gear.id} id={gear.id} />}
+      offer={gearOffer(gear.id)}
+      ownedText={ownedText}
+      verb={verb}
+      onBuy={() => buyGear(gear.id)}
+    >
+      {children ?? <p>{describeGear(gear, current)}</p>}
+    </ShelfItem>
   )
 }
 
