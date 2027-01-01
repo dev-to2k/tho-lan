@@ -4,12 +4,12 @@
 import { copyFile, cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { type Document, NodeIO, VertexLayout } from '@gltf-transform/core'
+import { type Document, Material, type Mesh, Node, NodeIO, VertexLayout } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions'
 import { listTextureSlots, quantize, reorder, simplify, weld } from '@gltf-transform/functions'
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
-import { packModel } from './pack.ts'
+import { packModel, TEXCOORD_GRID } from './pack.ts'
 
 const SOURCE = 'public/assets'
 /** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính. Người ở bến đã có lưới xa riêng, bớt thêm là méo mặt */
@@ -59,11 +59,21 @@ const MIN_SIDE_ROCK = 1024
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
   'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 1792, quality: { color: 50, data: 50 } },
   // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được
-  'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 68, data: 50 } },
+  'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 60, data: 32 } },
+  // cả bến là một lưới 200 m, bớt theo mức chung là lệch cả mét
+  'shore/ben-xa.glb': { simplifyError: 0.00002, colorSide: 64, quality: { color: 50, data: 50 } },
 }
 /** Cảnh rộng có bản ráp riêng cho điện thoại, tên file game tải vẫn như cũ */
 const PHONE_SOURCE: Record<string, string> = { [path.join(SOURCE, 'shore/ben.glb')]: 'tools/shore/ben-dien-thoai.glb' }
 const WEBP = { smartSubsample: true, effort: 6 }
+/** Lá và lưới ở bến: mặc định WebP giữ độ trong suốt không mất nét, nặng bằng cả phần màu */
+const SHORE_ALPHA_QUALITY = 40
+/** Đồi, bụi cỏ và dừa chỉ thấy từ xa: thu ảnh còn một nửa */
+const SHORE_FAR = /^(doi_|ch_cay_mot|ch_dua)/
+/** Lệch nửa milimet đã là dưới một điểm ảnh ở 1 mét */
+const SHORE_GRID = { phone: 1 / 1024, desktop: 1 / 2048 }
+/** Bến bản máy tính có gần 100 ảnh lớn: mức chung nặng gấp rưỡi mà mắt không thấy khác */
+const SHORE_DESKTOP_QUALITY = { color: 74, data: 48 }
 /** Đồ dưới đáy và khối rạn: lưới dày, làm tròn tới 1 mm vẫn không thấy khác */
 const isSet = (source: string) => /[\\/](seabed|hero|coral)[\\/]/.test(source)
 /** Normal và độ nhám của các món đó đã có vân dày, nén thêm mắt không thấy */
@@ -71,32 +81,56 @@ const SET_DATA_QUALITY = 42
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */
 const COPY_AS_IS = /^water\/|\.(mp3|md)$/
 
-async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number, halfSide = 0) {
+async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number, { halfSide = 0, alphaQuality = 100, isFar = false } = {}) {
   const image = sharp(bytes)
   const { width, height } = await image.metadata()
   const size = typeof bytes === 'string' ? (await stat(bytes)).size : bytes.byteLength
   const halve = size > KEEP_BYTES && Math.min(width, height) > minSide
-  const resized = halve ? image.resize(Math.max(width / 2, halfSide), Math.max(height / 2, halfSide), { kernel: 'lanczos3' }) : image
-  const result = await resized.webp({ ...WEBP, quality }).toBuffer()
+  if (isFar) image.resize(width / 2, height / 2, { kernel: 'lanczos3' })
+  const resized = halve && !isFar ? image.resize(Math.max(width / 2, halfSide), Math.max(height / 2, halfSide), { kernel: 'lanczos3' }) : image
+  const result = await resized.webp({ ...WEBP, quality, alphaQuality }).toBuffer()
   // nén lại mà không nhẹ hơn thì bỏ
   return result.byteLength < size ? result : null
 }
 
-function roundPositions(document: Document, grid: number) {
+function roundTo(document: Document, name: string, grid: number) {
   const primitives = document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())
-  const positions = new Set(primitives.map((primitive) => primitive.getAttribute('POSITION')!))
-  positions.forEach((position) => position.setArray(position.getArray()!.map((value) => Math.round(value / grid) * grid)))
+  const accessors = new Set(primitives.map((primitive) => primitive.getAttribute(name)).filter((accessor) => accessor !== null))
+  accessors.forEach((accessor) => accessor.setArray(accessor.getArray()!.map((value) => Math.round(value / grid) * grid)))
 }
+
+/** File bến lưu tọa độ bằng số nguyên: bỏ các bit nhỏ hơn mức cần, đầu vào là độ lớn thật của một đơn vị */
+function dropBits(document: Document, name: string, grid: number, sizeOf: (mesh: Mesh) => number) {
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    const accessor = primitive.getAttribute(name)
+    const array = accessor?.getArray()
+    if (!accessor || !array || array instanceof Float32Array) continue
+    const full = 2 ** (8 * array.BYTES_PER_ELEMENT - (array instanceof Int16Array || array instanceof Int8Array ? 1 : 0)) - 1
+    const step = 2 ** Math.max(0, Math.floor(Math.log2((grid * full) / sizeOf(mesh))))
+    accessor.setArray(array.map((value) => Math.max(-full, Math.min(full, Math.round(value / step) * step))))
+  }
+}
+
+/** Nút mang lưới đã nén có tỉ lệ bằng nửa cạnh dài của vật */
+const worldScale = (mesh: Mesh) =>
+  Math.max(...mesh.listParents().filter((parent) => parent instanceof Node).map((node) => Math.max(...node.getWorldScale())))
 
 async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
   const document = await io.read((profile.halveImages && PHONE_SOURCE[source]) || source)
   const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
   const isPhoneSet = profile.halveImages && isSet(source)
-  const quality = closeUp?.quality ?? (isPhoneSet ? { ...profile.quality, data: SET_DATA_QUALITY } : profile.quality)
+  const isShore = source.endsWith('ben.glb')
+  const shared = isShore ? SHORE_DESKTOP_QUALITY : profile.quality
+  const quality = closeUp?.quality ?? (isPhoneSet ? { ...profile.quality, data: SET_DATA_QUALITY } : shared)
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
-    const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, isColor ? closeUp?.colorSide : 0)
+    const isFar = texture.listParents().some((parent) => parent instanceof Material && isShore && SHORE_FAR.test(parent.getName()))
+    const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, {
+      halfSide: isColor ? closeUp?.colorSide : 0,
+      alphaQuality: isShore ? SHORE_ALPHA_QUALITY : 100,
+      isFar,
+    })
     if (smaller) texture.setImage(new Uint8Array(smaller)).setMimeType('image/webp')
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
@@ -105,8 +139,16 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }
-  const grid = isPhoneSet ? profile.grid.scene : profile.grid[kind]
-  roundPositions(document, grid)
+  const shoreGrid = profile.halveImages ? SHORE_GRID.phone : SHORE_GRID.desktop
+  const sharedGrid = isPhoneSet ? profile.grid.scene : profile.grid[kind]
+  const grid = isShore ? shoreGrid : sharedGrid
+  roundTo(document, 'POSITION', grid)
+  if (isShore) {
+    roundTo(document, 'TEXCOORD_0', TEXCOORD_GRID)
+    dropBits(document, 'TEXCOORD_0', TEXCOORD_GRID, () => 1)
+    dropBits(document, 'POSITION', grid, worldScale)
+    dropBits(document, 'NORMAL', 1 / 64, () => 1)
+  }
   // POSITION giữ float: shader rong và cá đọc position theo mét
   await document.transform(quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD|COLOR|JOINTS|WEIGHTS)/, quantizeNormal: profile.normalBits, quantizeTexcoord: profile.texcoordBits }))
   // đỉnh và tam giác gần nhau đứng cạnh nhau: gzip nén chặt hơn, hình không đổi
