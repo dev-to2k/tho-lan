@@ -1,8 +1,8 @@
 import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
-import { bagValue, DIVE, fitIntoBag, FJORD, initialState, PLAYER, UPGRADES } from './balance.ts'
+import { bagValue, DIVE, fitIntoBag, FJORD, FOV, initialState, PLAYER, UPGRADES } from './balance.ts'
 import { careerSaleAmount, checkContract, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { diveStats } from './career/rules.ts'
-import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, readCareerSave, save, saveSettings, session } from './save.ts'
+import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
@@ -146,12 +146,12 @@ function sailAgain() {
 // --- Màn hình ---
 
 export function newGame() {
-  const { quality, muted } = getState()
+  const settings = pickSettings()
   session.hasDived = false
   session.isTrial = false
   backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), quality, muted, ...fresh, phase: 'surface' })
+  setState({ ...initialState(), ...settings, ...fresh, phase: 'surface' })
   save()
 }
 
@@ -175,10 +175,10 @@ function continueCareer() {
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */
 export function startBay() {
   session.isTrial = true
-  const { quality, muted } = getState()
+  const settings = pickSettings()
   const air = { oxygen: FJORD.airMaxSec, oxygenMax: FJORD.airMaxSec }
   const bag = { bag: [], bagCapacityKg: FJORD.king_crab.kgMax }
-  setState({ ...initialState(), quality, muted, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
+  setState({ ...initialState(), ...settings, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
 }
 
 export function pause() {
@@ -194,8 +194,8 @@ export function resume() {
 
 /** Bỏ dở chuyến lặn: xử như tắt trang giữa chừng. */
 export function backToTitle() {
-  const { quality, muted } = getState()
-  setState({ ...initialState(), quality, muted })
+  const settings = pickSettings()
+  setState({ ...initialState(), ...settings })
   session.isTrial = false
   load()
   setState({ phase: 'title' })
@@ -203,10 +203,10 @@ export function backToTitle() {
 
 // Ván đang chơi ở tab khác: tab này về màn hình chính, không ghi gì, để số cũ không đè số mới.
 onSavedElsewhere(() => {
-  const { phase, quality, muted } = getState()
+  const { phase } = getState()
   if (phase === 'loading' || phase === 'title' || isTrialBay()) return
   session.hasDived = false
-  setState({ ...initialState(), quality, muted, phase: 'title' })
+  setState({ ...initialState(), ...pickSettings(), phase: 'title' })
 })
 
 export function setQuality(quality: Quality) {
@@ -216,5 +216,15 @@ export function setQuality(quality: Quality) {
 
 export function toggleMute() {
   setState({ muted: !getState().muted })
+  saveSettings()
+}
+
+export function setFov(fov: number) {
+  setState({ fov: Math.min(FOV.max, Math.max(FOV.min, Math.round(fov))) })
+  saveSettings()
+}
+
+export function setCameraShake(cameraShake: boolean) {
+  setState({ cameraShake })
   saveSettings()
 }

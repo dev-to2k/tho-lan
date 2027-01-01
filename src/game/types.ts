@@ -54,6 +54,10 @@ export interface GameState {
   lightOn: boolean
   quality: Quality
   muted: boolean
+  /** góc nhìn ngang ở màn 16:9, độ */
+  fov: number
+  /** rung hình khi bị kẹp, sắp hết hơi */
+  cameraShake: boolean
 }
 
 /** Input đã chuẩn hóa từ bàn phím, chuột, cảm ứng. Engine đọc mỗi frame. */

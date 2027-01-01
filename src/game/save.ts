@@ -1,6 +1,6 @@
-import type { CatchItem, Quality, UpgradeId, ZoneId } from './types.ts'
+import type { CatchItem, UpgradeId, ZoneId } from './types.ts'
 import type { CareerCatch, CareerState } from './career/types.ts'
-import { DIVE, SPECIES, UPGRADES } from './balance.ts'
+import { DIVE, FOV, SPECIES, UPGRADES } from './balance.ts'
 import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
 import { createStore, getState, setState } from './store.ts'
 
@@ -227,16 +227,23 @@ export function load() {
   return true
 }
 
+/** Các lựa chọn của người chơi, giữ nguyên khi đổi ván hay về màn hình chính. */
+export function pickSettings() {
+  const { quality, muted, fov, cameraShake } = getState()
+  return { quality, muted, fov, cameraShake }
+}
+
 export function saveSettings() {
-  const { quality, muted } = getState()
-  writeKey(SETTINGS_KEY, { quality, muted })
+  writeKey(SETTINGS_KEY, pickSettings())
 }
 
 /** Gọi một lần lúc khởi động. Trả về true nếu người chơi từng tự chọn chất lượng. */
 export function loadSettings() {
-  const data = readKey(SETTINGS_KEY) as { quality?: Quality; muted?: boolean } | null
+  const data = readKey(SETTINGS_KEY) as Partial<ReturnType<typeof pickSettings>> | null
   if (!data) return false
   const quality = (['low', 'medium', 'high'] as const).find((value) => value === data.quality)
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
+  const isFov = isAmount(data.fov) && data.fov! >= FOV.min && data.fov! <= FOV.max
+  setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false })
   return quality !== undefined
 }

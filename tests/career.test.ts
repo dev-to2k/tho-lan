@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  addCatch, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, newDay, newGame, readSave, saleAmount, sellAll, startBay,
-  startDive, swimSpeed, toggleLight,
+  addCatch, backToTitle, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, loadSettings, newDay, newGame, readSave,
+  saleAmount, sellAll, setCameraShake, setFov, startBay, startDive, swimSpeed, toggleLight,
 } from '../src/game/actions.ts'
-import { DIVE } from '../src/game/balance.ts'
+import { DIVE, FOV } from '../src/game/balance.ts'
 import {
   bizOffer, buyBiz, buyGear, gearOffer, getCareer, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
 } from '../src/game/career/career.ts'
@@ -550,4 +550,19 @@ test('không có que thì không dụ được tôm, demo luôn có', () => {
   assert.equal(breathingKit().hasLure, false)
   setCareer({ active: false })
   assert.equal(breathingKit().hasLure, true)
+})
+
+test('góc nhìn và rung hình: kẹp trong khoảng, lưu lại, không mất khi đổi ván, số hỏng thì về mặc định', () => {
+  setFov(200)
+  assert.equal(getState().fov, FOV.max)
+  setFov(80)
+  setCameraShake(false)
+  newGame()
+  backToTitle()
+  setState({ fov: FOV.normal, cameraShake: true })
+  loadSettings()
+  assert.deepEqual([getState().fov, getState().cameraShake], [80, false])
+  memory.set('tho-lan.settings', '{"quality":"low","fov":"rộng"}')
+  loadSettings()
+  assert.deepEqual([getState().fov, getState().cameraShake], [FOV.normal, true])
 })

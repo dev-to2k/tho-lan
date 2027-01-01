@@ -55,6 +55,9 @@ export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number
   return isWorthIt ? next : null
 }
 
+/** Thanh góc nhìn trong màn Tạm dừng, độ ngang ở màn 16:9. */
+export const FOV = { min: 75, max: 110, normal: 90 }
+
 export function initialState(): GameState {
   return {
     zone: 'zone_reef',
@@ -79,5 +82,7 @@ export function initialState(): GameState {
     lightOn: false,
     quality: 'medium',
     muted: false,
+    fov: FOV.normal,
+    cameraShake: true,
   }
 }
