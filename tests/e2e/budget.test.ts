@@ -120,7 +120,7 @@ async function goToBay(page: any) {
 async function readDownloadMB(page: any): Promise<number> {
   const bytes = await page.evaluate(() => {
     const files = performance.getEntriesByType('resource') as PerformanceResourceTiming[]
-    return files.filter(({ name }) => name.startsWith('http')).reduce((sum, file) => sum + file.encodedBodySize, 0)
+    return files.filter(({ name }) => name.startsWith('http')).reduce((sum, file) => sum + file.transferSize, 0)
   })
   return bytes / 2 ** 20
 }

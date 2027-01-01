@@ -36,7 +36,7 @@ async function gameUrl() {
       const file = join(ROOT, 'dist', path === '/' ? 'index.html' : path)
       try {
         const body = await readFile(file)
-        response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(body)
+        response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'max-age=3600' }).end(body)
       } catch {
         response.writeHead(404).end()
       }
