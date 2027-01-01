@@ -196,7 +196,7 @@ export class PostPipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
-      uniform vec2 uRaySize; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure; uniform bool uHasRays;
+      uniform vec2 uRaySize; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uBareEyes; uniform float uExposure; uniform bool uHasRays;
       ${LINEAR_DEPTH}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // Phóng to lớp tia nắng theo độ sâu: điểm nào khác khoảng cách thì bỏ, tia không lem qua viền tay và đá
@@ -231,6 +231,18 @@ export class PostPipeline {
         // giọt nước chảy trên kính khi vừa ngoi lên
         uv += uWetLens * 0.012 * vec2(sin(uv.y * 23.0 + uTime * 2.0), sin(uv.x * 19.0 - uTime * 5.0));
         vec3 c = texture2D(tScene, uv).rgb;
+        // chưa có kính: 60% giữa màn hình vẫn rõ, càng ra rìa càng nhòe và chao nhẹ
+        float blur = uBareEyes * smoothstep(0.6, 1.25, length(vUv * 2.0 - 1.0));
+        if (blur > 0.01) {
+          vec2 radius = blur * 0.022 * vec2(uRaySize.y / uRaySize.x, 1.0);
+          vec2 sway = radius * 0.4 * vec2(sin(uTime * 1.3 + uv.y * 5.0), cos(uTime * 1.1 + uv.x * 4.0));
+          vec3 sum = min(c, vec3(4.0));
+          for (int i = 0; i < 12; i++) {
+            float a = float(i) * 2.39996;
+            sum += min(texture2D(tScene, uv + sway + radius * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(a), sin(a))).rgb, vec3(4.0));
+          }
+          c = mix(c, sum / 13.0, smoothstep(0.0, 0.15, blur));
+        }
         float z = linearDepth(ivec2(clamp(uv, 0.0, 0.9999) * vec2(textureSize(tDepth, 0))));
         ${this.ao ? 'c *= occlusion(uv, z, c);' : ''}
         if (uHasRays) c = max(c + raysAt(uv, z), 0.0);
@@ -255,6 +267,7 @@ export class PostPipeline {
         uExposure: waterUniforms.uExposure,
         uWetLens: { value: 0 },
         uDim: { value: 1 },
+        uBareEyes: { value: 0 },
       },
     )
   }
@@ -274,6 +287,12 @@ export class PostPipeline {
     const uniforms = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
     uniforms.uWetLens.value = wet
     uniforms.uDim.value = dim
+  }
+
+  /** Mắt trần trong nước: 0 là có kính, 1 là nhòe rìa mạnh nhất */
+  setBareEyes(amount: number) {
+    const uniforms = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
+    uniforms.uBareEyes.value = amount
   }
 
   private draw(quad: FullScreenQuad, target: THREE.WebGLRenderTarget | null) {
