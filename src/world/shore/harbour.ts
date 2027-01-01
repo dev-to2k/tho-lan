@@ -8,6 +8,9 @@ const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58',
 
 const paint = (color: string) => underwater(new THREE.MeshStandardMaterial({ color, roughness: 0.9 }))
 
+const NOTICE = 4 // Bảy tới gần chừng này mét thì người ta quay lại nhìn
+const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
+
 /** Góc quay để đứng ở at mà nhìn về look, mặt trước là +Z. */
 export const facing = (at: number[], look: number[]) => Math.atan2(look[0] - at[0], look[1] - at[at.length - 1])
 
@@ -17,16 +20,66 @@ function createPerson({ id, at, look }: (typeof layout.people)[number]) {
   group.name = id
   group.position.set(at[0], at[1], at[2])
   group.rotation.y = facing(at, look)
-  const part = (geometry: THREE.BufferGeometry, color: string, y: number) => {
+  const head = new THREE.Group()
+  head.position.y = 1.5
+  const part = (geometry: THREE.BufferGeometry, color: string, y: number, z = 0, parent: THREE.Object3D = group) => {
     const mesh = new THREE.Mesh(geometry, paint(color))
-    mesh.position.y = y
+    mesh.position.set(0, y, z)
     mesh.castShadow = true
-    group.add(mesh)
+    parent.add(mesh)
+    return mesh
   }
   part(new THREE.CapsuleGeometry(0.14, 0.62, 4, 10), '#2e3138', 0.45)
-  part(new THREE.CapsuleGeometry(0.2, 0.42, 4, 12), SHIRTS[id], 1.1)
-  part(new THREE.SphereGeometry(0.125, 16, 12), '#b07a55', 1.56)
-  part(new THREE.ConeGeometry(0.27, 0.17, 20), '#d8c58f', 1.7)
+  const torso = part(new THREE.CapsuleGeometry(0.2, 0.42, 4, 12), SHIRTS[id], 1.1)
+  part(new THREE.SphereGeometry(0.125, 16, 12), '#b07a55', 0.06, 0, head)
+  part(new THREE.SphereGeometry(0.028, 8, 6), '#a06c4a', 0.05, 0.125, head)
+  part(new THREE.ConeGeometry(0.27, 0.17, 20), '#d8c58f', 0.2, 0, head)
+  group.add(head)
+  const home = group.rotation.y
+  return {
+    group,
+    /** Thở nhẹ. Bảy tới gần thì quay đầu, quay quá cổ thì vai xoay theo. */
+    update(time: number, dt: number, visitor: THREE.Vector3) {
+      const breath = Math.sin(time * 1.6 + at[0])
+      torso.scale.set(1 + breath * 0.012, 1, 1 + breath * 0.03)
+      head.position.y = 1.5 + breath * 0.006
+      const isNear = Math.hypot(visitor.x - at[0], visitor.z - at[2]) < NOTICE
+      const wanted = isNear ? facing([visitor.x, visitor.z], [at[0], at[2]]) + Math.PI - home : Math.sin(time * 0.35 + at[2]) * 0.25
+      const turn = Math.atan2(Math.sin(wanted), Math.cos(wanted))
+      const neck = THREE.MathUtils.clamp(turn, -0.9, 0.9)
+      head.rotation.y += (neck - head.rotation.y) * damp(4, dt)
+      group.rotation.y += (home + turn - neck - group.rotation.y) * damp(3, dt)
+    },
+  }
+}
+
+const STRAW = '#b98d4f'
+const FISH = ['#aebfc9', '#8fa6b5', '#c9b9a4']
+
+/** Giỏ tre đầy cá, khối tạm chờ model thật. Gốc ở đáy giỏ. */
+export function createBasket() {
+  const group = new THREE.Group()
+  const add = (geometry: THREE.BufferGeometry, color: string) => {
+    const mesh = new THREE.Mesh(geometry, paint(color))
+    mesh.castShadow = true
+    group.add(mesh)
+    return mesh
+  }
+  add(new THREE.CylinderGeometry(0.21, 0.15, 0.22, 20, 1).translate(0, 0.11, 0), STRAW)
+  for (const [radius, y] of [[0.158, 0.02], [0.183, 0.11], [0.213, 0.22]]) {
+    add(new THREE.TorusGeometry(radius, 0.012, 6, 24).rotateX(Math.PI / 2).translate(0, y, 0), '#8a6232')
+  }
+  const body = new THREE.SphereGeometry(0.05, 12, 8).scale(0.62, 1, 2.3)
+  const tail = new THREE.ConeGeometry(0.05, 0.08, 4).scale(0.3, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -0.14)
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 2.4
+    const away = Math.sqrt(i / 9) * 0.13
+    for (const shape of [body, tail]) {
+      const fish = add(shape, FISH[i % FISH.length])
+      fish.position.set(Math.cos(angle) * away, 0.27 - away * 0.35, Math.sin(angle) * away)
+      fish.rotation.set(0.15, angle * 1.7, 1.2)
+    }
+  }
   return group
 }
 
@@ -43,10 +96,12 @@ export async function createHarbour() {
   const group = new THREE.Group()
   const surface = createSurface()
   const boat = scene.getObjectByName('thuyen_tu')
-  group.add(createBackdrop(), scene, surface, ...layout.people.map(createPerson))
+  const people = layout.people.map(createPerson)
+  group.add(createBackdrop(), scene, surface, ...people.map((person) => person.group))
   return {
     group,
-    update(time: number, camera: THREE.Vector3) {
+    update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3) {
+      people.forEach((person) => person.update(time, dt, visitor))
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
       if (!boat) return
       const { x, z } = boat.position

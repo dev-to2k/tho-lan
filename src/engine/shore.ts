@@ -1,18 +1,21 @@
 import * as THREE from 'three'
 import { getDay, nextStep, setNear, todayPlan, type SpotId } from '../game/day'
 import { arrive, interact, spotLabel } from '../game/dayActions'
-import { setState } from '../game/store'
+import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
 import { input } from '../input/input'
 import { groundHeight, isBlocked, step } from '../world/shore/ground'
-import { createHarbour, facing } from '../world/shore/harbour'
+import { Daylight } from '../world/shore/daylight'
+import { createBasket, createHarbour, facing } from '../world/shore/harbour'
 import layout from '../world/shore/layout.json'
-import { Walker } from '../world/shore/walker'
+import { BASKET_HOLD, Walker } from '../world/shore/walker'
 import { waterUniforms } from './water'
 
 const LOOK_SPEED = 0.0022
 const WALK = 2.3
 const RUN = 4.6
+const CARRY = 1.35 // vác giỏ cá đầy, không chạy được
+const BASKET_STAY = 6 // giây giỏ cá còn nằm trên cân
 const WADE = 0.45 // lội nước chậm còn chừng này
 const EYE = 1.6
 const BACK = 3.3
@@ -21,6 +24,8 @@ const REACH = 1.9
 const NEAR = 3.4 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
+
+const SCALE_PAN = [9.2, 2.26, -2.6] as const
 
 /** Đứng trước mặt người nào thì nói chuyện được với người đó */
 const beside = (id: string) => {
@@ -49,6 +54,11 @@ export class Shore {
   /** những chỗ đang đứng gần, để chỉ báo một lần lúc vừa tới */
   private around = new Set<SpotId>()
   private marker = createMarker()
+  private basket = createBasket()
+  private basketLeft = 0
+  /** quãng đi được thật trong khung này, vướng tường thì bằng 0 */
+  private moved = 0
+  private daylight = new Daylight()
 
   private constructor(scene: Awaited<ReturnType<typeof createHarbour>>) {
     this.scene = scene
@@ -57,7 +67,7 @@ export class Shore {
   static async create(quality: Quality) {
     const shore = new Shore(await createHarbour())
     await shore.walker.load()
-    shore.group.add(shore.scene.group, shore.walker.root, shore.marker)
+    shore.group.add(shore.scene.group, shore.walker.root, shore.marker, shore.basket)
     shore.group.traverse((node) => {
       if (quality === 'low') node.castShadow = false
     })
@@ -94,11 +104,28 @@ export class Shore {
   /** Nước, thuyền và cờ chỉ đường vẫn chạy khi người chơi đang đọc thoại hoặc mở bảng. */
   animate(dt: number, camera: THREE.PerspectiveCamera) {
     const time = waterUniforms.uTime.value
-    this.scene.update(time, camera.position)
-    this.walker.update(dt, this.speed)
+    this.scene.update(time, dt, camera.position, this.position)
+    this.daylight.follow(getDay().part, this.group.parent)
+    const hasStepped = this.walker.update(dt, dt > 0 ? this.moved / dt : 0, getDay().carrying)
+    if (hasStepped) emit({ type: 'step', ground: groundKind(this.position), isRunning: this.speed > WALK + 0.5 })
+    this.moved = 0
+    this.placeBasket(dt)
     const [x, z] = spotAt(nextStep().spot)
     this.marker.position.set(x, groundHeight(x, z) + 2.35 + Math.sin(time * 2.4) * 0.08, z)
     this.marker.rotation.y = time * 1.2
+  }
+
+  /** Giỏ theo tay khi đang vác, đặt xuống thì nằm trên cân một lúc. */
+  private placeBasket(dt: number) {
+    if (getDay().carrying) {
+      this.basketLeft = BASKET_STAY
+      this.basket.position.copy(BASKET_HOLD).applyEuler(this.walker.root.rotation).add(this.walker.root.position)
+      this.basket.rotation.y = this.walker.root.rotation.y
+    } else {
+      this.basketLeft -= dt
+      this.basket.position.set(...SCALE_PAN)
+    }
+    this.basket.visible = this.basketLeft > 0 && (this.walker.root.visible || !getDay().carrying)
   }
 
   rest() {
@@ -117,7 +144,8 @@ export class Shore {
     const { moveX, moveY } = input
     const amount = Math.min(1, Math.hypot(moveX, moveY))
     const isWading = this.position.y < -0.15
-    const top = (input.sprint ? RUN : WALK) * (isWading ? WADE : 1)
+    const pace = input.sprint ? RUN : WALK
+    const top = (getDay().carrying ? CARRY : pace) * (isWading ? WADE : 1)
     this.speed += (top * amount - this.speed) * damp(10, dt)
     if (amount < 0.05) return
     const x = (-Math.sin(this.yaw) * moveY + Math.cos(this.yaw) * moveX) / amount
@@ -125,6 +153,7 @@ export class Shore {
     const from = { x: this.position.x, z: this.position.z }
     const to = step(from, x * this.speed * dt, z * this.speed * dt)
     if (to === from) this.speed = 0
+    this.moved = Math.hypot(to.x - from.x, to.z - from.z)
     const height = groundHeight(to.x, to.z)
     this.position.set(to.x, this.position.y + (height - this.position.y) * damp(14, dt), to.z)
     this.heading += shortest(Math.atan2(-x, -z) - this.heading) * damp(11, dt)
@@ -162,6 +191,7 @@ export class Shore {
   }
 
   dispose() {
+    this.daylight.restore()
     setNear(null)
     this.group.traverse((node) => {
       const mesh = node as THREE.Mesh
@@ -174,6 +204,13 @@ export class Shore {
       }
     })
   }
+}
+
+/** Tiếng chân: sàn gỗ và bờ kè là nền cứng, còn lại là cát. */
+function groundKind({ x, y, z }: THREE.Vector3) {
+  if (y < -0.05) return 'wade'
+  const isHard = layout.decks.some((deck) => x >= deck.x[0] && x <= deck.x[1] && z >= deck.z[0] && z <= deck.z[1])
+  return isHard ? 'wood' : 'sand'
 }
 
 /** Camera lùi được bao nhiêu phần trước khi chạm tường hoặc đất. */

@@ -6,7 +6,50 @@ const FADE = 0.2
 const WATER_GEAR = ['tank', 'snorkel', 'fins', 'mask', 'bag', 'belt']
 const SIDES = [['l', 1], ['r', -1]] as const
 
+// Số đo lấy từ xương trong diver.glb, gốc ở hông, mặt trước là +Z, tay chân trái là +X
+const HIP_HEIGHT = 0.932
+const ANKLE = 0.071 // cổ chân cao hơn lòng bàn chân
+const BALL = 0.13 // ức bàn chân ở trước cổ chân
+const HEEL = -0.06
+const THIGH = 0.43
+const SHIN = 0.437
+const REST = {
+  thigh: [0.043, -0.426, 0.035],
+  shin: [0.044, -0.435, -0.012],
+  upperarm: [0.167, -0.192, -0.002],
+  forearm: [0.133, -0.126, 0.188],
+  hand: [0.411, -0.456, 0.789],
+  palm: [-0.74, -0.66, -0.06],
+}
+/** Chỗ ôm giỏ cá, so với mặt đất dưới chân */
+export const BASKET_HOLD = new THREE.Vector3(0, 0.95, 0.37)
+
+const { lerp, smoothstep } = THREE.MathUtils
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
+const euler = (x: number, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
+const unit = ([x, y, z]: number[], side = 1) => new THREE.Vector3(x * side, y, z).normalize()
+
+/** Hệ trục của bàn tay: hướng ngón và hướng lòng bàn tay. */
+function handFrame(along: THREE.Vector3, palm: THREE.Vector3) {
+  const normal = palm.clone().addScaledVector(along, -palm.dot(along)).normalize()
+  return new THREE.Matrix4().makeBasis(along, normal, new THREE.Vector3().crossVectors(along, normal))
+}
+
+/** Một bàn chân trong nhịp bước. part chạy 0..1: chạm gót, lăn qua ức, nhấc lên đưa tới. */
+function footStep(part: number, stance: number, length: number, run: number) {
+  const sweep = length * stance
+  const front = sweep * 0.42
+  const toeOff = lerp(0.75, 1, run)
+  const strike = lerp(-0.3, 0.05, run)
+  if (part < stance) {
+    const t = part / stance
+    const pitch = t < 0.2 ? lerp(strike, 0, t / 0.2) : toeOff * smoothstep(t, 0.5, 1)
+    return { z: front - part * length, pitch, lift: 0 }
+  }
+  const t = (part - stance) / (1 - stance)
+  const pitch = lerp(toeOff, strike, smoothstep(t, 0.1, 0.9))
+  return { z: lerp(front - sweep, front, smoothstep(t, 0, 1)), pitch, lift: Math.sin(Math.PI * t) * lerp(0.05, 0.24, run) }
+}
 
 /** Bảy trên cạn. Model chưa có clip stand, walk, run thì tự cử động xương. */
 export class Walker {
@@ -17,12 +60,12 @@ export class Walker {
   private clip = ''
   private stride = 0
   private pace = 0
-  private height = 0
+  private hold = 0
+  private time = 0
 
   async load() {
     const gltf = await loadOptional('diver/diver.glb')
     if (!gltf) return
-    gltf.scene.updateMatrixWorld(true)
     gltf.scene.traverse((node) => {
       this.bones.set(node.name, node)
       const mesh = node as THREE.Mesh
@@ -34,22 +77,30 @@ export class Walker {
       underwater(mesh.material as THREE.MeshStandardMaterial)
     })
     // gốc model ở hông: nâng lên để lòng bàn chân chạm đất
-    const foot = this.bones.get('foot_l')
-    this.height = foot ? 0.07 - foot.getWorldPosition(new THREE.Vector3()).y : 0.95
+    gltf.scene.position.y = HIP_HEIGHT
     this.mixer = new THREE.AnimationMixer(gltf.scene)
     gltf.animations.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
     this.root.add(gltf.scene)
+    if (!this.actions.has('walk')) SIDES.forEach(([side, sign]) => this.closeFingers(side, sign))
   }
 
-  /** speed tính bằng m/s */
-  update(dt: number, speed: number) {
+  /** speed là tốc độ đi được thật, m/s. Trả về true đúng khung có bàn chân chạm đất. */
+  update(dt: number, speed: number, isCarrying: boolean) {
+    this.time += dt
     this.pace += (speed - this.pace) * damp(9, dt)
-    this.stride += dt * (2.6 + this.pace * 2.1) * Math.min(1, this.pace)
-    const scene = this.root.children[0]
-    if (!scene) return
-    scene.position.y = this.height
-    if (this.actions.has('walk')) this.play(dt, speed)
-    else this.pose()
+    this.hold += (Number(isCarrying) - this.hold) * damp(7, dt)
+    const before = Math.floor(this.stride * 2)
+    this.stride += (speed * dt) / this.strideLength()
+    if (this.root.children[0]) {
+      if (this.actions.has('walk')) this.play(dt, speed)
+      else this.pose()
+    }
+    return Math.floor(this.stride * 2) > before
+  }
+
+  /** Hai bước chân dài bao nhiêu mét: đi 1,5 m, chạy khoảng 2,6 m. */
+  private strideLength() {
+    return 0.4 + 0.48 * Math.min(this.pace, 4.6)
   }
 
   private play(dt: number, speed: number) {
@@ -64,27 +115,93 @@ export class Walker {
     this.mixer!.update(dt)
   }
 
-  private turn(bone: string, x: number, y = 0, z = 0) {
-    this.bones.get(bone)?.rotation.set(x, y, z)
+  /** Xoay xương tới hướng tính theo cả người, parent là hướng của xương cha. */
+  private turn(bone: string, parent: THREE.Quaternion, wanted: THREE.Quaternion) {
+    this.bones.get(bone)?.quaternion.copy(parent).invert().multiply(wanted)
+    return wanted
   }
 
-  /** Dáng đi tạm bằng mấy con sóng sin. */
+  private aim(bone: 'thigh' | 'shin' | 'upperarm' | 'forearm', side: string, sign: number, parent: THREE.Quaternion, along: THREE.Vector3) {
+    return this.turn(`${bone}_${side}`, parent, new THREE.Quaternion().setFromUnitVectors(unit(REST[bone], sign), along))
+  }
+
+  /** Model xòe ngón: ép các ngón lại gần nhau rồi cong nhẹ. */
+  private closeFingers(side: string, sign: number) {
+    const bone = this.bones.get(`fingers_${side}`)
+    if (!bone) return
+    const frame = handFrame(unit(REST.hand, sign), unit(REST.palm, sign))
+    const curl = new THREE.Matrix4().makeRotationZ(0.7)
+    const squeeze = new THREE.Matrix4().makeScale(1, 1, 0.65)
+    bone.matrixAutoUpdate = false
+    bone.matrix.copy(frame).multiply(curl).multiply(squeeze).multiply(frame.clone().invert()).setPosition(bone.position)
+  }
+
   private pose() {
-    const swing = Math.min(1, this.pace / 2.2)
-    const reach = 0.42 * swing + 0.05 * Math.max(0, this.pace - 2.4)
-    const breath = Math.sin(performance.now() / 900) * 0.012
-    for (const [side, sign] of SIDES) {
-      const phase = Math.sin(this.stride) * sign
-      const lift = Math.max(0, Math.cos(this.stride) * sign)
-      this.turn(`thigh_${side}`, -phase * reach, 0, 0.03 * sign)
-      this.turn(`shin_${side}`, 0.08 + lift * reach * 1.9)
-      this.turn(`foot_${side}`, -0.06 + phase * 0.15 * swing)
-      this.turn(`upperarm_${side}`, phase * reach * 0.8, 0, ARM_DROP * sign)
-      this.turn(`forearm_${side}`, -0.22 - 0.25 * swing, 0, 0)
-    }
-    this.turn('chest', 0.03 * swing + breath, Math.sin(this.stride) * 0.07 * swing)
-    this.root.children[0].position.y = this.height - Math.abs(Math.sin(this.stride)) * 0.035 * swing
+    const run = smoothstep(this.pace, 2.6, 4.2)
+    const walk = smoothstep(this.pace, 0.1, 0.9)
+    const cycle = this.stride * Math.PI * 2
+    const stance = lerp(0.6, 0.37, run)
+    const breath = Math.sin(this.time * 1.7)
+    const bounce = lerp(-0.018 * Math.cos(cycle * 2), -0.035 * Math.cos(cycle * 2 - stance * Math.PI * 2), run)
+
+    const hips = this.bones.get('hips')!
+    hips.position.set(Math.sin(cycle) * 0.014 * walk, walk * (bounce - lerp(0.045, 0.07, run)) - 0.006, 0)
+    const pelvis = euler(0.05 * run, -0.1 * Math.cos(cycle) * walk, 0)
+    hips.quaternion.copy(pelvis)
+    for (const [side, sign] of SIDES) this.poseLeg(side, sign, pelvis, { run, walk, stance })
+
+    const lean = lerp(0.03 * walk, 0.2, run) - 0.07 * this.hold
+    const twist = Math.cos(cycle) * walk * lerp(0.09, 0.2, run) * (1 - this.hold * 0.8)
+    const spine = this.turn('spine', pelvis, euler(lean * 0.6, twist * 0.3))
+    const chest = this.turn('chest', spine, euler(lean + breath * 0.012, twist))
+    const neck = this.turn('neck', chest, euler(lean * 0.5, twist * 0.4))
+    this.turn('head', neck, euler(0.02 - breath * 0.008, Math.sin(this.time * 0.4) * 0.12 * (1 - walk)))
+    for (const [side, sign] of SIDES) this.poseArm(side, sign, chest, { run, walk, breath })
+  }
+
+  private poseLeg(side: string, sign: number, pelvis: THREE.Quaternion, { run, walk, stance }: { run: number; walk: number; stance: number }) {
+    const part = THREE.MathUtils.euclideanModulo(this.stride + (sign > 0 ? 0 : 0.5), 1)
+    const step = footStep(part, stance, this.strideLength(), run)
+    const pitch = step.pitch * walk
+    // bàn chân lăn quanh gót hoặc ức đang chạm đất nên không trượt
+    const pivot = pitch > 0 ? BALL : HEEL
+    const ankle = new THREE.Vector3(
+      sign * lerp(0.105, lerp(0.075, 0.05, run), walk),
+      step.lift * walk + ANKLE * Math.cos(pitch) + pivot * Math.sin(pitch) - HIP_HEIGHT,
+      lerp(sign * 0.035, step.z + pivot * (1 - Math.cos(pitch)) + ANKLE * Math.sin(pitch), walk),
+    )
+    const hip = new THREE.Vector3(sign * 0.11, 0, 0).applyQuaternion(pelvis).add(this.bones.get('hips')!.position)
+    const along = ankle.sub(hip)
+    const reach = Math.min(along.length(), THIGH + SHIN - 0.002)
+    along.normalize()
+    const ahead = (THIGH ** 2 - SHIN ** 2 + reach ** 2) / (2 * reach)
+    const bend = Math.sqrt(Math.max(0, THIGH ** 2 - ahead ** 2))
+    const forward = new THREE.Vector3(sign * 0.1, 0, 1)
+    forward.addScaledVector(along, -forward.dot(along)).normalize()
+    const knee = along.clone().multiplyScalar(ahead).addScaledVector(forward, bend)
+    const thigh = this.aim('thigh', side, sign, pelvis, knee.clone().normalize())
+    const shin = this.aim('shin', side, sign, thigh, along.multiplyScalar(reach).sub(knee).normalize())
+    this.turn(`foot_${side}`, shin, euler(pitch, sign * lerp(0.16, 0.05, walk)))
+  }
+
+  private poseArm(side: string, sign: number, chest: THREE.Quaternion, { run, walk, breath }: { run: number; walk: number; breath: number }) {
+    const back = Math.cos(this.stride * Math.PI * 2) * sign * walk
+    const swing = 0.02 - back * lerp(0.34, 0.6, run) - 0.12 * run
+    const elbow = lerp(0.16 + 0.14 * walk - back * 0.12 * walk, 1.5 - back * 0.25, run)
+    const hang = (angle: number, out: number) => new THREE.Vector3(out * sign, -Math.cos(angle), Math.sin(angle))
+    const pick = (free: THREE.Vector3, held: number[]) => free.lerp(unit(held, sign), this.hold).normalize().applyQuaternion(chest)
+    const upper = pick(hang(swing, 0.17 + breath * 0.006), [0.2, -0.95, 0.02])
+    const lower = pick(hang(swing + elbow, lerp(0.02, -0.2, run)), [-0.02, -0.42, 0.9])
+    const along = pick(hang(swing + elbow + 0.08, lerp(0, -0.2, run)), [-0.12, -0.2, 0.95])
+    const palm = pick(new THREE.Vector3(-sign, 0, -0.25), [-0.75, 0.65, 0])
+    const upperarm = this.aim('upperarm', side, sign, chest, upper)
+    const rest = handFrame(unit(REST.hand, sign), unit(REST.palm, sign))
+    const hand = new THREE.Quaternion().setFromRotationMatrix(handFrame(along, palm).multiply(rest.invert()))
+    // cẳng tay xoay theo bàn tay một nửa cho cổ tay khỏi vặn
+    const straight = new THREE.Quaternion().setFromUnitVectors(unit(REST.forearm, sign), lower)
+    const half = straight.clone().slerp(hand, 0.5)
+    const fix = new THREE.Quaternion().setFromUnitVectors(unit(REST.forearm, sign).applyQuaternion(half), lower)
+    const forearm = this.turn(`forearm_${side}`, upperarm, fix.multiply(half))
+    this.turn(`hand_${side}`, forearm, hand)
   }
 }
-
-const ARM_DROP = -0.75 // model đứng dang tay, hạ xuống sát hông

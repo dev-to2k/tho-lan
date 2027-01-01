@@ -95,3 +95,13 @@ export type GameEvent =
   | { type: 'blackout' }
   | { type: 'sold'; amount: number }
   | { type: 'upgraded'; id: UpgradeId }
+  | { type: 'step'; ground: 'wood' | 'sand' | 'wade'; isRunning: boolean }
+  | { type: 'jobTaken' }
+  | { type: 'jobResult'; isDone: boolean; hasBonus: boolean }
+  | { type: 'scaleTurn'; species: SpeciesId; seconds: number }
+  | { type: 'scaleStop' }
+  | { type: 'sleep' }
+  | { type: 'newDay' }
+  | { type: 'openingScale' }
+  | { type: 'titleShown' }
+  | { type: 'boatRepaired'; part: 1 | 2 | 3 }
