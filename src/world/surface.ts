@@ -60,8 +60,12 @@ vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
 }`
 
 export function createSurface() {
+  const { quality } = getState()
+  // chỉ máy khỏe mới lọc kỹ gợn sóng nhìn xiên, 2 và 8 nhìn gần như nhau
+  const waves = waterUniforms.uWavesN.value
+  if (waves && quality !== 'high') waves.anisotropy = 2
   // lưới đều khoảng 0,6 m quanh người chơi rồi thưa dần ra xa
-  const segments = getState().quality === 'low' ? 64 : 96
+  const segments = quality === 'low' ? 64 : 96
   const spread = (u: number) => Math.sign(u) * Math.pow(Math.abs(u), 8) * 1400 + u * 30
   const geometry = new THREE.PlaneGeometry(2, 2, segments, segments).rotateX(-Math.PI / 2)
   const position = geometry.attributes.position
@@ -101,7 +105,8 @@ export function createSurface() {
       vec3 mirrorColor(vec3 r) {
         float path = bedDepth(vW.z) / max(-r.y, 0.03);
         vec2 hit = vW.xz + r.xz * path;
-        float patches = texture2D(uWavesN, hit / 37.0, 2.0).x;
+        // hit nhảy mạnh giữa hai điểm ảnh cạnh nhau: để GPU tự chọn mức mờ thì phải đọc rất nhiều mẫu
+        float patches = textureLod(uWavesN, hit / 37.0, 4.0).x;
         vec3 bed = vec3(0.62, 0.56, 0.42) * sunAtDepth(bedDepth(vW.z)) * smoothstep(0.3, 0.62, patches);
         return bed * exp(-uExt * path) + scatter(-0.01, r, path);
       }
@@ -173,7 +178,6 @@ export function createBackdrop() {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
     uniforms: waterUniforms,
     vertexShader: /* glsl */ `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */ `
@@ -182,6 +186,8 @@ export function createBackdrop() {
       ${SKY_GLSL}
       void main(){
         vec3 d = normalize(vD);
+        // từ dưới ngước lên thì mặt nước luôn che kín, khỏi tô
+        if (uCamY < 0.0 && d.y > 0.03) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         // đứng trên nhìn xuống: nền là màu nước, không phải nửa dưới của ảnh trời
         bool water = uCamY < 0.0 || d.y < -0.01;
         gl_FragColor = vec4(water ? scatter(uCamY, d, d.y > 0.01 ? -min(uCamY, 0.0) / d.y : 200.0) : skyAt(d, 0.0), 1.0);
@@ -189,6 +195,6 @@ export function createBackdrop() {
   })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), material)
   mesh.frustumCulled = false
-  mesh.renderOrder = -10
+  mesh.renderOrder = 10 // vẽ sau mọi vật đặc, chỉ tô chỗ còn trống
   return mesh
 }
