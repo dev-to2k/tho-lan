@@ -524,9 +524,9 @@ def paint(nguoi):
     own, along, high = (fill(k, solid) for k in (own, along, high))
     y = SIZE - 1 - np.arange(SIZE)[:, None] * np.ones((1, SIZE))
     brow = y >= O['may'][0][2]
-    c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
+    c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), .12 + .58 * ss(.10, 1, along) * (.6 + .8 * own))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
-    c = c * ((.62 + .80 * own) * (.55 + .50 * high) * (1 - .30 * ss(.16, 0, along)) * (1 + toc.get('sang', .45) * np.exp(-((along - .40) / .13) ** 2)))[..., None]       # dải sáng ngang giữa lọn
+    c = c * ((.50 + .72 * own) * (.60 + .42 * high) * (1 - .12 * ss(.16, 0, along)) * (1 + toc.get('sang', .32) * np.exp(-((along - .40) / .13) ** 2)))[..., None]       # dải sáng ngang giữa lọn
     may = lin(nguoi['mau'].get('long_may', toc['mau'])) * (1.5 + .9 * own)[..., None] * (.8 + .2 * high)[..., None]
     c = np.where(brow[..., None], may, c)                                # sợi mày sát màu nền sơn trên da: nhìn xa tan vào nền, không thành chấm đen
     nm = fill(nm, solid) * 2 - 1

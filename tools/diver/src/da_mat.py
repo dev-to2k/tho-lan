@@ -163,6 +163,6 @@ def face(p, skin, r, h, at, fine, nguoi):
     ink = lin(nguoi['toc']['mau']) * 1.15
     sift = ss(.95, .15, s) * .5 + .5 * ss(.75, .25, dots)
     c = mix(c, ink[None] * (.8 + .5 * s)[:, None], ss(-.055, .065, over + .035 * (sift - .5)) * (.72 + .25 * ss(.06, .16, over)) * (1 - back))      # chân tóc trán nhạt dần trong 1 cm, nằm dưới thẻ tóc
-    c = mix(c, lin(nguoi['toc']['mau']) * .7 * (.5 + 1.1 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8) * ss(.05, .14, over))
+    c = mix(c, mix(lin(nguoi['toc']['mau']), lin(nguoi['toc'].get('mau_ngon', nguoi['toc']['mau'])), .22) * (.45 + .75 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8) * ss(.05, .14, over))
     dry = np.maximum(hair * .8, top)
     return c, lerp(rough, .62, dry), lerp(hh, (dots - .5) * .5 * hair + s * 1.6 * top, dry)
