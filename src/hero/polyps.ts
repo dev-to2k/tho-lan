@@ -17,8 +17,8 @@ float polyp(vec3 p) {
 }
 `
 
-/** height: chiều cao model gốc, mét; tip: đầu nhánh sáng hơn gốc bao nhiêu */
-export function growPolyps(material: THREE.Material, height: number, tip: number) {
+/** height: chiều cao model gốc, mét; tip: đầu nhánh sáng hơn gốc bao nhiêu; buds: có vẽ từng nụ khi nhìn gần không */
+export function growPolyps(material: THREE.Material, height: number, tip: number, buds: boolean) {
   const { onBeforeCompile, customProgramCacheKey } = material
   material.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer)
@@ -28,7 +28,7 @@ export function growPolyps(material: THREE.Material, height: number, tip: number
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${POLYP_GLSL}\nvoid main() {`).replace(
       '#include <lights_physical_fragment>',
       /* glsl */ `diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.5, vTip)) + ${tip.toFixed(2)} * vTip * vTip * vTip;
-      float plNear = 1.0 - smoothstep(1.2, 2.8, distance(vWPos, cameraPosition));
+      float plNear = ${buds ? '1.0 - smoothstep(1.2, 2.8, distance(vWPos, cameraPosition))' : '0.0'};
       if (plNear > 0.0) {
         float bud = polyp(vWPos * 95.0);
         diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * bud, plNear);
@@ -38,5 +38,5 @@ export function growPolyps(material: THREE.Material, height: number, tip: number
       #include <lights_physical_fragment>`,
     )
   }
-  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-polyp${height.toFixed(3)}-${tip}`
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-polyp${height.toFixed(3)}-${tip}-${buds}`
 }

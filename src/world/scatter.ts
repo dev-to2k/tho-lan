@@ -19,8 +19,6 @@ export interface DenSpot {
 // Bảng nhuộm của phòng đồ họa (01-thong-so-ky-thuat.md): texture san hô trung tính, mỗi bụi một màu
 const HARD_CORAL = ['#c9a06a', '#a98a5c', '#9c8fb0', '#b7ad72', '#c98f7c', '#8fa08a']
 
-const DENSITY: Record<Quality, number> = { low: 0.6, medium: 0.85, high: 1 }
-
 const UP = new THREE.Vector3(0, 1, 0)
 const normal = new THREE.Vector3()
 const spin = new THREE.Quaternion()
@@ -47,8 +45,6 @@ export interface Detail {
   shadow?: boolean
   /** bóng vẽ bằng bản xa nhất: vật có cả trăm cây thì bóng nhòe lẫn vào nhau, không cần dáng kỹ */
   lightShadow?: boolean
-  /** màu nhuộm khi buildCells có truyền tint */
-  palette?: THREE.Color[]
 }
 
 const DETAIL: Record<Quality, Detail> = {
@@ -146,13 +142,13 @@ const groupOf = (levels: THREE.InstancedMesh[][]) => {
   return group
 }
 
-/** Bản xa lấy theo tên `<name>_lod1`, `<name>_lod2` nếu có trong root */
+/** Bản xa lấy theo tên `<name>_lod1`, `<name>_lod2` nếu có trong root. colors: màu nhuộm riêng của từng cây, cùng thứ tự với matrices */
 export function buildCells(
   root: THREE.Object3D,
   name: string,
   matrices: THREE.Matrix4[],
   prepare: Prepare,
-  tint?: Random,
+  colors?: THREE.Color[],
   detail: Detail = DETAIL.medium,
 ): Cell[] {
   const node = root.getObjectByName(name)
@@ -166,7 +162,7 @@ export function buildCells(
     mesh.geometry.computeBoundingBox()
     box.union(mesh.geometry.boundingBox!)
   })
-  const items = matrices.map((matrix) => createItem(matrix, box, tint && pickTint(tint, detail.palette ?? paletteOf(HARD_CORAL))))
+  const items = matrices.map((matrix, i) => createItem(matrix, box, colors?.[i]))
   const far = levels.slice(1)
   return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail }]
 }
@@ -567,6 +563,7 @@ const MAIN_KINDS = [0, 0, 0, 1, 2, 4, 5, 6]
 
 interface Coral {
   kind: number
+  color: THREE.Color
   matrix: THREE.Matrix4
 }
 
@@ -606,7 +603,7 @@ function coralCluster(
   { x, z, count, main = MAIN_KINDS[Math.floor(random() * MAIN_KINDS.length)] }: ClusterSpot,
   accept: (x: number, z: number) => boolean,
 ) {
-  const corals: Coral[] = []
+  const corals: Omit<Coral, 'color'>[] = []
   for (let i = 0; i < count; i++) {
     const kind = random() < 0.65 ? main : Math.floor(random() * CORALS.length)
     const angle = random() * 6.28
@@ -636,7 +633,9 @@ function placeCorals(site: Site, random: Random, boulders: Boulder[], topOf: (x:
   })
   const meadow = pickSpots(site, random, { count: 42, halfWidth: 30, from: -8, to: 58, accept: (_x, _z, mask) => mask > 0.2 })
   const loose = meadow.flatMap(([x, z]) => coralCluster(random, topOf, { x, z, count: 4 + Math.floor(random() * 8) }, accept))
-  return [...heroes, ...onRocks, ...loose]
+  // màu bốc bằng dãy số riêng ngay lúc trồng, nên mọi mức đồ họa ra cùng một rạn
+  const dye = seeded(43)
+  return [...heroes, ...onRocks, ...loose].map((coral): Coral => ({ ...coral, color: pickTint(dye, CORALS[coral.kind].palette) }))
 }
 
 /** Khóm cỏ biển: nhiều lá mảnh, gốc tối ngọn sáng, pháp tuyến hướng lên để ăn nắng */
@@ -683,8 +682,6 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   )
 }
 
-const thin = <T,>(list: T[], keep: number, random: Random) => list.filter(() => random() < keep)
-
 async function loadCorals(far: THREE.Object3D | undefined) {
   const roots = await Promise.all(CORALS.map(({ name }) => loadCoral(name)))
   // model mới đã có sẵn bản rất xa của nó
@@ -714,19 +711,17 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
-  // màu bốc trước khi bớt cây, để mọi máy thấy cùng một rạn; máy yếu chỉ bớt cây nhỏ
+  // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cây nhỏ ở xa sớm hơn, vì `reach` tính theo cỡ cây
   const planted = placeCorals(site, random, boulders, topOf, dens)
-    .map((coral) => ({ ...coral, color: pickTint(random, CORALS[coral.kind].palette), chance: random() }))
-    .filter(({ kind, matrix, chance }) => chance < DENSITY[quality] || matrix.getMaxScaleOnAxis() > CORALS[kind].scale * 0.85)
   CORALS.forEach(({ name, soft, reach = detail.reach }, kind) => {
     const root = corals[kind]
     if (!root) return
-    const colonies = planted.filter((coral) => coral.kind === kind)
-    const grown = buildCells(root, name, colonies.map(({ matrix }) => matrix), soft ? swaying(0.08, '_sway', name) : solid, undefined, { ...detail, reach, lightShadow: true })
-    grown.forEach(({ items }) => items.forEach((item, i) => (item.color = colonies[i].color)))
-    cells.push(...grown)
+    const same = planted.filter((coral) => coral.kind === kind)
+    const matrices = same.map((coral) => coral.matrix)
+    const colors = same.map((coral) => coral.color)
+    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, reach, lightShadow: true }))
   })
-  const grass = thin(placeGrass(site, random, dens), DENSITY[quality], seeded(43))
+  const grass = placeGrass(site, random, dens)
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 

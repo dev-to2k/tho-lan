@@ -23,25 +23,25 @@ interface Stone {
 const STONES: Stone[] = [
   { kind: 'hang', at: [0, -0.02, 0], turn: [0, Math.PI, 0], scale: [1, 1, 1] },
   // tầng trên lùi dần ra sau
-  { kind: 'tang_a', at: [0.85, 0.72, 1.35], turn: [0.1, 0.7, 0.1], scale: [1.18, 0.95, 0.96] },
-  { kind: 'tang_a', at: [-0.95, 0.7, 1.5], turn: [0.1, 2.2, -0.12], scale: [1.33, 1.10, 1.02] },
-  { kind: 'tang_a', at: [0.05, 0.95, 2.1], turn: [0, 1.1, 0], scale: [0.92, 1.00, 1.20] },
+  { kind: 'tang_a', at: [0.85, 0.72, 1.35], turn: [0.1, 0.7, 0.1], scale: [1.01, 0.95, 0.73] },
+  { kind: 'tang_a', at: [-0.95, 0.7, 1.5], turn: [0.1, 2.2, -0.12], scale: [1.14, 1.10, 0.78] },
+  { kind: 'tang_a', at: [0.05, 0.95, 2.1], turn: [0, 1.1, 0], scale: [0.79, 1.00, 0.91] },
   // hai cánh thoải xuống cát
-  { kind: 'tang_a', at: [1.95, -0.25, 0.75], turn: [0, 2.7, 0.08], scale: [1.26, 1.30, 1.08] },
-  { kind: 'tang_a', at: [-2.0, -0.25, 0.8], turn: [0, 0.5, -0.1], scale: [1.33, 1.40, 1.08] },
-  { kind: 'tang_a', at: [1.55, -0.12, -0.3], turn: [0, 5.2, 0.05], scale: [0.63, 0.55, 0.51] },
-  { kind: 'tang_a', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.59, 0.50, 0.51] },
-  { kind: 'tang_a', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [1.11, 1.20, 0.96] },
-  { kind: 'tang_a', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.18, 1.25, 0.90] },
-  { kind: 'tang_a', at: [3.1, -0.1, 1.3], turn: [0, 0.4, 0], scale: [0.62, 1.3, 1.15] },
-  { kind: 'tang_a', at: [-3.1, -0.25, 1.6], turn: [0, 3.4, 0], scale: [0.95, 1.7, 1.12] },
+  { kind: 'tang_a', at: [1.95, -0.25, 0.75], turn: [0, 2.7, 0.08], scale: [1.08, 1.30, 0.82] },
+  { kind: 'tang_a', at: [-2.0, -0.25, 0.8], turn: [0, 0.5, -0.1], scale: [1.14, 1.40, 0.82] },
+  { kind: 'tang_a', at: [1.55, -0.12, -0.3], turn: [0, 5.2, 0.05], scale: [0.54, 0.55, 0.39] },
+  { kind: 'tang_a', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.51, 0.50, 0.39] },
+  { kind: 'tang_a', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [0.95, 1.20, 0.73] },
+  { kind: 'tang_a', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.01, 1.25, 0.68] },
+  { kind: 'tang_a', at: [3.1, -0.1, 1.3], turn: [0, 0.4, 0], scale: [0.53, 1.30, 0.87] },
+  { kind: 'tang_a', at: [-3.1, -0.25, 1.6], turn: [0, 3.4, 0], scale: [0.82, 1.70, 0.85] },
   // tiền cảnh hai bên, đóng khung cho cửa hang
-  { kind: 'tang_a', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.70, 0.75, 0.57] },
-  { kind: 'tang_a', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.52, 0.50, 0.45] },
+  { kind: 'tang_a', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.60, 0.75, 0.43] },
+  { kind: 'tang_a', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.45, 0.50, 0.34] },
   // vách sau lưng
-  { kind: 'tang_a', at: [1.7, -0.3, 2.7], turn: [0, 3.35, 0], scale: [1.9, 1.75, 1.5] },
-  { kind: 'tang_a', at: [-1.9, -0.3, 2.9], turn: [0, 2.85, 0], scale: [1.9, 1.85, 1.5] },
-  { kind: 'tang_a', at: [-0.1, -0.35, 3.0], turn: [0, 0.9, 0], scale: [1.3, 1.5, 1.2] },
+  { kind: 'tang_a', at: [1.7, -0.3, 2.7], turn: [0, 3.35, 0], scale: [1.63, 1.75, 1.14] },
+  { kind: 'tang_a', at: [-1.9, -0.3, 2.9], turn: [0, 2.85, 0], scale: [1.63, 1.85, 1.14] },
+  { kind: 'tang_a', at: [-0.1, -0.35, 3.0], turn: [0, 0.9, 0], scale: [1.12, 1.50, 0.91] },
 ]
 
 /** x, z, cỡ, góc: mảng vụn san hô che đường đá cắt cát */
@@ -50,9 +50,9 @@ const HEAPS: [number, number, number, number][] = [
   [-2.1, -0.75, 1.3, 1.5], [2.7, -0.75, 1.3, 0.4], [1.75, -1.9, 1.1, 1.2], [-1.45, -1.55, 0.9, 2.2], [-2.8, -0.5, 1.3, 2.9],
 ]
 
-const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral'] as const
+const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral', 'anemone'] as const
 type Kind = (typeof KINDS)[number]
-const SOFT: Kind[] = ['sea_fan', 'tube_sponge', 'soft_coral']
+const SOFT: Kind[] = ['sea_fan', 'tube_sponge', 'soft_coral', 'anemone']
 
 /** Khóm san hô cùng loài mọc sát nhau, đủ lớn để phá viền đá */
 interface Thicket {
@@ -81,20 +81,21 @@ const THICKETS: Thicket[] = [
   { kind: 'staghorn', at: [-2.2, 1.2, 1.9], reach: 1.0, count: 36, spacing: 0.19, size: [0.5, 1.0], follow: 0.35, tints: OLIVES },
   // lưng khối, chỗ người chơi bơi vòng ra sau
   { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
-  { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 16, spacing: 0.24, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
-  { kind: 'plate_coral', at: [-2.25, 0.65, 0.2], reach: 0.65, count: 15, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
-  { kind: 'plate_coral', at: [3.1, 0.95, 0], reach: 0.7, count: 13, spacing: 0.22, size: [0.45, 0.8], follow: 0.2, tints: OLIVES },
+  { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 7, spacing: 0.4, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
+  { kind: 'plate_coral', at: [-2.25, 0.65, 0.2], reach: 0.7, count: 6, spacing: 0.34, size: [0.45, 0.9], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
+  { kind: 'plate_coral', at: [3.1, 0.95, 0], reach: 0.8, count: 6, spacing: 0.36, size: [0.45, 0.85], follow: 0.2, tints: OLIVES },
   { kind: 'table_coral', at: [0.95, 1.6, 1.4], reach: 0.9, count: 4, spacing: 0.6, size: [0.8, 1.3], follow: 0.12, tints: ['#b0a078'] },
   { kind: 'table_coral', at: [-2.6, 1.3, 1.5], reach: 1.0, count: 4, spacing: 0.6, size: [0.8, 1.35], follow: 0.12, tints: ['#a8946c'] },
   { kind: 'soft_coral', at: [-1.15, 0.5, -0.1], reach: 0.42, count: 18, spacing: 0.1, size: [0.35, 0.65], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
   { kind: 'soft_coral', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
-  { kind: 'sea_fan', at: [0.75, 1.25, 0.75], reach: 0.55, count: 7, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#d8452c', '#c43c2c'] },
+  { kind: 'sea_fan', at: [0.75, 1.25, 0.75], reach: 0.55, count: 7, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#b3483a', '#9c4238'] },
   { kind: 'tube_sponge', at: [-0.95, 0.75, -0.1], reach: 0.45, count: 7, spacing: 0.14, size: [0.3, 0.6], follow: 0.5, tints: ['#b06aa8'] },
+  { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
   { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: OLIVES },
   { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: BROWNS },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
-const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04 }
+const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, anemone: 0.06 }
 /** đầu nhánh, mép phiến sáng hơn gốc */
 const TIPS: Partial<Record<Kind, number>> = { staghorn: 0.9, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
 
@@ -126,12 +127,12 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2, middle: 7, reach: 60 },
+  low: { near: 1.3, middle: 4, reach: 50 },
   medium: { near: 2.5, middle: 7, reach: 60 },
   high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41, 89]
-const TURF: Record<Quality, number> = { low: 2000, medium: 4000, high: 5000 }
+const TURF: Record<Quality, number> = { low: 1200, medium: 4000, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -324,7 +325,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 2.5, middle: 9, reach: 90 }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: quality === 'low' ? 3 : 2.5, middle: 9, reach: 90 }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -350,22 +351,20 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
       }),
     )
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, random, { ...detail, lightShadow: true })
-    // mỗi khóm một màu, không để buildCells bốc màu ngẫu nhiên
-    coral.forEach(({ items }) => items.forEach((item, k) => (item.color = colonies[k].color)))
-    if (quality !== 'low') materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0))
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, lightShadow: true })
+    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
     cells.push(...coral)
   })
   CRUSTS.forEach(({ kind }, i) => {
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? random : undefined, { palette: MAT_TINTS, near: 5, middle: 14, reach: 130, shadow: false }))
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 3 : 5, middle: quality === 'low' ? 8 : 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
+  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: quality === 'low' ? 8 : 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
   cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 

@@ -494,13 +494,13 @@ def main():
     for name in MATS:
         made.append(build(f'{name}_lod2', moss_mat(split(read(bpy.data.objects[f'{name}_LOD0']))), False))
     for name, maker in CORALS.items():
+        # mấy loài này đã có bản xa riêng trong model mới
+        if name in ('staghorn', 'plate_coral', 'sea_fan'):
+            continue
         load(f'env/coral/{name}.glb')
         # bản gần có đủ cành và ống nguyên vẹn, quạt biển thì bản lod1 mới có tấm ảnh liền
         source = bpy.data.objects[f'{name}_lod1' if name == 'sea_fan' else name]
         made.append(build(f'{name}_lod3', maker(split(read(source))), '_SWAY' in source.data.attributes))
-    made.append(build('staghorn_lod2', staghorn_middle(split(read(bpy.data.objects['staghorn']))), False))
-    load('hero/san-ho-ban.glb')
-    made.append(build('table_coral_lod2', table_coral(split(read(bpy.data.objects['san_ho_ban_LOD0']))), False))
     load('hero/tang-ran.glb')
     made.append(build('tang_a_lod3', pebble(split(read(bpy.data.objects['tang_a_LOD0']))), False))
     bpy.ops.object.select_all(action='DESELECT')

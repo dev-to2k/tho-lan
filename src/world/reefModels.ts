@@ -4,16 +4,21 @@ import { loadModel } from '../engine/assets'
 /** Loài san hô đã có model mới do đội mô hình dựng: file và tên node. Chưa có thì lấy env/coral/<loài>.glb */
 const REMADE_CORALS: Record<string, [string, string] | undefined> = {
   brain_coral: ['hero/san-ho-nao.glb', 'san-ho-nao'],
-  table_coral: ['hero/san-ho-ban.glb', 'san_ho_ban'],
+  table_coral: ['hero/san-ho-ban-2.glb', 'san-ho-ban'],
+  plate_coral: ['hero/san-ho-phien.glb', 'san-ho-phien'],
+  sea_fan: ['hero/quat-bien.glb', 'sea_fan'],
+  anemone: ['hero/hai-quy-san.glb', 'hai-quy-san'],
 }
 
 /** Cuội và đá vụn: cùng đá tảng thu nhỏ, lại gần thì 250 tam giác, xa thì 36. Gọi trước khi bỏ bớt mức của stones */
 export function createPebbles(stones: THREE.Object3D, lighter: THREE.Object3D) {
   const near = stones.getObjectByName('tang_a_lod2') as THREE.Mesh
   const far = lighter.getObjectByName('tang_a_lod3') as THREE.Mesh
+  // bản xa nhất lấy vân từ ảnh của bản gần nhất
+  const wide = (stones.getObjectByName('tang_a') as THREE.Mesh).material
   const root = new THREE.Group()
   ;[near, far].forEach(({ geometry }, level) => {
-    const mesh = new THREE.Mesh(geometry, near.material)
+    const mesh = new THREE.Mesh(geometry, level === 0 ? near.material : wide)
     mesh.name = level === 0 ? 'cuoi' : 'cuoi_lod1'
     root.add(mesh)
   })
