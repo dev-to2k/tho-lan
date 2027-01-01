@@ -14,9 +14,13 @@ interface PostPreset {
 const PRESETS: Record<Quality, PostPreset> = {
   low: { pixelRatio: 1, samples: 0, raySteps: 8, rayScale: 0.25 },
   medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33 },
-  high: { pixelRatio: 2, samples: 4, raySteps: 28, rayScale: 0.5 },
+  high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5 },
 }
 const BLOOM_LEVELS = 5
+const LAMP_GAIN = 0.55
+/** chỗ cầm đèn so với mắt, khớp với đèn rọi trong game.ts */
+const LAMP_OFFSET = new THREE.Vector3(0.18, 0.12, 0)
+const LAMP_AIM = new THREE.Vector3(-0.18, -0.12, -6).normalize()
 
 function pass(fragmentShader: string, uniforms: Record<string, THREE.IUniform>, defines = {}) {
   const material = new THREE.ShaderMaterial({
@@ -57,62 +61,94 @@ export class PostPipeline {
       uniform sampler2D tDepth;
       uniform mat4 uInvViewProj;
       uniform vec3 uCam;
+      uniform vec3 uForward;
+      uniform vec3 uLampPos;
       uniform vec3 uLampDir;
       uniform float uLamp;
       ${WATER_GLSL}
-      // tia nắng: cùng hoa văn caustics nhưng phóng to và trôi chậm
-      float shaftAt(vec3 p){
-        float depth = max(-p.y, 0.0);
-        vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 17.0;
-        float f = mod(uTime * 2.2, 32.0); float a = floor(f);
-        float s0 = texture(uCaustics, vec3(uv, a), 1.5).g;
-        float s1 = texture(uCaustics, vec3(uv, mod(a + 1.0, 32.0)), 1.5).g;
-        float s = mix(s0, s1, f - a);
-        return smoothstep(0.36, 0.62, s) * (0.35 + 0.65 * exp(-depth * 0.06));
+      // Nắng bị mặt sóng chụm lại: hai lớp trôi ngược nhau, lấy min nên thành vệt mảnh, đổi dáng chậm.
+      // Chiếu dọc uSunW nên mọi vệt song song với nắng, nhìn lên thì tự chụm về mặt trời.
+      float focusAt(vec3 p){
+        vec2 q = (p.xz - uSunW.xz / uSunW.y * p.y) / 6.0;
+        float a = textureLod(uCaustics, vec3(q + vec2(0.0042, 0.0026) * uTime, 0.0), 3.0).g;
+        float b = textureLod(uCaustics, vec3(mat2(0.64, -0.48, 0.48, 0.64) * q - vec2(0.0034, 0.0048) * uTime, 13.0), 3.0).g;
+        float m = min(a, b);
+        return m * m * 6.0;
       }
-      // ma trận Bayer 4x4, lúc ghép lấy trung bình đúng 4x4 điểm nên hết hoa văn
-      float bayer(vec2 p){
-        vec2 a = mod(floor(p), 2.0), b = mod(floor(p * 0.5), 2.0);
-        float lo = mod(2.0 * a.x + 3.0 * a.y, 4.0), hi = mod(2.0 * b.x + 3.0 * b.y, 4.0);
-        return (4.0 * lo + hi + 0.5) / 16.0;
+      // Độ lệch sáng so với trung bình: nền tán xạ đã có trong vật liệu, tia chỉ làm sáng tối quanh nó.
+      // Mẫu nằm trên các ống trụ quanh trục nắng đi qua mắt: vệt chạy dọc mặt trụ nên luôn liền,
+      // ít mẫu vẫn không đứt khúc và không cần rung ngẫu nhiên.
+      float shafts(vec3 dir, float far){
+        float sum = 0.0, total = 0.0;
+        float away = max(length(cross(dir, uSunW)), 0.02);
+        for (int i = 0; i < STEPS; i++) {
+          float s = (float(i) + 0.5) / float(STEPS);
+          float grow = pow(s, 0.3);
+          float t = 16.0 * s * grow / away;
+          float dt = 20.8 * grow / (float(STEPS) * away);
+          vec3 p = uCam + dir * t;
+          float depth = max(-p.y, 0.0);
+          float w = exp(-uExt.g * t - uKd.g * depth) * dt * clamp((far - t) / dt + 0.5, 0.0, 1.0);
+          // vệt sát mặt thì bỏ, nếu không sẽ thành mảng mờ to
+          float keep = smoothstep(1.0, 6.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
+          sum += w * keep * (focusAt(p) - 0.774);
+          total += w;
+        }
+        return sum / (total + 0.05);
+      }
+      // Luồng đèn: lấy mẫu đều theo góc nhìn từ đèn nên 1/r² tự triệt tiêu, chỉ quét đúng đoạn nằm trong nón
+      vec3 lampBeam(vec3 dir, float far){
+        vec3 o = uCam - uLampPos;
+        float b = dot(o, dir);
+        vec3 side = o - b * dir;
+        float h = max(length(side), 0.02);
+        float x = dot(side / h, uLampDir), y = dot(dir, uLampDir);
+        float R = length(vec2(x, y));
+        const float EDGE = 0.88;
+        if (R <= EDGE) return vec3(0.0);
+        float mid = atan(y, x), half_ = acos(EDGE / R);
+        float lo = max(mid - half_, atan(b, h)), hi = min(mid + half_, atan(b + far, h));
+        if (hi <= lo) return vec3(0.0);
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 6; i++) {
+          float a = mix(lo, hi, (float(i) + 0.5) / 6.0);
+          float cone = smoothstep(EDGE, 1.0, R * cos(a - mid));
+          float t = h * tan(a) - b, d = h / cos(a);
+          sum += cone * cone * smoothstep(0.0, 0.5, t) * exp(-uExt * (t + d));
+        }
+        return sum * (hi - lo) / (6.0 * h) * uExt * uWaterCol * vec3(0.7, 1.0, 0.85) * uLamp;
       }
       void main(){
         float z = texture2D(tDepth, vUv).r;
         vec4 h = uInvViewProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
-        vec3 end = h.xyz / h.w;
-        vec3 dir = normalize(end - uCam);
-        float far = min(distance(end, uCam), 26.0);
+        vec3 ray = h.xyz / h.w - uCam;
+        float far = length(ray);
+        vec3 dir = ray / far;
+        float viewZ = dot(ray, uForward);
+        far = min(far, 60.0);
         // dừng ở mặt nước
         if (dir.y > 0.0) far = min(far, max(-uCam.y, 0.0) / dir.y);
-        vec3 sum = vec3(0.0);
+        vec3 c = vec3(0.0);
         if (uCam.y < 0.0) {
-          float jitter = bayer(gl_FragCoord.xy);
-          float prev = 0.0;
-          for (int i = 0; i < STEPS; i++) {
-            float s = (float(i) + jitter) / float(STEPS);
-            float t = far * s * s;
-            float dt = t - prev; prev = t;
-            vec3 p = uCam + dir * t;
-            float shaft = shaftAt(p);
-            vec3 T = exp(-uExt * t) * exp(-uKd * max(-p.y, 0.0));
-            sum += T * shaft * dt * uCausticGain;
-            float cone = smoothstep(0.90, 0.985, dot(dir, uLampDir)) * uLamp;
-            sum += exp(-uExt * t * 2.0) * cone * dt / (1.0 + t * t * 0.5) * 0.35;
-          }
-          float mu = max(dot(dir, uSunW), 0.0);
-          sum *= uWaterCol * 0.6 * (0.5 + 3.0 * pow(mu, 3.0));
+          float toSun = smoothstep(-0.7, 0.6, dot(dir, uSunW));
+          float m = shafts(dir, far) * 4.5 * uCausticGain * mix(0.5, 1.0, toSun) * smoothstep(0.0, 0.4, -uCam.y);
+          c = scatter(uCam.y, dir, far) * max(m, -0.6);
+          if (uLamp > 0.0) c += lampBeam(dir, far) * LAMP_GAIN;
         }
-        gl_FragColor = vec4(sum, 1.0);
+        // alpha giữ khoảng cách để lúc phóng to biết chỗ nào là viền vật
+        gl_FragColor = vec4(c, min(viewZ, 60000.0));
       }`,
       {
         ...waterUniforms,
         tDepth: { value: this.scene.depthTexture },
         uInvViewProj: { value: new THREE.Matrix4() },
         uCam: { value: new THREE.Vector3() },
+        uForward: { value: new THREE.Vector3() },
+        uLampPos: { value: new THREE.Vector3() },
         uLampDir: { value: new THREE.Vector3() },
         uLamp: { value: 0 },
       },
-      { STEPS: this.preset.raySteps },
+      { STEPS: this.preset.raySteps, LAMP_GAIN: LAMP_GAIN.toFixed(2) },
     )
     this.downQuad = pass(
       /* glsl */ `
@@ -145,8 +181,23 @@ export class PostPipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
-      uniform vec2 uRayTexel; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
+      uniform sampler2D tDepth; uniform vec2 uRaySize; uniform vec2 uNearFar; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      // Phóng to lớp tia nắng theo độ sâu: điểm nào khác khoảng cách thì bỏ, tia không lem qua viền tay và đá
+      vec3 raysAt(vec2 uv){
+        float z = uNearFar.x * uNearFar.y / (uNearFar.y - texture2D(tDepth, uv).r * (uNearFar.y - uNearFar.x));
+        vec2 p = uv * uRaySize - 0.5; vec2 f = fract(p); ivec2 base = ivec2(floor(p)), top = ivec2(uRaySize) - 1;
+        vec3 sum = vec3(0.0); float total = 0.0;
+        for (int i = 0; i < 4; i++) {
+          ivec2 o = ivec2(i & 1, i >> 1);
+          vec4 s = texelFetch(tRays, clamp(base + o, ivec2(0), top), 0);
+          vec2 e = mix(1.0 - f, f, vec2(o));
+          float gap = abs(s.a - z) / min(s.a, z);
+          float w = (e.x * e.y + 1e-3) / (1e-3 + gap * gap);
+          sum += s.rgb * w; total += w;
+        }
+        return sum / total;
+      }
       // AgX của Troy Sobotka, xấp xỉ đa thức của Benjamin Wrensch
       vec3 agx(vec3 v){
         const mat3 m = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
@@ -166,11 +217,7 @@ export class PostPipeline {
         // giọt nước chảy trên kính khi vừa ngoi lên
         uv += uWetLens * 0.012 * vec2(sin(uv.y * 23.0 + uTime * 2.0), sin(uv.x * 19.0 - uTime * 5.0));
         vec3 c = texture2D(tScene, uv).rgb;
-        vec3 r = vec3(0.0);
-        // 4 mẫu song tuyến phủ kín 4x4 điểm
-        r += texture2D(tRays, uv + vec2(-1.0, -1.0) * uRayTexel).rgb + texture2D(tRays, uv + vec2(1.0, -1.0) * uRayTexel).rgb;
-        r += texture2D(tRays, uv + vec2(-1.0, 1.0) * uRayTexel).rgb + texture2D(tRays, uv + vec2(1.0, 1.0) * uRayTexel).rgb;
-        c += r / 4.0;
+        c = max(c + raysAt(uv), 0.0);
         c += texture2D(tBloom, uv).rgb * 0.055;
         c *= uDim;
         c = agx(c * 1.55 * uExposure);
@@ -183,7 +230,9 @@ export class PostPipeline {
         tScene: { value: this.scene.texture },
         tRays: { value: this.rays.texture },
         tBloom: { value: this.mips[0].texture },
-        uRayTexel: { value: new THREE.Vector2() },
+        tDepth: { value: this.scene.depthTexture },
+        uRaySize: { value: new THREE.Vector2() },
+        uNearFar: { value: new THREE.Vector2() },
         uTime: waterUniforms.uTime,
         uExposure: waterUniforms.uExposure,
         uWetLens: { value: 0 },
@@ -222,7 +271,9 @@ export class PostPipeline {
     const rays = (this.raysQuad.material as THREE.ShaderMaterial).uniforms
     rays.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert()
     camera.getWorldPosition(rays.uCam.value)
-    camera.getWorldDirection(rays.uLampDir.value)
+    camera.getWorldDirection(rays.uForward.value)
+    rays.uLampPos.value.copy(LAMP_OFFSET).applyMatrix4(camera.matrixWorld)
+    rays.uLampDir.value.copy(LAMP_AIM).transformDirection(camera.matrixWorld)
     rays.uLamp.value = lamp
 
     const autoClear = renderer.autoClear
@@ -244,10 +295,9 @@ export class PostPipeline {
       up.uTexel.value.set(1 / this.mips[i].width, 1 / this.mips[i].height)
       this.draw(this.upQuad, this.mips[i - 1])
     }
-    ;(this.finalQuad.material as THREE.ShaderMaterial).uniforms.uRayTexel.value.set(
-      1 / this.rays.width,
-      1 / this.rays.height,
-    )
+    const final = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
+    final.uRaySize.value.set(this.rays.width, this.rays.height)
+    final.uNearFar.value.set(camera.near, camera.far)
     this.draw(this.finalQuad, null)
     renderer.autoClear = autoClear
   }
