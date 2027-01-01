@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { WATER_GLSL, waterUniforms } from '../engine/water'
 import { getState } from '../game/store'
+import { BOAT_POSITION } from './boat'
 
 const SKY_GLSL = /* glsl */ `
 uniform sampler2D uSky;
@@ -59,6 +60,10 @@ vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
   return g;
 }`
 
+/** hướng thuyền, khớp với boat.ts */
+const BOAT_YAW = 3.6
+const turn = (...values: number[]) => values.map((value) => value.toFixed(4)).join(', ')
+
 export function createSurface() {
   const { quality } = getState()
   // chỉ máy khỏe mới lọc kỹ gợn sóng nhìn xiên, 2 và 8 nhìn gần như nhau
@@ -97,6 +102,8 @@ export function createSurface() {
       ${WATER_GLSL}
       ${SKY_GLSL}
       ${WAVES_GLSL}
+      const vec3 BOAT_AT = vec3(${BOAT_POSITION.x.toFixed(2)}, 0.2, ${BOAT_POSITION.z.toFixed(2)});
+      const mat3 BOAT_TURN = mat3(${turn(Math.cos(BOAT_YAW), 0, Math.sin(BOAT_YAW), 0, 1, 0, -Math.sin(BOAT_YAW), 0, Math.cos(BOAT_YAW))});
       // độ sâu đáy ước lượng theo terrain.ts: rạn dốc về +Z, vịnh thì sâu đều
       float bedDepth(float z) {
         return mix(18.0, 3.2 + 5.6 * smoothstep(0.0, 58.0, z), step(0.5, uCausticGain));
@@ -112,12 +119,13 @@ export function createSurface() {
       }
       vec4 fromBelow(vec3 V, float dist) {
         vec3 g = waveSlope(vW.xz, dist, 0.075, 4.3);
-        g.xy *= 1.35;
+        // xa thì gợn thấp dần, không thành vân kéo giãn
+        g.xy *= mix(1.35, 0.6, smoothstep(5.0, 22.0, dist));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         float cosI = max(dot(V, N), 0.0);
         // k < 0 là phản xạ toàn phần; làm mềm quanh 0, càng xa càng mềm, để mép không răng cưa
         float k = 1.0 - 1.777 * (1.0 - cosI * cosI);
-        float soft = 0.015 + dist * 0.004 + g.z;
+        float soft = 0.03 + dist * 0.005 + g.z;
         float cosT = sqrt(0.5 * (k + sqrt(k * k + soft * soft)));
         float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
         vec3 R = normalize(1.333 * (V - cosI * N) + cosT * N);
@@ -130,6 +138,13 @@ export function createSurface() {
         // xuống sâu thì gợn sóng và mây nhòe dần, chỉ còn quầng sáng
         color *= 1.0 - 0.8 * smoothstep(5.0, 15.0, -uCamY);
         return vec4(color * exp(-uExt * dist) + scatter(uCamY, V, dist), 1.0);
+      }
+      // Bóng thuyền soi xuống nước: coi thuyền là một khối bầu dục, tia phản xạ đi sát tâm bao nhiêu thì tối bấy nhiêu
+      float boatMirror(vec3 p, vec3 r) {
+        vec3 size = vec3(1.35, 1.5, 4.3);
+        vec3 o = (BOAT_TURN * (p - BOAT_AT)) / size, d = (BOAT_TURN * r) / size;
+        float t = max(-dot(o, d) / dot(d, d), 0.0);
+        return 0.85 * (1.0 - smoothstep(0.75, 1.1, length(o + d * t)));
       }
       vec4 fromAbove(vec3 V, float dist) {
         vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
@@ -144,7 +159,9 @@ export function createSurface() {
         float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
         vec3 r = reflect(V, N);
         r.y = sqrt(r.y * r.y + 0.004) + sigma;
-        vec3 sky = skyMap(normalize(r), 3.0 + sigma * 12.0);
+        r = normalize(r);
+        float boat = boatMirror(vW, r);
+        vec3 sky = mix(skyMap(r, 3.0 + sigma * 12.0), vec3(0.07, 0.1, 0.09), boat);
         // vệt nắng: xác suất mặt sóng con nghiêng đúng hướng hắt nắng vào mắt
         vec3 h = normalize(uSunA - V);
         vec2 z = h.xz / h.y * mix(1.0, 0.5, smoothstep(4.0, 40.0, dist)) + g.xy; // ở xa nới ra cho có dải lấp lánh
@@ -157,7 +174,8 @@ export function createSurface() {
         float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
         vec3 glow = uWaterCol * (0.06 + 0.5 * max(dot(g.xy, normalize(uSunA.xz)), 0.0));
         vec3 color = sky * fres + sun + (body * deep + glow) * (1.0 - fres);
-        float alpha = mix(fres, 1.0, deep);
+        float alpha = max(mix(fres, 1.0, deep), 0.45 * boat);
+        color *= 1.0 - 0.45 * boat;
         float haze = 1.0 - exp(-dist * 0.009);
         vec3 horizon = skyMap(normalize(vec3(V.x, 0.03, V.z)), 4.0);
         return vec4(mix(color, horizon, haze), alpha);

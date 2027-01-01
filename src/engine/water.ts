@@ -111,7 +111,7 @@ uniform vec3 uSunGain;
 // Chiếu caustics dọc theo tia nắng đã khúc xạ
 vec3 causticAt(vec3 p, float bias) {
   float depth = max(-p.y, 0.0);
-  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 5.0;
+  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 3.9;
   float f = mod(uTime * 8.0, 32.0);
   float a = floor(f);
   float lod = bias + depth * 0.045;
@@ -182,7 +182,9 @@ vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float veil = d * d / (d + 4.0);
   float pop = uCamY < 0.0 ? 0.28 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
   color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
-  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), veil);
+  // sương nước lên sớm hơn phần màu bị nuốt một chút, để khe đá ở xa không đen kịt
+  float haze = d * d / (d + 2.6);
+  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), haze);
 }
 `
 

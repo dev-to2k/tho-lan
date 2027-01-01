@@ -85,7 +85,9 @@ export class PostPipeline {
       float patchAt(vec3 p){
         vec2 q = p.xz - uSunW.xz / uSunW.y * p.y;
         float n = sin(q.x * 0.43 + 1.7 * sin(q.y * 0.31 + uTime * 0.05)) + sin(q.y * 0.57 - q.x * 0.19 - uTime * 0.07);
-        return smoothstep(0.1, 1.5, n);
+        // to nhỏ dài ngắn khác nhau, không đều như răng lược
+        n += 0.7 * sin(q.x * 1.7 + 2.1 * sin(q.y * 0.9) + uTime * 0.11);
+        return smoothstep(0.1, 1.9, n) * 1.25;
       }
       // Độ lệch sáng so với trung bình: nền tán xạ đã có trong vật liệu, tia chỉ làm sáng tối quanh nó.
       // Mẫu nằm trên các ống trụ quanh trục nắng đi qua mắt: vệt chạy dọc mặt trụ nên luôn liền,
@@ -103,7 +105,7 @@ export class PostPipeline {
           float depth = max(-p.y, 0.0);
           float w = exp(-uExt.g * t - uKd.g * depth) * dt * clamp((far - t) / dt + 0.5, 0.0, 1.0);
           // vệt sát mặt thì bỏ, nếu không sẽ thành mảng mờ to
-          float keep = smoothstep(1.0, 6.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
+          float keep = smoothstep(0.7, 4.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
           sum += w * keep * (focusAt(p) - 0.774) * patchAt(p);
           total += w;
         }
