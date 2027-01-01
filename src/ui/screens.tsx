@@ -343,6 +343,7 @@ export function PauseScreen() {
   const autoView = useGame((state) => state.autoView)
   const cameraShake = useGame((state) => state.cameraShake)
   const bareEyeBlur = useGame((state) => state.bareEyeBlur)
+  const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
       <div className="pause-main board">
@@ -352,10 +353,7 @@ export function PauseScreen() {
         </button>
         <div className="settings">
           <div className="setting">
-            <span>
-              Đồ họa
-              <small>Đổi khi mở lại trò chơi</small>
-            </span>
+            <span>Đồ họa</span>
             <div className="segments">
               {QUALITIES.map(([value, label]) => (
                 <button key={value} aria-pressed={quality === value} onClick={() => setQuality(value)}>
@@ -386,6 +384,7 @@ export function PauseScreen() {
             <OnOff on={autoView} toggle={toggleAutoView} />
           </div>
         </div>
+        {frameReport && <small className="frame-report">{frameReport}</small>}
         <QuitButton />
       </div>
       <Controls />
