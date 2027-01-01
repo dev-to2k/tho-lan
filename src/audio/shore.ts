@@ -4,7 +4,7 @@ import type { Mixer } from './mixer.ts'
 import { hiss, tone } from './synth.ts'
 
 /** Ngũ cung C D F G A, từ C4 lên F6 */
-const SCALE = [262, 294, 349, 392, 440, 523, 587, 698, 784, 880, 1047, 1175, 1397]
+export const SCALE = [262, 294, 349, 392, 440, 523, 587, 698, 784, 880, 1047, 1175, 1397]
 const [C4, , F4, G4, A4, C5, D5, F5, G5, A5, C6] = SCALE
 const C3 = C4 / 2
 const F3 = F4 / 2
@@ -16,11 +16,11 @@ const AT_SEA: BizId[] = ['biz_diver', 'biz_cage', 'biz_fleet']
 const CHAPTER_DELAY = 0.5
 
 /** Kim loại: nhiều họa âm lệch nhau, ngân lâu hơn gỗ và đá. */
-function metal(at: number, frequency: number, ring: number, level: number): Hit[] {
+export function metal(at: number, frequency: number, ring: number, level: number): Hit[] {
   return [1, 2.63, 4.9].map((ratio, i) => ({ at, frequency: frequency * ratio, ring: ring / (i + 1), level: level / (i + 1) }))
 }
 
-function chord({ ctx, direct }: Mixer, notes: number[], { peak, release, delay }: { peak: number; release: number; delay: number }) {
+export function chord({ ctx, direct }: Mixer, notes: number[], { peak, release, delay }: { peak: number; release: number; delay: number }) {
   for (const frequency of notes) {
     tone(ctx, direct, { frequency, type: 'triangle', peak, attack: 0.03, release, delay })
   }
@@ -56,10 +56,22 @@ function material(mixer: Mixer, group: GearGroup) {
   }
 }
 
-/** Mua một món đồ: tiếng chất liệu trước, rồi cùng một chuông "đã mua" cho mọi nhóm. */
+/** Chuông "đã mua", chung cho mọi món. */
+const bought = (mixer: Mixer) => chime(mixer, [G5, C6], { peak: 0.175, gap: 0.1, delay: 0.42 })
+
+/** Mua một món đồ: tiếng chất liệu trước, chuông sau. */
 export function buyGear(mixer: Mixer, group: GearGroup) {
   material(mixer, group)
-  chime(mixer, [G5, C6], { peak: 0.175, gap: 0.1, delay: 0.42 })
+  bought(mixer)
+}
+
+/** Kính lặn: dây cao su kéo căng rồi bật, gõ nhẹ hai cái lên mặt kính. */
+export function buyMask(mixer: Mixer) {
+  const { ctx, direct, noise } = mixer
+  hiss(ctx, direct, { noise, from: 500, to: 1500, q: 2.5, peak: 0.35, attack: 0.1, release: 0.03 })
+  const snap = [{ at: 0.13, frequency: 410, ring: 0.01, level: 1 }, { at: 0.13, frequency: 1150, ring: 0.004, level: 0.8 }]
+  knock(mixer, [...snap, ...metal(0.26, 2300, 0.012, 0.45), ...metal(0.34, 2450, 0.014, 0.35)], 0.4)
+  bought(mixer)
 }
 
 /** Cửa cuốn kéo lên, nhanh dần, rồi chạm đỉnh. */
@@ -81,19 +93,6 @@ export function openBusiness(mixer: Mixer, id: BizId, level: number) {
   if (isAtSea) lap(mixer, 0.2)
   chime(mixer, [C5, F5, A5], { peak: 0.13, gap: 0.1, delay: 0.72 })
   chord(mixer, [F3, C4, F4, A4], { peak: 0.1, release: 1.4, delay: 0.92 })
-}
-
-/** Trả nợ: đếm tiền giấy, đóng dấu; hết nợ thì thêm một hợp âm nhẹ người. */
-export function payDebt(mixer: Mixer, isCleared: boolean) {
-  const { ctx, direct, noise } = mixer
-  times(6, (i) =>
-    hiss(ctx, direct, { noise, from: around(2600, 0.15), to: 4200, q: 0.8, peak: 0.36, attack: 0.02, release: 0.045, delay: i * around(0.085, 0.06) }),
-  )
-  knock(mixer, thunk(0.64, 260, 1), 0.42)
-  tone(ctx, direct, { frequency: 150, to: 70, peak: 0.4, attack: 0.005, release: 0.14, delay: 0.64 })
-  if (!isCleared) return
-  chime(mixer, [G4, A4], { peak: 0.13, gap: 0.2, delay: 0.95 })
-  chord(mixer, [F3, C4, F4, A4, C5], { peak: 0.11, release: 1.9, delay: 1.35 })
 }
 
 /** Lên chặng: kèn mừng dài và dày dần; ch7 (một tỷ đô) có thêm đoạn kết lớn. */
