@@ -122,9 +122,15 @@ export function createSurface() {
         return bed * exp(-uExt * path) + scatter(-0.01, r, path);
       }
       vec4 fromBelow(vec3 V, float dist) {
+        // còn dưới 0,4% ánh sáng tới mắt thì chỉ thấy màu nước
+        if (min(uExt.g, uExt.b) * dist > 5.5) return vec4(scatter(uCamY, V, dist), 1.0);
         vec3 g = waveSlope(vW.xz, dist, 0.075, 4.3);
         // xa thì gợn thấp dần, không thành vân kéo giãn
         g.xy *= mix(1.35, 0.6, smoothstep(5.0, 22.0, dist));
+        // mắt sát mặt nước thì thấy thêm gợn mảnh, không bị bệt
+        float close = (1.0 - smoothstep(0.6, 2.0, -uCamY)) * (1.0 - 0.8 * smoothstep(3.0, 14.0, dist));
+        if (close > 0.0) g.xy += close * 0.25 * (texture2D(uWavesN, vec2(0.34 * vW.x - 0.94 * vW.z, 0.94 * vW.x + 0.34 * vW.z) / 1.9 + uTime * vec2(0.06, -0.045)).xy
+          + texture2D(uWavesN, vW.xz / 3.1 + uTime * vec2(-0.04, 0.05)).xy - 1.0);
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         float cosI = max(dot(V, N), 0.0);
         // k < 0 là phản xạ toàn phần; làm mềm quanh 0, càng xa càng mềm, để mép không răng cưa
