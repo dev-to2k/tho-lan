@@ -83,7 +83,7 @@ export class Game {
     game.scene.environment = pmrem.fromEquirectangular(sky).texture
     game.scene.environmentIntensity = 0.75
     pmrem.dispose()
-    await Promise.all([game.enterZone(zone), game.hands.load()])
+    await game.enterZone(zone)
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
@@ -111,6 +111,7 @@ export class Game {
   }
 
   async enterZone(zone: ZoneId) {
+    const handsReady = this.hands.load(zone, (model) => this.renderer.compileAsync(model, this.camera, this.scene))
     if (this.world?.zone !== zone) {
       if (this.world) {
         this.scene.remove(this.world.group)
@@ -121,7 +122,7 @@ export class Game {
     }
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await this.world.respawn()
+    await Promise.all([this.world.respawn(), handsReady])
   }
 
   private resetDive() {
