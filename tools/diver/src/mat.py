@@ -19,6 +19,7 @@ Thử nhanh một cái đầu: thu_mat.py <ra.glb>, khoảng 30 giây.
 import json, os
 import numpy as np
 from scipy.interpolate import PchipInterpolator
+from scipy.spatial import cKDTree
 import body as B
 from bakelib import lin, mix, ss
 from toc import piece
@@ -147,6 +148,14 @@ def over_rim(P, rims):
     return up, u
 
 
+def margins(m, eyes):
+    """Gờ mi trên và dưới. Trên da: 'bo_mi' 1 ở sát nhãn cầu; trên nhãn cầu: 'mep' là quãng cách tới da (mm) để nướng bóng mi."""
+    r = np.linalg.norm(eyes.P[eyes.P[:, 0] > 0] - EYE, axis=1).mean()
+    d = np.linalg.norm(np.stack([np.abs(m.P[:, 0]), m.P[:, 1], m.P[:, 2]], 1) - EYE, axis=1) - r
+    m.A['bo_mi'] = ss(.0032, .0010, d) * (m.P[:, 2] > EYE[2])
+    eyes.A['mep'] = np.minimum(cKDTree(m.P).query(eyes.P)[0] * 1e3, 20)
+
+
 def double_lid(c, h, at, mi):
     """Nếp mí đôi: khe mảnh chạy song song mép mí, da phía trên gờ nhẹ xuống. Vẽ ở từng điểm ảnh nên nét gọn."""
     up, u = at['mi'][:, 0] * 10, at['mi'][:, 1]
@@ -156,7 +165,7 @@ def double_lid(c, h, at, mi):
     fold = np.exp(-(d / .55) ** 2) * edge
     shade = np.exp(-(np.minimum(d, 0) / 1.1) ** 2 - (np.maximum(d, 0) / .5) ** 2) * edge
     c = mix(c, c * lin('a8705c'), np.clip(shade * .55 + fold * .55, 0, .9) * mi['dam'])
-    return c, h + mi['dam'] * (.55 * np.exp(-((d - 1.3) / .9) ** 2) * edge - 1.0 * fold)
+    return c, h + mi['dam'] * (.25 * np.exp(-((d - 1.3) / .9) ** 2) * edge - 1.0 * fold)
 
 
 def lashes(rims, strips, mi):

@@ -126,6 +126,7 @@ def pack(skin, eyes, strips):
     mid = strips.T.reshape(-1, 2).mean(0)
     strips.T = mid + (strips.T - mid) * .84                             # chừa lề quanh ô lông mi: ở cỡ điện thoại mép tóc từng lem chấm màu da
     mat_cau.set_lids(skin.rims)
+    mat.margins(skin, eyes)
 
 
 def make_parts():
