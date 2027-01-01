@@ -59,7 +59,7 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
             // Hướng mặt thật của tam giác: dùng normal đã bẻ theo ảnh thì chiếu nhầm trục, vân bị kéo thành sọc
             vec3 face = normalize(cross(wx, wy));
             vec3 cn = normalize(face + 0.35 * inverseTransformDirection(normal, viewMatrix));
-            vec3 cw = pow(abs(cn), vec3(5.0)); cw /= cw.x + cw.y + cw.z;
+            vec3 cw = pow(abs(cn), vec3(9.0)); cw /= cw.x + cw.y + cw.z;
             #ifdef USE_MAP
               // Chỗ ảnh trải bị kéo: cùng một quãng trên đá mà chiều này ăn nhiều ảnh hơn hẳn chiều kia, kể cả chiều chéo.
               // Ở đó chỉ giữ mảng màu lớn, vân nhỏ lấy từ lớp chiếu ba mặt
@@ -67,12 +67,12 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
               float xx = dot(wx, wx), xy = dot(wx, wy), yy = dot(wy, wy);
               // vết và định thức của ma trận độ kéo: bằng 4 khi trải đều, kéo gấp rưỡi là 4,7, gấp đôi là 6,25
               float spread = yy * dot(ux, ux) - 2.0 * xy * dot(ux, uy) + xx * dot(uy, uy), turn = ux.x * uy.y - ux.y * uy.x;
-              float pulled = smoothstep(4.5, 6.2, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
-              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.35 * closeBy, 1.0, pulled);
+              float pulled = smoothstep(4.2, 5.2, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
+              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.8, 1.0, pulled);
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
-              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 2.0 * pulled).rgb / sharp, 0.3, 3.0), calm);
+              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 2.5 * pulled).rgb / sharp, 0.3, 3.0), calm);
               #ifdef USE_NORMALMAP_TANGENTSPACE
-                vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0 + 3.0 * pulled).xyz * 2.0 - 1.0;
+                vec3 broad = texture2D(normalMap, vNormalMapUv, 4.5 + 2.0 * pulled).xyz * 2.0 - 1.0;
                 broad.xy *= normalScale;
                 normal = normalize(mix(normal, normalize(tbn * broad), calm));
               #endif
@@ -85,6 +85,6 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
           #include <lights_physical_fragment>`,
         )
     }
-    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close2-${name}-${repeat}-${calm}-${midway}`
+    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close4-${name}-${repeat}-${calm}-${midway}`
   }
 }

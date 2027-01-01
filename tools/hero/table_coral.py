@@ -7,20 +7,20 @@ import numpy as np
 
 OUT = '/tmp/san-ho-ban-vien.glb'
 TAU = 2 * math.pi
-FOOT = (0.1, -0.07, -0.13)
+FOOT = (0.05, -0.03, -0.13)
 
 # mỗi tầng: tâm, bán kính, độ cao viền, độ nghiêng theo x và y
 TIERS = [
-    ((0.0, 0.02), 0.43, 0.27, (0.05, -0.04)),
-    ((0.27, -0.2), 0.24, 0.18, (-0.05, 0.07)),
-    ((-0.25, -0.22), 0.19, 0.12, (0.06, 0.08)),
+    ((0.0, 0.02), 0.43, 0.34, (0.05, -0.04)),
+    ((0.27, -0.2), 0.24, 0.235, (-0.05, 0.07)),
+    ((-0.25, -0.22), 0.19, 0.165, (0.06, 0.08)),
 ]
 # số múi, số vòng, nhánh trên mặt, nhánh ở viền (tính cho tầng to nhất), số đốt mỗi nhánh
 LEVELS = {
     'san-ho-ban_LOD0': (84, 5, 270, 100, 2),
-    'san-ho-ban_LOD1': (42, 3, 190, 170, 1),
-    'san-ho-ban_LOD2': (22, 2, 46, 84, 1),
-    'san-ho-ban_LOD3': (17, 1, 0, 0, 1),
+    'san-ho-ban_LOD1': (42, 3, 130, 92, 1),
+    'san-ho-ban_LOD2': (20, 2, 30, 44, 1),
+    'san-ho-ban_LOD3': (9, 1, 0, 0, 1),
 }
 
 
@@ -61,11 +61,9 @@ class Tier:
             return x, y, z
         # cuống: từ vòng trong của tán bóp vào rồi xòe nhẹ ở chân
         down = 1 - t / stem
-        wide = self.reach * stem * (1.1 - 0.5 * smooth(down * 1.6) + 0.6 * smooth(down * 2 - 1))
+        wide = self.reach * stem * (1 - 0.55 * smooth(down * 1.6) + 0.3 * smooth(down * 2 - 1))
         px = self.cx + (FOOT[0] - self.cx) * smooth(down)
         py = self.cy + (FOOT[1] - self.cy) * smooth(down)
-        # cuống sần, méo, không tròn như cột tiện
-        wide *= 1 + (0.2 * math.sin(3 * a + 4 * down + self.cx * 9) + 0.12 * math.sin(7 * a - 6 * down)) * smooth(down * 3)
         return px + wide * math.cos(a), py + wide * math.sin(a), z + (FOOT[2] - z) * down
 
 
@@ -86,7 +84,7 @@ class Sheet:
 
 
 def plate(sheet, tier, columns, rings, rng):
-    columns = 2 * max(4, round(columns * (0.45 + 0.55 * tier.part) / 2))
+    columns = max(7, round(columns * (0.45 + 0.55 * tier.part)))
     for under in (False, True):
         rows = []
         spots = UNDER[rings] if under else [i / rings for i in range(rings + 1)]
@@ -98,9 +96,7 @@ def plate(sheet, tier, columns, rings, rng):
                 a = TAU * (c % columns) / columns
                 edge = t
                 if i == steps:
-                    # mức xa nhất không có chồi nên viền gãy răng cưa sâu hơn
-                    bite = 0.07 if rings == 1 else 0.035
-                    edge += bite if c % 2 else -bite
+                    edge += (0.035 if c % 2 else -0.035) if columns > 12 else 0
                 x, y, z = tier.point(a, edge, under)
                 if under and 0 < i and columns > 30:
                     z += (0.004 if c % 2 else -0.003) * tier.part * smooth(t * 2.5) * smooth((1 - t) * 8)
@@ -108,10 +104,10 @@ def plate(sheet, tier, columns, rings, rng):
                     # ảnh vỏ nhánh chạy từ viền về chân: mặt dưới thành các nhánh dính nhau
                     uv = (0.06 + 0.75 * (1 - t), 0.40 - 0.38 * abs((c / columns * 6) % 2 - 1))
                     # rãnh giữa hai gân tối hơn
-                    shade = (0.62 + 0.38 * t) * (1 if c % 2 == 0 or columns < 30 else 0.72)
+                    shade = (0.62 + 0.38 * t) * (1 if c % 2 == 0 or columns < 30 else 0.84)
                 else:
                     uv = (0.2925 + 0.272 * edge * math.cos(a), 1 - 0.2925 + 0.272 * edge * math.sin(a))
-                    shade = (0.72 + 0.28 * t) * (0.62 if rings == 1 else 1)
+                    shade = 0.72 + 0.28 * t
                 row.append(sheet.add((x, y, z), uv, shade))
             rows.append(row)
         for i in range(steps):
@@ -148,19 +144,6 @@ def twig(sheet, base, lean, length, thick, parts, rng):
         sheet.faces.append([rings[-1][k], rings[-1][k + 1], tip])
 
 
-def tooth(sheet, tier, a, half, length, rise):
-    """Một chồi dẹt ở mép tán, hai mặt, dính liền viền nên nhìn xa là răng cưa nhỏ chứ không phải gai rời"""
-    left, right = tier.point(a - half, 0.965, False), tier.point(a + half, 0.965, False)
-    x, y, z = tier.point(a, 1, False)
-    tip = (x + math.cos(a) * length, y + math.sin(a) * length, z + rise)
-    strip = 0.03 + 0.3 * abs(math.sin(a * 37))
-    for under in (False, True):
-        drop = 0.007 if under else 0
-        corners = [sheet.add((px, py, pz - drop), (0.2, strip + 0.02 * k), 0.8) for k, (px, py, pz) in enumerate((left, right))]
-        corners.append(sheet.add(tip, (0.02, strip + 0.01), 1.0))
-        sheet.faces.append([corners[0], corners[2], corners[1]] if not under else corners)
-
-
 def build(name, columns, rings, tops, rims, parts):
     sheet = Sheet()
     heavy = tops > 200
@@ -169,19 +152,16 @@ def build(name, columns, rings, tops, rims, parts):
         rng = np.random.default_rng(7 + index)
         plate(sheet, tier, columns, rings, rng)
         # nhánh ít thì to hơn để nhìn xa vẫn kín
-        stout = 1 if heavy else 1.35 if tops > 100 else 2.2
+        stout = 1 if heavy else 1.2 if tops > 100 else 1.6
         for i in range(round(tops * tier.part ** 1.6)):
-            t = math.sqrt((i + 0.5) / (tops * tier.part ** 1.6)) * (0.97 if heavy else 0.88)
+            t = math.sqrt((i + 0.5) / (tops * tier.part ** 1.6)) * 0.97
             a = i * 2.39996 + rng.uniform(-0.15, 0.15)
             x, y, z = tier.point(a, t, False)
             out = 0.15 + 0.9 * t ** 2
-            length = rng.uniform(0.03, 0.055) * (1.1 - 0.2 * t) * (1 if heavy else 0.75 if tops > 100 else 0.6)
-            twig(sheet, (x, y, z - (0.006 if heavy else 0.001)), (out * math.cos(a) + rng.normal(0, 0.16), out * math.sin(a) + rng.normal(0, 0.16), 1), length, 0.0078 * stout, parts, rng)
+            length = rng.uniform(0.03, 0.055) * (1.1 - 0.2 * t) * (1 if heavy else 1.15)
+            twig(sheet, (x, y, z - 0.006), (out * math.cos(a) + rng.normal(0, 0.16), out * math.sin(a) + rng.normal(0, 0.16), 1), length, 0.0078 * stout, parts, rng)
         count = round(rims * tier.part)
-        for i in range(0 if heavy else count):
-            a = TAU * (i + rng.uniform(-0.2, 0.2)) / count
-            tooth(sheet, tier, a, TAU / count * 0.55, rng.uniform(0.014, 0.045), rng.uniform(0.0, 0.024))
-        for i in range(count if heavy else 0):
+        for i in range(count):
             a = TAU * (i + rng.uniform(-0.3, 0.3)) / count
             x, y, z = tier.point(a, 0.95, False)
             up = rng.uniform(0.1, 0.75)
