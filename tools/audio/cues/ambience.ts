@@ -28,10 +28,33 @@ const dive: Cue = {
   },
 }
 
+/** Cập bến từ đầu, giây 20 thì rời bến ra khơi. */
+const dock: Cue = {
+  name: 'nen-ben-ca',
+  label: 'Bến cá, 4 giây cuối rời bến ra khơi',
+  seconds: 24,
+  play: (mixer) => {
+    const ctx = mixer.ctx as OfflineAudioContext
+    const { setDepth, setAshore } = startAmbience(mixer)
+    const tell = (ashore: boolean) => {
+      setAshore(ashore)
+      setDepth(null, 'zone_reef')
+    }
+    tell(true)
+    void ctx.suspend(20).then(() => {
+      tell(false)
+      return ctx.resume()
+    })
+  },
+}
+
 export const ambienceCues = [
   at('nen-mat-nuoc', 'Trên mặt nước, cạnh thuyền', null, 'zone_reef'),
   at('nen-ran-2m', 'Dưới rạn, sâu 2 m', 2, 'zone_reef'),
   at('nen-ran-10m', 'Dưới rạn, sâu 10 m', 10, 'zone_reef'),
   at('nen-vinh-suong-25m', 'Vịnh Sương, sâu 25 m', 25, 'zone_fjord'),
+  at('nen-hon-may-10m', 'Vách Hòn Mây, sâu 10 m', 10, 'zone_wall'),
+  at('nen-hon-may-22m', 'Vách Hòn Mây, sâu 22 m', 22, 'zone_wall'),
+  dock,
   dive,
 ]

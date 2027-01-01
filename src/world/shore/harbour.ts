@@ -4,13 +4,17 @@ import { underwater } from '../../engine/water'
 import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
+import { loadSkies } from './daylight'
 import layout from './layout.json'
+import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
 
 const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58', npc_may: '#c98a3c', npc_hai: '#3d566e' }
 
 const paint = (color: string) => underwater(new THREE.MeshStandardMaterial({ color, roughness: 0.9 }))
 
+/** Người đã có file ở public/assets/npc */
+const MODELLED = ['npc_ngan', 'npc_may', 'npc_tu']
 const NOTICE = 4 // Bảy tới gần chừng này mét thì người ta quay lại nhìn
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
@@ -39,19 +43,35 @@ function createPerson({ id, at, look }: (typeof layout.people)[number]) {
   part(new THREE.ConeGeometry(0.27, 0.17, 20), '#d8c58f', 0.2, 0, head)
   group.add(head)
   const home = group.rotation.y
+  let model: Npc | null = null
   return {
+    id,
     group,
+    /** Có model thật thì bỏ khối tạm */
+    wear(npc: Npc) {
+      group.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return
+        node.geometry.dispose()
+        node.material.dispose()
+      })
+      group.clear()
+      group.add(npc.root)
+      model = npc
+    },
+    dispose: () => model?.dispose(),
     /** Thở nhẹ. Bảy tới gần thì quay đầu, quay quá cổ thì vai xoay theo. */
     update(time: number, dt: number, visitor: THREE.Vector3) {
       const breath = Math.sin(time * 1.6 + at[0])
       torso.scale.set(1 + breath * 0.012, 1, 1 + breath * 0.03)
       head.position.y = 1.5 + breath * 0.006
-      const isNear = Math.hypot(visitor.x - at[0], visitor.z - at[2]) < NOTICE
+      const distance = Math.hypot(visitor.x - at[0], visitor.z - at[2])
+      const isNear = distance < NOTICE
       const wanted = isNear ? facing([visitor.x, visitor.z], [at[0], at[2]]) + Math.PI - home : Math.sin(time * 0.35 + at[2]) * 0.25
       const turn = Math.atan2(Math.sin(wanted), Math.cos(wanted))
       const neck = THREE.MathUtils.clamp(turn, -0.9, 0.9)
       head.rotation.y += (neck - head.rotation.y) * damp(4, dt)
       group.rotation.y += (home + turn - neck - group.rotation.y) * damp(3, dt)
+      model?.update(dt, head.rotation.y, isNear, distance)
     },
   }
 }
@@ -88,7 +108,7 @@ export function createBasket() {
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
-  const { scene } = await loadModel('shore/ben.glb')
+  const [{ scene }] = await Promise.all([loadModel('shore/ben.glb'), loadSkies()])
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh
     if (!mesh.isMesh) return
@@ -102,10 +122,28 @@ export async function createHarbour(quality: Quality) {
   const people = layout.people.map(createPerson)
   const villagers = createVillagers(quality)
   group.add(createBackdrop(), scene, surface, villagers.group, ...people.map((person) => person.group))
+  let hasCalled = false
+  let isGone = false
+
+  /** Model người tải lần lượt khi đã đứng ở bến, thiếu file thì giữ khối tạm. */
+  async function dressPeople() {
+    for (const person of people.filter(({ id }) => MODELLED.includes(id))) {
+      const npc = await loadNpc(person.id, quality)
+      if (isGone) return
+      if (npc) person.wear(npc)
+    }
+  }
+
   return {
     group,
-    dispose: villagers.dispose,
+    dispose() {
+      isGone = true
+      villagers.dispose()
+      people.forEach((person) => person.dispose())
+    },
     update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3, part: DayPart) {
+      if (!hasCalled) void dressPeople()
+      hasCalled = true
       people.forEach((person) => person.update(time, dt, visitor))
       villagers.update(time, dt, visitor, part)
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))

@@ -1,19 +1,20 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import { setWaterZone } from '../engine/water'
-import { isWading, wadeNests, weighNests } from '../engine/wade'
+import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
+import { startRust } from '../rust/start'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
-import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
+import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
 const DENS: DenSpot[] = [
@@ -49,6 +50,7 @@ function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
 export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
+  private terrain = new THREE.Group()
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
   bubbles = new Bubbles()
@@ -60,6 +62,8 @@ export class World {
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
+  /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
+  private rust: ((time: number, dt: number, camera: THREE.Vector3) => void) | null = null
 
   private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
@@ -80,9 +84,11 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    world.terrain = terrain
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
+    world.rust = await startRust(scenery.cells, fish.schools, world.site)
     return world
   }
 
@@ -93,7 +99,7 @@ export class World {
     if (this.zone === 'zone_fjord') {
       this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
     } else if (this.zone === 'zone_wall') {
-      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0)
+      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0).map((spot) => ({ ...spot, yaw: openYaw(this.site, spot) }))
       this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
@@ -108,7 +114,10 @@ export class World {
         createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
         createCreatures('top_shell', SPECIES.top_shell, pickSome(shellSpots, SPECIES.top_shell.count, 4), height),
       ])
-      if (wading) weighNests(shells)
+      if (wading) {
+        weighNests(shells)
+        showNests(shells, this.terrain)
+      }
       this.creatures = [...lobsters, ...shells]
     }
     this.creatures.forEach((creature) => this.group.add(creature.object))
@@ -130,12 +139,13 @@ export class World {
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
-    this.scenery?.update(camera)
+    this.rust?.(time, dt, camera)
+    if (!this.rust) this.scenery?.update(camera)
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
     this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
     this.boatGroup.visible = !isWading()
-    this.fish?.update(time, dt, camera)
+    if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)
     this.creatures.forEach((creature) => creature.update(dt, this.site.height, camera))
