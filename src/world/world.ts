@@ -116,7 +116,7 @@ export class World {
     }
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
     if (zone === 'zone_reef') world.addProps()
     return world
   }
@@ -196,7 +196,8 @@ export class World {
     this.terrain?.update(camera)
     this.reef?.update(camera)
     this.rust?.(time, dt, camera)
-    if (!this.rust) this.scenery?.update(camera)
+    // khi Rust lo phần rạn thì cells đã trống, chỗ này chỉ còn báo cho rong biết người lặn ở đâu
+    this.scenery?.update(camera)
     this.props?.update(camera)
     this.boat?.update(time)
     if (!this.rust) this.fish?.update(time, dt, camera)
