@@ -7,7 +7,7 @@ import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
 import type { Quality, SpeciesId, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
-import { spawnCount } from '../game/spawnCount'
+import { guaranteedKg, spawnCount } from '../game/spawnCount'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
@@ -184,7 +184,7 @@ export class World {
     const { height } = this.ground
     if (this.zone === 'zone_fjord') {
       const spots = this.scatter('king_crab', spawnCount('zone_fjord', 'king_crab'), [])
-      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality)
+      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality, guaranteedKg('zone_fjord', 'king_crab'))
     }
     if (this.zone === 'zone_wall') {
       const facingOut = (spot: Placement) => ({ ...spot, yaw: openYaw(this.site, spot) })

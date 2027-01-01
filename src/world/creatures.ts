@@ -257,6 +257,8 @@ export async function createCreatures(
   places: Placement[],
   height: (x: number, z: number) => number,
   quality: Quality,
+  /** con đầu tiên nặng ít nhất chừng này, cho hợp đồng đòi con to */
+  firstMinKg = 0,
 ) {
   const gltf = await loadSpecies(species, quality)
   if (!gltf) return []
@@ -272,8 +274,8 @@ export async function createCreatures(
   // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
   const light = gltf.scene.getObjectByName(LIGHT_NAME) as THREE.SkinnedMesh | undefined
   if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh, light))
-  return places.map(({ x, z, yaw, roomM }) => {
-    const weight = rollWeight(params.kgMin, params.kgMax)
+  return places.map(({ x, z, yaw, roomM }, i) => {
+    const weight = rollWeight(i === 0 ? Math.max(params.kgMin, firstMinKg) : params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
     const middle = (params.kgMin + params.kgMax) / 2
     object.scale.setScalar(Math.cbrt(weight / middle))
