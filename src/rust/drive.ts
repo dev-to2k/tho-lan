@@ -2,15 +2,13 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
-import { shadowLimits, type Cell, type Item } from '../world/scatter'
+import { shadowLimits, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
 import { decode } from './decode'
 
 const GROUND_STEP = 0.5
-/** Rộng hơn VIEW_MARGIN trong scatter.ts vì góc nhìn ở đây trễ một khung */
-const VIEW_MARGIN = 1.6
 
 /** Chỗ nhận instance của một mức chi tiết */
 interface Target {
@@ -73,23 +71,20 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
     target.addUpdateRange(0, count * size)
     target.needsUpdate = true
   }
-  for (const mesh of meshes) mesh.count = count
+  for (const mesh of meshes) {
+    mesh.count = count
+    mesh.visible = true
+  }
 }
 
 /** Trả về hàm thay cho scenery.update và fish.update */
 export async function driveWithRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
   const core = await Core.load(decode(wasmUrl))
   const targets = new Map<number, Target>()
-  // khung đầu chưa biết góc nhìn: thu nhỏ cả thế giới vào giữa màn hình để không bỏ sót vật nào
-  const view = new THREE.Matrix4().makeScale(1e-6, 1e-6, 1e-6)
-  const rememberView = (_renderer: unknown, _scene: unknown, camera: THREE.Camera) => {
-    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-  }
 
   for (const cell of cells) {
     const batch = core.addBatch(cell.levels.length, packItems(cell.items))
     cell.levels.forEach((meshes, level) => {
-      meshes.forEach((mesh) => (mesh.onBeforeRender = rememberView))
       targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
     })
     if (cell.shadows.length === 0) continue
@@ -105,8 +100,11 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
 
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
   return (time: number, dt: number, camera: THREE.Vector3) => {
-    const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], view.elements, VIEW_MARGIN)
-    for (const mesh of all) mesh.count = 0
+    const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
+    for (const mesh of all) {
+      mesh.count = 0
+      mesh.visible = false // three.js vẫn tốn công cho mesh rỗng
+    }
     for (let at = 0; at < draws.length; at += 8) {
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
