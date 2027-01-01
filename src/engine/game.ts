@@ -89,6 +89,8 @@ export class Game {
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
   }
 
+  private renderScale = 1
+  private hasDived = false
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
@@ -108,11 +110,10 @@ export class Game {
       }
       this.world = await World.create(zone, this.quality)
       this.scene.add(this.world.group)
-    } else {
-      await this.world.respawn()
     }
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
+    await this.world.respawn()
   }
 
   private resetDive() {
@@ -126,6 +127,7 @@ export class Game {
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
+    this.hasDived = false
   }
 
   private setupLights() {
@@ -136,7 +138,7 @@ export class Game {
       left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 70,
     })
     this.sun.shadow.bias = -0.0006
-    this.sun.shadow.normalBias = 0.03
+    this.sun.shadow.normalBias = 0.06
     this.sun.shadow.radius = 3
     this.lamp.position.set(0.18, 0.12, 0)
     this.lamp.target.position.set(0, 0, -6)
@@ -144,10 +146,20 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
+  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
+  private keepSmooth() {
+    if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
+    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
+    this.frameTimes.length = 0
+    if (mean < 1 / 38) return
+    this.renderScale = Math.max(0.5, this.renderScale - 0.12)
+    this.resize()
+  }
+
   private resize = () => {
     const width = window.innerWidth
     const height = window.innerHeight
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio) * this.renderScale)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -214,12 +226,17 @@ export class Game {
 
   /** Nổi cạnh thuyền và giữ E thì lên bờ bán hàng */
   private updateBoarding(dt: number) {
-    const ready = this.player.atSurface && this.nearBoat() && this.world.zone === 'zone_reef'
+    const ready = this.hasDived && this.player.atSurface && this.nearBoat() && this.world.zone === 'zone_reef'
     this.boardHold = ready && input.grab ? this.boardHold + dt : 0
     if (this.boardHold < 0.8) return ready
     this.boardHold = 0
     finishDive()
     return ready
+  }
+
+  private promptFor(boarding: boolean, huntPrompt: string | null) {
+    if (!this.hasDived) return this.hunt.label('dive')
+    return boarding ? this.hunt.label('board') : huntPrompt
   }
 
   private simulate(dt: number, time: number) {
@@ -239,6 +256,7 @@ export class Game {
       else this.wetLens = 1
       this.wasUnder = under
     }
+    if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
     this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
@@ -319,6 +337,7 @@ export class Game {
     const dt = Math.min(elapsed - this.last, 0.05)
     this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
+    this.keepSmooth()
     this.last = elapsed
     const { phase, lightOn } = getState()
     waterUniforms.uTime.value = elapsed
@@ -337,7 +356,7 @@ export class Game {
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
     this.world.update(elapsed, dt, this.camera.position)
-    this.lamp.intensity = lightOn ? 46 : 0
+    this.lamp.intensity = lightOn ? 150 : 0
     this.followShadow()
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1

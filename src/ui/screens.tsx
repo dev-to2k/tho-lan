@@ -30,8 +30,8 @@ import { setUi, useUi } from './uiState.ts'
 function enter(action: () => void) {
   return () => {
     initAudio()
-    setUi({ confirmingNewGame: false, lastSale: null })
     action()
+    setUi({ confirmingNewGame: false, lastSale: null })
     requestLook()
   }
 }
@@ -96,7 +96,7 @@ export function TitleScreen() {
     <main className="screen title">
       <div className="title-body">
         <h1>Thợ Lặn</h1>
-        <p className="tagline">Nợ hai mươi triệu, một cái kính lặn cũ, và cả rạn biển trước mặt.</p>
+        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
@@ -239,6 +239,7 @@ export function PauseScreen() {
             ))}
           </div>
         </div>
+        <small>Đồ họa đổi khi mở lại trò chơi.</small>
         <div className="setting">
           <span>Âm thanh</span>
           <button className="sound" aria-pressed={!muted} onClick={toggleMute}>

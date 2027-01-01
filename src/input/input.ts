@@ -102,7 +102,8 @@ export function releaseLook() {
 }
 
 function onLockChange() {
-  if (!isLocked()) pause()
+  // Chạm vào màn hình cũng nhả chuột, nhưng khi đó người chơi vẫn đang chơi.
+  if (!isLocked() && !isTouch()) pause()
 }
 
 function addLook(dx: number, dy: number) {
@@ -180,7 +181,7 @@ function onMouseButton(event: MouseEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!isPlaying()) return
-  if (isLocked()) {
+  if (isLocked() && event.pointerType === 'mouse') {
     addLook(clampStep(event.movementX), clampStep(event.movementY))
     return
   }
@@ -240,10 +241,25 @@ export function actionButton() {
 
 function detectKind(event: PointerEvent) {
   document.documentElement.dataset.input = event.pointerType === 'mouse' ? 'mouse' : 'touch'
+  if (isTouch() && isLocked()) document.exitPointerLock()
 }
 
 function onHide() {
   if (document.hidden) pause()
+}
+
+let pressedElement: EventTarget | null = null
+
+function rememberPress(event: PointerEvent) {
+  pressedElement = event.target
+}
+
+/** Nút đang giữ bị gỡ khi đổi màn hình thì trình duyệt bắn click vào nút mới nằm dưới ngón tay. */
+function blockGhostClick(event: MouseEvent) {
+  const isFromPointer = event.detail > 0
+  if (!isFromPointer || !(pressedElement instanceof Element) || pressedElement.isConnected) return
+  event.stopPropagation()
+  event.preventDefault()
 }
 
 const preventDefault = (event: Event) => event.preventDefault()
@@ -261,6 +277,8 @@ export function attachInput(target: HTMLElement) {
   window.addEventListener('keyup', onKeyUp, { signal })
   window.addEventListener('blur', resetAll, { signal })
   window.addEventListener('pointerdown', detectKind, { signal, capture: true })
+  window.addEventListener('pointerdown', rememberPress, { signal, capture: true })
+  window.addEventListener('click', blockGhostClick, { signal, capture: true })
   window.addEventListener('mouseup', onMouseButton, { signal })
   document.addEventListener('visibilitychange', onHide, { signal })
   document.addEventListener('pointerlockchange', onLockChange, { signal })
