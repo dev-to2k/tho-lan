@@ -49,7 +49,7 @@ async function dive(...bag: [species: CatchItem['species'], kg: number, damaged?
 
 /** Góp đủ ba lần cho chiếc thuyền của cha, mua luôn mọi món phải có trước */
 function repairBoat() {
-  setState({ money: 60_000_000 })
+  setState({ money: 25_000_000 })
   const ids = ['mask_old', 'bag_net', 'tank_small', 'boat_basket', 'boat_fix_1', 'boat_fix_2', 'boat_wood'] as const
   ids.forEach((id) => buyGear(id))
   assert.ok(getCareer().gear.includes('boat_wood'))
