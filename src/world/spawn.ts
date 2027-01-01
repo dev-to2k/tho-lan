@@ -6,7 +6,7 @@ import type { Rock } from './rocks.ts'
 import spawnSpots from './spawnSpots.json' with { type: 'json' }
 
 /** x, z, bán kính không có gì che, hướng quay lưng vào vật che gần nhất (OPEN là không có) */
-type Spot = number[]
+export type Spot = number[]
 const OPEN = 9
 /** Sát vật che hơn mức này thì con vật quay lưng vào đó, như nấp dưới gầm */
 const SHELTER_M = 1.2
@@ -126,4 +126,10 @@ const RULES: Record<SpeciesId, Omit<SpawnRule, 'count'>> = {
 /** Chỗ ngẫu nhiên khắp vùng cho count con của một loài, tránh các con đã có chỗ */
 export function scatterSpecies(zone: ZoneId, species: SpeciesId, count: number, ground: SpawnGround) {
   return scatterPlacements(spawnSpots[zone], { ...RULES[species], count }, ground)
+}
+
+/** Khe hẹp sát đá, không loài bắt được nào nằm ở đây */
+export const tightSpots = (zone: ZoneId): Spot[] => {
+  const tightest = Math.min(...Object.values(RULES).map(({ clearM }) => clearM))
+  return spawnSpots[zone].filter(([, , clear]) => clear < tightest)
 }
