@@ -327,6 +327,7 @@
   color: #a8371a;
   font-size: 14px;
   font-style: normal;
+  white-space: nowrap;
 }
 
 .receipt-empty {
@@ -938,31 +939,6 @@
     text-align: left;
   }
 
-  .market {
-    grid-template: 'head' auto 'receipt' auto 'shop' 1fr 'foot' auto / 1fr;
-    place-content: normal;
-    gap: 20px;
-    padding-bottom: 0;
-  }
-
-  .market-head {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 16px;
-  }
-
-  .market-head .money {
-    order: 1;
-    width: 100%;
-  }
-
-  .market footer {
-    position: sticky;
-    bottom: 0;
-    padding: 12px 0 var(--bottom);
-    background: linear-gradient(transparent, var(--deep) 30%);
-  }
-
   .pause {
     flex-direction: column;
     align-items: stretch;
@@ -993,21 +969,8 @@
     min-height: 50px;
   }
 
-  .market {
-    gap: 10px 32px;
-    padding-block: var(--top) var(--bottom);
-  }
-
   .money {
     font-size: 28px;
-  }
-
-  .receipt {
-    padding: 12px 16px 20px;
-  }
-
-  .receipt li {
-    padding: 5px 0;
   }
 
   .stamp {
@@ -1029,6 +992,67 @@
 
   .toast {
     top: 21%;
+  }
+}
+
+/* --- Chợ trên điện thoại: cả trang đứng yên, chỉ danh sách cuộn, hai nút chính luôn thấy --- */
+
+@media (max-height: 560px), (max-width: 700px) {
+  .market {
+    grid-template:
+      'head head' auto
+      'receipt shop' minmax(0, 1fr)
+      'receipt foot' auto / minmax(0, 1fr) minmax(0, 1fr);
+    place-content: normal;
+    gap: 10px clamp(16px, 4vw, 32px);
+    padding-block: var(--top) var(--bottom);
+    overflow: hidden;
+  }
+
+  .receipt {
+    min-height: 0;
+    max-height: 100%;
+    padding: 12px 16px 20px;
+  }
+
+  .receipt li {
+    padding: 5px 0;
+  }
+
+  .receipt ul {
+    min-height: 0;
+    max-height: none;
+  }
+
+  .receipt :is(header, .sell) {
+    flex: none;
+  }
+
+  .shop {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .market {
+    grid-template:
+      'head' auto
+      'receipt' fit-content(46%)
+      'shop' minmax(0, 1fr)
+      'foot' auto / minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .market-head {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+  }
+
+  .market-head .money {
+    order: 1;
+    width: 100%;
   }
 }
 

@@ -28,6 +28,8 @@ if (!params.has('empty')) {
   addCatch('green_lobster', 0.47, true)
   addCatch('green_lobster', 0.64)
 }
+// túi đầy ốc nhỏ: danh sách dài nhất có thể gặp
+if (params.has('full')) while (addCatch('top_shell', 0.2));
 setState(fakeState)
 if (params.has('escaped')) emit({ type: 'escaped', species: 'green_lobster', reason: 'Bơi nhanh quá, giữ chuột phải để áp sát' })
 attachInput(document.querySelector('canvas')!)
