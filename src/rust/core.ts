@@ -22,6 +22,8 @@ interface Exports {
   prey_poke(core: number, kind: number): void
   prey_scare(core: number, kind: number): void
   prey_grab(core: number, kind: number): number
+  add_mover(core: number, kind: number, motion: number, walkSpeed: number): number
+  mover_update(core: number, mover: number, dt: number): void
   add_nodes(core: number, parent: number, count: number, data: number): number
   set_node(core: number, node: number, path: number, x: number, y: number, z: number, w: number): void
   add_rig(core: number, floats: number, data: number): number
@@ -69,7 +71,7 @@ export interface SchoolInput {
 }
 
 /** Số ô của PreyRow trong rust/src/prey_row.rs */
-const PREY_ROW = 16
+const PREY_ROW = 20
 export const NO_PARENT = 0xffffffff
 export const PATHS = ['translation', 'rotation', 'scale'] as const
 const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
@@ -226,6 +228,14 @@ export class Core {
 
   grabPrey(kind: number) {
     return this.wasm.prey_grab(this.core, kind)
+  }
+
+  addMover(kind: number, motion: number, walkSpeed: number) {
+    return this.wasm.add_mover(this.core, kind, motion, walkSpeed)
+  }
+
+  updateMover(mover: number, dt: number) {
+    this.wasm.mover_update(this.core, mover, dt)
   }
 
   /** Thêm cả nhánh vật thể. Trả về mã node đầu, các node sau đánh số liền theo */

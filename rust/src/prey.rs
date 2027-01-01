@@ -125,7 +125,7 @@ pub struct Hunter {
 }
 
 #[derive(Clone, Copy)]
-struct Dash {
+pub struct Dash {
     from: [f64; 3],
     angle: f64,
     length: f64,
@@ -144,7 +144,7 @@ pub struct Prey {
     /// Lật trái phải: clip lướt chỉ có một bên. Chỉ có nghĩa khi đang chạy.
     pub mirror: bool,
     pub params: Params,
-    dash: Option<Dash>,
+    pub dash: Option<Dash>,
 }
 
 fn smooth(t: f64) -> f64 {
@@ -294,7 +294,8 @@ impl Prey {
     }
 
     /// Dời con vật khi bỏ chạy. `is_sand`: chỗ này chạy qua và vùi xuống được không.
-    pub fn travel(&mut self, hunter: [f64; 3], is_sand: impl Fn(f64, f64) -> bool) {
+    /// Trả về true đúng lúc con vật dừng lại ở nhà mới.
+    pub fn travel(&mut self, hunter: [f64; 3], is_sand: impl Fn(f64, f64) -> bool) -> bool {
         match self.state {
             State::Flee if self.params.dashes => self.dash(hunter, is_sand),
             State::Flee => {
@@ -303,9 +304,13 @@ impl Prey {
                 self.place(self.home, self.yaw + escape_angle, distance);
             }
             // dừng đâu thì vùi ở đó, và từ nay coi chỗ đó là nhà
-            State::Hidden if self.dash.take().is_some() => self.home = self.position,
+            State::Hidden if self.dash.take().is_some() => {
+                self.home = self.position;
+                return true;
+            }
             _ => {}
         }
+        false
     }
 
     fn escape_progress(&self) -> f64 {

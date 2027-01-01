@@ -108,6 +108,11 @@ export class Creature {
     this.mixer.setTime(Math.random() * 3)
   }
 
+  /** Đổi cách tính cử động, lõi Rust dùng; gọi trước lần update đầu */
+  replaceMotion(replace: (motion: Motion) => Motion) {
+    this.motion = replace(this.motion)
+  }
+
   /** Loài thiếu clip nào thì đứng yên bằng idle */
   private play(name: string) {
     const clip = this.actions.has(name) ? name : 'idle'

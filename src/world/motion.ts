@@ -175,7 +175,7 @@ export function flipProgress(seconds: number, duration: number, flipSec = LOBSTE
 /** Tôm hùm: râu dựng khi nghi, bò ra, búng đuôi lùi về hang */
 export class LobsterMotion implements Motion {
   drawWhenHidden = false
-  private walkSpeed: number
+  readonly walkSpeed: number
 
   /** walkSpeed: mét mỗi giây mà clip walk bước khi timeScale = 1 */
   constructor(walkSpeed: number) {

@@ -149,6 +149,7 @@ export class World {
     const turn = ++this.spawnTurn
     if (isWading() && !this.coast) void this.addCoast(turn)
     const creatures = await this.createCatch()
+    if (this.rust) creatures.forEach((creature) => creature.replaceMotion(this.rust!.motion))
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống

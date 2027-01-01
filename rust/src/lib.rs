@@ -7,7 +7,7 @@ mod bubbles;
 mod collision;
 #[allow(dead_code)]
 mod particles;
-#[allow(dead_code)] // `travel` chờ cử động con vật chuyển sang Rust
+mod motion;
 mod prey;
 mod prey_row;
 #[allow(dead_code)]
@@ -34,7 +34,8 @@ use flow::{Flow, Zone};
 use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
 use models::{Model, Models, Part, Skin};
-use prey_row::PreyRow;
+use motion::{Motion, SAND_LIMIT};
+use prey_row::{Mover, PreyRow};
 use scene::{Path, Scene};
 use school::{School, Water};
 use school_forces::Rock;
@@ -56,6 +57,7 @@ pub struct Core {
     models: Models,
     prey_row: PreyRow,
     prey_kinds: Vec<prey::Params>,
+    movers: Vec<Mover>,
     site: Site,
 }
 
@@ -78,6 +80,7 @@ pub extern "C" fn create() -> Box<Core> {
         models: Models::default(),
         prey_row: PreyRow::default(),
         prey_kinds: Vec::new(),
+        movers: Vec::new(),
         site: Site::fjord(),
     })
 }
@@ -373,6 +376,27 @@ pub extern "C" fn prey_poke(core: &mut Core, kind: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn prey_scare(core: &mut Core, kind: usize) {
     core.with_prey(kind, prey::Prey::scare);
+}
+
+/// Một con vật có cử động. `motion`: xem `Motion::new`. Trả về mã con vật.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_mover(core: &mut Core, kind: usize, motion: u32, walk_speed: f64) -> usize {
+    let (params, motion) = (core.prey_kinds[kind], Motion::new(motion, walk_speed));
+    core.movers.push(Mover { params, motion, dash: None, dash_mirror: false });
+    core.movers.len() - 1
+}
+
+/// Dời con vật đang nằm trong `prey_row` và ghi tư thế của nó vào cùng chỗ
+#[unsafe(no_mangle)]
+pub extern "C" fn mover_update(core: &mut Core, mover: usize, dt: f64) {
+    let Core { movers, prey_row, site, .. } = core;
+    let mover = &mut movers[mover];
+    let mut prey = prey_row.read(mover.params);
+    (prey.dash, prey.mirror) = (mover.dash, mover.dash_mirror);
+    let pose = mover.motion.update(&mut prey, prey_row.hunter, |x, z| site.mask(x, z) < SAND_LIMIT, dt);
+    (mover.dash, mover.dash_mirror) = (prey.dash, prey.mirror);
+    prey_row.write(&prey);
+    prey_row.write_pose(pose);
 }
 
 /// Mã kết quả theo thứ tự của `Grab`, không đổi trạng thái con vật
