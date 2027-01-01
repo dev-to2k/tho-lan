@@ -8,6 +8,7 @@ import { currentSpeaker } from '../../story/view'
 import { loadSkies } from './daylight'
 import { createFatherBoat } from './fatherBoat'
 import layout from './layout.json'
+import { mergeStill } from './merge'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
 
@@ -160,6 +161,7 @@ export async function createHarbour(quality: Quality) {
     if (isCutOut) material.roughness = 1
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
+  mergeStill(scene)
   const group = new THREE.Group()
   const surface = createSurface()
   const fatherBoat = createFatherBoat(scene.getObjectByName('thuyen_cha'))
