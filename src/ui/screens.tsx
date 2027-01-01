@@ -190,7 +190,7 @@ export function MarketScreen() {
         <p className="money" key={money}>
           {formatMoney(money)}
         </p>
-        <p>Còn nợ {formatMoney(debt)}</p>
+        {debt > 0 && <p>Còn nợ {formatMoney(debt)}</p>}
       </header>
       <Receipt />
       <section className="shop">

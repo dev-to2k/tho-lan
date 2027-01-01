@@ -168,7 +168,7 @@ test('số đồ nghề: lấy món tốt nhất, tàu gỗ chỉ tăng hơi c�
   const start = initialCareer().gear
   const { sec, ratio } = economy.airPenalty.crab
   assert.deepEqual(diveStats(start), {
-    airMaxSec: 45, hasTank: false, bagKg: 4, swimSpeed: 1.4, hasLight: false, pinchAirLossSec: sec,
+    airMaxSec: 45, hasTank: false, bagKg: 4, swimSpeed: 1.4, hasLure: true, hasLight: false, pinchAirLossSec: sec,
   })
   assert.equal(diveStats([...start, 'boat_wood']).airMaxSec, 45)
   assert.equal(diveStats([...start, 'tool_gloves']).pinchAirLossSec, sec / 2)
@@ -357,7 +357,7 @@ test('save hỏng thì bỏ qua và vào ván mới', () => {
     null, {}, { ...good, version: 99 }, { ...good, money: null }, { ...good, day: 1.5 }, { ...good, bag: [{ species: 'ca_voi' }] },
     { ...good, career: null },
     ...[
-      { chapter: 'ch9' }, { gear: ['laser'] }, { gear: [] }, { biz: {} }, { biz: { ...good.career.biz, biz_cage: 99 } },
+      { chapter: 'ch9' }, { gear: ['laser'] }, { biz: {} }, { biz: { ...good.career.biz, biz_cage: 99 } },
       { biz: { ...good.career.biz, biz_cage: 0.5 } }, { market: { top_shell: 'x' } }, { soldToday: null }, { diveZone: 'mat_trang' },
       { contractsDone: ['ch1'] }, { lastPayout: 5 }, { diveRevenue: -1 },
     ].map((part) => ({ ...good, career: { ...good.career, ...part } })),
@@ -529,4 +529,25 @@ test('bình hơi, đèn và găng tay có tác dụng ở bản đầy đủ, de
   assert.equal(getState().lightOn, true)
   setCareer({ active: false })
   assert.deepEqual([breathingKit().airMaxSec, breathingKit().hasTank, breathingKit().pinchAirLossSec, bare], [DIVE.airMaxSec, false, 8, 8])
+})
+
+test('bản lưu thiếu món trong bộ đồ ban đầu thì mở được và được bù', () => {
+  startDive()
+  finishDive()
+  const old = saved()
+  old.career.gear = ['fins_basic']
+  old.debt = 7_000_000
+  memory.set(FULL_KEY, JSON.stringify(old))
+  continueGame()
+  assert.equal(getState().debt, 7_000_000)
+  assert.equal(getState().bagCapacityKg, 4)
+  assert.deepEqual([...getCareer().gear].sort(), [...initialCareer().gear, 'fins_basic'].sort())
+})
+
+test('không có que thì không dụ được tôm, demo luôn có', () => {
+  assert.equal(breathingKit().hasLure, true)
+  setCareer({ gear: initialCareer().gear.filter((id) => id !== 'tool_lure') })
+  assert.equal(breathingKit().hasLure, false)
+  setCareer({ active: false })
+  assert.equal(breathingKit().hasLure, true)
 })

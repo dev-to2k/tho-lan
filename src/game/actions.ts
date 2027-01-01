@@ -69,7 +69,7 @@ export function breathingKit() {
   if (isCareer()) return { ...diveStats(getCareer().gear), restsAtSurface: true }
   const isCold = getState().zone === 'zone_fjord'
   const airMaxSec = isCold ? FJORD.airMaxSec : DIVE.airMaxSec
-  return { airMaxSec, hasTank: isCold, hasLight: true, restsAtSurface: !isCold, pinchAirLossSec: FJORD.king_crab.pinchAirLossSec }
+  return { airMaxSec, hasTank: isCold, hasLure: true, hasLight: true, restsAtSurface: !isCold, pinchAirLossSec: FJORD.king_crab.pinchAirLossSec }
 }
 
 export function toggleLight() {

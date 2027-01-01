@@ -35,6 +35,7 @@ export interface Gear {
     bagKg?: number
     swimSpeed?: number
     lightRangeM?: number
+    canLure?: boolean
     pinchMult?: number
     tankAirMult?: number
     unlocksZone?: CareerZone

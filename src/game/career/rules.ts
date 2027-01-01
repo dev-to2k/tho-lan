@@ -177,6 +177,7 @@ export function diveStats(gear: GearId[]) {
     hasTank,
     bagKg: best('bagKg'),
     swimSpeed: best('swimSpeed'),
+    hasLure: effects.some((effect) => effect.canLure),
     hasLight: effects.some((effect) => effect.lightRangeM !== undefined),
     pinchAirLossSec: Math.max(sec, ratio * airMaxSec) * pinchMult,
   }

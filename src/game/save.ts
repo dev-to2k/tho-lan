@@ -108,8 +108,6 @@ function isCareerData(value: unknown) {
   const data = value as CareerState | null
   if (!data || !CHAPTERS.some((item) => item.id === data.chapter) || !Object.hasOwn(ZONE_NAMES, data.diveZone)) return false
   if (!Array.isArray(data.gear) || !data.gear.every(isGear)) return false
-  // Thiếu đồ ban đầu thì hơi và túi bằng 0, không lặn được
-  if (!initialCareer().gear.every((id) => data.gear.includes(id))) return false
   if (!Array.isArray(data.contractsDone) || !data.contractsDone.every(isContract)) return false
   if (!data.biz || !BUSINESSES.every(({ id, maxLevel }) => isIndex(data.biz[id]) && data.biz[id] <= maxLevel)) return false
   if (!Array.isArray(data.pastZones) || !data.pastZones.every((id) => Object.hasOwn(ZONE_NAMES, id))) return false
@@ -155,10 +153,12 @@ function loadCareer() {
   const data = readCareerSave()
   if (!data) return false
   const { money, debt, day, totalEarned, saleMult, bag, career } = data
-  careerStore.setState(career)
+  // Bộ đồ ban đầu có thể đổi giữa các bản: thiếu món nào thì bù, không thì hơi và túi bằng 0
+  const gear = [...new Set([...initialCareer().gear, ...career.gear])]
+  careerStore.setState({ ...career, gear })
   // types.ts chung chưa có zone_wall và hai loài mới
   setState({ zone: career.diveZone as ZoneId, money, debt, day, totalEarned, saleMult, bag: bag as CatchItem[] })
-  writeKey(CAREER_KEY, data)
+  writeKey(CAREER_KEY, { ...data, career: { ...career, gear } })
   return true
 }
 
