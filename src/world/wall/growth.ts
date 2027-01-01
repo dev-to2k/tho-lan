@@ -226,14 +226,30 @@ function levelsRoot(name: KindName, glow: THREE.ColorRepresentation, scene: THRE
   return root
 }
 
-const TWIG_ALPHA = 0.18 // nhánh quạt rất mảnh, ngưỡng cao thì ra xa vài mét là mất hẳn
+/** Nhánh quạt ra xa thì mảnh hơn một điểm ảnh: bản ảnh thu nhỏ trộn nhánh với kẽ hở thành một mảng đều, cắt theo ngưỡng thì cả tấm đặc kịt hoặc mất hẳn.
+ *  Nên lấy ảnh nét hơn một bậc rồi vẽ trong mờ đúng theo phần nhánh chiếm: gần thì mép sắc, xa thì thưa dần. */
+function keepTwigs(material: THREE.Material) {
+  const { onBeforeCompile } = material
+  material.transparent = true
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer)
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      /* glsl */ `vec2 twigTexel = vMapUv * vec2(textureSize(map, 0));
+      float twigMip = 0.5 * log2(max(dot(dFdx(twigTexel), dFdx(twigTexel)), dot(dFdy(twigTexel), dFdy(twigTexel))));
+      float twigEdge = mix(4.0, 1.3, smoothstep(0.0, 3.0, twigMip));
+      diffuseColor.a = clamp((texture2D(map, vMapUv, -1.0).a - 0.33) * twigEdge + 0.5, 0.0, 1.0);
+      if (diffuseColor.a < 0.1) discard;`,
+    )
+  }
+}
 
 function lookOf(name: KindName) {
   const { sway } = KINDS[name]
   if (sway === 0) return solid
   return (source: THREE.MeshStandardMaterial) => {
     const material = swaying(sway, '_sway', `wall-${name}`)(source)
-    if (material.alphaTest > 0) material.alphaTest = TWIG_ALPHA
+    if (material.alphaTest > 0) keepTwigs(material)
     return material
   }
 }

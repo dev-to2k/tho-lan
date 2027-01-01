@@ -62,6 +62,7 @@
 }
 
 .ui .title nav button {
+  flex-direction: column;
   min-height: max(54px, 7.4cqh);
   padding-inline: 24px;
   font-size: max(19px, 2.6cqh);
@@ -69,13 +70,25 @@
 
 .ui .title nav .primary {
   grid-column: 1 / -1;
-  flex-direction: column;
   min-height: max(68px, 10.4cqh);
   font-size: max(27px, 4.2cqh);
 }
 
 .ui .title nav small {
   font-size: max(14px, 1.9cqh);
+}
+
+/* Có ván cũ thì thêm một hàng nút: bảng tên nhỏ lại để cột trái vừa màn hình thấp */
+@container (min-height: 481px) {
+  .screen.title:has(nav button:nth-child(4)) {
+    --sign: min(78cqh, 48cqw);
+  }
+}
+
+.title-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 /* chưa có ván cũ: chỉ còn hai nút, mỗi nút một hàng */

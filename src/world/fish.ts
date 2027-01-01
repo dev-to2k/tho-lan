@@ -37,6 +37,7 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     // cá mao tiên gần như treo một chỗ bên đá
     { file: 'lionfish', count: 2, length: 0.3, center: [-10.5, -4, 21], roam: 0, spread: 0.7, speed: 0.06, align: 0, shy: 0.6 },
     { file: 'barracuda', count: 14, length: 0.9, center: [-12, -3.2, 36], roam: 8, spread: 2.2, speed: 0.6, align: 0.95 },
+    { file: 'porcupinefish_calm', count: 2, length: 0.34, center: [-8, -4, 19], roam: 2, spread: 0.8, speed: 0.12, align: 0, shy: 0.8 },
   ],
   // tâm đàn theo fish_school trong wall/zone.json, đã đổi trục
   zone_wall: [
@@ -47,6 +48,9 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'lionfish', count: 2, length: 0.3, center: [-11, -9, 14], roam: 0, spread: 0.7, speed: 0.06, align: 0, shy: 0.6 },
     { file: 'barracuda', count: 18, length: 1, center: [14, -6.5, 30], roam: 9, spread: 2.4, speed: 0.65, align: 0.95 },
     { file: 'tuna', count: 7, length: 1.5, center: [-8, -10, 38], roam: 11, spread: 3, speed: 1.6, align: 0.95 },
+    { file: 'trevally', count: 34, length: 0.6, center: [6, -5.5, 24], roam: 9, spread: 2.2, speed: 1.1, align: 0.95 },
+    // cá bàng chài đầu khum là loài bảo vệ, to, hiền, lượn sát vách
+    { file: 'napoleon_wrasse', count: 1, length: 1.6, center: [-10, -8, 20], roam: 5, spread: 1, speed: 0.4, align: 0.2, shy: 1.2 },
     // cá mập rạn vây đen, hiền, chỉ lượn ngang cho người chơi ngắm
     { file: 'shark', count: 1, length: 1.4, center: [3, -7.6, 20], roam: 8, spread: 1, speed: 0.6, align: 0.3 },
   ],
