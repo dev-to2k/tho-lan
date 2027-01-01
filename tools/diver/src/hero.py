@@ -57,7 +57,7 @@ def make_skin(where=True):
     m.mouth = m.P[mouth]
     m.rims, m.cage = rims, (cage.Q, len(cage.P))
     m.A['scalp'], m.A['scalp_n'] = m.P.copy(), m.smooth(m.normals(), 4)
-    m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * .85 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
+    m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * the_toc.NEN + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
     return m
 
 

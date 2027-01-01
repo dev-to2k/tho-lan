@@ -148,8 +148,8 @@ def face(p, skin, r, h, at, fine, nguoi):
     # chân tóc
     s = B.strands(np.arctan2(p[:, 0], .10 + 0 * x), p[:, 2], 71)                                                         # vệt chải dọc từ trán ra sau
     dots = noise(p * 1500, 72)
-    shave = np.clip(hair * (.90 + .25 * (dots - .5) + .12 * (fine - .5)), 0, .95)
+    shave = np.clip(hair * (.94 + .20 * (dots - .5) + .12 * (fine - .5)), 0, .97)
     c = mix(c, lin('100e0e') * (.8 + .5 * dots)[:, None], shave)
-    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.25, .75, top + (s - .5) * .5))
+    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8))
     dry = np.maximum(hair * .8, top)
     return c, lerp(rough, .62, dry), lerp(hh, (dots - .5) * .5 * hair + s * 1.6 * top, dry)
