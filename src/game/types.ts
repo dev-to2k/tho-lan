@@ -4,7 +4,7 @@ export type SpeciesId = 'top_shell' | 'green_lobster' | 'king_crab'
 
 export type UpgradeId = 'fins_basic'
 
-export type ZoneId = 'zone_reef' | 'zone_fjord'
+export type ZoneId = 'zone_reef' | 'zone_wall' | 'zone_fjord'
 
 export type Phase =
   | 'loading'
@@ -52,6 +52,9 @@ export interface GameState {
   /** hướng về thuyền so với hướng nhìn (radian, dương là bên phải), null thì ẩn kim */
   boatBearing: number | null
   lightOn: boolean
+  view: 'first' | 'third'
+  /** tự về góc thứ nhất khi lại gần con mồi */
+  autoView: boolean
   quality: Quality
   muted: boolean
 }

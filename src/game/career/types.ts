@@ -1,0 +1,107 @@
+// Hợp đồng dữ liệu của bản đầy đủ: đồ nghề, làm ăn, 8 chặng. Demo không dùng các kiểu này.
+import type { CatchItem, SpeciesId, ZoneId } from '../types.ts'
+
+// Engine chưa dựng hai loài và vùng vách đá, nên chưa thêm vào types.ts chung để không vỡ các bảng Record của engine.
+export type CareerSpecies = SpeciesId | 'ornate_lobster' | 'blue_crab'
+export type CareerZone = ZoneId | 'zone_wall'
+export type CareerCatch = Omit<CatchItem, 'species'> & { species: CareerSpecies }
+
+export type GearId =
+  | 'tank_none' | 'tank_small' | 'tank_big' | 'tank_twin'
+  | 'suit_none' | 'suit_wet' | 'suit_dry'
+  | 'bag_net' | 'bag_crate' | 'bag_lift'
+  | 'fins_none' | 'fins_basic' | 'fins_pro'
+  | 'tool_lure' | 'tool_gloves' | 'tool_light'
+  | 'boat_basket' | 'boat_wood'
+export type GearGroup = 'tank' | 'suit' | 'bag' | 'fins' | 'tool' | 'boat'
+export type BizId = 'biz_diver' | 'biz_cage' | 'biz_depot' | 'biz_fleet' | 'biz_plant' | 'biz_chain' | 'biz_export'
+export type ChapterId = 'ch0' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5' | 'ch6' | 'ch7'
+
+export interface Requires {
+  gear?: GearId[]
+  chapter?: ChapterId
+}
+
+export interface Gear {
+  id: GearId
+  group: GearGroup
+  tier: number
+  name: string
+  price: number
+  launch: boolean
+  effect: {
+    airMaxSec?: number
+    refillAtSurface?: boolean
+    bagKg?: number
+    swimSpeed?: number
+    lightRangeM?: number
+    pinchMult?: number
+    tankAirMult?: number
+    unlocksZone?: CareerZone
+  }
+  requires: Requires
+}
+
+export interface Business {
+  id: BizId
+  name: string
+  basePrice: number
+  growth: number
+  maxLevel: number
+  incomePerDay: number
+  costPerDay: number
+  requires: Requires
+}
+
+export interface Contract {
+  chapter: ChapterId
+  zone: CareerZone
+  species: CareerSpecies
+  count: number
+  minKg: number
+  allowDamaged: boolean
+  brief: string
+}
+
+export interface Chapter {
+  id: ChapterId
+  name: string
+  netWorth: number | null
+  debtPaid: boolean
+}
+
+/** Phần riêng của bản đầy đủ. Tiền, nợ, ngày, túi hàng vẫn ở GameState. */
+export interface CareerState {
+  /** bản đầy đủ đang bật (mở trang với ?full=1) */
+  active: boolean
+  chapter: ChapterId
+  gear: GearId[]
+  /** số cấp đã mua của từng cơ sở */
+  biz: Record<BizId, number>
+  reputation: number
+  /** hệ số giá chợ hôm nay của từng loài */
+  market: Partial<Record<CareerSpecies, number>>
+  /** số con đã bán hôm nay, để tính bán dồn */
+  soldToday: Partial<Record<CareerSpecies, number>>
+  /** tiền bán thực nhận của lượt vừa lặn, tính điểm thương hiệu */
+  diveRevenue: number
+  diveZone: CareerZone
+  blackedOut: boolean
+  /** hợp đồng đã xong, ghi theo chặng nó mở */
+  contractsDone: ChapterId[]
+  /** báo cáo của ngày vừa qua, null khi chưa qua ngày nào */
+  lastPayout: { amount: number; brand: number } | null
+}
+
+/** Mua được hay không, kèm lý do để hiện lên nút. */
+export type Offer =
+  | { kind: 'owned' }
+  | { kind: 'ready'; price: number }
+  | { kind: 'poor'; price: number; missing: number }
+  | { kind: 'locked'; price: number; reason: string }
+
+export interface SaleLine {
+  item: CareerCatch
+  amount: number
+  isBulk: boolean
+}

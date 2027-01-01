@@ -15,7 +15,7 @@ Mỗi phần một người giữ. Chỉ sửa file của phần mình; cần đ
 | Vịnh Sương | `src/world/fjord.ts` (mới), `public/assets/fjord` | Xuất `createFjordScenery(site, quality, dens)` cùng kiểu trả về với `createScenery()` |
 | Con vật | `src/world/{prey,creatures,fish}.ts`, `public/assets/creatures` | `prey.ts` không được import three; giữ nguyên `updatePrey`, `grabPrey`, `pokePrey` |
 | Góc nhìn thứ ba | `src/engine/{view,diver}.ts` (mới), `public/assets/diver` | Đọc `Player` (position, yaw, pitch, speed), xuất `View.update(dt, player, nearestPreyDistance)` để đặt camera |
-| Bến và ngày chơi | `src/game/day.ts`, `src/engine/shore.ts`, `src/world/shore/`, `src/ui/shore/` (mới), `public/assets/shore`, `tools/shore` | Xuất `Shore.create(quality)`, `group`, `update(dt, camera)`, `dispose()`; `game.ts` do CTO nối; phase mới `shore`, `voyage` |
+| Bến và ngày chơi | `src/game/day.ts`, `src/engine/shore.ts`, `src/world/shore/`, `src/ui/day/` (mới), `public/assets/shore`, `tools/shore` | Xuất `Shore.create(quality)`, `group`, `update(dt, camera)`, `dispose()`; `game.ts` do CTO nối; phase mới `shore`, `voyage` |
 | Lõi Rust | `rust/`, `src/rust/` (mới) | Không sửa file phần khác; đổi bản bằng `#rust` |
 | Kinh tế và giao diện | `src/game`, `src/ui`, `src/input` | `types.ts` là hợp đồng chung: chỉ thêm, không đổi tên |
 | Âm thanh | `src/audio`, `public/assets/audio` | Chỉ nghe `on(event)` và `subscribe` từ `src/game/store.ts` |
@@ -35,7 +35,8 @@ Mỗi phần một người giữ. Chỉ sửa file của phần mình; cần đ
 
 ## Ngân sách (toàn bộ tải về dưới ~35 MB)
 - creatures: 9 MB, env + textures: 20 MB, audio: 2 MB, code: 1 MB
-- Điện thoại: tải lần đầu dưới 8 MB. `tools/phone/build.ts` tự sinh `public/assets-phone` từ `public/assets` mỗi lần dev hoặc build; chỉ sửa file trong `public/assets`, đừng sửa bản sinh ra.
+- Điện thoại: tải lần đầu dưới 8 MB. `tools/assets/shrink.ts` tự sinh `public/assets-phone` từ `public/assets` mỗi lần dev hoặc build; chỉ sửa file trong `public/assets`, đừng sửa bản sinh ra.
+- Máy tính: tải lần đầu dưới 18 MB. Lúc build, cùng script đó nén lại `dist/assets`, giữ nguyên độ phân giải và số tam giác.
 
 ## Code
 - Không useMemo, không useCallback; hạn chế tối đa useEffect, đặt logic trong event handler.
