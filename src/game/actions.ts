@@ -68,6 +68,16 @@ export function toggleLight() {
   setState({ lightOn: !getState().lightOn })
 }
 
+export function toggleView() {
+  setState({ view: getState().view === 'first' ? 'third' : 'first' })
+  saveSettings()
+}
+
+export function toggleAutoView() {
+  setState({ autoView: !getState().autoView })
+  saveSettings()
+}
+
 /** Ngất: giữ đủ con nhưng lượt này bán nửa giá và trả phí cứu. */
 export function handleBlackout() {
   const { phase, money, bag } = getState()
@@ -137,11 +147,11 @@ function sailAgain() {
 // --- Màn hình ---
 
 export function newGame() {
-  const { quality, muted } = getState()
+  const { quality, muted, view, autoView } = getState()
   session.hasDived = false
   session.isTrial = false
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), quality, muted, ...fresh, phase: 'surface' })
+  setState({ ...initialState(), quality, muted, view, autoView, ...fresh, phase: 'surface' })
   save()
 }
 
@@ -165,10 +175,10 @@ function continueCareer() {
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */
 export function startBay() {
   session.isTrial = true
-  const { quality, muted } = getState()
+  const { quality, muted, view, autoView } = getState()
   const air = { oxygen: FJORD.airMaxSec, oxygenMax: FJORD.airMaxSec }
   const bag = { bag: [], bagCapacityKg: FJORD.king_crab.kgMax }
-  setState({ ...initialState(), quality, muted, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
+  setState({ ...initialState(), quality, muted, view, autoView, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
 }
 
 export function pause() {
@@ -184,8 +194,8 @@ export function resume() {
 
 /** Bỏ dở chuyến lặn: xử như tắt trang giữa chừng. */
 export function backToTitle() {
-  const { quality, muted } = getState()
-  setState({ ...initialState(), quality, muted })
+  const { quality, muted, view, autoView } = getState()
+  setState({ ...initialState(), quality, muted, view, autoView })
   session.isTrial = false
   load()
   setState({ phase: 'title' })
