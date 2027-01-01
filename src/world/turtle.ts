@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
-import { getState } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { Flock, type FlockSpec } from './flock'
 import { seeded } from './noise'
@@ -26,7 +25,6 @@ const MAX_PITCH = THREE.MathUtils.degToRad(22)
 /** File có ba lưới cùng xương, kỹ tới thô; mỗi lưới hiện từ khoảng cách này, mét */
 const LEVEL_FROM_M = [0, 4, 9]
 const DRAW_DISTANCE = 24
-const LOAD_BELOW_Y = -0.8
 const SUN_SHADOW_DISTANCE = 7
 /** Vây quạt rộng hơn lúc đứng yên nên khối bao phải nới ra */
 const BOUNDS_MARGIN = 1.4
@@ -73,7 +71,9 @@ class Turtle {
   }
 }
 
-async function loadTurtle(spec: FlockSpec, quality: Quality, rocks: Obstacle[]) {
+export async function loadTurtle(zone: ZoneId, quality: Quality, rocks: Obstacle[]) {
+  const spec = ROUTES[zone]
+  if (!spec) return null
   const gltf = await loadOptional(`creatures/green_turtle${quality === 'high' ? '' : '_lod1'}.glb`)
   const swim = gltf && THREE.AnimationClip.findByName(gltf.animations, 'swim')
   if (!gltf || !swim) return null
@@ -87,25 +87,4 @@ async function loadTurtle(spec: FlockSpec, quality: Quality, rocks: Obstacle[]) 
     underwater(mesh.material as THREE.MeshStandardMaterial)
   })
   return new Turtle(spec, gltf.scene, levels, swim, rocks)
-}
-
-/** Chỉ tải khi người chơi đã lặn xuống, để lần tải đầu không nặng thêm */
-export function createTurtle(site: Site, zone: ZoneId, quality: Quality, rocks: Obstacle[]) {
-  const group = new THREE.Group()
-  const spec = ROUTES[zone]
-  let turtle: Turtle | null = null
-  let isRequested = false
-  const load = async (route: FlockSpec) => {
-    isRequested = true
-    turtle = await loadTurtle(route, quality, rocks)
-    if (turtle) group.add(turtle.object)
-  }
-  return {
-    group,
-    update(time: number, dt: number, player: THREE.Vector3) {
-      // màn đầu máy quay cũng lướt dưới nước nhưng chưa phải lặn
-      if (spec && !isRequested && player.y < LOAD_BELOW_Y && getState().phase !== 'title') void load(spec)
-      turtle?.update(time, dt, site, player)
-    },
-  }
 }
