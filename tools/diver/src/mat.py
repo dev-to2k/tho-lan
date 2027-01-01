@@ -20,7 +20,7 @@ import json, os
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 import body as B
-from bakelib import ss
+from bakelib import lin, mix, ss
 from toc import piece
 
 EYE, unit = B.J_EYE, B.unit
@@ -112,21 +112,45 @@ def lid_rims(m):
     return out
 
 
-def lashes(rims, strips):
-    """Mi trên: dải đen mảnh bám mép mí, mép ngoài tách thành cụm, dài dần ra đuôi mắt"""
-    out, n = [], 19
+def over_rim(P, rims):
+    """Độ cao trên mép mí (mm) và vị trí ngang 0..1 từ khoé trong; ngoài vùng mí trả 99"""
+    up, u = np.where(P[:, 1] > EYE[1], 99., -99.), np.full(len(P), -1.)
     for rim in rims:
-        x = np.linspace(0, 1, len(rim))
-        root = np.stack([np.interp(np.linspace(.06, 1, n), x, c) for c in rim.T], 1)
-        u, s = np.linspace(0, 1, n), np.sign(rim[0, 0])
-        way = unit(np.stack([s * (-.25 + 1.15 * u), .35 + .25 * u, 1 - .45 * u], 1))
-        reach = (.0016 + .0030 * u) * np.where(np.arange(n) % 2, 1.25, .55) * ss(-.05, .2, u)
-        edge = root + way * reach[:, None]
-        root = root - way * .0006 + [0, .0005, .0004]
-        P, F = np.concatenate([root, edge]), []
+        x, r = P[:, 0] * np.sign(rim[0, 0]), np.abs(rim[:, 0])
+        t = (x - r[0]) / (r[-1] - r[0])
+        on = (t > -.25) & (t < 1.4) & (P[:, 2] > EYE[2] - .01) & (np.abs(P[:, 1] - EYE[1]) < .03)
+        y = np.interp(x, r, rim[:, 1]) - .0016 * np.clip((t - 1) / .4, 0, 1)
+        up[on], u[on] = (P[on, 1] - y[on]) * 1e3, t[on]
+    return up, u
+
+
+def double_lid(c, h, at, mi):
+    """Nếp mí đôi: khe mảnh chạy song song mép mí, da phía trên gờ nhẹ xuống. Vẽ ở từng điểm ảnh nên nét gọn."""
+    up, u = at['mi'][:, 0] * 10, at['mi'][:, 1]
+    high = mi['cao'] * np.interp(u, [-.2, .1, .5, 1, 1.35], [.45, .72, 1, .95, .8])
+    edge = ss(-.18, .12, u) * ss(1.38, 1.02, u)
+    d = up - high
+    fold = np.exp(-(d / .55) ** 2) * edge
+    shade = np.exp(-(np.minimum(d, 0) / 1.1) ** 2 - (np.maximum(d, 0) / .5) ** 2) * edge
+    c = mix(c, c * lin('a8705c'), np.clip(shade * .55 + fold * .55, 0, .9) * mi['dam'])
+    return c, h + mi['dam'] * (.55 * np.exp(-((d - 1.3) / .9) ** 2) * edge - 1.0 * fold)
+
+
+def lashes(rims, strips, mi):
+    """Mi trên: viền đen liền bám mép mí, mép ngoài tách thành cụm nhọn cong lên, dài dần ra đuôi mắt"""
+    out, n = [], 41
+    for rim in rims:
+        x, u, s = np.linspace(0, 1, len(rim)), np.linspace(0, 1, n), np.sign(rim[0, 0])
+        rim = np.stack([np.convolve(np.pad(c, 2, 'edge'), np.ones(5) / 5, 'valid') for c in rim.T], 1)
+        root = np.stack([np.interp(np.linspace(.05, 1, n), x, c) for c in rim.T], 1) + [0, 0, .0010]
+        low, top = root - [0, .0003, 0], root + np.array([0, 1, .15]) * (.0003 + .0006 * u * ss(1, .9, u))[:, None]
+        way = unit(np.stack([s * (-.35 + 1.5 * u), .75 + 0 * u, .9 - .4 * u], 1))
+        tip = root + way * ((mi['dai'] * (.5 + .7 * u)) * np.where(np.arange(n) % 2, 1., .12) * ss(-.08, .15, u))[:, None]
+        P, F = np.concatenate([low, top, tip]), []
         for k in range(n - 1):
-            F += [[k, k + 1, n + k + 1], [k, n + k + 1, n + k]]
-        out.append(piece(P, np.tile([0, .5, .85], (2 * n, 1)), F, strips.T[0], np.tile(u * .2 + .4, 2), np.r_[np.full(n, .5), np.full(n, .6)]))
+            for a in (0, n):
+                F += [[a + k, a + k + 1, a + n + k + 1], [a + k, a + n + k + 1, a + n + k]]
+        out.append(piece(P, np.tile([0, -.6, .8], (3 * n, 1)), F, strips.T[0], np.tile(u * .2 + .4, 3), np.r_[np.full(2 * n, .5), np.full(n, .6)]))
     return out
 
 

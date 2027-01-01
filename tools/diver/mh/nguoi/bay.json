@@ -1,5 +1,5 @@
 {
- "ten": "Bảy",
+ "ten": "B\u1ea3y",
  "tuoi": 24,
  "dang": {
   "targets": [
@@ -10,34 +10,34 @@
    ["chin/chin-cleft-incr", 0.1],
    ["hai:cheek/cheek-bones-incr", 0.25],
    ["hai:cheek/cheek-volume-decr", 0.2],
-   ["nose/nose-width3-decr", 0.45],
+   ["nose/nose-width3-decr", 0.3],
    ["nose/nose-greek-incr", 0.15],
-   ["eyebrows/eyebrows-trans-down", 0.2],
+   ["eyebrows/eyebrows-trans-down", 0.35],
    ["eyebrows/eyebrows-trans-forward", 0.3],
    ["hai:eyes/eye-corner2-up", 0.45],
    ["mouth/mouth-angles-up", 0.42],
    ["head/head-scale-horiz-decr", 0.5],
    ["hai:eyes/eye-scale-incr", 0.8],
-   ["mouth/mouth-scale-vert-decr", 0.7],
-   ["hai:eyes/eye-height2-incr", 0.75],
+   ["mouth/mouth-scale-vert-decr", 0.35],
+   ["hai:eyes/eye-height2-incr", 0.55],
    ["nose/nose-scale-vert-decr", 0.25],
    ["nose/nose-width2-decr", 0.35],
    ["nose/nose-width1-decr", 0.2],
    ["nose/nose-point-width-decr", 0.25],
    ["mouth/mouth-scale-horiz-decr", 0.1],
    ["chin/chin-triangle", 0.2],
-   ["head/head-square", 0.3],
+   ["head/head-square", 0.4],
    ["neck/neck-double-decr", 0.8],
-   ["mouth/mouth-lowerlip-volume-decr", 0.5],
+   ["mouth/mouth-lowerlip-volume-decr", 0.15],
    ["mouth/mouth-trans-backward", 0.7],
    ["hai:eyes/eye-height1-incr", 0.05],
    ["hai:eyes/eye-height3-incr", 0.3],
    ["chin/chin-width-incr", 0.05],
    ["neck/neck-scale-horiz-incr", 0.35],
-   ["nose/nose-flaring-decr", 0.5],
+   ["nose/nose-flaring-decr", 0.1],
    ["mouth/mouth-cupidsbow-incr", 0.25],
-   ["mouth/mouth-philtrum-volume-incr", 0.4],
-   ["hai:expression/units/asian/eye-@-closure", 0.13],
+   ["mouth/mouth-philtrum-volume-incr", 0.1],
+   ["hai:expression/units/asian/eye-@-closure", 0.2],
    ["hai:eyes/eye-bag-in", 0.3]
   ],
   "sculpt": [
@@ -52,12 +52,12 @@
   ],
   "zoom": {
    "eye": {
-    "scale": 1.24,
+    "scale": 1.13,
     "r": [0.24, 0.46]
    },
    "nose": {
     "at": [0, -0.33, 0.18],
-    "scale": [0.9, 0.95, 0.99],
+    "scale": [0.93, 0.95, 0.99],
     "r": [0.17, 0.34]
    },
    "mouth": {
@@ -69,10 +69,10 @@
   "mid": 0.11
  },
  "long_may": {
-  "x": [0.15, 0.245, 0.42, 0.56],
-  "cao": [0.158, 0.176, 0.222, 0.2],
-  "rong": [0.028, 0.034, 0.027, 0.013],
-  "so_soi": 150
+  "x": [0.15, 0.245, 0.42, 0.53],
+  "cao": [0.165, 0.18, 0.22, 0.2],
+  "rong": [0.032, 0.04, 0.03, 0.013],
+  "so_soi": 220
  },
  "toc": {
   "chan": [
@@ -103,5 +103,10 @@
   "dom_nau": 0,
   "mat_do": 0.1,
   "not_ruoi": [[31, -52, 0.9], [-44, 12, 0.8]]
+ },
+ "mi": {
+  "cao": 3.6,
+  "dam": 1.0,
+  "dai": 0.0055
  }
 }
