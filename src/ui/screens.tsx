@@ -1,10 +1,11 @@
 import type { Quality } from '../game/types.ts'
-import { bagWeight, DIVE, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
+import { bagWeight, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
 import {
   backToTitle,
   buyUpgrade,
   canSave,
   continueGame,
+  currentRescueFee,
   finishDive,
   formatKg,
   formatMoney,
@@ -94,7 +95,7 @@ export function TitleScreen() {
     <main className="screen title">
       <div className="title-body">
         <h1>Thợ Lặn</h1>
-        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
+        <p className="tagline">Hôm qua còn vác tôm thuê. Hôm nay hai bàn tay trắng, tự xuống nước.</p>
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
@@ -157,19 +158,25 @@ function Receipt() {
   )
 }
 
+function describeUpgrade({ effect, gift }: (typeof UPGRADES)[number]) {
+  if (gift) return 'Ông Tư chẻ cho khi có kính và túi lưới'
+  if (effect.clearVision) return 'Nhìn rõ dưới nước'
+  if (effect.bagKg) return `Đựng được ${effect.bagKg} kg, thay cho hai tay ${PLAYER.bagKg.toLocaleString('vi-VN')} kg`
+  return `Bơi nhanh hơn ${Math.round(((effect.swimSpeed ?? 0) / PLAYER.swimSpeed - 1) * 100)}%`
+}
+
 function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
   const money = useGame((state) => state.money)
   const owned = useGame((state) => state.upgrades.includes(upgrade.id))
   const missing = upgrade.price - money
-  const gain = Math.round((upgrade.effect.swimSpeed / PLAYER.swimSpeed - 1) * 100)
   return (
     <li>
       <div>
         <h3>{upgrade.name}</h3>
-        <p>Bơi nhanh hơn {gain}%</p>
+        <p>{describeUpgrade(upgrade)}</p>
       </div>
       {owned && <span className="owned">Đang dùng</span>}
-      {!owned && (
+      {!owned && !upgrade.gift && (
         <button className="primary" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
           {missing > 0 && <small>còn thiếu {formatMoney(missing)}</small>}
@@ -190,7 +197,7 @@ export function MarketScreen() {
         <p className="money" key={money}>
           {formatMoney(money)}
         </p>
-        <p>Còn nợ {formatMoney(debt)}</p>
+        {debt > 0 && <p>Còn nợ {formatMoney(debt)}</p>}
       </header>
       <Receipt />
       <section className="shop">
@@ -219,6 +226,8 @@ const QUALITIES: [Quality, string][] = [
 export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
+  const fee = currentRescueFee()
+  const rescueText = fee > 0 ? `, trừ ${formatMoney(fee)} tiền cứu` : ''
   return (
     <main className="screen pause">
       <div className="pause-main">
@@ -246,7 +255,7 @@ export function PauseScreen() {
         </div>
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
-          {isMidDive() && <small>Mất hàng trong túi, trừ {formatMoney(DIVE.blackoutFee)} tiền cứu</small>}
+          {isMidDive() && <small>Mất hàng trong túi{rescueText}</small>}
         </button>
       </div>
       <Controls />
@@ -256,12 +265,14 @@ export function PauseScreen() {
 
 export function BlackoutScreen() {
   const inReef = useGame((state) => state.zone === 'zone_reef')
+  const fee = currentRescueFee()
+  const blackoutText = fee > 0 ? ` và mất ${formatMoney(fee)} tiền cứu` : '. Lần này Ông Tư không lấy tiền cứu'
   return (
     <main className="screen blackout">
       <h2>Bạn ngất vì hết hơi</h2>
       {inReef && (
         <p>
-          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá và mất {formatMoney(DIVE.blackoutFee)} tiền cứu.
+          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá{blackoutText}.
         </p>
       )}
       {!inReef && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}

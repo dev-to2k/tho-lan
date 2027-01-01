@@ -2,7 +2,7 @@
 
 export type SpeciesId = 'top_shell' | 'green_lobster' | 'king_crab'
 
-export type UpgradeId = 'fins_basic'
+export type UpgradeId = 'mask_old' | 'bag_net' | 'tool_lure' | 'fins_basic'
 
 export type ZoneId = 'zone_reef' | 'zone_fjord'
 
@@ -54,6 +54,12 @@ export interface GameState {
   lightOn: boolean
   quality: Quality
   muted: boolean
+  /** góc nhìn ngang ở màn 16:9, độ */
+  fov: number
+  /** rung hình khi bị kẹp, sắp hết hơi */
+  cameraShake: boolean
+  /** nhòe rìa hình khi lặn mà chưa có kính */
+  bareEyeBlur: boolean
 }
 
 /** Input đã chuẩn hóa từ bàn phím, chuột, cảm ứng. Engine đọc mỗi frame. */

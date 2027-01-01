@@ -17,10 +17,33 @@ interface Upgrade {
   id: UpgradeId
   name: string
   price: number
-  effect: { swimSpeed: number }
+  effect: { swimSpeed?: number; bagKg?: number; canLure?: boolean; clearVision?: boolean }
+  /** không bán, tự được tặng khi đủ requires */
+  gift?: boolean
+  requires?: UpgradeId[]
 }
 
 export const UPGRADES = data.upgrades as Upgrade[]
+
+/** Số đồ nghề của demo: tay không cộng với món đã có. */
+export function demoStats(upgrades: UpgradeId[]) {
+  const effects = UPGRADES.filter((item) => upgrades.includes(item.id)).map((item) => item.effect)
+  return {
+    swimSpeed: Math.max(data.player.swimSpeed, ...effects.map((effect) => effect.swimSpeed ?? 0)),
+    bagKg: Math.max(data.player.bagKg, ...effects.map((effect) => effect.bagKg ?? 0)),
+    hasLure: effects.some((effect) => effect.canLure),
+    clearVision: effects.some((effect) => effect.clearVision),
+  }
+}
+
+/** Ca lặn nín thở của demo: hai ngày đầu ngắn để học nhanh. */
+export const demoShiftSec = (day: number) => (day <= 2 ? data.firstDay.shiftTimeSecFirst2Dives : DIVE.shiftTimeSec)
+
+/** Tiền cứu khi ngất. Chưa mua nổi kính thì ông Tư không lấy. */
+export const rescueFee = (owned: string[]) => (owned.includes('mask_old') ? DIVE.blackoutFee : 0)
+
+/** Cua kẹp: mất số giây cố định, hoặc một phần bình nếu bình lớn. */
+export const pinchLoss = ({ sec, ratio }: { sec: number; ratio: number }, airMaxSec: number) => Math.max(sec, ratio * airMaxSec)
 
 /** Cân nặng ngẫu nhiên, lệch về con nhỏ. */
 export function rollWeight(species: SpeciesId, random = Math.random) {
@@ -55,6 +78,9 @@ export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number
   return isWorthIt ? next : null
 }
 
+/** Thanh góc nhìn trong màn Tạm dừng, độ ngang ở màn 16:9. */
+export const FOV = { min: 75, max: 110, normal: 90 }
+
 export function initialState(): GameState {
   return {
     zone: 'zone_reef',
@@ -79,5 +105,8 @@ export function initialState(): GameState {
     lightOn: false,
     quality: 'medium',
     muted: false,
+    fov: FOV.normal,
+    cameraShake: true,
+    bareEyeBlur: true,
   }
 }
