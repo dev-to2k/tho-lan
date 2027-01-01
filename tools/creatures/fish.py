@@ -14,7 +14,7 @@ D = dict(
     eye=(.415, .035, .021), rows=34, sz=.026, op=.285, mouth=(.5, .46, -.026)),
  grouper=dict(body=[(.5, .002, .002, .002, -.030), (.497, .016, .010, .012, -.030), (.485, .034, .025, .030, -.026), (.46, .052, .046, .054, -.018), (.42, .070, .074, .082, -.008), (.37, .084, .099, .106, 0), (.30, .095, .124, .127, 0), (.22, .100, .142, .140, 0), (.13, .097, .150, .143, 0),
     (.04, .089, .146, .135, 0), (-.05, .076, .132, .120, 0), (-.13, .060, .111, .100, 0), (-.20, .044, .088, .079, 0), (-.26, .031, .068, .062, 0), (-.305, .022, .058, .054, 0), (-.335, .018, .056, .052, 0), (-.355, .007, .053, .050, 0), (-.365, .001, .04, .04, 0)],
-    eye=(.385, .048, .0165), rows=74, sz=.0125, op=.235, mouth=(.5, .375, -.040)))[NAME]
+    eye=(.385, .048, .0165), rows=74, sz=.0125, op=.235, mouth=(.5, .405, -.034)))[NAME]
 B = np.array(D['body']); gro = NAME == 'grouper'
 if gro:  # denser rings for the big fish
     t = np.linspace(0, 1, len(B)); t2 = np.sort(np.concatenate([t, (t[1:-1] + t[2:]) / 2])); B = PchipInterpolator(t, B, axis=0)(t2)
@@ -27,7 +27,8 @@ half.length = body0.length; half.circ = body0.circ / 2; half.uu = body0.uu
 ez, ey, er = D['eye']
 def eye_x(z, y):
     c = I[4](-z); t = (y - c) / (top(z) - c if y > c else c - bot(z)); return hw(z) * (1 - abs(t) ** 1.9) ** (1 / 1.9)
-EC = V(eye_x(ez, ey) * .93, ey, ez)
+_U, _W = np.meshgrid(np.linspace(.005, .6, 700), np.linspace(.1, .99, 300), indexing='ij'); _q = half(_U, _W); _i = np.unravel_index(((_q[..., 2] - ez) ** 2 + (_q[..., 1] - ey) ** 2).argmin(), _U.shape)
+_n = np.cross(_q[_i[0] + 2, _i[1]] - _q[_i[0] - 2, _i[1]], _q[_i[0], _i[1] + 2] - _q[_i[0], _i[1] - 2]); fwd = unit(_n * np.sign(_n[0])); EC = _q[_i] - fwd * er * .18
 def scales(z, v):
     """overlapping scale field: height 0..1, per-scale random, edge mask"""
     a = -z / D['sz'] + 200; b = v * D['rows']; best = np.full(z.shape, 1e9); hgt = np.zeros(z.shape); rid = np.zeros(z.shape); ed = np.zeros(z.shape)
@@ -40,26 +41,29 @@ def scales(z, v):
 def opercle(z, y): return z - (D['op'] + .030 * ((y + .01) / .09) ** 2 * (1 if not gro else .7))  # signed distance to gill edge
 def body_shade(u, v, P, N):
     z, y = P[..., 2], P[..., 1]; n = fbm(P, 9, 4, 1); n2 = fbm(P, 40, 4, 2); h, rid, ed = scales(z, v); o = opercle(z, y); mid_ = sstep(.02, .12, v) * sstep(.99, .93, v)
-    head = sstep(-.006, .010, o); cheek = head * sstep(.03, .07, o); sm = (1 - head) + head * (1 - sstep(.03, .06, o)) * .6; sm = sm * sstep(.0, .1, v)
-    mz0, mz1, my = D['mouth']; mouth = gauss(y - (my - (mz0 - z) * (.18 if not gro else .30)), .0022 if not gro else .0035) * sstep(mz1 - .004, mz1 + .004, z); rel = (y - I[4](-z)) / np.where(y > I[4](-z), top(z) - I[4](-z), I[4](-z) - bot(z))
+    head = sstep(-.006, .010, o); cheek = head * sstep(.03, .07, o); sm = (1 - head) + head * (.55 - .35 * sstep(.05, .12, o)); sm = sm * sstep(.0, .1, v) * sstep(er * 1.15, er * 1.5, np.hypot(z - ez, y - ey)) * (1 - .9 * sstep(.455, .47, z))
+    mz0, mz1, my = D['mouth']; mouth = gauss(y - (my - (mz0 - z) * (.18 if not gro else .22)), .0022 if not gro else .0042) * sstep(mz1 - .004, mz1 + .004, z); rel = (y - I[4](-z)) / np.where(y > I[4](-z), top(z) - I[4](-z), I[4](-z) - bot(z))
     amp = D['sz'] * .10; gill = gauss(np.minimum(o, 0), .010) * (o < 0) * sstep(1, .7, np.abs(rel)); gedge = sstep(.0, .004, o) * .0035 * sstep(1, .75, np.abs(rel))
     pre = gauss(o - .052, .003) * sstep(.9, .5, np.abs(rel)); lat = gauss(rel - (.42 - .30 * sstep(.3, -.25, z)), .022) * (1 - head)
     r_e = np.hypot(z - ez, y - ey); socket = gauss(r_e - er * 1.12, er * .16); nos = gauss(np.hypot(z - ez - er * 2.0, y - ey - er * .45), er * .17)
-    disp = sm * (h - .5) * amp + gedge - pre * .0012 - mouth * .0030 - nos * .003 - socket * .0012 + (n2 - .5) * .0012 + lat * .0006
+    disp = sm * (h - .5) * amp + gedge - pre * .0012 - mouth * (.0030 if not gro else .0075) - nos * .003 - socket * .0012 + (n2 - .5) * .0012 + lat * .0006
     if NAME == 'fish_a':  # yellowtail fusilier
-        c = mix(H('e4ebee'), H('9db9c8'), sstep(-.45, .25, rel)); c = mix(c, H('3f7fa8'), sstep(.10, .5, rel)); c = mix(c, H('1c4a6e'), sstep(.55, .95, rel)); c = mix(c, H('f3efe9'), sstep(-.35, -.8, rel))
-        yl = sstep(.06, .12, rel - .34 + .55 * sstep(.25, -.30, z) + .02 * (n - .5)) * sstep(.28, .12, z); c = mix(c, H('e6b421'), yl * .92); c = mix(c, H('d9a51c'), sstep(-.24, -.30, z) * .95)
-        st = gauss(rel - .16, .035) * sstep(.33, .2, z) * sstep(-.28, -.1, z); c = mix(c, H('27567c'), st * .35); c = mix(c, H('6f8fa3'), head * sstep(-.1, .4, rel) * .5); ir = .10
+        c = mix(H('cfd8d8'), H('7fa0b0'), sstep(-.45, .25, rel)); c = mix(c, H('2f6a8c'), sstep(.10, .5, rel)); c = mix(c, H('163c58'), sstep(.55, .95, rel)); c = mix(c, H('e6ddd6'), sstep(-.35, -.8, rel))
+        yl = sstep(.06, .12, rel - .34 + .55 * sstep(.25, -.30, z) + .02 * (n - .5)) * sstep(.28, .12, z); c = mix(c, H('cf9412'), yl * .92); c = mix(c, H('c08a12'), sstep(-.24, -.30, z) * .95)
+        st = gauss(rel - .16, .035) * sstep(.33, .2, z) * sstep(-.28, -.1, z); c = mix(c, H('27567c'), st * .35); c = mix(c, H('3d6076'), head * sstep(-.1, .4, rel) * .5); ir = .10
     elif NAME == 'fish_b':  # sergeant
-        c = mix(H('dfe5e0'), H('b9c9c4'), sstep(-.3, .4, rel)); c = mix(c, H('d9c23a'), sstep(.30, .75, rel + .12 * (n - .5)) * sstep(-.28, -.1, z) * .9); c = mix(c, H('8a9a8c'), sstep(.8, 1, rel) * .6)
+        c = mix(H('cdd3c8'), H('93a7a2'), sstep(-.3, .4, rel)); c = mix(c, H('b89f24'), sstep(.30, .75, rel + .12 * (n - .5)) * sstep(-.28, -.1, z) * .9); c = mix(c, H('8a9a8c'), sstep(.8, 1, rel) * .6)
         for zc, w in ((.255, .026), (.135, .029), (.015, .029), (-.100, .026), (-.215, .022)): c = mix(c, H('10161c'), sstep(w, w - .010, np.abs(z - zc - .03 * (rel - .2) * np.sign(zc + .3) + .012 * (n2 - .5))) * sstep(-1.02, -.55, rel + .25 * (n - .5)) * .97)
-        c = mix(c, H('5d6a6c'), head * cheek * sstep(-.2, .6, rel) * .75); ir = .08
+        c = mix(c, H('47545a'), head * cheek * sstep(-.2, .6, rel) * .75); ir = .08
     else:  # brown-marbled grouper
         bl = sstep(.50, .62, fbm(P * V(1, 1, .8), 13, 4, 4)); c = mix(H('a48c66'), H('4a3524'), bl * .85); c = mix(c, H('cdbb96'), sstep(-.2, -.95, rel) * .75); c = mix(c, H('5c4630'), sstep(.5, 1, rel) * .5)
         for zc in (.17, .02, -.12, -.25): c = mix(c, H('32241a'), gauss(z - zc - .03 * rel, .034) * sstep(-.5, .3, rel + .8 * (n - .5)) * .6)
         d, _ = cells(P, GS); c = mix(c, H('2c1b10'), sstep(.0052, .0034, d + .002 * (n2 - .5)) * .85); d2, _ = cells(P, GS2); c = mix(c, H('e6dabc'), sstep(.007, .004, d2) * .35)
         for a in (-.55, .05, .6): q = (z - ez) * np.sin(a) - (y - ey) * np.cos(a) ; c = mix(c, H('33211a'), gauss(q, .004) * sstep(er * 1.1, er * 1.6, r_e) * sstep(.12, .07, r_e) * .5)
         ir = .05
+    hp = head * (1 - sstep(.50, .62, fbm(P, 150, 2, 14))); c = c * (1 - .16 * head * sstep(.35, .7, fbm(P, 22, 4, 15)) - .10 * hp)[..., None]; c = mix(c, c * .62, head * sstep(.15, .9, rel) * .75)
+    ang_ = np.arctan2(y - ey + .03, z - D['op'] - .06); c = c * (1 - .10 * head * (1 - cheek) * sstep(.2, 1, np.cos(ang_ * 34)))[..., None]; c = mix(c, H('a8a894'), head * sstep(.2, -.5, rel) * sstep(.5, .7, fbm(P, 30, 3, 19)) * .35)
+    lip = gauss(y - (my - (mz0 - z) * .2), .010) * sstep(mz1, mz1 + .02, z); c = mix(c, c * .72 + np.array([.02, 0, 0]), lip * .8); c = c * (.80 + .30 * (fbm(P, 7, 3, 23) - .5))[..., None]
     c = c * (1 + sm * (.9 * ir * 2 * (rid - .5)) + sm * (h - .5) * .22 - sm * ed * (.26 if not gro else .18))[..., None] * (.88 + .24 * n2)[..., None]
     c = c + sm[..., None] * ir * np.stack([np.sin(rid * 20), np.sin(rid * 20 + 2), np.sin(rid * 20 + 4)], -1) * .25
     c = mix(c, c * .35, np.clip(gill * .75 + pre * .35 + mouth * .8 + nos + socket * .45, 0, 1)); c = mix(c, c * .72, lat * .5 * (np.mod(z / D['sz'], 1) > .35))
@@ -75,12 +79,11 @@ if gro:
     GS = thin(q, 620, .0125); GS2 = thin(q[::-1], 70, .035)
 C.add('body', half, 0, 12 if not gro else 20, wrap=False, mirror=True, shade=body_shade, res=1.0, **dict(ulist=half.uu))
 # eye
-fwd = V(.97, .05, .22); fwd /= np.linalg.norm(fwd)
-ek = [(0., 1.02), (.25, 1.0), (.55, .86), (.80, .62), (.96, .32), (1.0, .02)]
+ek = [(0., 1.06), (.28, 1.0), (.52, .84), (.70, .60), (.80, .32), (.83, .02)]
 e = loft([(*(EC + fwd * er * .62 * (a - .45)), er * b) for a, b in ek])
 def eye_shade(u, v, P, N):
-    r = np.linalg.norm(P - EC - fwd * ((P - EC) @ fwd)[..., None], axis=-1) / er; n = fbm(P, 400, 3, 1); ir = {'fish_a': H('b8bcae'), 'fish_b': H('a8a492'), 'grouper': H('b07a34')}[NAME]
-    c = mix(H('060708'), ir * (.6 + .7 * n)[..., None], sstep(.50, .56, r)); c = mix(c, H('e0c870'), gauss(r - .58, .04) * .5); c = mix(c, H('1d1d1c'), sstep(.84, .98, r)); return 0 * u, c, .08 + 0 * u
+    r = np.linalg.norm(P - EC - fwd * ((P - EC) @ fwd)[..., None], axis=-1) / er; n = fbm(P, 400, 3, 1); ir = {'fish_a': H('8d9488'), 'fish_b': H('807a62'), 'grouper': H('8a5a26')}[NAME]
+    c = mix(H('060708'), ir * (.6 + .7 * n)[..., None], sstep(.56, .62, r)); c = mix(c, H('c9ae5a'), gauss(r - .64, .035) * .55); c = mix(c, c * .35, sstep(.0, .5, ((P - EC)[..., 1]) / er) * .7); c = mix(c, H('15181a'), sstep(.74, .90, r)); return 0 * u, c, .08 + 0 * u
 C.add('eye', e, 0, 10 if not gro else 14, mirror=True, shade=eye_shade, res=1.6, **dict(ulist=e.uu))
 # ---------- fins: thin double sheets ----------
 def fin(name, A, Bf, nu, nv, col, mid=True, normal=V(1, 0, 0), thick=.0045, rays=22, res=1., spiny=0, curve=None):
@@ -103,7 +106,7 @@ def spines(f, n, amt):  # scalloped spiny margin
     return lambda s: f(s) - np.stack([0 * s, amt * sstep(.62, .5, s) * np.abs(np.mod(s * n + .5, 1) - .5) * 2, 0 * s], -1)
 ln = lambda fn, z0, z1, d=0.: (lambda s: np.stack([0 * s, fn(z0 + (z1 - z0) * s) + d, z0 + (z1 - z0) * s], -1))
 if NAME == 'fish_a':
-    yel = lambda u, v, P, n: mix(H('dba61f'), H('c98f1a'), u); blu = lambda u, v, P, n: mix(H('5f8fa8'), H('a9c0c4'), u); pale = lambda u, v, P, n: mix(H('d8d2c4'), H('cfd8d8'), u)
+    yel = lambda u, v, P, n: mix(H('c28a12'), H('a8730f'), u); blu = lambda u, v, P, n: mix(H('5f8fa8'), H('a9c0c4'), u); pale = lambda u, v, P, n: mix(H('d8d2c4'), H('cfd8d8'), u)
     fin('caud', L((0, .029, -.345), (0, .010, -.355), (0, 0, -.357), (0, -.010, -.355), (0, -.027, -.345)), L((0, .145, -.5), (0, .070, -.440), (0, 0, -.402), (0, -.068, -.440), (0, -.140, -.498)), 6, 14, lambda u, v, P, n: mix(yel(u, v, P, n), H('3a3a30'), sstep(.90, .99, u) * .4), rays=18, res=.9)
     fin('dors', ln(top, .175, -.235, -.006), L((0, .135, .15), (0, .178, .09), (0, .165, .0), (0, .134, -.12), (0, .095, -.215), (0, .060, -.275)), 3, 20, lambda u, v, P, n: mix(blu(u, v, P, n), yel(u, v, P, n), sstep(.15, .5, v)), rays=22)
     fin('anal', ln(bot, -.055, -.245, .006), L((0, -.115, -.075), (0, -.140, -.110), (0, -.102, -.185), (0, -.056, -.285)), 3, 10, pale, rays=12)
@@ -124,10 +127,10 @@ else:
     PE, PL = (.090, -.045, .225), (.040, -.125, .20)
 # paired fins
 pe = V(*PE); k = dict(fish_a=(1., .30), fish_b=(1.05, .36), grouper=(1.05, .55))[NAME]; out = V(.55, -.28, -1.) * .17 * k[0]; n_ = V(.85, .25, .45)
-dn = unit(np.cross(n_, out)); w0 = .018 * (1.6 if gro else 1); w1 = .17 * k[1] * .5
+dn = unit(np.cross(n_, out)); w0 = .011 * (1.6 if gro else 1); w1 = .17 * k[1] * .5
 tipf = lambda s: pe + out * (np.array([1 - .55 * abs(2 * x - 1) ** 2.2 - .12 * x for x in np.ravel(s)]).reshape(np.shape(s)))[..., None] + dn * ((s * 2 - 1) * w1 * (1.25 - .25 * np.abs(2 * s - 1)))[..., None]
-pc = (lambda u, v, P, n: mix(H('c9c3ae'), H('b5c1c0'), u)) if NAME == 'fish_a' else (lambda u, v, P, n: mix(H('a3a58c'), H('7e8a86'), u)) if NAME == 'fish_b' else (lambda u, v, P, n: mix(pale(u, v, P, n), H('8b6f45'), .4))
-fin('pect', lambda s: pe + dn * ((s * 2 - 1) * w0)[..., None], tipf, 4, 8 if not gro else 12, pc, mid=False, normal=n_, thick=.0035, rays=14, curve=lambda U, W: V(.02, 0, 0) * (np.sin(np.pi * U) * U)[..., None])
+pc = (lambda u, v, P, n: mix(H('a8a08a'), H('93a09e'), u)) if NAME == 'fish_a' else (lambda u, v, P, n: mix(H('a3a58c'), H('7e8a86'), u)) if NAME == 'fish_b' else (lambda u, v, P, n: mix(pale(u, v, P, n), H('8b6f45'), .4))
+fin('pect', lambda s: pe + dn * ((s * 2 - 1) * w0)[..., None], tipf, 4, 8 if not gro else 12, pc, mid=False, normal=n_, thick=.0018, rays=14, curve=lambda U, W: V(.02, 0, 0) * (np.sin(np.pi * U) * U)[..., None])
 pl = V(*PL); o2 = V(.22, -.62, -.80) * .115 * (1.1 if gro else 1); n2_ = V(.95, .1, .2); d2 = unit(np.cross(n2_, o2))
 fin('pelv', lambda s: pl + d2 * ((s * 2 - 1) * .011)[..., None], lambda s: pl + o2 * (1 - .5 * s)[..., None] + d2 * ((s * 2 - 1) * .030)[..., None], 3, 6, pale, mid=False, normal=n2_, thick=.003, rays=7)
 if __name__ == '__main__':

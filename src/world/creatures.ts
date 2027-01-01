@@ -54,7 +54,7 @@ export class Creature {
 
   update(dt: number, groundHeight: (x: number, z: number) => number, player: THREE.Vector3) {
     const { prey, object } = this
-    const near = Math.hypot(prey.position.x - player.x, prey.position.z - player.z) < 24
+    const near = Math.hypot(prey.position.x - player.x, prey.position.z - player.z) < 14
     object.visible = this.visible && near
     if (!object.visible) return
     this.play(CLIPS[prey.state] ?? 'idle')
@@ -89,6 +89,30 @@ export interface Placement {
   yaw: number
 }
 
+const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 4 }
+
+/** Một ổ ốc hương nằm rải trên cát, xa thì dùng vỏ ít tam giác */
+function createShellCluster(root: THREE.Object3D) {
+  const cluster = new THREE.Group()
+  const matrices = Array.from({ length: CLUSTER.shells }, () => {
+    const angle = Math.random() * Math.PI * 2
+    const away = Math.sqrt(Math.random()) * CLUSTER.radius
+    const size = CLUSTER.scale * (0.8 + Math.random() * 0.28)
+    const spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.3))
+    return new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(angle) * away, -CLUSTER.sink, Math.sin(angle) * away), spin, new THREE.Vector3(size, size, size))
+  })
+  const lod = new THREE.LOD()
+  ;['top_shell', 'top_shell_lod1'].forEach((name, level) => {
+    const source = root.getObjectByName(name) as THREE.Mesh
+    const mesh = new THREE.InstancedMesh(source.geometry, source.material, matrices.length)
+    matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
+    mesh.receiveShadow = true
+    lod.addLevel(mesh, level * CLUSTER.detailDistance)
+  })
+  cluster.add(lod)
+  return cluster
+}
+
 /** Lệch về con nhỏ */
 function rollWeight(min: number, max: number) {
   return Math.round((min + (max - min) * Math.random() ** 2) * 100) / 100
@@ -112,7 +136,7 @@ export async function createCreatures(
   })
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
-    const object = cloneSkinned(gltf.scene)
+    const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
     const middle = (params.kgMin + params.kgMax) / 2
     object.scale.setScalar(Math.cbrt(weight / middle))
     const prey = createPrey(params, { x, y: height(x, z), z }, yaw)
