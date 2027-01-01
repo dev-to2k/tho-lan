@@ -22,8 +22,8 @@ export const FJORD_CRAB_SPOTS: Placement[] = [
 
 const ANCHOR = { x: -6.5, z: 20, yaw: 0.9 }
 const KELP_CENTER = { x: 20, z: -2 }
-const PIPE_START = { x: 7.5, z: 27 }
-const PIPE_YAW = 0.16
+const PIPE_START = { x: 1, z: 20 }
+const PIPE_YAW = -0.1
 const PIPE_LENGTH = 6
 const PIPE_SEGMENTS = 4
 const DOWN_LINE = { x: -1.4, z: 3.4 }
@@ -429,34 +429,45 @@ function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random:
   })
 }
 
+/** Đặt vật dài theo trục Z nối từ điểm này tới điểm kia */
+function between(from: THREE.Vector3, to: THREE.Vector3) {
+  const turn = new THREE.Matrix4().lookAt(to, from, UP)
+  return turn.setPosition(from.clone().add(to).multiplyScalar(0.5))
+}
+
 function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[], detail: Detail) {
   props.traverse((node) => {
     const material = (node as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
     if (material?.name === 'lamp_glass') material.emissiveIntensity = 9
   })
-  const pipes = Array.from({ length: PIPE_SEGMENTS }, (_, i) => {
-    const away = PIPE_LENGTH * i
+  const joint = (away: number) => {
     const x = PIPE_START.x + Math.sin(PIPE_YAW) * away
     const z = PIPE_START.z + Math.cos(PIPE_YAW) * away
-    return groundMatrix(site, x, z, 1, PIPE_YAW, 0.08, 1)
-  })
+    const around = [-1.5, -0.75, 0, 0.75, 1.5].map((step) => site.height(x + Math.sin(PIPE_YAW) * step, z + Math.cos(PIPE_YAW) * step))
+    return new THREE.Vector3(x, Math.max(...around) - 0.15, z)
+  }
+  const pipes = Array.from({ length: PIPE_SEGMENTS - 1 }, (_, i) => between(joint(PIPE_LENGTH * i), joint(PIPE_LENGTH * (i + 1))))
+  // đoạn gãy dài 4 m, đầu rách quay ra phía người chơi bơi tới
+  const broken = between(joint(0), joint(-4))
   const { hanging, grounded, bottom } = planLamps(site)
   const at = ({ x, y, z }: THREE.Vector3) => new THREE.Matrix4().makeTranslation(x, y, z)
   const ropes = Array.from({ length: Math.ceil(-bottom) }, (_, i) => at(new THREE.Vector3(DOWN_LINE.x, bottom + i, DOWN_LINE.z)))
   const stands = grounded.flatMap(({ x, y, z }) => [at(new THREE.Vector3(x, y - 1.1, z)), at(new THREE.Vector3(x, y - 0.1, z))])
   const anchor = groundMatrix(site, ANCHOR.x, ANCHOR.z, 1, ANCHOR.yaw, 0.12, 0.6)
+  // chỉ thân và cánh neo cản người; dây xích nằm sát đáy thì bơi qua được
+  const anchorParts = [[0, 0.35, 1], [0, 0.35, 0.2], [0, 0.35, -0.6], [0, 0.35, -1.4], [0, 1.1, -1.5]]
+  anchorParts.forEach(([x, y, z]) => obstacles.push({ center: new THREE.Vector3(x, y, z).applyMatrix4(anchor), radius: 0.4 }))
   const plan: [string, THREE.Matrix4[]][] = [
     ['anchor', [anchor]],
-    ['pipe_broken', pipes.slice(0, 1)],
-    ['pipe', pipes.slice(1)],
+    ['pipe_broken', [broken]],
+    ['pipe', pipes],
     ['lamp', [...hanging, ...grounded].map(at)],
     ['rope', [...ropes, ...stands]],
   ]
   return plan.flatMap(([name, matrices]) => {
     const node = props.getObjectByName(name)
     if (!node) return []
-    const isSolid = name === 'anchor' || name.startsWith('pipe')
-    if (isSolid) matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
+    if (name.startsWith('pipe')) matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
     return buildCells(props, name, matrices, solid, undefined, { ...detail, reach: 400 })
   })
 }
