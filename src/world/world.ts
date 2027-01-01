@@ -13,7 +13,7 @@ import { startRust } from '../rust/start'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
-import type { Point } from './prey'
+import { preyRules, type Point } from './prey'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
@@ -83,7 +83,7 @@ export class World {
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
-  private rust: ((time: number, dt: number, camera: THREE.Vector3) => void) | null = null
+  private rust: Awaited<ReturnType<typeof startRust>> = null
 
   private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
@@ -206,6 +206,11 @@ export class World {
     this.sandPuff.emit(origin, this.quality === 'low' ? 6 : 11, 0.3)
   }
 
+  /** Luật con vật: bản Rust khi lõi Rust đang chạy */
+  get preyRules() {
+    return this.rust?.prey ?? preyRules
+  }
+
   get boatGroup() {
     return this.boat!.group
   }
@@ -219,7 +224,7 @@ export class World {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.terrain?.update(camera)
     this.reef?.update(camera)
-    this.rust?.(time, dt, camera)
+    this.rust?.update(time, dt, camera)
     // khi Rust lo phần rạn thì cells đã trống, chỗ này chỉ còn báo cho rong biết người lặn ở đâu
     this.scenery?.update(camera)
     this.props?.update(camera)

@@ -30,7 +30,7 @@ async function run() {
       }
     }
     const { world } = game
-    if (world.rust) wrap('rạn và đàn cá (Rust)', world, 'rust')
+    if (world.rust) wrap('rạn và đàn cá (Rust)', world.rust, 'update')
     else {
       wrap('lọc vật rạn', world.scenery, 'update')
       wrap('đàn cá', world.fish, 'update')
