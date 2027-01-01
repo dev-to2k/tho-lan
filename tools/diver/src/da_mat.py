@@ -1,7 +1,7 @@
 """Da mặt: màu theo vùng, lỗ chân lông, nếp nhăn, độ nhám, AO mềm; cùng môi, viền mi, chân tóc.
 
 Vùng vẽ theo at['goc'] (mặt gốc của base.obj) nên mặt ai cũng đúng chỗ. Mọi thứ đổi theo người nằm ở mh/nguoi/<tên>.json:
-mau.da, da_nang (phải khớp thân), ma, moi, quanh_mat, rau; da_mat: nhan 0..1, tan_nhang 0..1, rau 0..1, lo_chan_long 0..2, dom_nau 0..1.
+mau.da, da_nang (phải khớp thân), ma, moi, quanh_mat, rau; da_mat: nhan 0..1, tan_nhang 0..1, rau 0..1, lo_chan_long 0..2, dom_nau 0..1, not_ruoi.
 Thiếu mục nào thì lấy MAC_DINH; không ghi nhan thì suy từ tuổi.
 """
 import numpy as np
@@ -64,7 +64,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     front = ss(-.055, -.025, z)
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2) * front
     lip, hair, top = (at[k][:, 0] for k in ('lip', 'hair', 'top'))
-    lip, slit, lash = ss(.30, .72, lip), at['slit'][:, 0], at['lash'][:, 0]
+    lip, slit, lash = ss(.12, .95, lip) * ss(.029, .019, x), at['slit'][:, 0], at['lash'][:, 0]
     big, mid = fbm(g3 * 38, 3, 11), fbm(g3 * 150, 3, 12)
 
     # AO mềm: hốc mắt, cánh mũi, khe miệng chỉ sậm ấm, không thành vệt đen
@@ -78,7 +78,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
     ear = ss(.071, .077, x) * ss(-.040, -.055, z)
     flush = .75 + .5 * mid
-    c = mix(c, lin(mau['ma']), np.clip(cheek * .42 + nose * .40 + ear * .42 + .14 * g(0, -.098, .018, .012), 0, .6) * flush)
+    c = mix(c, lin(mau['ma']), np.clip(cheek * .34 + nose * .32 + ear * .42 + .14 * g(0, -.098, .018, .012), 0, .6) * flush)
     socket = np.clip(g(.034, .004, .026, .018) - .2 * g(.034, .022, .018, .006), 0, 1)
     bag = g(.032, -.014, .015, .006)
     c = mix(c, lin(mau['quanh_mat']), np.clip(socket * .30 + bag * (.16 + .25 * nhan), 0, .6))
@@ -92,14 +92,14 @@ def face(p, skin, r, h, at, fine, nguoi):
     stub = noise(g3 * 1100, 31)
     c = mix(c, lin(mau['rau']), beard * (.30 + .35 * ss(.55, .85, stub)))
 
-    # tàn nhang, đồi mồi, vài nốt ruồi nhỏ
+    # tàn nhang, đồi mồi, nốt ruồi
     f1, _, pick = worley(g3 * 290, 51)
     spot = ss(.40, .16, f1) * ss(.45, .95, pick)
     c = mix(c, lin('a86a48'), spot * np.clip(cheek + nose + .25 * front, 0, 1) * tt['tan_nhang'] * .8)
     f1, _, pick = worley(g3 * 95, 52)
     c = mix(c, lin('9a6244'), ss(.42, .22, f1 + .25 * (mid - .5)) * ss(.55, .8, pick) * tt['dom_nau'] * .55)
-    f1, _, pick = worley(g3 * 42, 53)
-    c = mix(c, lin('5d392b'), ss(.055, .030, f1) * (pick > .80) * (1 - lip) * .75)
+    for mx, my, size in tt.get('not_ruoi', ()):                          # [ngang, lên, bán kính] mm, trên mặt gốc
+        c = mix(c, lin('5d392b'), ss(1.15, .55, np.hypot(g3[:, 0] * 1e3 - mx, y * 1e3 - my) / size) * front * .7)
 
     # nếp nhăn
     fold = wrinkles(x, y, front, fbm(g3 * [60, 20, 20], 2, 61))
@@ -109,7 +109,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .80)
+    c = mix(c, lc, lip * .72)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
@@ -121,11 +121,11 @@ def face(p, skin, r, h, at, fine, nguoi):
     f1, f2, _ = worley(g3 * 430, 71)
     zone = np.clip(1.1 * nose + .8 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
-    grain = (fbm(g3 * 520, 2, 72) - .5) * (.055 + .03 * nhan) + (mid - .5) * .10
+    grain = (fbm(g3 * 520, 2, 72) - .5) * (.14 + .06 * nhan) + (mid - .5) * .14
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .055 * k * pore - .55 * nhan * fold + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .15 * k * pore - .55 * nhan * fold + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
-    c, rough = c * (1 - .05 * k * pore)[:, None], rough + .06 * k * pore
+    c, rough = c * (1 - .09 * k * pore)[:, None], rough + .06 * k * pore
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
     c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * .50)

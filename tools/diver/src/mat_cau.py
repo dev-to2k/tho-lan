@@ -40,10 +40,10 @@ def paint(p, at, nguoi):
     ring2 = np.stack([np.cos(turn + bend), np.sin(turn + bend)], 1)
     fine = noise(np.c_[ring2 * 17, t * 2.2], 2) * .55 + noise(np.c_[ring2 * 34, t * 3.0], 3) * .45
     wide = fiber(5.5, 2.5, 4)
-    light = .52 + .95 * ss(.25, .85, fine) * (.65 + .5 * wide)
+    light = .46 + .72 * ss(.25, .85, fine) * (.65 + .5 * wide)
     light *= 1 - .35 * ss(.62, .85, fiber(8, 5, 5)) * ss(.5, .7, t)
     base = lin(mau['mong_mat'])
-    warm = base * [1.35, 1.25, 1.05]
+    warm = base * [1.12, 1.24, 1.2]
     collar = np.exp(-((t - .52 - .05 * (fine - .5)) / .07) ** 2)                                  # vành hoa quanh đồng tử
     iris = mix(base, warm, np.clip(collar * .8 + .25 * wide, 0, 1)) * light[:, None]
     iris = iris * np.clip(1.10 - .95 * up / np.sin(IRIS), .45, 1.75)[:, None]                     # sáng xuyên giác mạc dồn xuống dưới
@@ -69,7 +69,7 @@ def paint(p, at, nguoi):
 
     # đốm sáng nướng: một ô mềm phía nắng, một vệt mờ đối diện
     spot = lambda x, y, rx, ry: ss(1.25, .70, ((np.abs(side - x) / rx) ** 2.6 + (np.abs(up - y) / ry) ** 2.6) ** (1 / 2.6))
-    c = mix(c, lin('f4f7fa'), np.clip(spot(-.15, .115, .058, .066) * .80 + spot(.17, -.19, .050, .032) * .16, 0, 1))
+    c = mix(c, lin('f4f7fa'), np.clip(spot(-.15, .115, .050, .057) * .80 + spot(.17, -.19, .050, .032) * .16, 0, 1))
 
     wet = ss(1.22, 1.0, t)
     dome = .0 + 1.1 * np.sqrt(np.clip(1 - (t / 1.18) ** 2, 0, 1)) * wet                            # mm
