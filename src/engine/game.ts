@@ -118,6 +118,7 @@ export class Game {
 
   /** Lên bến: nạp cảnh bến rồi giấu biển đi. Rời vựa hay hết tạm dừng thì đứng nguyên chỗ cũ. */
   private async goAshore(from: Phase, isNewDay: boolean) {
+    if (from === 'shore' && !isNewDay) return
     if (this.shore && (from === 'market' || from === 'paused') && !isNewDay) return
     const shore = this.shore ?? (await Shore.create(this.quality))
     const { phase } = getState()
