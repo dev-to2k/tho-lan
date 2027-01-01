@@ -8,7 +8,7 @@ import numpy as np
 import idle
 import land
 from land import RUN, WALK, contrapposto, locomote
-from rig import (ARM_LENGTH, BUTTOCK, GROUND, HIP, J, LEG_LENGTH, MH, R, SIDES, STYLE, TAU, body, bump, cos, flesh, foot, gaze, grab, grip, hang, legs,
+from rig import (ARM, ARM_LENGTH, BUTTOCK, GROUND, HIP, J, LEG_LENGTH, MH, R, SIDES, STYLE, TAU, body, bump, cos, flesh, foot, gaze, grab, grip, hang, legs,
                  reach, rx, ry, rz, settle, sin, to_model, track, trunk, world)
 
 YOKE_SPEED, PLAY_SPEED = 1.1, 2.0                          # m/s
@@ -99,7 +99,7 @@ def sit(u):
     at, face = world(o, 'head')
     rest, lips = on_thigh(o, 'r', .70, .125), at + face.apply(MOUTH + [0, -.040, .046])
     turn = rx(-32 * sip) * ry(-25 - 40 * drink)
-    grab(o, 'r', rest + (lips - rest) * drink + np.array([-.04, 0, .07]) * sin(np.pi * drink), (.55, -.8, -.3), turn.apply([0, 0, 1]), turn.apply([-1, 0, 0]), 1 + 4 * drink, 52)
+    grab(o, 'r', rest + (lips - rest) * drink + np.array([-.04, 0, .07]) * sin(np.pi * drink), (.55, -.8, -.3), turn.apply([0, 0, 1]), turn.apply([-1, 0, 0]), 1 + 4 * drink, 8)
     return o
 
 
@@ -199,7 +199,7 @@ def pour(u):
     # ấm nghiêng về phía ly: cổ tay sấp lại
     turn = rz(58 * flow) * ry(-8)
     grab(o, 'r', right, (.9, -.5 + .5 * flow, -.6), turn.apply([0, 0, 1]), turn.apply([-1, 0, 0]), 1 + 4 * flow, 62)
-    grab(o, 'l', glass + [.035, 0, 0], (.7, -.8, -.5), (-.3, 0, 1), (-1, 0, -.3), 0, 48)
+    grab(o, 'l', glass + [.035, 0, 0], (.7, -.8, -.5), (-.3, 0, 1), (-1, 0, -.3), 0, 8)
     return o
 
 
@@ -218,15 +218,17 @@ BACK = np.array([0, J['chest'][1] + .03, _lung - .014])
 # Món trùng tên node trong do_nghe.glb thì gắn thẳng vào; seat, work, basket, rack, counter là chỗ cảnh phải đặt ghế, chậu, rổ, giàn, bàn.
 ground = lambda x, height, z: (None, 0., lambda o: above(x, height, z), 0., 1.)
 right, left = (lambda u=0., start=0., end=1., s=s: (f'hand_{s}', u, lambda o: grip(o, s), start, end) for s in 'rl')
+# ly to hơn cán ấm, cán kim: nằm cách lòng bàn tay thêm 18 mm cho ngón ôm ngoài thành ly
+cup = lambda s: (f'hand_{s}', 0., lambda o: grip(o, s) + .018 * world(o, 'hand_' + s)[1].apply(ARM[s]['H'][:, 1]), 0., 1.)
 PROPS = {
     '*': {'cap_hoc': ('chest', None, lambda o: BACK, 0., 1.)},
     'carry': {'ro_ca': ('chest', 0., lambda o: (grip(o, 'l') + grip(o, 'r')) / 2 + [0, .012, 0], 0., 1.)},
     'mend': {'seat': ground(0, SEAT_HEIGHT, -.02), 'luoi': ('hips', 0., lap, 0., 1.), 'luoi_tay': left(), 'kim_va': right()},
-    'sit': {'seat': ground(0, SEAT_HEIGHT, -.02), 'ly_ca_phe': right()},
+    'sit': {'seat': ground(0, SEAT_HEIGHT, -.02), 'ly_ca_phe': cup('r')},
     'yoke': {'don_ganh': ('chest', 0., pole, 0., 1.)},
     'scrub': {'work': ground(0, WASH_HEIGHT, .60 * LEG_LENGTH), 'co_cha': right()},
     'dry': {'basket': ground(*(FISH_BASKET - above(0, 0, 0))), 'rack': ground(*(RACK - above(0, 0, 0))), 'ca_tay': right(.30, .02, .42)},
-    'pour': {'counter': ground(0, COUNTER_HEIGHT, .40), 'am': right(), 'ly_ca_phe': left()},
+    'pour': {'counter': ground(0, COUNTER_HEIGHT, .40), 'am': right(), 'ly_ca_phe': cup('l')},
 }
 
 

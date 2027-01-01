@@ -6,7 +6,7 @@ Tay đi qua các thế trong POSES; thế viết cho tay trái, tay phải tự 
 """
 from types import SimpleNamespace as NS
 import numpy as np
-from rig import ARM, GRIP, GROUND, HANG, HIP, J, LEG_LENGTH, R, SIDES, STYLE, TAU, arm, body, cos, flesh, foot, frame, gaze, hang, rx, ry, rz, settle, sin, trunk, world
+from rig import ARM, GRIP, HANG, HIP, J, LEG_LENGTH, R, SIDES, STYLE, TAU, arm, body, cos, flesh, foot, frame, gaze, rx, ry, rz, settle, sin, trunk, world
 
 FPS = 8
 _torso = flesh('hips', 'spine', 'chest', 'thigh_l', 'thigh_r')
@@ -121,7 +121,7 @@ def place(o, s, C, keys, t, seconds, move, swing, breath, thick):
     arm(o, s, wrist, elbow, fingers, palm, rz(k * (shrug + .7 * breath)), curl)
 
 
-def perform(c, clip):
+def perform(c):
     """Kịch bản của một người -> (giây, số khoá, pose)"""
     seconds, breaths, base = c['seconds'], round(c['seconds'] / 3.3), c.get('lean', 0)
     (lx, lz, lyaw), (rx_, rz_, ryaw) = c.get('feet', ((1.25, .05, 16), (1.25, -.02, 12)))
@@ -145,10 +145,6 @@ def perform(c, clip):
             place(o, s, C, c[s], t, seconds, c.get('move', 1.0), 2.5 * e * sin(TAU * 2 * u + (.6 if s == 'l' else 2.2)), breath, c.get('thick', 0))
         return o
     return seconds, round(seconds * FPS) + 1, at
-
-
-def still(*look):
-    return [(0, *look)]
 
 
 H = HANGING
@@ -234,7 +230,7 @@ PEOPLE = {
         stand=dict(seconds=10., thick=0.03, weight=[(0, 1), (5, -1)], look=[(0, 20, 0, 0), (2.4, 0, 20, 0), (5.2, -40, -2, 0), (7.8, 20, 0, 0)],
                    l=[(0, 'belly'), (5., H)], r=[(0, H), (5.4, 'nape'), (8.2, H)], feet=((1.6, .03, 26), (1.5, -.02, 24)), lean=-3),
         talk=dict(seconds=8., thick=0.03, weight=[(0, 1), (4, -.8)], look=[(0, 0, 0, -3), (1.8, 0, 6, 3), (3.4, 0, -4, -3), (5.4, 14, 0, 3)],
-                  l=[(0, H)], r=[(0, 'belly'), (1.6, 'wide'), (4., 'nape'), (6.4, 'belly')], feet=((1.6, .03, 26), (1.5, -.02, 24)), move=.9)),
+                  l=[(0, H)], r=[(0, 'belly'), (1.6, 'wide'), (4., 'low'), (6.4, 'belly')], feet=((1.6, .03, 26), (1.5, -.02, 24)), move=.9)),
     'v_thoMoc': dict(
         stand=dict(seconds=11., weight=[(0, -1), (5.5, .8)], look=[(0, 10, 14, 4), (3., 34, 4, 6), (5.6, -6, 20, -3), (8., -36, -3, -3), (10., 10, 14, 4)],
                    l=[(0, 'hold_arm')], r=[(0, 'chin')], feet=((1.4, .07, 20), (1.3, -.02, 14))),
@@ -249,4 +245,4 @@ PEOPLE = {
 
 
 def clips(name):
-    return {clip: perform(script, clip) for clip, script in PEOPLE.get(name, {}).items()}
+    return {clip: perform(script) for clip, script in PEOPLE.get(name, {}).items()}

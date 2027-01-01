@@ -17,7 +17,7 @@ HAIR = dict(style='crop', dark='8f8a82', light='dad5ca', thick=.006, line=([0, 1
             [7.72, 7.74, 7.78, 7.72, 7.50, 7.15, 6.85, 6.50, 6.45, 6.72, 6.70, 6.30, 5.95, 5.90]))
 BROW = dict(color='b5afa4', width=1.25, strength=.65)
 ATLAS = 1
-TOP = dict(print=dict(kind='check', color='8a9180', size=.040), sleeve=.94, hem=-.16, v=(.08, .055), neck=.055, ease=1.24, box=1.15, hip=1.18, armhole=.14, drop=.026, slit=-.13, round=.02, bicep=.40, cuff=.39, stiff=.07, crease=.09,
+TOP = dict(print=dict(kind='check', color='8a9180', size=.040), sleeve=.94, hem=-.16, last=-.12, v=(.08, .055), neck=.055, ease=1.24, box=1.15, hip=1.18, armhole=.14, drop=.026, slit=-.13, round=.02, bicep=.40, cuff=.39, stiff=.07, crease=.09,
            color='c0b8a2', faded='ddd6c4', fade=.5, salt=.2, dirt=.3, button='8f8672', pockets=[(.085, .17, .050, .055, 0), (-.085, .17, .050, .055, 1)])
 WEAR = dict(collar=dict(stand=.022, fall=.045, point=.020, **{'from': .03}), shoes=dict(kind='lao', sole=.014, top='8a8272', side='5b5446', strap='3f5a52'))
 TROUSERS = dict(hem=-.68, leg=.42, ease=1.14, stiff=.05, crease=.08, color='655a4c', faded='a29880', fade=.5, mud=.25)

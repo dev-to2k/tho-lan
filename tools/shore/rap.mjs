@@ -17,6 +17,24 @@ const root = document.getRoot()
 const scene = root.listScenes()[0]
 const items = Object.fromEntries(layout.items.map((item) => [item.id, item]))
 const turn = (yaw) => [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]
+// Bãi cát dốc: thúng nằm áp theo mặt dốc, đáy lún nhẹ. Lún hơn 2 cm thì cát đùn lên trong lòng thúng
+const SINK = 0.018
+function groundAt(x, z) {
+  const { x0, z0, step, nx, h } = layout.ground
+  const column = (x - x0) / step
+  const row = (z - z0) / step
+  const i = Math.floor(column)
+  const j = Math.floor(row)
+  const along = (line) => h[line * nx + i] * (1 - column + i) + h[line * nx + i + 1] * (column - i)
+  return along(j) * (1 - row + j) + along(j + 1) * (row - j)
+}
+function lieOnSand(node, [x, , z]) {
+  const slopeX = (groundAt(x + 0.5, z) - groundAt(x - 0.5, z))
+  const slopeZ = (groundAt(x, z + 0.5) - groundAt(x, z - 0.5))
+  const quarter = [-slopeZ, 0, slopeX, 1 + Math.hypot(slopeX, 1, slopeZ)]
+  const length = Math.hypot(...quarter)
+  return node.setTranslation([x, groundAt(x, z) - SINK, z]).setRotation(quarter.map((value) => value / length))
+}
 const done = []
 const missing = []
 
@@ -50,7 +68,7 @@ for (const { id, at, yaw } of layout.items) {
   const [node] = existsSync(`${dir}/${id}.glb`) ? await load(id) : []
   if (!node) { if (id !== 'thuyen_cha') missing.push(id); continue }
   dropBlockout(id)
-  scene.addChild(node.setTranslation(at).setRotation(turn(yaw)))
+  scene.addChild(id.startsWith('thung_chai') ? lieOnSand(node, at) : node.setTranslation(at).setRotation(turn(yaw)))
 }
 // Món đã dựng sẵn theo tọa độ bến
 for (const id of ['cau_go', 'bo_ke', 'bai_cat', 'doi', 'ghenh_da', 'cot_dien', 'nui_xa']) {

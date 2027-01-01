@@ -69,7 +69,7 @@ const PEOPLE = Object.entries(routes.people as Record<string, Route>).map(([id, 
 })
 
 /** Người sẽ có model public/assets/npc/<id>.glb. Thiếu file thì giữ khối tạm. Có thêm file thì thêm tên vào đây. */
-const MODELLED = ['v_muaCa', 'v_ganhCa', 'v_caPhe', 'v_gacCan', 'v_vaLuoi1', 'v_khach1', 'v_noiTro', 'v_phoiCa', 'v_be1', 'v_be2']
+const MODELLED = ['v_muaCa', 'v_ganhCa', 'v_caPhe', 'v_gacCan', 'v_vaLuoi1', 'v_khach1', 'v_noiTro', 'v_phoiCa', 'v_be1', 'v_be2', 'v_cheoThung', 'v_boiVac', 'v_ruaThuyen', 'v_thoMoc']
 /** Tốc độ đi thật của từng clip, m/s */
 const CLIP_SPEED: Record<string, number> = { walk: 1.3, run: 3, carry: 1, yoke: 1 }
 const CLIPS: Partial<Record<Act, string[]>> = {

@@ -101,7 +101,7 @@ def collar(c, shirt):
     axis = J['neck'] + [0, 0, .01]
     out = unit((e - axis) * [1, 0, 1])
     lie = ss(.0, .30, np.minimum(u, 1 - u))                                # phía trước lá cổ nằm phẳng, sau gáy thì dựng
-    stand = c['stand'] * (.25 + .75 * lie)
+    stand = c['stand'] * (.06 + .94 * lie)
     up = unit(np.array([0, 1., 0]) - out * .25)
     fall = c['fall'] + c['point'] * ss(.10, .0, np.minimum(u, 1 - u))
     ahead = np.gradient(e, axis=0)
@@ -171,14 +171,14 @@ def scarf(c, *layers):
     under = G.Surface([(x.P, x.tri()[0], x.A['W']) for x in map(hung, layers)] + G.skin_layer()).without_arms()
     nw, y0 = .070, G.top_y(.070)
     zn = J['neck'][2]
-    path = np.array([(.085, c['low'][0], .17), (.085, .30, .17), (.078, y0 - .05, .10), (.072, y0 + .022, zn + .035), (.060, y0 + .045, zn - .045), (0, y0 + .050, zn - .085),
-                     (-.060, y0 + .045, zn - .045), (-.072, y0 + .022, zn + .035), (-.078, y0 - .05, .10), (-.085, .30, .17), (-.085, c['low'][1], .17)])
+    path = np.array([(.085, c['low'][0], .17), (.085, .30, .17), (.078, y0 - .05, .10), (.072, y0 + .022, zn + .035), (.060, y0 + .034, zn - .045), (0, y0 + .034, zn - .085),
+                     (-.060, y0 + .034, zn - .045), (-.072, y0 + .022, zn + .035), (-.078, y0 - .05, .10), (-.085, .30, .17), (-.085, c['low'][1], .17)])
     n, k = 96, 30
     d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
     s = np.linspace(0, d[-1], n)
     mid = mellow(PchipInterpolator(d, path)(s), 6, False)
     t = unit(np.gradient(mid, axis=0))
-    face = np.array([(.1, .1, 1), (.1, .2, 1), (.25, .55, .8), (.6, .75, .25), (.55, .65, -.5), (0, .55, -.85)])      # mặt ngoài khăn: trước ngực nhìn ra trước, qua vai ngửa lên, sau gáy nhìn ra sau
+    face = np.array([(.1, .1, 1), (.1, .2, 1), (.25, .55, .8), (.6, .75, .25), (.65, .5, -.55), (0, .15, -1)])      # mặt ngoài khăn: trước ngực nhìn ra trước, qua vai ngửa lên, sau gáy nhìn ra sau
     face = np.concatenate([face, face[-2::-1] * [-1, 1, 1]])
     nor = unit(mellow(PchipInterpolator(d, face)(s), 6, False))
     nor = unit(nor - t * (nor * t).sum(1)[:, None])
@@ -192,7 +192,7 @@ def scarf(c, *layers):
     start, neck = m.P.copy(), np.repeat(ss(.16, .06, np.abs(s - s[-1] / 2)), k)[:, None]      # đoạn vòng qua gáy
 
     def hold(p):
-        return p + .02 * neck * (start - p)                                # khăn cũ đã quen nếp quanh cổ, không trôi lên gáy
+        return p + .006 * neck * (start - p)                                # khăn cũ đã quen nếp quanh cổ, không trôi lên gáy
     G.drape(m, under, 40, .15, gravity=3, sub=12, gap=.007 + .006 * neck[:, 0], friction=.6, hold=hold)
     m = face_out(m, np.repeat(nor, k, 0))
     W = under.W[under.tree.query(m.P, k=8)[1]].mean(1)
