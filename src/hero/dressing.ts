@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { loadModel } from '../engine/assets'
+import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
-import { buildCells, solid, swaying, type Cell, type Detail } from '../world/scatter'
+import { buildCells, obstacleFor, solid, swaying, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
 
@@ -99,6 +100,7 @@ const DETAIL: Record<Quality, Detail> = {
   medium: { near: 2.5, middle: 7, reach: 60 },
   high: { near: 3.2, middle: 9, reach: 80 },
 }
+const LAYOUT_SEEDS = [7, 41]
 const CORAL_SHARE: Record<Quality, number> = { low: 0.45, medium: 0.8, high: 1 }
 const CRUST_SHARE: Record<Quality, number> = { low: 0.3, medium: 0.7, high: 1 }
 const TURF: Record<Quality, number> = { low: 1200, medium: 4000, high: 6000 }
@@ -125,18 +127,18 @@ function bakedGeometry(root: THREE.Object3D, name: string) {
 }
 
 /** Lưng rạn không ai thấy, trong lòng hang thì tối: không mọc gì ở đó */
-function isSeen({ point, normal }: Perch, ground: number) {
-  const insideDen = Math.abs(point.x) < 0.66 && point.y < ground + 0.6 && point.z > 0.16
-  const buried = point.y < ground + 0.03
+function isSeen({ point, normal }: Perch) {
+  const insideDen = Math.abs(point.x) < 0.66 && point.y < 0.6 && point.z > 0.16
+  const buried = point.y < 0.03
   const behind = normal.z > 0.55 || point.z > 4.2
   return !insideDen && !buried && !behind
 }
 
 /** Cửa hang phải trống để thấy tôm */
-const coversMouth = ({ point }: Perch, size: number, ground: number) => Math.abs(point.x) < 0.5 + size && point.y < ground + 0.5 + size && point.z < 0.6
+const coversMouth = ({ point }: Perch, size: number) => Math.abs(point.x) < 0.5 + size && point.y < 0.5 + size && point.z < 0.6
 
 /** Sỏi và mảnh san hô gãy dồn vào chân đá, thưa dần ra bãi cát */
-function rubble(site: Site, random: () => number, count: number) {
+function rubble(random: () => number, count: number) {
   const stones: THREE.Matrix4[] = []
   const branches: THREE.Matrix4[] = []
   const turn = new THREE.Quaternion()
@@ -150,7 +152,7 @@ function rubble(site: Site, random: () => number, count: number) {
     const isBranch = random() < 0.4
     const size = isBranch ? 0.05 + random() * 0.08 : 0.008 + random() ** 3 * 0.1
     turn.setFromEuler(new THREE.Euler(isBranch ? 1.5 : random(), random() * 6.28, random(), 'YXZ'))
-    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, site.height(x, z) - size * 0.12, z), turn, new THREE.Vector3(size, size, size))
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, -size * 0.12, z), turn, new THREE.Vector3(size, size, size))
     if (isBranch) branches.push(matrix)
     else stones.push(matrix)
   }
@@ -197,8 +199,8 @@ function twigGeometry() {
   return mergeGeometries([stick(1, 0.1), stick(0.45, 0.08).rotateZ(0.8).translate(0, 0.4, 0), stick(0.35, 0.07).rotateZ(-0.9).translate(0, 0.62, 0)])
 }
 
-function createTwigs(matrices: THREE.Matrix4[], random: () => number) {
-  const mesh = new THREE.InstancedMesh(twigGeometry(), underwater(new THREE.MeshStandardMaterial({ color: '#b9ad92', roughness: 0.9 })), matrices.length)
+function createTwigs(matrices: THREE.Matrix4[], material: THREE.Material, random: () => number) {
+  const mesh = new THREE.InstancedMesh(twigGeometry(), material, matrices.length)
   matrices.forEach((matrix, i) => {
     mesh.setMatrixAt(i, matrix)
     mesh.setColorAt(i, new THREE.Color().setScalar(0.55 + random() * 0.6))
@@ -207,14 +209,54 @@ function createTwigs(matrices: THREE.Matrix4[], random: () => number) {
   return mesh
 }
 
-export interface Dressing {
-  cells: Cell[]
-  fixed: THREE.Object3D[]
-  rockMaterials: THREE.Material[]
+/** Mọi thứ của một khối rạn, trong hệ toạ độ riêng: gốc giữa cửa hang, cửa nhìn về -Z, mặt cát ở y = 0 */
+interface Layout {
+  colonies: { matrices: THREE.Matrix4[]; rule: ColonyRule }[]
+  crusts: { matrices: THREE.Matrix4[]; kind: string }[]
+  turf: Perch[]
+  rubble: ReturnType<typeof rubble>
 }
 
-export async function createDressing(site: Site, quality: Quality, ground: number): Promise<Dressing> {
-  const random = seeded(7)
+const stoneMatrix = ({ at, turn, scale }: Stone) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
+
+function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout {
+  const random = seeded(seed)
+  const perches = createPerches(pieces, random)
+  const faces = ({ normal }: Perch, [low, high]: [number, number]) => normal.y >= low && normal.y <= high
+  const colonies = RULES.map((rule, i) => {
+    const { count, spacing, size: [small, large], facing, follow, sink } = rule
+    const spots = perches(Math.ceil(count * CORAL_SHARE[quality]), spacing, (perch) => isSeen(perch) && !coversMouth(perch, large * 0.35) && faces(perch, facing) && inPatch(perch, seed + i, -0.05))
+    // cụm nhỏ ở gần cửa hang, cụm lớn lùi ra sau để không che tôm
+    const matrices = spots.map((perch) => perchMatrix(perch, (small + random() ** 1.5 * (large - small)) * (perch.point.z < 0.5 ? 0.65 : 1), random() * 6.28, follow, sink))
+    return { matrices, rule }
+  })
+  const crusts = CRUSTS.map(({ kind, count, spacing, size: [small, large], facing }, i) => {
+    const spots = perches(Math.ceil(count * CRUST_SHARE[quality]), spacing, (perch) => isSeen(perch) && perch.point.z < 1.8 && faces(perch, facing) && inPatch(perch, seed + 20 + i, -0.1))
+    return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
+  })
+  const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)
+  return { colonies, crusts, turf, rubble: rubble(random, quality === 'low' ? 120 : 420) }
+}
+
+/** Đặt vật nhỏ xuống đúng mặt cát ở chỗ thật của nó */
+function settle(site: Site, place: THREE.Matrix4, local: THREE.Matrix4) {
+  const matrix = place.clone().multiply(local)
+  const [x, , z] = matrix.elements.slice(12, 15)
+  matrix.elements[13] = site.height(x, z) + local.elements[13]
+  return matrix
+}
+
+export interface Dressing {
+  cells: Cell[]
+  /** rêu và mảnh vụn của từng khối, chỉ hiện khi lại gần */
+  small: { meshes: THREE.Object3D[]; center: THREE.Vector3 }[]
+  rockMaterials: THREE.Material[]
+  obstacles: Obstacle[]
+}
+
+/** Dựng khối rạn có hang tôm ở mỗi chỗ trong places */
+export async function createDressing(site: Site, quality: Quality, places: THREE.Matrix4[]): Promise<Dressing> {
   const detail = DETAIL[quality]
   const [boulder, cliff, hang, crusts, debris, oldRocks, far, ...corals] = await Promise.all([
     loadScan('boulder'),
@@ -234,46 +276,56 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
     rockMaterials.add(ready)
     return ready
   }
+  const everywhere = (locals: THREE.Matrix4[]) => places.flatMap((place) => locals.map((local) => place.clone().multiply(local)))
 
   const cells: Cell[] = []
   const pieces: RockPiece[] = []
+  const obstacles: Obstacle[] = []
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
-    const matrices = STONES.filter((stone) => stone.kind === kind).map(({ at: [x, y, z], turn, scale }) =>
-      new THREE.Matrix4().compose(new THREE.Vector3(x, ground + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale)),
-    )
+    const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
+    const matrices = everywhere(locals)
     cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: quality === 'low' ? 0 : 3, middle: 40, reach: 90 }))
     const geometry = bakedGeometry(roots[kind], kind)
-    matrices.forEach((matrix) => pieces.push({ geometry, matrix }))
+    locals.forEach((matrix) => pieces.push({ geometry, matrix }))
+    const node = roots[kind].getObjectByName(kind)!
+    if (kind !== 'hang') obstacles.push(...matrices.flatMap((matrix) => obstacleFor(node, matrix)))
   }
+  // thân hang ở phía sau cửa
+  places.forEach((place) => obstacles.push({ center: new THREE.Vector3(0, 0.45, 1).applyMatrix4(place), radius: 0.8 }))
 
-  const den = STONES.find((stone) => stone.kind === 'hang')!
-  const moss = new THREE.Matrix4().makeRotationY(den.turn[1]).setPosition(den.at[0], ground + den.at[1], den.at[2])
-  cells.push(...buildCells(hang, 'hang_tao', [moss], solid, undefined, { near: 1.5, middle: 20, reach: 90, shadow: false }))
+  const moss = stoneMatrix(STONES.find((stone) => stone.kind === 'hang')!)
+  cells.push(...buildCells(hang, 'hang_tao', everywhere([moss]), solid, undefined, { near: 1.5, middle: 20, reach: 90, shadow: false }))
 
-  const perches = createPerches(pieces, random)
-  KINDS.forEach((kind, i) => {
-    const { count, spacing, size: [small, large], facing: [low, high], follow, tints, sink } = RULES.find((rule) => rule.kind === kind)!
-    const spots = perches(Math.ceil(count * CORAL_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && !coversMouth(perch, large * 0.35, ground) && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, i, -0.05))
-    // cụm nhỏ ở gần cửa hang, cụm lớn lùi ra sau để không che tôm
-    const matrices = spots.map((perch) => perchMatrix(perch, (small + random() ** 1.5 * (large - small)) * (perch.point.z < 0.5 ? 0.65 : 1), random() * 6.28, follow, sink))
+  // hai kiểu mọc xen kẽ để các khối không giống hệt nhau
+  const layouts = LAYOUT_SEEDS.slice(0, places.length).map((seed) => planLayout(pieces, quality, seed))
+  const layoutOf = (i: number) => layouts[i % layouts.length]
+  const random = seeded(7)
+  RULES.forEach(({ kind, tints }, i) => {
+    const matrices = places.flatMap((place, k) => layoutOf(k).colonies[i].matrices.map((local) => place.clone().multiply(local)))
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
-    addFarLevel(corals[i].scene, kind, far.scene)
-    cells.push(...buildCells(corals[i].scene, kind, matrices, prepare, random, { ...detail, palette: tints.map(lighten) }))
+    const root = corals[KINDS.indexOf(kind)].scene
+    addFarLevel(root, kind, far.scene)
+    cells.push(...buildCells(root, kind, matrices, prepare, random, { ...detail, palette: tints.map(lighten) }))
   })
-
-  CRUSTS.forEach(({ kind, count, spacing, size: [small, large], facing: [low, high] }, i) => {
-    const spots = perches(Math.ceil(count * CRUST_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && perch.point.z < 1.8 && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, 20 + i, -0.1))
-    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004))
+  CRUSTS.forEach(({ kind }, i) => {
+    const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: quality === 'high' ? 4.5 : 0, middle: 60, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
-    new THREE.Matrix4().compose(new THREE.Vector3(x, site.height(x, z) - 0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
+    new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  cells.push(...buildCells(debris, 'vun', heaps, solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
+  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
+  const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
+  cells.push(...buildCells(oldRocks.scene, 'rock_5', pebbles, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
 
-  const bits = rubble(site, random, quality === 'low' ? 120 : 420)
-  cells.push(...buildCells(oldRocks.scene, 'rock_5', bits.stones, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
-  const turf = createTurf(perches(TURF[quality], 0.025, (perch) => isSeen(perch, ground) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2), random)
-  return { cells, fixed: [turf, createTwigs(bits.branches, random)], rockMaterials: [...rockMaterials] }
+  const tufts = layouts.map((layout) => createTurf(layout.turf, random))
+  const twigMaterial = underwater(new THREE.MeshStandardMaterial({ color: '#b9ad92', roughness: 0.9 }))
+  const small = places.map((place, k) => {
+    const turf = tufts[k % tufts.length].clone()
+    turf.applyMatrix4(place)
+    const twigs = createTwigs(layoutOf(k).rubble.branches.map((local) => settle(site, place, local)), twigMaterial, random)
+    return { meshes: [turf, twigs], center: new THREE.Vector3().setFromMatrixPosition(place) }
+  })
+  return { cells, small, rockMaterials: [...rockMaterials], obstacles }
 }

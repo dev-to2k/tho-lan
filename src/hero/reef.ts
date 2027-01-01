@@ -3,14 +3,11 @@ import type { Quality } from '../game/types'
 import { createFish } from '../world/fish'
 import { fbm, noise2 } from '../world/noise'
 import { createMarineSnow } from '../world/particles'
-import { showCells } from '../world/scatter'
 import { createBackdrop, createSurface } from '../world/surface'
 import { createTerrain, type Site } from '../world/terrain'
+import { createReefBlocks, lightGrotto } from './block'
 import { createCloseUp } from './closeup'
-import { createDressing } from './dressing'
-import { inGrotto, setGrotto } from './grotto'
 import { createLobster } from './lobster'
-import { growSkin } from './skin'
 
 export const GROUND = -4
 
@@ -39,32 +36,19 @@ const DEN = { x: 0, z: 0, yaw: Math.PI }
 
 export async function createReefScene(quality: Quality) {
   const site = createHeroSite()
-  setGrotto({ position: new THREE.Vector3(DEN.x, GROUND, DEN.z), yaw: DEN.yaw, size: new THREE.Vector3(0.95, 0.5, 0.95) })
-  const [terrain, lobster, fish, dressing, sandGrain, rockGrain] = await Promise.all([
+  const [terrain, lobster, fish, reef, sandGrain] = await Promise.all([
     createTerrain(site, quality),
     createLobster(quality),
     createFish({ ...site, height: (x, z) => site.height(x + FISH_SHIFT.x, z + FISH_SHIFT.z) }, 'zone_reef', quality),
-    createDressing(site, quality, GROUND),
+    createReefBlocks(site, quality, [DEN]),
     createCloseUp('sand', { repeat: 2.3, strength: 0.75, bump: 0.5 }),
-    createCloseUp('reefrock', { repeat: 2.6, strength: 0.85, bump: 0.9 }),
   ])
   sandGrain((terrain.children[0] as THREE.Mesh).material as THREE.Material)
-  dressing.rockMaterials.forEach((material) => {
-    growSkin(material)
-    rockGrain(material)
-  })
-  const near = new THREE.Group()
-  near.add(terrain, ...dressing.fixed, lobster.object)
   lobster.object.position.set(0.02, GROUND - 0.018, -0.3)
   lobster.object.rotation.y = DEN.yaw - 0.7
-  dressing.cells.forEach((cell) => {
-    near.add(cell.near)
-    if (cell.far) near.add(cell.far)
-  })
-  near.traverse((node) => {
-    const mesh = node as THREE.Mesh
-    if (mesh.isMesh) inGrotto(mesh.material as THREE.Material)
-  })
+  const near = new THREE.Group()
+  near.add(terrain, reef.group, lobster.object)
+  lightGrotto(near)
   fish.group.position.copy(FISH_SHIFT)
   const diver = new THREE.Vector3()
   const surface = createSurface()
@@ -74,7 +58,7 @@ export async function createReefScene(quality: Quality) {
     group,
     update(time: number, dt: number, camera: THREE.Vector3) {
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
-      showCells(dressing.cells, camera)
+      reef.update(camera)
       lobster.update(dt)
       fish.update(time, dt, diver.subVectors(camera, FISH_SHIFT))
     },
