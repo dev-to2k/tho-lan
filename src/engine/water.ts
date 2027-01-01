@@ -225,7 +225,7 @@ export interface WaterOptions {
   patch?: ShaderPatch
   /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
   isBody?: boolean
-  /** Người nhìn từ ngoài: vân nắng trùng khít với vân trên cát quanh họ, và bớt sáng nền để thân có khối */
+  /** Người nhìn từ ngoài: vệt nắng rõ gần như trên cát, mịn hơn chút cho vừa bề ngang thân, và bớt sáng nền để thấy khối */
   matchSand?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
@@ -237,7 +237,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
   const fill = options.matchSand ? 'irradiance *= mix(1.0, 0.67, uwWet * uCausticGain);' : ''
   let caustic = 'causticAt(vWPos, 0.0)'
   if (options.isBody) caustic = 'softCaustic(causticAt(vWPos * 2.4, 0.0))'
-  if (options.matchSand) caustic = 'min(causticAt(vWPos, 0.0) * 0.55, 1.8)'
+  if (options.matchSand) caustic = 'min(pow(causticAt(vWPos * 1.7, -1.0), vec3(1.4)) * 0.6 + 0.1, 2.3)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
