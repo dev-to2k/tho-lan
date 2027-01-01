@@ -7,8 +7,8 @@ export interface Ball {
 
 export interface Surroundings {
   obstacles: Ball[]
-  /** đá và san hô theo đúng hình đang thấy */
-  isTouching?: (point: THREE.Vector3, radius: number) => boolean
+  /** chỗ này cách mặt đá, mặt san hô bao xa, không xét quá limit */
+  clearance?: (point: THREE.Vector3, limit: number) => number
   ground: (x: number, z: number) => number
   /** độ cao mặt nước ngay chỗ người chơi */
   waterTop: number
@@ -22,8 +22,8 @@ const GROUND_MARGIN = 0.4
 const GROUND_TOUCH = 0.15
 const WATER_MARGIN = 0.3
 const STEPS = 14
-/** Lề giữa camera và mặt đá: mỏng ở sát lưng thợ lặn, dày dần khi lùi xa, mét */
-const ROCK_MARGIN = { near: 0.12, far: 0.35, growth: 0.15 }
+/** Đi dọc đường lùi: mỗi bước dài bằng khoảng trống đo được, ngắn nhất và xa nhất chừng này, mét */
+const ROCK_STEP = { min: 0.05, max: 1.2 }
 
 const toCenter = new THREE.Vector3()
 const probe = new THREE.Vector3()
@@ -50,6 +50,29 @@ function reachToBall(eye: THREE.Vector3, offset: THREE.Vector3, { center, radius
   return Math.min(1, (b - Math.sqrt(discriminant)) / a)
 }
 
+/** Như trên nhưng với mặt đá thật. Lề cũng mỏng ở sát lưng thợ lặn, dày dần về phía camera. */
+function reachToRock(eye: THREE.Vector3, offset: THREE.Vector3, limit: number, { clearance }: Surroundings) {
+  if (!clearance) return limit
+  const length = offset.length()
+  const thin = clearance(eye, BALL_MARGIN / 0.4) * 0.4
+  /** khoảng trống còn lại sau khi trừ lề */
+  const spare = (along: number) => {
+    probe.copy(eye).addScaledVector(offset, along / length)
+    return clearance(probe, ROCK_STEP.max) - Math.min(BALL_MARGIN, thin + along * 0.15)
+  }
+  let along = 0
+  let room = spare(0)
+  while (along < length * limit) {
+    const next = Math.min(length * limit, along + Math.max(ROCK_STEP.min, room / 1.15))
+    const left = spare(next)
+    // dừng đúng chỗ hết lề, không dừng theo nấc, để camera không giật
+    if (left < 0) return (along + ((next - along) * room) / (room - left)) / length
+    along = next
+    room = left
+  }
+  return limit
+}
+
 /** Cần nâng (dương) hay hạ camera bao nhiêu để nó cùng phía mặt nước với thợ lặn và không nằm dưới đáy */
 export function verticalShift(eye: THREE.Vector3, offset: THREE.Vector3, { ground, waterTop }: Surroundings) {
   const y = eye.y + offset.y
@@ -63,12 +86,11 @@ export function verticalShift(eye: THREE.Vector3, offset: THREE.Vector3, { groun
 export function cameraReach(eye: THREE.Vector3, offset: THREE.Vector3, around: Surroundings) {
   let reach = 1
   for (const ball of around.obstacles) reach = Math.min(reach, reachToBall(eye, offset, ball))
-  const length = offset.length()
+  reach = reachToRock(eye, offset, reach, around)
   for (let i = 1; i <= STEPS; i++) {
     const t = (reach * i) / STEPS
     probe.copy(eye).addScaledVector(offset, t)
-    const margin = Math.min(ROCK_MARGIN.far, ROCK_MARGIN.near + length * t * ROCK_MARGIN.growth)
-    if (probe.y < around.ground(probe.x, probe.z) + GROUND_TOUCH || around.isTouching?.(probe, margin)) return (reach * (i - 1)) / STEPS
+    if (probe.y < around.ground(probe.x, probe.z) + GROUND_TOUCH) return (reach * (i - 1)) / STEPS
   }
   return reach
 }

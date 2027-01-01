@@ -6,6 +6,7 @@ import type { Quality, SpeciesId } from '../game/types'
 import { antennaPatch, markAntennae } from './antennae'
 import { createContactShadow, FootShadows, SHADOW_GAP } from './contactShadow'
 import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
+import { addOutline, findOutlines } from './outline'
 import { createPrey, type Prey, type PreyParams } from './prey'
 import type { Site } from './terrain'
 
@@ -35,6 +36,8 @@ const LOOKS: Record<SpeciesId, SpeciesLook> = {
 const DETAIL_DISTANCE = 2
 /** Xa hơn nữa nước đã nuốt mất */
 const DRAW_DISTANCE = 14
+/** Vỏ ốc 5 cm: quá mức này chỉ còn chưa tới hai điểm ảnh trên điện thoại */
+const SHELL_DISTANCE = 9
 /** Xa hơn thì nước mờ, không cần vệt bóng */
 const SHADOW_DISTANCE = 7
 /** Bóng nắng vẽ lại cả con một lần nữa nên chỉ dành cho con ở gần */
@@ -77,8 +80,9 @@ export class Creature {
   private light: THREE.Object3D | undefined
   private size: number
   private shadow: THREE.Object3D | undefined
-  private feet: FootShadows | undefined
+  private outlines: THREE.Object3D[]
   private casters: THREE.Object3D[] = []
+  private feet: FootShadows | undefined
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.species = species
@@ -87,6 +91,7 @@ export class Creature {
     this.object = object
     this.size = object.scale.x
     const { motion, shadow, footBones } = LOOKS[species]
+    this.outlines = findOutlines(object)
     this.motion = motion()
     if (shadow) this.shadow = createContactShadow(shadow, footBones !== undefined)
     if (this.shadow) object.add(this.shadow)
@@ -123,7 +128,7 @@ export class Creature {
     const pose = this.motion.update(prey, { hunter: player, isSand: (x, z) => ground.mask(x, z) < SAND_LIMIT }, dt)
     const distance = Math.hypot(pose.position.x - player.x, pose.position.z - player.z)
     const shown = this.visible || (prey.state === 'hidden' && this.motion.drawWhenHidden)
-    object.visible = shown && distance < DRAW_DISTANCE
+    object.visible = shown && distance < (this.species === 'top_shell' ? SHELL_DISTANCE : DRAW_DISTANCE)
     this.kicksSand = object.visible && pose.kicksSand && !this.kicking
     this.kicking = pose.kicksSand
     if (!object.visible) return
@@ -133,6 +138,8 @@ export class Creature {
       this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
+    // chỉ con còn bắt được mới có viền; ghẹ vùi cát thì viền phần còn ló ra
+    this.outlines.forEach((outline) => (outline.visible = this.visible && prey.state !== 'grabbed'))
     this.casters.forEach((mesh) => (mesh.castShadow = distance < SUN_SHADOW_DISTANCE))
     this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
     if (this.feet) this.feet.mesh.visible = prey.state !== 'grabbed' && distance < SHADOW_DISTANCE
@@ -185,6 +192,7 @@ function createShellCluster(root: THREE.Object3D) {
     const mesh = new THREE.InstancedMesh(source.geometry, source.material, matrices.length)
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
     mesh.receiveShadow = true
+    addOutline(mesh)
     lod.addLevel(mesh, level * CLUSTER.detailDistance)
   })
   cluster.add(lod)
@@ -253,6 +261,8 @@ export async function createCreatures(
     addViewMargin(mesh)
     prepareMaterial(mesh, species)
   })
+  // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
+  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)

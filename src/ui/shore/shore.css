@@ -376,11 +376,12 @@
 }
 
 /* Xếp sát để ló tên món hàng thứ ba: còn nữa, cuộn xuống */
-.treasures {
+.ui .treasures {
   align-content: flex-start;
   row-gap: 0;
-  padding-bottom: 18px;
-  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+  margin-top: -14px;
+  padding-block: 14px 18px;
+  mask-image: linear-gradient(transparent, #000 14px calc(100% - 24px), transparent);
 }
 
 .treasures .tag-hook {

@@ -7,6 +7,7 @@ import { judgeOrder } from './career/orders.ts'
 import { GEAR } from './career/rules.ts'
 import { isDayMode } from './mode.ts'
 import { createStore, getState, setState } from './store.ts'
+import { t } from '../i18n/i18n.ts'
 
 const KEY = 'tho-lan.day'
 
@@ -202,18 +203,18 @@ export interface JobResult extends Goal {
 }
 
 const countOf = (species: CareerSpecies) => getState().bag.filter((item) => item.species === species).length
-const nameOf = (species: CareerSpecies) => speciesData.species[species].nameVi
+const nameOf = (species: CareerSpecies) => t(speciesData.species[species].nameVi)
 const capped = (count: number, species: CareerSpecies) => ({ need: count, done: Math.min(count, countOf(species)) })
 
 const mainGoal = ({ main }: DayPlan): Goal => ({ text: nameOf(main.species), ...capped(main.count, main.species) })
 
 function bonusGoal({ main, bonus }: DayPlan, isDone: boolean): Goal {
   const flag = { need: 1, done: isDone ? 1 : 0 }
-  if (bonus?.kind === 'no_damage') return { text: data.orders.bonusKinds.no_damage.text, ...flag }
-  if (bonus?.kind === 'air_left') return { text: data.orders.bonusKinds.air_left.text, ...flag }
+  if (bonus?.kind === 'no_damage') return { text: t(data.orders.bonusKinds.no_damage.text), ...flag }
+  if (bonus?.kind === 'air_left') return { text: t(data.orders.bonusKinds.air_left.text), ...flag }
   const species = bonus?.kind === 'count' ? bonus.species : main.species
   const count = bonus?.kind === 'count' ? bonus.count : main.count + data.orders.bonusKinds.extra.add
-  return { text: `Đủ ${count} ${nameOf(species).toLowerCase()}`, ...capped(count, species) }
+  return { text: t('Đủ {count} {name}', { count, name: nameOf(species).toLowerCase() }), ...capped(count, species) }
 }
 
 /** Việc chính và việc thêm: kết quả đã chấm, hoặc tính theo túi hàng lúc này. */
@@ -270,19 +271,19 @@ export function takeTravel() {
 
 /** Món đầu đời đang đủ tiền mua. */
 function nextBuy() {
-  if (canBuy('mask_old')) return 'Mua cái kính lặn cũ trên kệ'
-  return owns('mask_old') && canBuy('bag_net') ? 'Mua cước cho Mây đan túi' : null
+  if (canBuy('mask_old')) return t('Mua cái kính lặn cũ trên kệ')
+  return owns('mask_old') && canBuy('bag_net') ? t('Mua cước cho Mây đan túi') : null
 }
 
 /** Việc nên làm kế và chỗ cần tới. */
 export function nextStep(): { text: string; spot: SpotId } {
   const { job, isBack, settled, carrying } = getDay()
-  if (carrying) return { text: 'Đem giỏ cá tới cân', spot: 'scale' }
-  if (isBack && !settled) return { text: 'Đem hàng lên cân', spot: 'scale' }
+  if (carrying) return { text: t('Đem giỏ cá tới cân'), spot: 'scale' }
+  if (isBack && !settled) return { text: t('Đem hàng lên cân'), spot: 'scale' }
   const buy = isBack || !job ? nextBuy() : null
   if (buy) return { text: buy, spot: 'shop' }
-  if (isBack) return { text: 'Về nhà ăn tối với Mây', spot: 'home' }
-  if (!job) return { text: 'Tới bảng nhận việc', spot: 'board' }
-  if (todayPlan().go === 'boat') return { text: 'Ra cầu, lên thuyền ông Tư', spot: 'boat' }
-  return { text: 'Lội ra bãi cạn', spot: 'beach' }
+  if (isBack) return { text: t('Về nhà ăn tối với Mây'), spot: 'home' }
+  if (!job) return { text: t('Tới bảng nhận việc'), spot: 'board' }
+  if (todayPlan().go === 'boat') return { text: t('Ra cầu, lên thuyền ông Tư'), spot: 'boat' }
+  return { text: t('Lội ra bãi cạn'), spot: 'beach' }
 }

@@ -30,6 +30,7 @@ interface Solid {
   scale: number
   /** -1 khi vật bị lật gương: mặt tam giác quay ngược */
   flip: number
+  isHere?: () => boolean
 }
 
 export interface SolidSource {
@@ -85,7 +86,8 @@ function shapeOf(geometry: THREE.BufferGeometry) {
 export class Solids {
   private list: Solid[] = []
 
-  add(sources: SolidSource[]) {
+  /** isHere: vật có lúc không có mặt, như ghe trong ngày lội bãi */
+  add(sources: SolidSource[], isHere?: () => boolean) {
     for (const { geometry, matrices } of sources) {
       const shape = shapeOf(geometry)
       const sphere = shape.root.box.getBoundingSphere(new THREE.Sphere())
@@ -93,26 +95,40 @@ export class Solids {
         const { center, radius } = sphere.clone().applyMatrix4(matrix)
         const { x, y, z } = scale.setFromMatrixScale(matrix)
         const inverse = matrix.clone().invert()
-        this.list.push({ shape, matrix: matrix.clone(), inverse, center, radius, scale: Math.min(x, y, z), flip: Math.sign(matrix.determinant()) })
+        this.list.push({ shape, matrix: matrix.clone(), inverse, center, radius, scale: Math.min(x, y, z), flip: Math.sign(matrix.determinant()), isHere })
       }
     }
+  }
+
+  /** Hình khung va chạm để nhìn bằng mắt, chỉ dùng khi kiểm thử */
+  sketch() {
+    const group = new THREE.Group()
+    const material = new THREE.MeshBasicMaterial({ color: '#39ff6a', wireframe: true, toneMapped: false, fog: false })
+    for (const shape of new Set(this.list.map((solid) => solid.shape))) {
+      const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(shape.corners, 3))
+      const same = this.list.filter((solid) => solid.shape === shape)
+      const mesh = new THREE.InstancedMesh(geometry, material, same.length)
+      same.forEach(({ matrix }, i) => mesh.setMatrixAt(i, matrix))
+      group.add(mesh)
+    }
+    return group
   }
 
   /** Các vật cách chỗ này không quá reach, để hỏi nhiều lần quanh một chỗ mà không phải duyệt cả vùng */
   around(position: THREE.Vector3, reach: number) {
     const part = new Solids()
-    part.list = this.list.filter((solid) => solid.center.distanceTo(position) < solid.radius + reach)
+    part.list = this.list.filter(({ center, radius, isHere }) => center.distanceTo(position) < radius + reach && isHere?.() !== false)
     return part
   }
 
-  /** Có mặt đá nào trong vòng radius quanh điểm này không */
-  isTouching(position: THREE.Vector3, radius: number) {
-    contact.distance = radius
+  /** Cách mặt đá gần nhất bao xa, không xét quá limit */
+  clearance(position: THREE.Vector3, limit: number) {
+    contact.distance = limit
     contact.facing = 0
-    return this.list.some((solid) => {
-      if (solid.center.distanceTo(position) < solid.radius + radius) touch(solid, position)
-      return contact.distance < radius
-    })
+    for (const solid of this.list) {
+      if (solid.center.distanceTo(position) < solid.radius + contact.distance) touch(solid, position)
+    }
+    return contact.distance
   }
 
   /** Đẩy quả cầu ra khỏi mọi vật, và bỏ phần vận tốc đang lao vào đá để người trượt dọc theo mặt đá */

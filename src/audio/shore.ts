@@ -4,7 +4,7 @@ import type { Mixer } from './mixer.ts'
 import { hiss, tone } from './synth.ts'
 
 /** Ngũ cung C D F G A, từ C4 lên F6 */
-const SCALE = [262, 294, 349, 392, 440, 523, 587, 698, 784, 880, 1047, 1175, 1397]
+export const SCALE = [262, 294, 349, 392, 440, 523, 587, 698, 784, 880, 1047, 1175, 1397]
 const [C4, , F4, G4, A4, C5, D5, F5, G5, A5, C6] = SCALE
 const C3 = C4 / 2
 const F3 = F4 / 2
@@ -12,15 +12,12 @@ const F3 = F4 / 2
 /** Cơ sở làm ăn trên mặt nước; còn lại là nhà xưởng, cửa tiệm trên bờ */
 const AT_SEA: BizId[] = ['biz_diver', 'biz_cage', 'biz_fleet']
 
-/** Chặng mở sau khi mua, nên chờ tiếng mua xong phần đầu */
-const CHAPTER_DELAY = 0.5
-
 /** Kim loại: nhiều họa âm lệch nhau, ngân lâu hơn gỗ và đá. */
-function metal(at: number, frequency: number, ring: number, level: number): Hit[] {
+export function metal(at: number, frequency: number, ring: number, level: number): Hit[] {
   return [1, 2.63, 4.9].map((ratio, i) => ({ at, frequency: frequency * ratio, ring: ring / (i + 1), level: level / (i + 1) }))
 }
 
-function chord({ ctx, direct }: Mixer, notes: number[], { peak, release, delay }: { peak: number; release: number; delay: number }) {
+export function chord({ ctx, direct }: Mixer, notes: number[], { peak, release, delay }: { peak: number; release: number; delay: number }) {
   for (const frequency of notes) {
     tone(ctx, direct, { frequency, type: 'triangle', peak, attack: 0.03, release, delay })
   }
@@ -35,6 +32,12 @@ function lap({ ctx, direct, noise }: Mixer, delay: number) {
 function material(mixer: Mixer, group: GearGroup) {
   const { ctx, direct, noise } = mixer
   switch (group) {
+    case 'mask': {
+      // Dây cao su kéo căng rồi bật, gõ nhẹ hai cái lên mặt kính.
+      hiss(ctx, direct, { noise, from: 500, to: 1500, q: 2.5, peak: 0.35, attack: 0.1, release: 0.03 })
+      const snap = [{ at: 0.13, frequency: 410, ring: 0.01, level: 1 }, { at: 0.13, frequency: 1150, ring: 0.004, level: 0.8 }]
+      return knock(mixer, [...snap, ...metal(0.26, 2300, 0.012, 0.45), ...metal(0.34, 2450, 0.014, 0.35)], 0.4)
+    }
     case 'tank':
       knock(mixer, [...metal(0, 520, 0.05, 1), ...metal(0.09, 610, 0.03, 0.4)], 0.35)
       return hiss(ctx, direct, { noise, from: 5200, to: 3000, q: 0.9, peak: 0.16, attack: 0.02, release: 0.26, delay: 0.14 })
@@ -83,28 +86,15 @@ export function openBusiness(mixer: Mixer, id: BizId, level: number) {
   chord(mixer, [F3, C4, F4, A4], { peak: 0.1, release: 1.4, delay: 0.92 })
 }
 
-/** Trả nợ: đếm tiền giấy, đóng dấu; hết nợ thì thêm một hợp âm nhẹ người. */
-export function payDebt(mixer: Mixer, isCleared: boolean) {
-  const { ctx, direct, noise } = mixer
-  times(6, (i) =>
-    hiss(ctx, direct, { noise, from: around(2600, 0.15), to: 4200, q: 0.8, peak: 0.36, attack: 0.02, release: 0.045, delay: i * around(0.085, 0.06) }),
-  )
-  knock(mixer, thunk(0.64, 260, 1), 0.42)
-  tone(ctx, direct, { frequency: 150, to: 70, peak: 0.4, attack: 0.005, release: 0.14, delay: 0.64 })
-  if (!isCleared) return
-  chime(mixer, [G4, A4], { peak: 0.13, gap: 0.2, delay: 0.95 })
-  chord(mixer, [F3, C4, F4, A4, C5], { peak: 0.11, release: 1.9, delay: 1.35 })
-}
-
-/** Lên chặng: kèn mừng dài và dày dần; ch7 (một tỷ đô) có thêm đoạn kết lớn. */
-export function chapterUp(mixer: Mixer, chapter: ChapterId) {
+/** Lên chặng: kèn mừng dài và dày dần; ch7 (một tỷ đô) có thêm đoạn kết lớn. Chờ `delay` giây cho tiếng mua xong phần đầu. */
+export function chapterUp(mixer: Mixer, chapter: ChapterId, delay = 0.5) {
   const { ctx, direct, noise } = mixer
   const rank = Math.max(1, Number(chapter.slice(2)))
   const isLast = rank === 7
   const melody = [C5, F5, A5, G5, A5, C6, F5 * 2].slice(0, rank + 2)
   const gap = 0.14
-  const landing = CHAPTER_DELAY + (melody.length - 1) * gap
-  chime(mixer, melody, { peak: 0.18 + rank * 0.004, gap, delay: CHAPTER_DELAY })
+  const landing = delay + (melody.length - 1) * gap
+  chime(mixer, melody, { peak: 0.18 + rank * 0.004, gap, delay })
   chord(mixer, [F4, C4, A4, F3, C5].slice(0, rank + 1), { peak: 0.11 + rank * 0.003, release: 0.8 + rank * 0.15, delay: landing })
   const drum = thunk(landing, 130, 1)
   if (!isLast) return knock(mixer, drum, 0.1 + rank * 0.05)

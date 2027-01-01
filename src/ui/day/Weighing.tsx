@@ -9,13 +9,14 @@ import { emit, getState } from '../../game/store.ts'
 import type { SpeciesId } from '../../game/types.ts'
 import { CatchPicture } from '../pictures.tsx'
 import { thenLook } from './thenLook.ts'
+import { formatNumber, locale, t } from '../../i18n/i18n.ts'
 
 /** Kim quay cho mỗi loài. Máy xin bớt chuyển động thì coi như đứng ngay. */
 const TURN_SEC = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 1.5
 const DIAL_KG = [1, 2, 5, 10, 20, 50, 100]
 const SWEEP = 260
 
-const formatKg = (kg: number) => `${kg.toFixed(2).replace('.', ',')} kg`
+const formatKg = (kg: number) => `${formatNumber(kg, 2)} kg`
 const FORMAT = { kg: formatKg, money: formatMoney }
 
 interface Row {
@@ -77,7 +78,7 @@ function Dial({ kg, species, onStop }: DialProps) {
           <path key={index} d={index % 5 === 0 ? 'M125 49v18' : 'M125 52v10'} transform={`rotate(${-130 + (index * SWEEP) / 20} 125 125)`} />
         ))}
         <text x="86" y="158">0</text>
-        <text x="125" y="83">{String(max / 2).replace('.', ',')}</text>
+        <text x="125" y="83">{(max / 2).toLocaleString(locale)}</text>
         <text x="164" y="158">{max}</text>
       </svg>
       <img
@@ -101,7 +102,7 @@ function OrderRow({ label, done, need, reward, isDone }: JobResult & { label: st
     <li data-done={isDone}>
       <i>{MARK[`${isDone}`]}</i>
       <span>{label}</span>
-      <b>{isDone ? formatMoney(reward) : `chưa đủ, ${done}/${need}`}</b>
+      <b>{isDone ? formatMoney(reward) : t('chưa đủ, {done}/{need}', { done, need })}</b>
     </li>
   )
 }
@@ -115,13 +116,13 @@ function Verdict() {
   return (
     <>
       <ul className="order">
-        <OrderRow {...main} label={`Đơn: ${main.need} con ${main.text.toLowerCase()}`} />
-        {bonus && <OrderRow {...bonus} label={`Thêm: ${bonus.text.toLowerCase()}`} />}
+        <OrderRow {...main} label={t('Đơn: {count} con {name}', { count: main.need, name: main.text.toLowerCase() })} />
+        {bonus && <OrderRow {...bonus} label={t('Thêm: {goal}', { goal: bonus.text.toLowerCase() })} />}
       </ul>
-      {hasFainted && <p className="receipt-note">Ngất dưới nước nên hàng chỉ bán được nửa giá.</p>}
-      <p className="stamp" data-done={main.isDone} onAnimationStart={ring}>{main.isDone ? 'Xong đơn' : 'Chưa đủ đơn'}</p>
+      {hasFainted && <p className="receipt-note">{t('Ngất dưới nước nên hàng chỉ bán được nửa giá.')}</p>}
+      <p className="stamp" data-done={main.isDone} onAnimationStart={ring}>{main.isDone ? t('Xong đơn') : t('Chưa đủ đơn')}</p>
       <button className="sell" autoFocus onClick={thenLook(weighIn)}>
-        Nhận hết <strong>{formatMoney(total)}</strong>
+        {t('Nhận hết')} <strong>{formatMoney(total)}</strong>
       </button>
     </>
   )
@@ -154,21 +155,21 @@ export function Weighing() {
       </figure>
       <div className="receipt">
         <header>
-          <h2>Phiếu cân</h2>
+          <h2>{t('Phiếu cân')}</h2>
         </header>
-        {rows.length === 0 && <p>Hôm nay về tay không.</p>}
+        {rows.length === 0 && <p>{t('Hôm nay về tay không.')}</p>}
         <ul>
           {rows.map(({ species, count, kg, amount }, index) => (
             <li key={species} data-waiting={index > step}>
               <CatchPicture species={species} />
-              <span>{speciesName(species)}</span>
-              <span>{count} con, {formatKg(kg)}</span>
+              <span>{t(speciesName(species))}</span>
+              <span>{t('{count} con, {weight}', { count, weight: formatKg(kg) })}</span>
               <Amount to={index > step ? 0 : amount} kind="money" isRunning={index === step} />
             </li>
           ))}
         </ul>
         {isDone && <Verdict />}
-        {!isDone && <button autoFocus>Bấm để bỏ qua</button>}
+        {!isDone && <button autoFocus>{t('Bấm để bỏ qua')}</button>}
       </div>
     </section>
   )

@@ -36,6 +36,9 @@ const halfTan = (degrees: number) => Math.tan(THREE.MathUtils.degToRad(degrees /
 
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** Lùi xa nhất khi camera vừa nâng lên vừa lách, mét */
+const CAMERA_ROOM = 3
+
 const BOAT: Ball[] = [-1.1, 0, 1.1].map((along) => ({
   center: new THREE.Vector3(BOAT_POSITION.x + Math.sin(0.5) * along, 0, BOAT_POSITION.z + Math.cos(0.5) * along),
   radius: 0.75,
@@ -60,7 +63,6 @@ export class View {
   private sinceTight = 0
   private offset = new THREE.Vector3()
   private mouthAt = new THREE.Vector3()
-  private balls: Ball[] = []
   private world: World | null = null
 
   get showsHands() {
@@ -97,7 +99,7 @@ export class View {
     this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
     const rocks = world.solids.around(player.position, this.offset.length() + CAMERA_ROOM)
-    const around = { obstacles: [], isTouching: (at: THREE.Vector3, radius: number) => rocks.isTouching(at, radius), ground: world.site.height, waterTop }
+    const around = { obstacles: isWading() ? [] : BOAT, clearance: (at: THREE.Vector3, limit: number) => rocks.clearance(at, limit), ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
@@ -155,7 +157,6 @@ export class View {
   private useWorld(world: World) {
     if (this.world === world) return
     this.world = world
-    this.balls = [...world.obstacles, ...BOAT]
   }
 
   /** Gặp vật cản thì vào nhanh, thoáng rồi thì lùi ra từ từ */

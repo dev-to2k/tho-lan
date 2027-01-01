@@ -1,12 +1,14 @@
 // Đo khung va chạm lệch bao nhiêu so với hình đang thấy, từng loại vật.
 //   npx vite --config vite.shot.config.ts --port 5199
 //   node tools/collide/measure.cjs zone_reef high
+//   SWEEP=3 node tools/collide/measure.cjs zone_reef high   robot bơi cả vùng, lưới 3 m, 8 hướng
+//   OLD=1: đo khung cũ (các quả cầu) để so
 // Bắn tia từ chỗ nước trống tới mặt đá, người lặn đi theo tia tới khi bị chặn.
 //   hở  : mắt người lặn dừng cách mặt đá bao xa, đúng ra khoảng 0,3 m
 //   xuyên: số lần mắt lọt vào trong đá; tường vô hình: số lần bị chặn khi còn cách mặt đá hơn 0,8 m
 const { chromium } = require('playwright')
 
-async function audit({ zone, old }) {
+async function audit({ zone, old, sweep }) {
   const { rememberView } = await import('/src/world/scatter.ts')
   const world = __qa.game.world
   const camera = __qa.game.camera
@@ -149,8 +151,72 @@ async function audit({ zone, old }) {
     return nearest
   }
 
+  const still = new V(), moved = new V()
+  /** Một bước bơi: cùng thứ tự với Game.simulate */
+  const stepSwim = (p, dir, dt) => {
+    p.addScaledVector(dir, 1.4 * dt)
+    __qa.game.player.keepInside.call({ position: p }, world.bounds.halfWidth, world.bounds.length, dt)
+    if (!old) world.solids.push(p, EYE, still.set(0, 0, 0))
+    else for (const { center, radius } of world.obstacles) {
+      const distance = p.distanceTo(center)
+      if (distance < radius + EYE && distance > 0.001) p.sub(center).multiplyScalar((radius + EYE) / distance).add(center)
+    }
+    p.y = Math.min(-0.1, Math.max(p.y, collideGround(p.x, p.z) + FLOOR))
+  }
+
+  const swimEverywhere = (grid) => {
+    const { halfWidth, length } = world.bounds
+    const count = { 'chỗ thử': 0, 'lượt bơi': 0, 'bị đá chặn': 0, 'chặn mà trước mặt trống': 0, 'xuyên đá': 0, 'mép vùng': 0, 'kẹt': 0 }
+    const empty = [], through = new Map(), stuck = []
+    const TILE = 9
+    for (let tx = -halfWidth + 2; tx < halfWidth - 2; tx += TILE) for (let tz = -6; tz < length - 2; tz += TILE) {
+      const things = gather(tx + TILE / 2, -5, tz + TILE / 2, TILE + 8)
+      for (let x = tx; x < Math.min(tx + TILE, halfWidth - 2); x += grid) for (let z = tz; z < Math.min(tz + TILE, length - 2); z += grid) for (const up of [0.5, 1.6, 3.2]) {
+        const from = new V(x, collideGround(x, z) + up, z)
+        if (from.y > -0.5) continue
+        // chỗ bắt đầu phải là nước trống, không nằm trong lòng đá
+        const inside = [new V(0, 1, 0), new V(0.6, 0.5, 0.62).normalize()].some((ray) => {
+          const hit = seen(things, from, ray, 30)
+          return hit.thing && normalOf(hit).dot(ray) > 0
+        })
+        if (inside || openSpace(things, from) < 0.34) continue
+        count['chỗ thử']++
+        let farthest = 0
+        for (let k = 0; k < 8; k++) {
+          count['lượt bơi']++
+          const dir = new V(Math.cos((k * Math.PI) / 4), 0, Math.sin((k * Math.PI) / 4))
+          const p = from.clone(), last = new V(), move = new V()
+          let held = 0
+          for (let n = 0; n < 60; n++) {
+            last.copy(p)
+            stepSwim(p, dir, 0.05)
+            move.subVectors(p, last)
+            const far = move.length()
+            farthest = Math.max(farthest, p.distanceTo(from))
+            const hit = far > 1e-4 ? seen(things, last, move.clone().normalize(), far) : { thing: null }
+            if (hit.thing) {
+              count['xuyên đá']++
+              through.set(hit.thing.kind, (through.get(hit.thing.kind) ?? 0) + 1)
+              break
+            }
+            held = move.dot(dir) < 0.07 * 0.25 ? held + 1 : 0
+            if (held < 6) continue
+            if (Math.abs(p.x) > halfWidth - 5 || p.z > length - 5 || p.z < -7) { count['mép vùng']++; break }
+            count['bị đá chặn']++
+            const room = openSpace(things, p)
+            if (room > 0.6) { count['chặn mà trước mặt trống']++; empty.push([...p.toArray(), room].map((v) => +v.toFixed(1))) }
+            break
+          }
+        }
+        if (farthest < 0.5) { count['kẹt']++; stuck.push(from.toArray().map((v) => +v.toFixed(1))) }
+      }
+    }
+    return { zone, balls: world.solids.list.length, rows: [count, Object.fromEntries(through)], worst: { empty: empty.slice(0, 12), stuck: stuck.slice(0, 12) } }
+  }
+
   let seed = 1
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  if (sweep) return swimEverywhere(sweep)
   const spots = new Map()
   // danh sách chỗ cần thử: mọi vật cứng, mỗi loại tối đa 40 cái rải đều
   for (const thing of gather(0, -5, 20, 200)) {
@@ -159,7 +225,6 @@ async function audit({ zone, old }) {
     spots.set(thing.kind, list)
   }
   const inWater = (p) => p.y > collideGround(p.x, p.z) + FLOOR && p.y < -0.3
-  const still = new V(), moved = new V()
   const isBlocked = (p) => {
     // OLD=1: khung cũ, chỉ gồm các quả cầu
     if (old) return world.obstacles.some(({ center, radius }) => center.distanceToSquared(p) < (radius + EYE) ** 2)
@@ -223,9 +288,10 @@ async function audit({ zone, old }) {
   await page.goto(`http://localhost:${port}/dev.html?zone=${zone}&quality=${quality}`)
   await page.waitForFunction('window.__ready && (!__qa.game.world.props || __qa.game.world.props.group.getObjectByName("watch"))', null, { timeout: 100000 })
   await page.evaluate('__qa.game.renderer.setAnimationLoop(null)')
-  const { balls, rows, worst } = await page.evaluate(audit, { zone, old: process.env.OLD === '1' })
+  const { balls, rows, worst } = await page.evaluate(audit, { zone, old: process.env.OLD === '1', sweep: Number(process.env.SWEEP ?? 0) })
   console.log(zone, quality, 'số vật cứng', balls)
-  console.table(rows)
-  if (process.env.WORST) console.log(JSON.stringify(worst))
+  if (process.env.SWEEP) console.log(JSON.stringify(rows, null, 1))
+  else console.table(rows)
+  if (process.env.WORST || process.env.SWEEP) console.log(JSON.stringify(worst))
   await browser.close()
 })()

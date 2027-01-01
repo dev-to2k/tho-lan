@@ -7,6 +7,8 @@ const LOOK_SPEED = 0.0022
 const SURFACE_Y = 0.17 // mắt khi nổi
 const BODY_CLEARANCE = 0.45
 /** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
+/** Ra quá mép từng này mét thì lực đẩy gần bằng sức bơi */
+const EDGE_FEEL = 0.9
 const EYE_GAP = 0.3
 
 export interface SwimStats {
@@ -74,13 +76,16 @@ export class Player {
   }
 
   /** zone rộng width x length, thuyền ở giữa cạnh nông */
+  /** Dòng chảy đẩy lại ở mép vùng lặn. Trả về true khi lực đẩy đủ mạnh để người chơi thấy bị giữ lại. */
   keepInside(halfWidth: number, length: number, dt: number) {
     const p = this.position
     const push = (over: number) => Math.min(over, 5) * 0.9 * dt
     if (p.x > halfWidth - 5) p.x -= push(p.x - halfWidth + 5)
     if (p.x < -halfWidth + 5) p.x += push(-halfWidth + 5 - p.x)
     if (p.z > length - 5) p.z -= push(p.z - length + 5)
+    const over = Math.max(Math.abs(p.x) - halfWidth + 5, p.z - length + 5, -7 - p.z)
     if (p.z < -7) p.z += push(-7 - p.z)
+    return over > EDGE_FEEL
   }
 
   collide(groundHeight: (x: number, z: number) => number, solids: Solids, waterTop: number) {

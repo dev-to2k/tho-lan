@@ -23,6 +23,7 @@ import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { endVoyage, getDay } from '../game/day'
+import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
 import { Voyage } from './voyage'
@@ -36,6 +37,8 @@ const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 20
 const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
 const SHADOW_RANGE = 11
 const HUD_INTERVAL = 0.1
+/** Đang dạy nhìn và bơi thì chưa nhắc lặn, mỗi lúc một lời nhắc */
+const LOOK_FIRST = new Set(['look', 'swim'])
 /** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
 const LONGEST_FRAME = 0.1
 /** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
@@ -44,6 +47,8 @@ const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 /** Ngắm cua xong mới hiện dòng kết, dòng kết ở lại đủ để đọc */
 const BAY_TROPHY_SEC = 4
+/** Cách bao lâu mới nhắc lại chuyện dòng chảy ở mép vùng lặn */
+const EDGE_LINE_SEC = 10
 const BAY_LINE_SEC = 4
 
 export class Game {
@@ -73,6 +78,7 @@ export class Game {
   private underwaterSec = 0
   private holdsBreath = false
   private wasUnder = false
+  private edgeQuiet = 0
   private hudTimer = 0
   private breathTimer = 0
   private last = 0
@@ -452,7 +458,7 @@ export class Game {
   }
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
-    if (!this.hasDived) return this.hunt.label('dive')
+    if (!this.hasDived) return LOOK_FIRST.has(getView().hint?.id ?? '') ? null : this.hunt.label('dive')
     if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
@@ -472,13 +478,21 @@ export class Game {
     if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
 
+  /** Bị dòng chảy giữ lại thì nói ngay vì sao, để không ai tưởng đụng tường vô hình */
+  private remindEdge(isAtEdge: boolean, dt: number) {
+    this.edgeQuiet -= dt
+    if (!isAtEdge || this.edgeQuiet > 0) return
+    this.edgeQuiet = EDGE_LINE_SEC
+    showToast(t('Ra xa nữa dòng chảy mạnh lắm. Quay vào trong nhé.'))
+  }
+
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
     player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
-    player.keepInside(halfWidth, length, dt)
+    this.remindEdge(player.keepInside(halfWidth, length, dt), dt)
     const wave = waveHeight(player.position.x, player.position.z, time)
     player.float(wave, dt)
     player.collide(world.site.height, world.solids, wave)
@@ -600,6 +614,7 @@ export class Game {
     updateWaterForDepth(this.cameraHeight(elapsed))
     rememberView(this.camera)
     if (!this.shore) this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.hideUnseenSurface(this.camera)
     // sau world.update để ngồi đúng theo nhịp nhấp nhô của thuyền
     if (phase === 'voyage' && this.voyage.update(dt, this.camera, this.world.boatGroup, getDay().isBack)) endVoyage()
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
