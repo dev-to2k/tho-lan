@@ -7,7 +7,8 @@ import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
-import { Bubbles, createMarineSnow } from './particles'
+import { Bubbles, createMarineSnow, SandPuff } from './particles'
+import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
@@ -50,20 +51,23 @@ export class World {
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
   bubbles = new Bubbles()
+  sandPuff = new SandPuff()
   site: Site
   zone: ZoneId
+  private quality: Quality
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
 
-  private constructor(zone: ZoneId) {
+  private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
+    this.quality = quality
     this.site = createSite(zone)
   }
 
   static async create(zone: ZoneId, quality: Quality) {
-    const world = new World(zone)
+    const world = new World(zone, quality)
     setWaterZone(zone)
     const [terrain, scenery, boat, fish] = await Promise.all([
       createTerrain(world.site, quality),
@@ -76,7 +80,7 @@ export class World {
     world.scenery = scenery
     world.obstacles = scenery.obstacles
     world.seabed.add(terrain, scenery.group)
-    world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh)
+    world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     return world
   }
@@ -106,6 +110,11 @@ export class World {
     this.creatures.forEach((creature) => this.group.add(creature.object))
   }
 
+  /** Cát tung lên khi chộp con vật */
+  stirSand({ x, y, z }: Point) {
+    this.sandPuff.emit(new THREE.Vector3(x, y + 0.03, z), this.quality === 'low' ? 6 : 11, 0.3)
+  }
+
   get bounds() {
     if (this.zone === 'zone_wall') return WALL_BOUNDS
     return this.zone === 'zone_fjord' ? { halfWidth: 30, length: 40 } : { halfWidth: REEF.sizeM[0] / 2, length: REEF.sizeM[1] }
@@ -114,11 +123,12 @@ export class World {
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.scenery?.update(camera)
-    // đứng trên mặt nước không nhìn thấy đáy, khỏi vẽ
-    this.seabed.visible = camera.y < waveHeight(camera.x, camera.z, time)
+    // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
+    this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
     this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
+    this.sandPuff.update(dt, time)
     this.creatures.forEach((creature) => creature.update(dt, this.site.height, camera))
   }
 

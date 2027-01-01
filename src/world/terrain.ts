@@ -41,6 +41,25 @@ const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
   },
 }
 
+// Các hang tôm x, z, yaw: phải khớp DENS trong world.ts. Trước cửa là nền cát thấp để nhìn thấy tôm từ xa
+const DEN_MOUTHS: [number, number, number][] = [
+  [4.6, 8.2, Math.PI + 0.35], [-5.4, 10.4, Math.PI - 0.5], [11.5, 19, Math.PI + 0.7], [-13, 22, Math.PI - 0.8],
+  [1.5, 27, Math.PI], [17, 34, Math.PI + 0.9], [-7.5, 38, Math.PI - 0.2],
+]
+const LANE_LENGTH = 5
+
+/** Khoảng cách tới lối nhìn thẳng chạy ra từ cửa hang */
+function distanceToLane(x: number, z: number, [denX, denZ, yaw]: [number, number, number]) {
+  const ahead = (x - denX) * Math.sin(yaw) + (z - denZ) * Math.cos(yaw)
+  const aside = (x - denX) * Math.cos(yaw) - (z - denZ) * Math.sin(yaw)
+  return Math.hypot(ahead - THREE.MathUtils.clamp(ahead, 0, LANE_LENGTH), aside)
+}
+
+function sandAtDens(x: number, z: number) {
+  const nearest = Math.min(...DEN_MOUTHS.map((den) => distanceToLane(x, z, den)))
+  return smooth(nearest, 1, 3)
+}
+
 export function createSite(zone: ZoneId): Site {
   if (zone === 'zone_wall') return createWallSite()
   const shape = SHAPES[zone]
@@ -48,15 +67,22 @@ export function createSite(zone: ZoneId): Site {
     const warpX = x + fbm(x * 0.03, z * 0.03, 2) * 16
     const ridge = 1 - noise2(warpX * 0.045, z * 0.02 + 3.1) ** 2 * 3.4
     const clearing = smooth(Math.hypot(x, z - 3), 2, 9) // bãi cát thoáng dưới thuyền
-    return smooth(ridge + fbm(x * 0.07 + 9, z * 0.07, 3) * 0.5, 0.25, 0.75) * clearing
+    return smooth(ridge + fbm(x * 0.07 + 9, z * 0.07, 3) * 0.5, 0.25, 0.75) * clearing * (zone === 'zone_reef' ? sandAtDens(x, z) : 1)
   }
-  const height = (x: number, z: number) => {
+  const openHeight = (x: number, z: number) => {
     const m = mask(x, z)
     const ridge = m * (0.7 + 0.9 * (noise2(x * 0.08, z * 0.08 + 40) * 0.5 + 0.5)) * shape.relief
     const rough = fbm(x * 0.3, z * 0.3, shape.rough > 0.3 ? 4 : 2) * (0.1 + m * shape.rough)
     const ripples = Math.sin(x * 0.5 + fbm(x * 0.05, z * 0.05, 2) * 9 + z * 0.25) * 0.05 * (1 - m)
     return Math.min(shape.base(x, z) + ridge + rough + ripples, shape.ceiling)
   }
+  const lanes = zone === 'zone_reef' ? DEN_MOUTHS.map((den) => ({ den, level: openHeight(den[0], den[1]) })) : []
+  /** Gò cát chắn trước cửa hang được hạ xuống ngang nền hang */
+  const height = (x: number, z: number) =>
+    lanes.reduce((y, { den, level }) => {
+      const open = 1 - smooth(distanceToLane(x, z, den), 1.3, 4)
+      return THREE.MathUtils.lerp(y, Math.min(y, level), open)
+    }, openHeight(x, z))
   const normal = (x: number, z: number, target: THREE.Vector3) => {
     const e = 0.3
     return target

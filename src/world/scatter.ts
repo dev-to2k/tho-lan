@@ -244,12 +244,14 @@ interface RockLook {
   sandLine: number
   footing: number
   shade: number
+  /** phần ảnh quét giữ lại, còn lại chỉ dùng vân đá; vách phóng to thì ảnh quét bị kéo giãn */
+  scan: number
 }
 
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
-export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.6 }
-export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5 }
+export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
+export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
 
 export async function loadGrain(): Promise<RockGrain> {
   const [color, normal] = await Promise.all([loadTexture('textures/reefrock_color.webp', true), loadTexture('textures/reefrock_normal.webp', false)])
@@ -258,10 +260,10 @@ export async function loadGrain(): Promise<RockGrain> {
 
 /** Đá quét trên cạn: bớt vàng, thêm tảo vỏ, phủ cát mặt trên và tối dần ở chân. sandLine là độ cao mép cát trong model.
  *  Vân đá chiếu ba trục theo mét thật nên tảng phóng to không bị nhòe. */
-export function reefRock(key: string, grain: RockGrain, { sandLine, footing, shade }: RockLook) {
+export function reefRock(key: string, grain: RockGrain, { sandLine, footing, shade, scan }: RockLook) {
   return (material: THREE.MeshStandardMaterial) =>
     once(material, key, (copy) => {
-      copy.normalScale.set(1.6, 1.6)
+      copy.normalScale.setScalar(1.6 * scan)
       return underwater(copy, {
         key: `rock-${key}`,
         patch: (shader) => {
@@ -300,14 +302,14 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
               vec3 rockW = pow(abs(rockN), vec3(4.0)); rockW /= rockW.x + rockW.y + rockW.z;
               vec3 grainAt = vWPos * 1.2;
               vec3 grain = texture2D(uGrainC, grainAt.zy).rgb * rockW.x + texture2D(uGrainC, grainAt.xz).rgb * rockW.y + texture2D(uGrainC, grainAt.xy).rgb * rockW.z;
-              diffuseColor.rgb *= mix(vec3(1.0), grain * 3.2, 0.7);
+              diffuseColor.rgb = mix(vec3(0.24, 0.22, 0.18), diffuseColor.rgb, ${scan.toFixed(2)}) * mix(vec3(1.0), grain * 3.2, 0.7);
               float gray = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));
               float patches = rNoise(vWPos * 1.7) * 0.65 + rNoise(vWPos * 5.3) * 0.35;
               vec3 stone = mix(vec3(gray), diffuseColor.rgb, 0.75) * mix(vec3(0.95, 0.9, 0.84), vec3(1.25, 1.12, 0.95), vTone);
               vec3 crust = mix(vec3(0.95, 0.86, 0.5), vec3(1.15, 0.72, 0.8), step(0.5, vTone)) * gray * 1.15;
               stone = mix(stone, crust, smoothstep(0.42, 0.68, patches) * 0.85);
               float dust = smoothstep(0.72, 0.98, rockN.y + (patches - 0.5) * 0.5 - (gray - 0.25) * 0.4);
-              stone = mix(stone, vec3(0.5, 0.44, 0.34), dust * 0.35);
+              stone = mix(stone, vec3(0.5, 0.44, 0.34) * mix(vec3(1.0), grain * 3.2, 0.6), dust * 0.35);
               diffuseColor.rgb = stone * mix(0.5, 1.0, vFoot) * ${shade.toFixed(2)};`,
             )
             .replace(
@@ -338,11 +340,17 @@ interface Spread {
   accept: (x: number, z: number, mask: number) => boolean
 }
 
+/** Lối nhìn vào cửa hang dài 5 m phải thoáng để thấy tôm, càng xa cửa càng rộng */
+function blocksMouth(den: DenSpot, x: number, z: number, radius: number) {
+  const ahead = (x - den.x) * Math.sin(den.yaw) + (z - den.z) * Math.cos(den.yaw)
+  const aside = Math.abs((x - den.x) * Math.cos(den.yaw) - (z - den.z) * Math.sin(den.yaw))
+  return ahead > 0 && ahead < 5 + radius && aside < 0.9 + ahead * 0.2 + radius
+}
+
 /** Chỗ trống: không đè lên hang, ốc hay ngay dưới thuyền */
 function isClear(x: number, z: number, radius: number, dens: DenSpot[]) {
   const nearDen = dens.some((den) => Math.hypot(den.x - x, den.z - z) < 2.1 + radius)
-  // trước cửa hang phải thoáng để thấy tôm
-  const blocksDen = dens.some(({ x: dx, z: dz, yaw }) => Math.hypot(dx + Math.sin(yaw) * 2.4 - x, dz + Math.cos(yaw) * 2.4 - z) < 1.5 + radius)
+  const blocksDen = dens.some((den) => blocksMouth(den, x, z, radius))
   const onShells = CLEARINGS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 0.55 + radius)
   const underBoat = Math.hypot(x - 0.8, z - 2) < 2.4 + radius
   return !nearDen && !blocksDen && !onShells && !underBoat
@@ -426,7 +434,7 @@ const CRAGS: StoneKind[] = [
   { name: 'rock_0', width: 1.8, sink: 0.2, shade: 1.5 },
 ]
 
-const stoneLook = ({ name, sink, shade }: StoneKind, grain: RockGrain) => reefRock(name, grain, { sandLine: sink, footing: 0.16, shade })
+const stoneLook = ({ name, sink, shade }: StoneKind, grain: RockGrain) => reefRock(name, grain, { sandLine: sink, footing: 0.16, shade, scan: 1 })
 
 interface Boulder {
   x: number
@@ -457,12 +465,19 @@ const DEN_STONES: { at: [number, number, number]; turn: [number, number, number]
   { at: [0.95, -0.03, 0.62], turn: [0, 0.9, 0], scale: [0.2, 0.3, 0.25] },
 ]
 
+/** Đá chặn sau lưng và một tảng thấp trong góc hang dựng sẵn: bịt khe hở để lòng hang tối, không lóe cát sáng phía sau */
+const DEN_BACK: typeof DEN_STONES = [
+  { at: [-0.35, -0.45, -1.75], turn: [0, 0.15, 0], scale: [1.6, 2.8, 1.5] },
+  { at: [0.75, -0.45, -1.6], turn: [0, -0.5, 0], scale: [1.4, 2.7, 1.5] },
+  { at: [-0.4, -0.24, -1.15], turn: [0, 0.2, 0], scale: [1, 1.2, 0.8] },
+]
+
 const denMatrix = (site: Site, den: DenSpot) =>
   new THREE.Matrix4().makeRotationY(den.yaw).setPosition(den.x, site.height(den.x, den.z) - 0.03, den.z)
 
-function denStones(site: Site, den: DenSpot, random: Random) {
+function denStones(site: Site, den: DenSpot, random: Random, layout: typeof DEN_STONES) {
   const base = denMatrix(site, den)
-  return DEN_STONES.map(({ at, turn: [pitch, yaw, roll], scale }) => {
+  return layout.map(({ at, turn: [pitch, yaw, roll], scale }) => {
     // xoay lệch chút cho các hang không giống hệt nhau
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw + (random() - 0.5) * 0.35, roll))
     const stone = new THREE.Matrix4().compose(new THREE.Vector3(...at), rotation, new THREE.Vector3(...scale))
@@ -476,11 +491,12 @@ const HERO_BOULDERS: [number, number, number, number][] = [
   [4.1, 4.3, 1.05, 2.6], [4.9, 4.9, 0.6, 0.9], [-2.3, 4.5, 1.15, 0.5], [-3, 5, 0.6, 1.8], [-0.7, 7.1, 0.9, 2.2], [6.9, 7.6, 1.5, 1.1], [7.6, 9.1, 2.4, 2.2], [-5.6, 5.4, 1.7, 0.9], [-6.9, 6.6, 2.5, 2.7], [-1.3, 4.6, 0.3, 1.2],
   [-1.6, 5.3, 0.2, 2.1], [0.1, 8.1, 0.45, 0.3], [-0.4, 8.6, 0.75, 1.4], [0.9, 16.8, 3.4, 0.3],
   [-5.8, 15.6, 3.1, 1.3], [7.9, 16.4, 2.8, 2.5], [-9.2, 9.4, 3, 0.2], [9.8, 13.2, 2.2, 1.7], [-3.4, 14, 1.2, 0.8],
+  [5.8, 22.4, 4.8, 0.12], [-6.6, 21.8, 4.8, -0.25],
 ]
 
 // Vách lớn làm bóng mờ phía xa: x, z, tỉ lệ, góc xoay
 const CLIFFS: [number, number, number, number][] = [
-  [5, 22.5, 0.38, 0.12], [-6.6, 21.8, 0.42, -0.25], [-20, 15, 0.62, 1.25], [20, 11, 0.66, -1.1], [9, 32, 0.6, 0.3], [-11, 32.5, 0.56, -0.2],
+  [-20, 15, 0.62, 1.25], [20, 11, 0.66, -1.1], [9, 32, 0.6, 0.3], [-11, 32.5, 0.56, -0.2],
   [25, 27, 0.8, -0.8], [-26, 34, 0.85, 0.9], [2, 50, 1, 0.1], [24, 50, 0.9, -0.5], [-20, 53, 0.95, 0.4], [14, -13, 0.6, 2.7], [-13, -14, 0.62, 3.5],
 ]
 
@@ -519,18 +535,25 @@ interface CoralKind {
   scale: number
   soft: boolean
   palette: THREE.Color[]
+  /** phần gốc chìm xuống, mét trên model */
+  sink: number
+  reach?: number
 }
 
 const CORALS: CoralKind[] = [
-  { name: 'staghorn', scale: 1.15, soft: false, palette: paletteOf(HARD_CORAL) },
-  { name: 'brain_coral', scale: 0.55, soft: false, palette: paletteOf(['#c9a06a', '#a98a5c', '#9c8fb0']) },
-  { name: 'table_coral', scale: 0.9, soft: false, palette: paletteOf(HARD_CORAL, 0.12, 2.6) },
-  { name: 'sea_fan', scale: 0.85, soft: true, palette: paletteOf(['#c2452f', '#8d3f8c', '#d98a2b'], 0.25, 4) },
-  { name: 'tube_sponge', scale: 0.9, soft: true, palette: paletteOf(['#b06fc4', '#d9a532', '#c4654a']) },
-  { name: 'soft_coral', scale: 1.1, soft: true, palette: paletteOf(['#d99aa8', '#c9b77a', '#b98fc0']) },
+  { name: 'staghorn', scale: 1.15, soft: false, palette: paletteOf(HARD_CORAL), sink: 0.03 },
+  { name: 'brain_coral', scale: 0.55, soft: false, palette: paletteOf(['#c9a06a', '#a98a5c', '#9c8fb0']), sink: 0.03 },
+  { name: 'table_coral', scale: 0.9, soft: false, palette: paletteOf(HARD_CORAL, 0.12, 1.8), sink: 0.03 },
+  { name: 'sea_fan', scale: 0.85, soft: true, palette: paletteOf(['#c2452f', '#8d3f8c', '#d98a2b'], 0.25, 2.5), sink: 0.03 },
+  { name: 'tube_sponge', scale: 0.9, soft: true, palette: paletteOf(['#b06fc4', '#d9a532', '#c4654a']), sink: 0.03 },
+  { name: 'soft_coral', scale: 1.1, soft: true, palette: paletteOf(['#d99aa8', '#c9b77a', '#b98fc0']), sink: 0.03 },
+  // chìm sâu để giấu lõi
+  { name: 'plate_coral', scale: 1.1, soft: false, palette: paletteOf(['#b88a5a', '#8f9a6a', '#a47a98']), sink: 0.1 },
+  // lá nhỏ, xa vài mét là vỡ thành chấm nên ẩn sớm
+  { name: 'seaweed', scale: 1.3, soft: true, palette: paletteOf(['#b5a860', '#a8965a']), sink: 0.02, reach: 14 },
 ]
 // san hô sừng hươu là loài chính như ảnh mẫu, các loài khác xen vào
-const MAIN_KINDS = [0, 0, 0, 1, 2, 4, 5]
+const MAIN_KINDS = [0, 0, 0, 1, 2, 4, 5, 6]
 
 interface Coral {
   kind: number
@@ -583,7 +606,7 @@ function coralCluster(
     const cz = z + Math.sin(angle) * away
     if (!accept(cx, cz)) continue
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler((random() - 0.5) * 0.3, random() * 6.28, (random() - 0.5) * 0.3))
-    const position = new THREE.Vector3(cx, topOf(cx, cz) - 0.03 * size, cz)
+    const position = new THREE.Vector3(cx, topOf(cx, cz) - CORALS[kind].sink * size, cz)
     corals.push({ kind, matrix: new THREE.Matrix4().compose(position, turn, new THREE.Vector3(size, size, size)) })
   }
   return corals
@@ -681,7 +704,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const stonesOf = (kind: StoneKind, minSize = 0) => stones.filter((_, i) => boulders[i].kind === kind && boulders[i].size > minSize)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const denNodes = rocks ? namedChildren(rocks.scene, /^den_\d+$/) : []
-  const hollows = denNodes.length > 0 ? [] : dens.flatMap((den) => denStones(site, den, random))
+  const hollows = dens.flatMap((den) => denStones(site, den, random, denNodes.length > 0 ? DEN_BACK : DEN_STONES))
   const cells = [
     ...buildCells(boulder, 'boulder', [...stonesOf(PEBBLE), ...hollows], stoneLook(PEBBLE, grain), undefined, detail),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
@@ -697,11 +720,11 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), [...stonesOf(PEBBLE, 0.7), ...hollows])
   const topOf = createRockTops(site, [...boulderProbes, ...cragProbes, ...denProbes])
   const planted = thin(placeCorals(site, random, boulders, topOf, dens), DENSITY[quality], random)
-  CORALS.forEach(({ name, soft, palette }, kind) => {
+  CORALS.forEach(({ name, soft, palette, reach = detail.reach }, kind) => {
     const root = corals[kind]
     if (!root) return
     const matrices = planted.filter((coral) => coral.kind === kind).map((coral) => coral.matrix)
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, random, { ...detail, palette }))
+    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, random, { ...detail, palette, reach }))
   })
   const grass = thin(placeGrass(site, random, dens), DENSITY[quality], random)
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
