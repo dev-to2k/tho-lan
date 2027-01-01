@@ -48,11 +48,11 @@ def make_skin(where=True):
     m.P = m.P + n * (h * .001 * (1 - tuck) - .010 * tuck)[:, None]         # da chui vào trong cạp quần
     m.A['hair'], m.A['top'], m.A['cap'] = (m.smooth(k, 1) for k in toc.zones(m.P, NGUOI['toc']))
     rims = mat.lid_rims(m)
-    m.A['lash'] = ss(.0024, .0008, cKDTree(np.concatenate(rims)).query(m.P)[0])
+    m.A['lash'] = ss(.0034, .0010, cKDTree(np.concatenate(rims)).query(m.P)[0])
     up, u = mat.over_rim(m.P, rims)
     m.A['mi'] = np.stack([np.clip(up / 10, -2, 3), u], 1)
     mouth = m.border() & (np.abs(m.P[:, 0]) < .026) & (np.abs(m.P[:, 1] - EYE[1] + .066) < .02) & (m.P[:, 2] > EYE[2] - .02)
-    m.A['slit'] = ss(.0032, .0008, m.distance(mouth)) if mouth.any() else m.A['lash'] * 0
+    m.A['slit'] = ss(.0034, .0008, m.distance(mouth)) if mouth.any() else m.A['lash'] * 0
     print('khe miệng', mouth.sum())
     m.mouth = m.P[mouth]
     m.rims, m.cage = rims, (cage.Q, len(cage.P))
@@ -70,6 +70,13 @@ def paint_skin(p, n, at):
     sun = np.maximum(sun, .62 * ss(.555, .60, y))                                              # cổ bắt nắng như vai, không nhạt hơn ngực
     c = mix(lin(NGUOI['mau']['da']), lin(NGUOI['mau']['da_nang']), sun * .62)
     c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .22)          # máu dưới da
+    c = c * .84                                                                                # da vẫn trắng, chỉ hạ 8% cho khỏi cháy dưới nắng
+    fore = np.maximum(*[ss(1., 1.25, B.arm_t(p, s)) * ss(2.1, 1.9, B.arm_t(p, s)) * (p[:, 0] * k > J['upperarm_l'][0]) for s, k in (('l', 1), ('r', -1))])
+    nape = ss(.53, .58, y) * ss(.3, -.4, n[:, 2])
+    warm = np.maximum.reduce([.75 * ss(.35, .9, n[:, 1]) * ss(.42, .50, y), .8 * nape, .55 * fore])         # vai, gáy, cẳng tay
+    c = mix(c, lin('cf7f69'), warm * (.20 + .22 * mid) * (.7 + .6 * big))
+    c = mix(c, c * [.84, .93, 1.03], (1 - ao) * .55 + .30 * ss(.05, -.55, n[:, 1]))             # khuất, úp xuống: mát hơn
+    c = c * (1 - .15 * ss(-.05, -.6, n[:, 2]) * ss(.6, .5, y))[:, None]                         # lưng lúc bơi ngửa thẳng lên nắng
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
@@ -111,25 +118,40 @@ def paint(name, p, n, at):
     return mat_cau.paint(p, at, NGUOI) if name == 'eyes' else paint_skin(p, n, at)
 
 
+O_THAN = 2.                       # UV của da thân nằm cách ô mặt chừng này, tới lúc nướng mới kéo về: một lưới, hai bộ ảnh
+
+
+def face_side(skin):
+    """Mặt lưới dày nào thuộc ảnh mặt: đầu và cổ, tới vòng cạnh khuất dưới cổ áo lặn. Cắt theo lưới gốc nên mép là một vòng cạnh gọn."""
+    Q, _ = skin.cage
+    up = (skin.P[Q].mean(1) - suit.NECK[0]) @ suit.NECK[1] > -.026
+    return np.repeat(up, len(skin.Q) // len(Q))
+
+
 def pack(skin, eyes, strips):
-    """Mặt và mắt được nhiều điểm ảnh hơn thân: camera tới gần 0,8 m là nhìn mặt."""
-    head, goc = skin.A['headw'] > .5, skin.A['goc']
-    near = head[skin.Q].all(1)
-    if near.any():                                                     # nở phần mặt trước, ép da đầu dưới tóc; vẫn một mảnh UV, không gập
-        uv, at = skin.T[near], goc[skin.Q[near]]
-        k = np.linalg.norm(at - [0, -.022, .035], axis=2).argmin()
-        c = uv.reshape(-1, 2)[k]
-        edge = (np.abs(np.abs(at[..., 0]) - .058) < .006) & (np.abs(at[..., 1] + .02) < .03)
-        R = np.linalg.norm(uv[edge] - c, axis=1).mean()
-        lab = B.islands(skin)
-        face = np.isin(lab, np.unique(lab[near]))
-        d = skin.T[face] - c
-        skin.T[face] = c + d * (1 + 1.3 / (1 + (d ** 2).sum(-1, keepdims=True) / R ** 2))
-    B.pack([skin, eyes, strips], [1 + 1.4 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 4., 1.], 'CONCAVE')
+    """Đầu và cổ một tấm ảnh, thân một tấm. Trong tấm mặt thì phần mặt trước được nhiều điểm ảnh nhất: camera tới gần 0,8 m là nhìn mặt."""
+    up = face_side(skin)
+    face, rest = skin.take(up), skin.take(~up)
+    front = (face.A['headw'] > .5)[face.Q].all(1)
+    uv, at = face.T[front], face.A['goc'][face.Q[front]]               # nở phần mặt trước, ép da đầu dưới tóc; vẫn một mảnh UV, không gập
+    k = np.linalg.norm(at - [0, -.022, .035], axis=2).argmin()
+    c = uv.reshape(-1, 2)[k]
+    edge = (np.abs(np.abs(at[..., 0]) - .058) < .006) & (np.abs(at[..., 1] + .02) < .03)
+    R = np.linalg.norm(uv[edge] - c, axis=1).mean()
+    lab = B.islands(face)
+    on = np.isin(lab, np.unique(lab[front]))
+    d = face.T[on] - c
+    face.T[on] = c + d * (1 + 1.3 / (1 + (d ** 2).sum(-1, keepdims=True) / R ** 2))
+    B.pack([face, eyes, strips], [.7 + .3 * on, 1.7, .5], 'CONCAVE')
+    skin.T[up] = face.T
+    if len(rest.Q):
+        B.pack([rest], [1.], 'CONCAVE')
+        skin.T[~up] = rest.T + [O_THAN, 0]
     mid = strips.T.reshape(-1, 2).mean(0)
     strips.T = mid + (strips.T - mid) * .84                             # chừa lề quanh ô lông mi: ở cỡ điện thoại mép tóc từng lem chấm màu da
     mat_cau.set_lids(skin.rims)
     mat.margins(skin, eyes)
+    skin.N = mat.calm(skin)
 
 
 def make_parts():
@@ -155,25 +177,41 @@ def make_parts():
     is_glove = clothes.F.min(1) >= sum(len(l[0]) for l in lows[0])
     clothes = [cut(clothes, 'shorts', ~is_glove), cut(clothes, 'gloves', is_glove)]
     B.SIZE = SKIN
-    return split_head(skin, eyes, strips, B.bake(body, paint)) + clothes + [neoprene()]
+    return split_head(skin, eyes, strips) + clothes + [neoprene()]
 
 
-def split_head(skin, eyes, strips, baked, tris=15000):
-    """'body' là đầu và tóc, luôn hiện; 'skin' là da từ cổ tới cổ tay và chân, tắt khi mặc đồ lặn; 'hands' tắt khi đeo găng. Chung một bộ ảnh."""
-    head = skin.A['headw'] > .5
+def side(skin, up):
+    """Nửa lưới dày để nướng một tấm ảnh. Pháp tuyến lấy từ lưới nguyên: hai tấm khớp nhau ở cổ."""
+    m, n = skin.take(up), skin.N[np.unique(skin.Q[up])]
+    m.T = m.T % O_THAN
+    m.normals = lambda: n
+    return m
+
+
+def split_head(skin, eyes, strips, tris=15000):
+    """'body' là đầu, cổ, mắt: luôn hiện, một bộ ảnh riêng. 'skin' là da từ cổ tới cổ tay và chân, tắt khi mặc đồ lặn; 'hands' tắt khi đeo găng: chung bộ ảnh thân."""
+    up = face_side(skin)
     tree = B.bvh(skin.P, skin.tri()[0])
     hair = mat.lashes(skin.rims, strips, NGUOI['mi']) + mat.mouth_plug(skin.mouth, strips)
     hair = [tuple(np.concatenate([h[k] for h in hair]) if k != 3 else np.concatenate([h[3] + n for h, n in zip(hair, np.cumsum([0] + [len(h[0]) for h in hair]))]) for k in range(5)) + (True,)]
-    hair = hair[0]
-    part = B.finish('body', mat.lower(skin, tris) + B.lower(eyes, 360) + [hair], baked, flat=[strips])
+    P, N, UV, F, W, _ = mat.lower(skin, tris, up)[0]
+    on = UV[F][..., 0].mean(1) < O_THAN - .5
+
+    def half(faces):
+        used, f = np.unique(F[faces], return_inverse=True)
+        return P[used], N[used], UV[used] % O_THAN, f.reshape(-1, 3), W[used], False
+    baked = B.bake([('skin', side(skin, up)), ('eyes', eyes), ('strips', strips)], paint)
+    out = [B.finish('body', [half(on)] + B.lower(eyes, 360) + hair, baked, flat=[strips])]
+    head = skin.A['headw'] > .5
+    out.append(the_toc.build(skin.A['scalp'][head], skin.A['scalp_n'][head], tree, NGUOI))
+    if up.all():
+        return out
+    part = B.finish('skin', [half(~on)], B.bake([('skin', side(skin, ~up))], paint))
     low = part.P[part.F].mean(1)
-    above = (low - suit.NECK[0]) @ suit.NECK[1] > -.022
-    above |= (part.F >= len(part.P) - len(hair[0])).any(1)
-    hand = part.W[:, :] * np.isin(part.J, [S.NAMES.index(f'{b}_{s}') for b in ('hand', 'fingers') for s in 'lr'])
+    hand = part.W * np.isin(part.J, [S.NAMES.index(f'{b}_{s}') for b in ('hand', 'fingers') for s in 'lr'])
     t = np.where(low[:, 0] > 0, B.arm_t(low, 'l'), B.arm_t(low, 'r'))
     hands = (hand.sum(1)[part.F].mean(1) > .5) | (np.abs(low[:, 0]) > J['forearm_l'][0]) & (t > B.CUFF + .05)
-    mane = the_toc.build(skin.A['scalp'][head], skin.A['scalp_n'][head], tree, NGUOI)
-    return [cut(part, 'body', above), mane, cut(part, 'skin', ~above & ~hands), cut(part, 'hands', hands & ~above)]
+    return out + [cut(part, 'skin', ~hands), cut(part, 'hands', hands)]
 
 
 def cut(part, name, faces):

@@ -42,8 +42,10 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
   await page.waitForTimeout(500)
   await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { opacity: 0 !important }' })
   // game mở ở bến: rời bến, chờ cảnh bến dọn xong rồi mới lặn, không thì chụp nhầm gầm cầu
+  await page.waitForFunction(() => __qa.game.shore, null, { timeout: 90000 }).catch(() => {})
   await page.evaluate(() => __qa.setState({ phase: 'surface' }))
-  await page.waitForTimeout(3000)
+  await page.waitForFunction(() => !__qa.game.shore, null, { timeout: 90000 })
+  await page.waitForTimeout(1000)
   await page.evaluate(() => __qa.setState({ phase: 'diving' }))
   await page.evaluate(() => { __qa.setState({ view: 'third', autoView: false }); __qa.place(2, -2.1, 2, 0.6, 0, true); __qa.game.frame(performance.now()) })
   await page.waitForFunction(() => __qa.game.view.diver.ready, null, { timeout: 200000 })

@@ -73,7 +73,16 @@ def nostrils(m, k):
     return hole[:, None] * np.stack([0 * x, 0 * x + .0062, 0 * x - .0015], 1) * k
 
 
-def lower(hi, target):
+def calm(m):
+    """Pháp tuyến da, trừ gờ mi, mép môi: các gờ mảnh đó ngửa lên trời nên bắt nắng thành vệt trắng, cho chúng nhìn ra trước. Rãnh cánh mũi chỉ làm mượt."""
+    n, x, y, z = m.normals(), np.abs(m.A['goc'][:, 0]), m.A['goc'][:, 1], m.A['goc'][:, 2]
+    wing = np.exp(-((x - .020) / .007) ** 2 - ((y + .036) / .011) ** 2) * ss(-.055, -.025, z)
+    n = n + (m.smooth(n, 14) - n) * np.clip(wing * 1.3, 0, .9)[:, None]
+    out = np.stack([n[:, 0] * .5, 0 * x - .25, 0 * x + 1], 1)
+    return unit(n + (unit(out) - n) * (.85 * np.maximum(m.A['bo_mi'], m.A['slit']))[:, None])
+
+
+def lower(hi, target, up):
     """Lưới nhẹ: đầu giữ nguyên các vòng lưới MakeHuman (mí, miệng, tai gọn), chỉ thân giảm tam giác. Cùng một lưới nên cổ không hở."""
     Q, n = hi.cage
     face, corner = np.nonzero(hi.Q < n)                      # đỉnh gốc đứng đầu, mỗi mặt gốc chia thành một cụm mặt liền nhau
@@ -82,12 +91,16 @@ def lower(hi, target):
         on = Q[owner, k] == hi.Q[face, corner]
         T[owner[on], k] = hi.T[face[on], corner[on]]
     assert (T.reshape(-1, 2).any(1)).all()
-    low = B.Mesh(hi.P[:n], Q, T, N=hi.normals()[:n], W=hi.A['W'][:n])
+    low = B.Mesh(hi.P[:n], Q, T, N=hi.N[:n], W=hi.A['W'][:n])
     o = B.to_bpy(low)
     mod = o.modifiers.new('d', 'DECIMATE')
     mod.ratio = min(1, target / len(low.tri()[0]))
     free = o.vertex_groups.new(name='free')                  # trọng số 0 là không đụng tới
-    for i, k in enumerate(1 - ss(.0, .5, hi.A['headw'][:n])):
+    up = up[::len(hi.Q) // len(Q)]
+    ring = np.intersect1d(Q[up], Q[~up])                     # vòng cổ nơi hai bộ ảnh gặp nhau: khoá cứng, không thì hở hoặc lệch hình
+    k = 1 - ss(.0, .5, hi.A['headw'][:n])
+    k[ring] = 0
+    for i, k in enumerate(k):
         free.add([i], float(k), 'REPLACE')
     mod.vertex_group, mod.vertex_group_factor = 'free', .1
     lo = B.from_bpy(o)
