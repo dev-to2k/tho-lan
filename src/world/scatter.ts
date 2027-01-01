@@ -815,8 +815,8 @@ function createBuriedTest(cliff: THREE.Object3D, matrices: THREE.Matrix4[]) {
 /** Đá vụn lở xuống chân vách, dồn thành từng đám */
 function placeScree(random: Random, dens: DenSpot[]): Boulder[] {
   return CLIFFS.flatMap(([x, z, scale, yaw]) =>
-    Array.from({ length: 9 }, () => random() * 6.28).flatMap((heap) =>
-      Array.from({ length: 6 }, (): Boulder => {
+    Array.from({ length: 6 }, () => random() * 6.28).flatMap((heap) =>
+      Array.from({ length: 4 }, (): Boulder => {
         const angle = heap + (random() - 0.5) * 0.5
         const out = 1.02 + random() * 0.18
         const side = Math.cos(angle) * 10 * out * scale
@@ -921,7 +921,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const cells = [
     ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
-    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, detail),
+    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, { ...detail, near: 1.6, middle: 3 }),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
