@@ -101,7 +101,8 @@ export function releaseLook() {
 }
 
 function onLockChange() {
-  if (!isLocked()) pause()
+  // Chạm vào màn hình cũng nhả chuột, nhưng khi đó người chơi vẫn đang chơi.
+  if (!isLocked() && !isTouch()) pause()
 }
 
 function addLook(dx: number, dy: number) {
@@ -179,7 +180,7 @@ function onMouseButton(event: MouseEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!isPlaying()) return
-  if (isLocked()) {
+  if (isLocked() && event.pointerType === 'mouse') {
     addLook(clampStep(event.movementX), clampStep(event.movementY))
     return
   }
@@ -239,6 +240,7 @@ export function actionButton() {
 
 function detectKind(event: PointerEvent) {
   document.documentElement.dataset.input = event.pointerType === 'mouse' ? 'mouse' : 'touch'
+  if (isTouch() && isLocked()) document.exitPointerLock()
 }
 
 function onHide() {
