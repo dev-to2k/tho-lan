@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "note": "Năm phút đầu. Câu nhắc hiện một lần một câu, ở giữa dưới màn hình. Thời gian targetSec tính từ lúc có điều khiển, chỉ để đo khi kiểm thử, không ép người chơi. Không khóa điều khiển ở bước nào. Người chơi làm trước thì bước đó tự xong.",
   "rules": {
     "repeatAfterSec": 20,
@@ -59,7 +59,7 @@
       "doneWhen": "có green_lobster trong 6 m",
       "hint": "Tìm hang có râu thò ra",
       "voice": "Thấy râu thò ra cửa hang là có tôm.",
-      "targetSec": 75
+      "needs": "tool_lure"
     },
     {
       "id": "sneak",
@@ -68,7 +68,7 @@
       "hint": "Giữ chuột phải để áp sát",
       "hintTouch": "Đẩy cần gạt nhẹ để áp sát",
       "voice": "Nhẹ thôi. Ào ào là nó chạy.",
-      "targetSec": 90
+      "needs": "tool_lure"
     },
     {
       "id": "lure",
@@ -77,7 +77,7 @@
       "hint": "Q: chọc que 2 lần",
       "hintTouch": "Nút Chọc que 2 lần",
       "voice": "Chọc hai cái cho nó bò ra.",
-      "targetSec": 100
+      "needs": "tool_lure"
     },
     {
       "id": "grab",
@@ -86,7 +86,7 @@
       "hint": "Lên trên lưng nó rồi giữ E",
       "hintTouch": "Lên trên lưng nó rồi giữ nút Bắt",
       "voice": "Rồi, bắt từ trên lưng!",
-      "targetSec": 120
+      "needs": "tool_lure"
     },
     {
       "id": "surface",
@@ -95,7 +95,8 @@
       "hint": "Nổi lên và về thuyền theo la bàn",
       "hintTouch": "Nổi lên và về thuyền theo la bàn",
       "voice": "Được rồi, về thuyền đi con.",
-      "targetSec": 240
+      "targetSec": 240,
+      "hintWade": "Hết ca: bơi vào bờ"
     },
     {
       "id": "sell",
@@ -106,10 +107,11 @@
     },
     {
       "id": "buy",
-      "showWhen": "đủ tiền mua fins_basic",
-      "doneWhen": "mua fins_basic hoặc bấm Ngày mới",
-      "hint": "Chân vịt thường: bơi nhanh hơn 36%",
-      "targetSec": 285
+      "showWhen": "đủ tiền mua món kế tiếp trong nấc đồ nghề",
+      "doneWhen": "mua món đó hoặc về nhà",
+      "hint": "Mở kệ đồ nghề",
+      "targetSec": 285,
+      "replacedBy": "shelf khi có bến"
     },
     {
       "id": "next_day",
@@ -237,5 +239,64 @@
       "voice": "Nổi lên không làm đầy bình. Về tàu đi."
     }
   ],
-  "zoneStepsNote": "Hướng dẫn riêng cho vùng sâu, chạy lần đầu vào vùng đó, mỗi bước một lần cả đời ván. Người chơi làm trước thì bước tự xong. Xong hoặc hết lượt thì không hiện lại. Nếu mấy bước cùng đủ điều kiện, ưu tiên turn_back và stop. Khi game đang hiện nhắc thao tác trong tầm với (ví dụ \"Giữ E: ôm mai cua\") thì ẩn câu nhắc này. wall_stop: dòng đếm \"Dừng ở 5 m: 10 giây\" của game vẫn hiện riêng. voice do speaker của bước nói; 13 bước đầu không có speaker thì là npc_tu."
+  "zoneStepsNote": "Hướng dẫn riêng cho vùng sâu, chạy lần đầu vào vùng đó, mỗi bước một lần cả đời ván. Người chơi làm trước thì bước tự xong. Xong hoặc hết lượt thì không hiện lại. Nếu mấy bước cùng đủ điều kiện, ưu tiên turn_back và stop. Khi game đang hiện nhắc thao tác trong tầm với (ví dụ \"Giữ E: ôm mai cua\") thì ẩn câu nhắc này. wall_stop: dòng đếm \"Dừng ở 5 m: 10 giây\" của game vẫn hiện riêng. voice do speaker của bước nói; 13 bước đầu không có speaker thì là npc_tu.",
+  "shoreSteps": [
+    {
+      "id": "walk",
+      "showWhen": "có điều khiển trên bến",
+      "doneWhen": "đi được 3 m",
+      "hint": "W A S D để đi, rê chuột để nhìn",
+      "hintTouch": "Cần gạt bên trái để đi, vuốt bên phải để nhìn"
+    },
+    {
+      "id": "carry",
+      "showWhen": "đang vác giỏ",
+      "doneWhen": "đặt giỏ lên cân",
+      "hint": "Vác giỏ tới cái cân",
+      "hintTouch": "Vác giỏ tới cái cân"
+    },
+    {
+      "id": "board",
+      "showWhen": "xong carry",
+      "doneWhen": "chọn đơn đầu tiên",
+      "hint": "E: xem bảng việc",
+      "hintTouch": "Chạm vào bảng việc"
+    },
+    {
+      "id": "wade",
+      "showWhen": "đã nhận đơn và chưa có tool_lure",
+      "doneWhen": "nước tới ngực",
+      "hint": "Lội xuống bãi cạn",
+      "hintTouch": "Lội xuống bãi cạn"
+    },
+    {
+      "id": "weigh",
+      "showWhen": "về bến với hàng",
+      "doneWhen": "cân xong",
+      "hint": "Đem hàng lên cân",
+      "hintTouch": "Đem hàng lên cân"
+    },
+    {
+      "id": "shelf",
+      "showWhen": "đủ tiền mua món kế tiếp",
+      "doneWhen": "mở kệ đồ nghề",
+      "hint": "Kệ đồ nghề có món mua nổi rồi",
+      "hintTouch": "Kệ đồ nghề có món mua nổi rồi"
+    },
+    {
+      "id": "home",
+      "showWhen": "đã cân xong và không còn gì cần mua",
+      "doneWhen": "về tới nhà",
+      "hint": "Về nhà ăn tối, ngủ sang ngày mới",
+      "hintTouch": "Về nhà ăn tối, ngủ sang ngày mới"
+    },
+    {
+      "id": "ride",
+      "showWhen": "sáng đầu tiên có tool_lure",
+      "doneWhen": "lên thuyền",
+      "hint": "Ra cầu, ông Tư chở đi",
+      "hintTouch": "Ra cầu, ông Tư chở đi"
+    }
+  ],
+  "shoreStepsNote": "Hiện một lần mỗi bước. Trong mở màn không hiện gì ngoài walk, carry, board, wade."
 }

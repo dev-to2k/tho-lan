@@ -10,6 +10,7 @@ import { startCareerStory } from './career.ts'
 import { getProgress, loadProgress, resetProgress, setProgress } from './progress.ts'
 import { barkFor, byPriority, chapterNumber, dayScene, findScene, linesFor, MAIN_PRIORITY, sceneFor } from './script.ts'
 import { startIdleTalk } from './idle.ts'
+import { isAshore, isAshorePhase } from './place.ts'
 import { startTutorial } from './tutorial.ts'
 import { getView, interrupt, say, setView } from './view.ts'
 
@@ -18,7 +19,9 @@ const SPOOKED_COOLDOWN_MS = 25_000
 /** Cảnh chờ tới sáng hôm sau, mọi cảnh khác trong hàng phát ở bờ. */
 const MORNING_TRIGGERS = ['zone_first_enter', 'contract_start', 'ending']
 /** Người chơi lên từ trước khi có cốt truyện thì coi như đã xem. */
-const OPENING_SCENES = ['start', 'zone_reef_intro', 'ch0_enter']
+const OPENING_SCENES = ['open_scale', 'open_boat', 'open_job', 'open_tu', 'zone_reef_intro', 'ch0_enter']
+/** Ba ngày đầu đã có cảnh nhận việc và xong việc */
+const FIRST_STORY_DAY = 4
 
 let last: GameState = getState()
 let scenesThisVisit = 0
@@ -27,8 +30,9 @@ let pausedByScene = false
 let owesBlackoutBark = false
 let spookedAt = -Infinity
 let greetedDay = 0
+/** Đang ở trên bờ, tạm dừng thì vẫn là chỗ cũ */
+let wasAshore = false
 
-const isAshore = () => getState().phase === 'market'
 /** Lời chào của một vùng chỉ phát vào hôm ra đúng vùng đó. */
 const isInOtherZone = ({ trigger, target }: Scene) => trigger === 'zone_first_enter' && target !== getState().zone
 const isMorningScene = (scene: Scene) => MORNING_TRIGGERS.includes(scene.trigger)
@@ -43,9 +47,10 @@ function markSeen(id: string) {
 function openScene(scene: Scene) {
   markSeen(scene.id)
   if (isAshore()) scenesThisVisit++
-  pausedByScene = isPlaying()
+  const { phase } = getState()
   setView({ scene: { ...scene, lines: linesFor(scene, getProgress().chapter) }, lineIndex: 0 })
-  if (pausedByScene) pause()
+  pause()
+  pausedByScene = getState().phase !== phase
 }
 
 /** Chờ hết lượt cập nhật hiện tại, để engine kịp thấy phase mới trước khi bị dừng. */
@@ -57,27 +62,30 @@ function openSoon(pick: () => Scene | null) {
   })
 }
 
-const openAtSea = (scene: Scene | null) => openSoon(() => (isPlaying() ? scene : null))
+/** Rời màn chính hay sang ngày: ở mặt nước, hoặc ở bến khi đã có bến */
+const openNow = (scene: Scene | null) => openSoon(() => (isPlaying() || isAshore() ? scene : null))
 
 function queuedScenes() {
   const scenes = getProgress().queue.flatMap((id) => findScene(id) ?? [])
   return scenes.sort(byPriority)
 }
 
-/** Hết lượt của chuyến này thì chỉ còn cảnh đáp lại việc người chơi vừa bấm. */
-const INSTANT_TRIGGERS = ['first_buy', 'debt_paid']
+/** Hết lượt của chuyến này thì chỉ còn cảnh đáp lại việc người chơi vừa làm. */
+const INSTANT_TRIGGERS = ['first_buy', 'opening', 'job_offer', 'job_done', 'dinner', 'activity']
+/** Thuyền của cha hạ thủy ngay lúc góp đủ */
+const isInstant = ({ id, trigger }: Scene) => INSTANT_TRIGGERS.includes(trigger) || id === 'ch1_enter'
 
 function nextShoreScene() {
   if (!isAshore()) return null
   const waiting = queuedScenes().filter((scene) => !isMorningScene(scene))
   if (scenesThisVisit < SCENES_PER_VISIT) return waiting[0] ?? null
-  return waiting.find((scene) => INSTANT_TRIGGERS.includes(scene.trigger)) ?? null
+  return waiting.find(isInstant) ?? null
 }
 
 /** Cảnh kết nhường mạch chính, còn lại cảnh đang chờ đi trước cảnh đầu ngày. */
 function morningScene() {
   const { chapter, seen } = getProgress()
-  const today = dayScene(chapter, seen)
+  const today = getState().day >= FIRST_STORY_DAY ? dayScene(chapter, seen) : null
   const hasMainStory = today !== null && today.priority >= MAIN_PRIORITY
   const waiting = queuedScenes().filter((scene) => isMorningScene(scene) && !isInOtherZone(scene))
   return waiting.find((scene) => scene.trigger !== 'ending' || !hasMainStory) ?? today
@@ -157,6 +165,7 @@ export function enterChapter(chapter: string) {
 /** Ghi nhận một sự kiện. Cảnh vào hàng chờ tới lúc được phát, không có cảnh thì nói câu ngắn nếu có. */
 export function signal(trigger: string, target: string | null) {
   if (isTrialBay()) return
+  if (trigger === 'voyage') return subtitleScene(trigger, target, say)
   if (trigger === 'low_air_first') return subtitleScene(trigger, target, interrupt)
   if (trigger === 'zone_first_enter' && target === 'zone_reef') return subtitleScene(trigger, target, say)
   if (trigger === 'chapter_enter' && target) enterChapter(target)
@@ -197,9 +206,9 @@ function skipOpening() {
 }
 
 function leaveTitle() {
-  if (getState().phase === 'surface' && isNewGame()) {
+  if (getState().phase !== 'market' && isNewGame()) {
     resetProgress()
-    return openAtSea(sceneFor('game_start', null, []))
+    return openNow(sceneFor('game_start', null, []))
   }
   if (!loadProgress() && getState().totalEarned > 0) skipOpening()
 }
@@ -220,13 +229,19 @@ function comeAshore(afterBlackout: boolean) {
 function startDay() {
   setView({ subtitles: [] })
   const scene = morningScene()
-  if (scene) return openAtSea(scene)
+  if (scene) return openNow(scene)
   if (!owesBlackoutBark) sayBark('day_start_generic')
 }
 
-function payOffDebt() {
-  signal('debt_paid', null)
-  signal('chapter_enter', 'ch1')
+function followPlace(before: GameState, { phase, day }: GameState) {
+  if (phase === 'paused') return
+  const cameFrom = { shore: wasAshore, title: before.phase === 'title', blackout: before.phase === 'blackout' }
+  wasAshore = isAshorePhase(phase)
+  if (phase === 'title' || phase === 'loading') return
+  if (cameFrom.title) leaveTitle()
+  if (cameFrom.title && phase !== 'market') return
+  if (wasAshore && !cameFrom.shore) comeAshore(cameFrom.blackout)
+  if (cameFrom.shore && day > before.day) startDay()
 }
 
 function followGame() {
@@ -235,11 +250,7 @@ function followGame() {
   last = state
   if (state.phase === 'title' && before.phase !== 'title') clearStage()
   if (isTrialBay()) return
-  const isMarket = state.phase === 'market'
-  if (before.phase === 'title' && (isMarket || state.phase === 'surface')) leaveTitle()
-  if (isMarket && before.phase !== 'market') comeAshore(before.phase === 'blackout')
-  if (isMarket && before.phase === 'market' && before.debt > 0 && state.debt === 0) payOffDebt()
-  if (before.phase === 'market' && state.phase === 'surface' && state.day > before.day) startDay()
+  followPlace(before, state)
   sayReefIntro()
   sayLowAir()
   sayDiveBark()

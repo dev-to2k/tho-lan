@@ -63,15 +63,11 @@ beforeEach(async () => {
   setProgress({ tutorialDone: tutorial.steps.map((step) => step.id) })
 })
 
-test('trả nợ: trả một phần có lời đáp, trả hết thì gạch sổ rồi sang ch1', async () => {
+test('hết phần khởi đầu thì sang ch1', async () => {
   await dive(['top_shell', 0.3])
   setState({ money: 30_000_000 })
-  payDebt(5_000_000)
-  assert.ok(says('debt_partial'))
-  payDebt(15_000_000)
-  assert.deepEqual(await skipAll(), ['debt_paid'], 'gạch sổ ngay dù lượt này đã đủ hai cảnh')
-  await nextDay()
-  assert.ok((await dive()).includes('ch1_enter'))
+  payDebt(20_000_000)
+  assert.deepEqual(await skipAll(), ['ch1_enter'], 'phát ngay dù lượt này đã đủ hai cảnh')
   assert.equal(getProgress().chapter, 'ch1')
 })
 

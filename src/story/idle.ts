@@ -1,5 +1,6 @@
 import { getState, subscribe } from '../game/store.ts'
 import { sayBark } from './director.ts'
+import { isAshore } from './place.ts'
 import { getView } from './view.ts'
 
 const FIRST_WAIT_MS = 20_000
@@ -9,7 +10,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 function wait(delay: number) {
   clearTimeout(timer)
-  if (getState().phase === 'market') timer = setTimeout(talk, delay)
+  if (isAshore()) timer = setTimeout(talk, delay)
 }
 
 function talk() {

@@ -5,6 +5,7 @@ import {
 } from '../src/game/actions.ts'
 import { SPECIES } from '../src/game/balance.ts'
 import { emit, getState, setState } from '../src/game/store.ts'
+import type { Phase } from '../src/game/types.ts'
 import data from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
 import { advanceLine, signal, skipScene, startStory } from '../src/story/director.ts'
@@ -35,7 +36,7 @@ const game = {
 startStory(game)
 
 const ALL_STEPS = tutorial.steps.map((step) => step.id)
-const OPENING = ['start', 'zone_reef_intro', 'ch0_enter']
+const OPENING = ['open_scale', 'open_boat', 'open_job', 'open_tu', 'zone_reef_intro', 'ch0_enter']
 const MORNINGS = data.scenes.filter((scene) => scene.trigger === 'day_start').map((scene) => scene.id)
 
 /** Cảnh mở trong microtask, chờ một nhịp cho nó chạy xong. */
@@ -155,14 +156,14 @@ test('barkFor: câu của đúng vùng, đủ các câu đều có thể ra', ()
 // --- Mở đầu ---
 
 test('ván mới: xóa tiến độ cũ, phát cảnh mở đầu, không mở ngay trong lượt cập nhật', async () => {
-  setProgress({ seen: ['start', 'debt_paid'], queue: ['catch_top_shell'], chapter: 'ch3', tutorialDone: ALL_STEPS })
+  setProgress({ seen: ['open_scale', 'ch1_enter'], queue: ['catch_top_shell'], chapter: 'ch3', tutorialDone: ALL_STEPS })
   newGame()
   assert.equal(sceneId(), null)
   assert.equal(getState().phase, 'surface')
   await settle()
-  assert.equal(sceneId(), 'start')
+  assert.equal(sceneId(), 'open_scale')
   assert.equal(getState().phase, 'paused')
-  assert.deepEqual(getProgress(), { seen: ['start'], queue: [], chapter: 'ch0', tutorialDone: [] })
+  assert.deepEqual(getProgress(), { seen: ['open_scale'], queue: [], chapter: 'ch0', tutorialDone: [] })
 })
 
 test('xem hết từng câu hay bỏ qua giữa chừng đều chơi tiếp được', async () => {
@@ -177,7 +178,7 @@ test('xem hết từng câu hay bỏ qua giữa chừng đều chơi tiếp đư
   setState({ phase: 'title' })
   newGame()
   await settle()
-  textsOf('start').forEach(() => advanceLine())
+  textsOf('open_scale').forEach(() => advanceLine())
   assert.equal(sceneId(), null)
   assert.equal(getState().phase, 'surface')
   advanceLine()
@@ -258,7 +259,7 @@ test('con đầu tiên: ghi nhận dưới nước, phát ở bờ, chỉ một 
 })
 
 test('tối đa 2 cảnh mỗi lần về bờ, cảnh quan trọng trước, phần còn lại chờ lần sau', async () => {
-  await atSea(['start', 'zone_reef_intro', ...MORNINGS])
+  await atSea(['open_scale', 'zone_reef_intro', ...MORNINGS])
   startDive()
   addCatch('top_shell', 0.5)
   addCatch('green_lobster', 0.8)
@@ -276,7 +277,7 @@ test('tối đa 2 cảnh mỗi lần về bờ, cảnh quan trọng trước, ph
 })
 
 test('ch0_enter chờ lần đầu về bờ có hàng', async () => {
-  await atSea(['start', 'zone_reef_intro', ...MORNINGS, 'catch_top_shell'])
+  await atSea(['open_scale', 'zone_reef_intro', ...MORNINGS, 'catch_top_shell'])
   startDive()
   await goAshore()
   assert.equal(sceneId(), null)
@@ -301,16 +302,15 @@ test('mua đồ lần đầu phát ngay, kể cả khi đã hết lượt cảnh
   assert.equal(sceneId(), null)
 })
 
-test('trả hết nợ: cảnh trả nợ, rồi sang chặng 1', async () => {
+test('thuyền của cha hạ thủy: vào chặng 1 ngay, kể cả khi đã hết lượt cảnh', async () => {
   await atSea()
+  addCatch('top_shell', 0.5)
+  addCatch('green_lobster', 0.5)
   await goAshore()
-  setState({ debt: 1 })
+  assert.equal((await skipAll()).length, 2)
+  signal('chapter_enter', 'ch1')
   await settle()
-  assert.equal(sceneId(), null)
-  setState({ debt: 0 })
-  await settle()
-  assert.equal(getProgress().chapter, 'ch1')
-  assert.deepEqual(await skipAll(), ['debt_paid', 'ch1_enter'])
+  assert.deepEqual(await skipAll(), ['ch1_enter'])
 })
 
 test('signal từ nhóm khác: xong hợp đồng rồi mới vào chặng, không lùi chặng', async () => {
@@ -330,6 +330,10 @@ test('signal từ nhóm khác: xong hợp đồng rồi mới vào chặng, khô
 
 test('ngày mới phát một cảnh, hết cảnh thì nói một câu', async () => {
   await atSea()
+  await nextMorning()
+  assert.equal(sceneId(), null, 'ba ngày đầu chỉ có cảnh theo việc')
+  setView({ subtitles: [] })
+  setState({ day: 3 })
   await nextMorning()
   const expected = dayScene('ch0', OPENING)!.id
   assert.equal(sceneId(), expected)
@@ -355,6 +359,7 @@ test('rời thuyền khi chưa lặn thì chưa sang ngày, không phát gì', a
 
 test('cảnh giao hợp đồng thế chỗ cảnh đầu ngày, cảnh kết nhường mạch chính', async () => {
   await atSea()
+  setState({ day: 3 })
   signal('contract_start', 'ch5')
   signal('ending', null)
   await nextMorning()
@@ -364,6 +369,80 @@ test('cảnh giao hợp đồng thế chỗ cảnh đầu ngày, cảnh kết nh
   setProgress({ seen: [...OPENING, ...MORNINGS] })
   await nextMorning()
   assert.deepEqual(await skipAll(), ['ending'])
+})
+
+// --- Bến đi lại được ---
+
+/** types.ts chưa có phase của bến, giả đúng thứ tự trong noi-ben-vao-game.md */
+const moveTo = (phase: string, more: Partial<ReturnType<typeof getState>> = {}) => setState({ phase: phase as Phase, ...more })
+
+async function told(trigger: string, target: string) {
+  signal(trigger, target)
+  await settle()
+  return skipAll()
+}
+
+test('ngày đầu ở bến: mở màn, nhận việc, lội bãi, cân, mua kính, ăn tối', async () => {
+  setState({ day: 1, totalEarned: 0, bag: [] })
+  moveTo('shore')
+  await settle()
+  assert.deepEqual(await skipAll(), ['open_scale'])
+  for (const [spot, id] of [['father_boat', 'open_boat'], ['board', 'open_job'], ['beach', 'open_tu']]) {
+    assert.deepEqual(await told('opening', spot), [id])
+    assert.deepEqual(await told('opening', spot), [], 'chỉ một lần')
+  }
+  moveTo('surface')
+  startDive()
+  addCatch('top_shell', 0.3)
+  moveTo('shore')
+  await settle()
+  const evening = await skipAll()
+  assert.deepEqual(evening, ['ch0_enter', 'catch_top_shell'])
+  moveTo('market')
+  assert.deepEqual(await told('job_done', 'job_day1'), ['job_day1_done'])
+  assert.deepEqual(await told('first_buy', 'mask_old'), ['buy_mask_old'])
+  moveTo('shore')
+  assert.deepEqual(await told('dinner', 'job_day1'), ['dinner_day1'])
+  setState({ day: 2 })
+  await settle()
+  assert.equal(sceneId(), null)
+  assert.deepEqual(await told('job_offer', 'job_day2'), ['job_day2_offer'])
+})
+
+test('rời cân quay lại bến hay tạm dừng ở bến không tính là vừa về bờ', async () => {
+  await atSea()
+  addCatch('top_shell', 0.5)
+  addCatch('green_lobster', 0.5)
+  moveTo('shore')
+  await settle()
+  assert.equal((await skipAll()).length, 2)
+  setProgress({ queue: ['catch_king_crab'] })
+  for (const phase of ['market', 'shore', 'paused', 'shore']) moveTo(phase)
+  signal('first_buy', 'tank_small')
+  await settle()
+  assert.deepEqual(await skipAll(), ['buy_tank_small'], 'chỉ còn cảnh đáp lại việc vừa làm')
+})
+
+test('bến: bấm vào người thì họ nói, câu mới thay câu cũ', async () => {
+  await atSea()
+  moveTo('shore')
+  signal('talk', 'npc_tu')
+  signal('talk', 'npc_ngan')
+  assert.equal(shownTexts().length, 1)
+  assert.equal(getView().subtitles[0].speaker, 'npc_ngan')
+  setView({ subtitles: [] })
+  signal('talk', 'npc_hai')
+  assert.deepEqual(shownTexts(), [], 'chưa gặp Hải')
+})
+
+test('chuyến thuyền đầu: ông Tư nói bằng phụ đề, không dừng game', async () => {
+  await atSea()
+  moveTo('shore')
+  moveTo('voyage')
+  signal('voyage', 'zone_reef')
+  await settle()
+  assert.equal(sceneId(), null)
+  assert.deepEqual(shownTexts(), textsOf('ride_reef_first'))
 })
 
 // --- Phụ đề khi lặn ---

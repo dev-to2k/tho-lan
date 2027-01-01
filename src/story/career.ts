@@ -1,4 +1,4 @@
-// Nối bản đầy đủ vào cốt truyện: chặng, hợp đồng, mua đồ, trả nợ, chợ. Chỉ đọc, không đổi gì của career.
+// Nối bản đầy đủ vào cốt truyện: chặng, hợp đồng, mua đồ, chợ. Chỉ đọc, không đổi gì của career.
 import type { CareerState } from '../game/career/types.ts'
 import type { CatchItem, GameState } from '../game/types.ts'
 import { getCareer } from '../game/career/career.ts'
@@ -60,7 +60,7 @@ function announcePurchases(before: CareerState, now: CareerState) {
   grown.forEach(([id]) => buy(id))
 }
 
-// --- Bán hàng, trả nợ ---
+// --- Bán hàng ---
 
 function saleSituation(bag: CatchItem[]) {
   const { market, soldToday } = getCareer()
@@ -76,7 +76,6 @@ function followShore(before: GameState, now: GameState) {
     const situation = saleSituation(before.bag)
     if (situation) sayBark(situation)
   }
-  if (now.debt > 0 && now.debt < before.debt) sayBark('debt_partial')
 }
 
 // --- Về bờ, ra khơi ---
