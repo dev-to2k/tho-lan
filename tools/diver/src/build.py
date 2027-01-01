@@ -28,6 +28,8 @@ class Part:
     normal: Image.Image  # OpenGL, Y+
     orm: Image.Image     # R = AO, G = roughness, B = metallic
     double: bool = False
+    parent: str = None   # node cha: con ẩn hiện theo cha
+    blend: bool = False  # trong suốt theo kênh alpha của ảnh màu
 
 
 def material(g, part, seen):
@@ -37,7 +39,7 @@ def material(g, part, seen):
             seen[id(image)] = g.tex(webp(image, 84))
         return seen[id(image)]
     t = [texture(im) for im in (part.color, part.normal, part.orm)]
-    return dict(name=part.name, doubleSided=part.double,
+    return dict(name=part.name, doubleSided=part.double, **(dict(alphaMode='BLEND') if part.blend else {}),
                 pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[0]), metallicRoughnessTexture=dict(index=t[2]), metallicFactor=1, roughnessFactor=1),
                 normalTexture=dict(index=t[1]), occlusionTexture=dict(index=t[2]))
 
@@ -79,7 +81,8 @@ def build(path, parts, clips):
     for part in parts:
         j['materials'].append(material(g, part, seen))
         j['meshes'].append(dict(name=part.name, primitives=[g.prim(part.P, part.N, part.UV, part.F, len(j['materials']) - 1, J=part.J, Wt=part.W)]))
-        j['scenes'][0]['nodes'].append(len(j['nodes']))
+        parent = next((n for n in j['nodes'] if part.parent and n['name'] == part.parent), None)
+        (j['scenes'][0]['nodes'] if parent is None else parent.setdefault('children', [])).append(len(j['nodes']))
         j['nodes'].append(dict(name=part.name, mesh=len(j['meshes']) - 1, skin=0))
     j['animations'] = [animation(g, n, *c) for n, c in clips.items()]
     g.save(path)
@@ -110,6 +113,8 @@ if __name__ == '__main__':
             if error.name != name:
                 raise
             return None
-    body, gear, clips = (None if 'tho' in sys.argv and n == 'body' else optional(n) for n in ('body', 'gear', 'clips'))
+    body, gear, clips = (None if 'tho' in sys.argv and n == 'hero' else optional(n) for n in ('hero', 'gear', 'clips'))
     parts = (body.build() if body else plain_body()) + (gear.build() if gear else [])
+    if gear:
+        parts += importlib.import_module('mask_old').build()
     build(sys.argv[1], parts, clips.CLIPS if clips else {})

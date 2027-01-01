@@ -256,23 +256,13 @@ def tank_paint(c):
     rim = ss(-.035, .0, wear - n) * (1 - chip)
     s = scratches(c, 230, .30, 43)
     streak = ss(.5, .8, fbm(P * [60, 5, 60], 3, 44)) * ss(.40, .55, fbm(P * 9, 2, 45))
-    paint = mix(lin('b98a24'), lin('c9b070'), ss(.3, .7, fbm(P * 8, 3, 46)))
+    paint = mix(lin('a87a1e'), lin('ae9458'), ss(.3, .7, fbm(P * 8, 3, 46)))
     bare = lin('84888a') * (.7 + .6 * fbm(P * 40, 3, 47)[..., None])
     rusty = ss(.52, .72, fbm(P * 50, 4, 48))
     bare = mix(bare, lin('6b3c20'), rusty * .8)
     col = mix(paint * (.8 + .3 * fbm(P * 90, 3, 49)[..., None]), bare, np.maximum(chip, s * .7))
     col = mix(mix(col, lin('5f3a1e'), rim * .55), lin('6e4526'), streak * .45 * (1 - chip))
     return col, .0005 * (1 - chip) - .0003 * s + .0002 * fbm(P * 130, 3, 50), mix(.5 + .15 * n, .36 + .45 * rusty, chip) + .1 * streak, chip * (1 - .85 * rusty)
-
-
-def glass(c):
-    """Kính tối giữa, viền đọng muối; atlas không có độ trong suốt."""
-    r = np.hypot(c['P'][..., 0] / .07, (c['P'][..., 1] - MASK_Y) / .044)
-    haze = ss(.72, 1., r + .25 * (fbm(c['P'] * 60, 3, 61) - .5))
-    sky = ss(-.03, .05, c['P'][..., 1] - MASK_Y)
-    col = mix(mix(lin('0d1a1f'), lin('2b4a55'), sky * .7), lin('8fa3a3'), haze * .45)
-    s = scratches(c, 260, .16, 62)
-    return mix(col, lin('9fb0b0'), s * .25), -.00003 * s, .07 + .4 * haze + .15 * s, 0 * s
 
 
 def cord(base='3f8f6f', worn='a3b89b', seed=71):
@@ -335,6 +325,8 @@ def head_path(n=27, hair=.0225):
     c = A([0, .06])
     back = ss(.5, -.3, np.sin(a))
     r = hull_radius(near, c, a) + .005 + (hair - .005) * back
+    side = lambda deg, w: np.exp(-(((np.degrees(a) - deg + 180) % 360 - 180) / w) ** 2)
+    r = r - .0068 * side(-9, 20) - .0135 * side(-170, 18)          # kéo dây áp vào tóc hai bên, tóc bên phải mỏng hơn
     p = np.stack([r * np.cos(a), MASK_Y + .010 * ss(.6, 0, np.sin(a)) + .004 * back, c[1] + r * np.sin(a)], -1)
     return p, np.stack([np.cos(a), a * 0, np.sin(a)], -1)
 
@@ -349,10 +341,10 @@ def mask():
     between = lambda t: z * (1 - t) + (front - .012) * t
     skirt = [oval(.050, .038, z + .004), oval(.0675, .0475, z - .004), oval(.0715, .0505, z + .0005), oval(.0715, .0505, between(.12)), oval(.0665, .0465, between(.35)), oval(.0735, .049, between(.75)), oval(.0765, .0515, between(1.))]
     frame = close(A([oval(.0765, .0515, front - .013), oval(.0805, .0555, front - .0115), oval(.082, .057, front - .009), oval(.082, .057, front + .001), oval(.0795, .0545, front + .004), oval(.0745, .0495, front + .004), oval(.073, .048, front + .0015)]))
-    lens = [oval(.0735, .0485, front + .0015), oval(.05, .033, front + .002), oval(0, 0, front + .0022)]
+    wall = close(A([oval(.0735, .0485, front - .004), oval(.0645, .0445, between(.35)), oval(.064, .044, z + .002)]))      # thành trong, thấy qua kính
     parts = [Patch(close(A(skirt)), rubber('121415', '4a4e50', 101, .5), HEADW),
              Patch(frame, steel('7c8286', 102, .42), HEADW, outward=frame - [0, MASK_Y, front - .03]),
-             Patch(close(A(lens)), glass, HEADW, outward=A([0, 0, 1.]), density=.8)]
+             Patch(wall, rubber('1a1c1d', '3c4041', 106, .6), HEADW, outward=[0, MASK_Y, .17] - wall, density=.5)]
     p, n = head_path()
     lug = A([.086, MASK_Y + .001, front - .014])
     ends = lambda s: spline([lug * [s, 1, 1], A([s * .0885, MASK_Y + .004, .135]), p[0] * [s, 1, 1]], 6)
@@ -371,6 +363,14 @@ def mask():
         parts.append(box(lug * [k, 1, 1] + [k * .001, 0, -.002], [(0, 0, 1), (0, 1, 0), (k, 0, 0)], (.014, .0145, .0042), steel('888d90', 104, .5), HEADW, key='mask_lug'))
         parts.append(box(A([k * .0915, MASK_Y + .004, .140]), [(0, .05, 1), (0, 1, 0), (k, 0, 0)], (.005, .0135, .0035), steel('a0a4a6', 105, .4), HEADW, bevel=.0015, small=True, key='mask_loop'))
     return parts
+
+
+def mask_lens():
+    """Mặt kính của mask, từ mép vào giữa. Nướng trong suốt ở mask_old.py."""
+    a = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    k, front = 2 / 2.35, .194
+    ring = lambda rx, ry, z: np.stack([rx * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** k, MASK_Y + ry * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** k, np.full(len(a), z)], -1)
+    return A([ring(.0735, .0485, front + .0015), ring(.05, .033, front + .002), ring(0, 0, front + .0022)])
 
 
 def mouth():
@@ -476,8 +476,8 @@ def fins():
     return parts + [p.mirrored() for p in parts]
 
 
-BELT_Y = .088
-CLEAR = .0145      # khoảng từ da tới giữa dây đai: 14,5 mm khi mặc áo rộng; cởi trần thì khoảng .004
+BELT_Y = .056         # nằm trên cạp quần
+CLEAR = .0085         # khoảng từ da tới giữa dây đai: đủ cho cạp quần và bộ đồ neoprene
 
 
 def belt_ring(angles, offset):
@@ -578,8 +578,8 @@ def tank():
         parts.append(box(A([0, yb, zc]) + k * (R + .0065), [np.cross(y, k), y, k], (.024, .0235, .0042), steel('93989b', 167, .45), W, small=True, key='tank_buckle'))
     # quai vai: theo áo ở vai nên lấy trọng số của thân gần đó, không chỉ xương ngực
     harness = lambda p: skin_near(p, ('chest', 'spine', 'shoulder_l', 'shoulder_r'))
-    # áo rộng phồng ở sườn: khoảng hở đo trên lưới áo của body.py, cộng bề dày dây
-    loose = A([24, 34, 43, 43, 34, 26, 20, 18, 18, 20, 25, 27, 33, 44, 50, 51, 51, 49, 46]) / 1000
+    # ôm bộ đồ neoprene: cơ, bề dày vải và bề dày dây; hai đầu hở vì dây rời thân vào tấm lưng
+    loose = A([22, 20, 18, 16, 15, 15, 15, 15, 15, 15, 15, 15, 16, 17, 18, 19, 20, 22, 24]) / 1000
     path, out = hug(spline([(.066, .47, -.085), (.090, .530, -.045), (.103, .540, .02), (.108, .49, .09), (.114, .42, .135), (.128, .33, .140), (.155, .255, .09), (.150, .215, .0), (.100, .175, -.060)], 19), loose[:, None])
     path[0], path[-1] = (.062, .425, -.110), (.080, .165, -.104)
     path = gaussian_filter1d(path, .6, axis=0, mode='nearest')
