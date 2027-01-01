@@ -119,7 +119,7 @@ export function startMorning(isNewGame = false) {
   setDay({ ...FRESH, part: 'morning', plan: pickPlan(), carrying: isNewGame, earnedBefore: getState().totalEarned })
 }
 
-/** Mở lại ván: về đúng buổi đã lưu, không khớp ngày thì là sáng. Đang ở dưới nước lúc tắt thì làm lại từ bến. */
+/** Mở lại ván: về đúng buổi đã lưu, không khớp ngày thì là sáng. */
 export function loadDay() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (DayState & { day: number }) | null

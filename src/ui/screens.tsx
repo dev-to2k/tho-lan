@@ -41,7 +41,7 @@ function enter(action: () => void) {
     initAudio()
     void enterLandscape()
     action()
-    setUi({ confirmingNewGame: false, lastSale: null })
+    setUi({ confirmingNewGame: false, lastSale: null, toast: null })
     requestLook()
   }
 }
@@ -135,7 +135,7 @@ export function TitleScreen() {
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
-              Chơi tiếp
+              {saved.diving ? 'Tiếp tục lặn' : 'Chơi tiếp'}
               <small>
                 Ngày {saved.day}, {formatMoney(saved.money)}
               </small>
@@ -248,7 +248,7 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
       {!owned && !upgrade.gift && (
         <button className="price" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
-          {missing > 0 && <small>Thiếu {formatMoney(missing)}</small>}
+          <small>{missing > 0 ? `Thiếu ${formatMoney(missing)}` : 'Mua'}</small>
         </button>
       )}
     </li>
@@ -291,7 +291,7 @@ const QUALITIES: [Quality, string][] = [
 ]
 
 /** Cài đặt đã lưu được nhưng máy dựng hình chưa dùng tới. Nối xong cái nào thì bật cái đó lên. */
-const ENGINE_USES = { fov: false, cameraShake: false, bareEyeBlur: false }
+const ENGINE_USES = { fov: true, cameraShake: true, bareEyeBlur: true }
 
 function OnOff({ on, toggle }: { on: boolean; toggle: () => void }) {
   return (
@@ -331,18 +331,10 @@ function FovSlider() {
 }
 
 function QuitButton() {
-  const hasCatch = useGame((state) => state.bag.length > 0)
-  const fee = currentRescueFee()
-  const loss = hasCatch ? 'Mất hết hàng trong túi' : 'Bỏ dở lượt lặn'
   return (
     <button className="quit" onClick={backToTitle}>
       Về màn hình chính
-      {isMidDive() && (
-        <small>
-          {loss}
-          {fee > 0 && `, trừ ${formatMoney(fee)} tiền cứu`}
-        </small>
-      )}
+      {isMidDive() && <small>Lần sau vào lặn tiếp từ đây</small>}
     </button>
   )
 }
@@ -354,6 +346,7 @@ export function PauseScreen() {
   const cameraShake = useGame((state) => state.cameraShake)
   const bareEyeBlur = useGame((state) => state.bareEyeBlur)
   const isDayMode = useDay((state) => state.active)
+  const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
       <div className="pause-main board">
@@ -363,10 +356,7 @@ export function PauseScreen() {
         </button>
         <div className="settings">
           <div className="setting">
-            <span>
-              Đồ họa
-              <small>Đổi khi mở lại trò chơi</small>
-            </span>
+            <span>Đồ họa</span>
             <div className="segments">
               {QUALITIES.map(([value, label]) => (
                 <button key={value} aria-pressed={quality === value} onClick={() => setQuality(value)}>
@@ -397,6 +387,7 @@ export function PauseScreen() {
             <OnOff on={autoView} toggle={toggleAutoView} />
           </div>
         </div>
+        {frameReport && <small className="frame-report">{frameReport}</small>}
         <QuitButton />
       </div>
       <Controls />

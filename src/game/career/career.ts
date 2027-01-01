@@ -1,12 +1,12 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
-import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
-import { careerStore, save, session } from '../save.ts'
+import type { BizId, CareerCatch, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
+import { careerStore, forgetDive, save } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
-  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, GEAR, initialCareer, meetsContract,
-  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, tripCost, ZONE_REQUIRES,
+  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, dueTreasures, GEAR, initialCareer, meetsContract,
+  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, TREASURES, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
 export const getCareer = careerStore.getState
@@ -21,6 +21,7 @@ function settle() {
   const { money, debt } = getState()
   setCareer({ gear: [...getCareer().gear, ...dueGifts(getCareer())] })
   setCareer({ chapter: reachedChapter(money, debt, getCareer()) })
+  setCareer({ treasures: [...getCareer().treasures, ...dueTreasures(getCareer())] })
   save()
 }
 
@@ -61,6 +62,14 @@ export function gearOffer(id: GearId): Offer {
   return offer(item.price, item.requires)
 }
 
+export function treasureOffer(id: string): Offer {
+  const item = TREASURES.find((treasure) => treasure.id === id)
+  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  if (getCareer().treasures.includes(id)) return { kind: 'owned' }
+  if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item, getCareer()) ?? '' }
+  return offer(item.price, item)
+}
+
 /** Giá và điều kiện của cấp kế tiếp, 'owned' khi đã tối đa. */
 export function bizOffer(id: BizId): Offer {
   const { maxLevel, requires } = BUSINESSES.find((item) => item.id === id)!
@@ -73,6 +82,15 @@ export function buyGear(id: GearId) {
   if (found.kind !== 'ready') return false
   setCareer({ gear: [...getCareer().gear, id] })
   setState({ money: getState().money - found.price, ...diveSetup() })
+  settle()
+  return true
+}
+
+export function buyTreasure(id: string) {
+  const found = treasureOffer(id)
+  if (found.kind !== 'ready') return false
+  setCareer({ treasures: [...getCareer().treasures, id] })
+  setState({ money: getState().money - found.price })
   settle()
   return true
 }
@@ -101,6 +119,13 @@ export function payDebt(amount: number) {
 // --- Bán ---
 
 export const careerSaleAmount = () => Math.round(quoteBag(getState().bag, getCareer()).total * getState().saleMult)
+
+/** Giá một con theo chợ hôm nay. Con đã ở trong túi thì tính cả thứ tự bán, nên khớp với phiếu cân. */
+export function careerPrice(item: CareerCatch) {
+  const career = getCareer()
+  const line = quoteBag(getState().bag, career).lines.find((sale) => sale.item.id === item.id)
+  return line ? line.amount : quoteBag([item], career).total
+}
 
 /** Tiền thưởng của đơn, còn chờ tới lúc bán. */
 export const pendingReward = () => (getCareer().orderPaid ? 0 : orderReward(getCareer()))
@@ -196,7 +221,7 @@ export function endDay() {
   // Hàng chưa bán thì bán luôn, để hợp đồng và phạt ngất không lẫn sang lượt sau.
   sellCareerBag()
   const { money, day, totalEarned } = getState()
-  session.hasDived = false
+  forgetDive()
   setCareer({ market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, order: null, orderResult: null, orderPaid: false, lastPayout: payout })
   setState({ day: day + 1, money: money + payout.amount, totalEarned: totalEarned + payout.amount })
   settle()

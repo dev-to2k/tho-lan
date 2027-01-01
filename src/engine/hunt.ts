@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PLAYER } from '../game/balance'
+import { needsLure, PLAYER } from '../game/balance'
 import { emit, getState } from '../game/store'
 import { showToast } from '../ui/uiState'
 import { breathingKit } from '../game/actions'
@@ -23,6 +23,7 @@ const LABELS = {
   shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
+  followCrab: TOUCH ? 'Đúng hướng rồi, đẩy cần nhẹ tay lại gần' : 'Đúng hướng rồi, giữ chuột phải lại gần',
   behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
   grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
@@ -32,6 +33,9 @@ const LABELS = {
   ashore: TOUCH ? 'Giữ Bắt để lội về bờ' : 'Giữ E để lội về bờ',
   needLure: 'Tôm trong khe đá, chưa có que thì chưa bắt được',
 }
+
+/** Giữ trên tay cho người chơi ngắm trước khi vào túi, giây */
+const TROPHY_SEC: Partial<Record<SpeciesId, number>> = { top_shell: 0.7, king_crab: 4 }
 
 export interface HuntResult {
   prompt: string | null
@@ -45,7 +49,7 @@ type TryCatch = (species: SpeciesId, weightKg: number, damaged: boolean) => bool
 
 /** Nối người chơi với con mồi: nhắm, chọc que, bắt */
 export class Hunt {
-  private world: World
+  world: World
   private camera: THREE.Camera
   private hands: Hands
   /** con vừa bắt, còn giãy trên tay */
@@ -100,7 +104,10 @@ export class Hunt {
       const before = creature.prey.alert
       const fled = updatePrey(creature.prey, { position: player.position, speed: player.speed, lampOnPrey }, dt)
       if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
-      if (fled) emit({ type: 'escaped', species: creature.species, reason: 'Bơi nhanh quá, nó giật mình chạy mất' })
+      if (!fled) continue
+      const isDazzled = lampOnPrey && player.speed <= PLAYER.sneakSpeed * 1.3
+      const reason = isDazzled ? 'Đèn rọi vào mặt, nó giật mình chạy mất' : 'Bơi nhanh quá, nó giật mình chạy mất'
+      emit({ type: 'escaped', species: creature.species, reason })
     }
   }
 
@@ -119,8 +126,9 @@ export class Hunt {
     const inReach = distance < PLAYER.reachM
     if (species === 'top_shell') return inReach ? LABELS.pickup : LABELS.shellNear
     if (species === 'king_crab') {
-      if (!inReach) return distance < 5 ? LABELS.behind : null
-      return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
+      if (distance >= 5) return null
+      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behind
+      return inReach ? LABELS.grabCrab : LABELS.followCrab
     }
     if (species === 'blue_crab') {
       if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
@@ -164,7 +172,7 @@ export class Hunt {
     if (this.trophy) this.trophy.creature.prey.state = 'caught'
     prey.state = 'grabbed'
     this.world.stirSand(prey.position)
-    this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }
+    this.trophy = { creature, left: TROPHY_SEC[species] ?? 2 }
     return 0
   }
 
@@ -179,10 +187,12 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = this.toPrey.set(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.1 : -0.2, big ? -0.85 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
+    // cua to thì xoay qua xoay lại cho thấy cả mai lẫn càng
+    if (big) creature.object.rotateY(Math.sin(this.trophy.left * 1.6) * 0.5)
   }
 
   private poseHands(target: Creature | null, player: Player, distance: number) {
@@ -226,14 +236,14 @@ export class Hunt {
   }
 
   private actionFor({ prey, species }: Creature, distance: number): GameState['action'] {
-    const canPoke = breathingKit().hasLure && species === 'green_lobster' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
+    const canPoke = breathingKit().hasLure && needsLure(species) && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
     if (canPoke) return 'poke'
     return distance < PLAYER.reachM ? 'grab' : null
   }
 
   /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
   private animateRod(target: Creature | null, player: Player) {
-    const ready = breathingKit().hasLure && !!target && target.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const ready = breathingKit().hasLure && !!target && needsLure(target.species) && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
     const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
     this.hands.showRod(ready, thrust)
   }

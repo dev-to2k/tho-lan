@@ -498,6 +498,25 @@
     top: calc(var(--top) + 52px);
   }
 
+  /* Sát đáy, giữa cần gạt và cụm nút: con vật sắp bắt thường ở ngay dưới tâm ngắm */
+  :root[data-input='touch'] .prompt {
+    top: auto;
+    bottom: var(--bottom);
+  }
+
+  /* Đang có câu hướng dẫn hay phụ đề ở đáy thì đứng trên nó */
+  :root[data-input='touch'] .ui:has(.hint) .prompt {
+    bottom: calc(var(--bottom) + 48px);
+  }
+
+  :root[data-input='touch'] .ui:has(.subtitle) .prompt {
+    bottom: calc(var(--bottom) + 70px);
+  }
+
+  :root:not([data-input='touch']) .dial {
+    width: 128px;
+  }
+
   .toast-catch {
     grid-template-columns: 56px auto auto;
   }
@@ -513,6 +532,13 @@
 
   .toast-catch strong {
     font-size: 23px;
+  }
+}
+
+/* Điện thoại thấp: bỏ hình trên phiếu để nút Bơi nhanh không đè lên */
+@container (max-height: 380px) {
+  :root[data-input='touch'] .bag-catch {
+    display: none;
   }
 }
 
@@ -550,8 +576,12 @@
     padding: 4px 14px;
   }
 
-  :root[data-input='touch'] .bag-catch {
+  .bag-catch {
     display: none;
+  }
+
+  .bag {
+    min-width: 0;
   }
 
   :root[data-input='touch'] .bag-text {
@@ -577,6 +607,11 @@
     max-width: calc(100cqw - 360px);
     padding: 6px 24px;
     font-size: 17px;
+  }
+
+  /* Phụ đề đã lên đỉnh, chỉ còn câu hướng dẫn ở đáy */
+  :root[data-input='touch'] .ui:has(.subtitle):not(:has(.hint)) .prompt {
+    bottom: var(--bottom);
   }
 
   .shift,
