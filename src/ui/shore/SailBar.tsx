@@ -23,7 +23,7 @@ function zoneNote(offer: Offer, repeat: number) {
 function setOff(zone: CareerZone) {
   initAudio()
   if (!sail(zone)) return
-  setUi({ lastSale: null })
+  setUi({ lastSale: null, toast: null })
   requestLook()
 }
 

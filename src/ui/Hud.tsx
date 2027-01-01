@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
-import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { breathingKit, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
+import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, SPECIES } from '../game/balance.ts'
+import { breathingKit, catchPrice, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
 import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
@@ -77,6 +77,8 @@ function TripScore() {
     </span>
   )
 }
+
+const clearToast = () => setUi({ toast: null })
 
 const BAG_PICTURES = 3
 
@@ -161,17 +163,15 @@ export function Toast() {
   const toast = useUi((state) => state.toast)
   if (!toast) return null
   const { id, item, text } = toast
-  // hết hiện thì xóa, không thì lần dựng HUD sau nó hiện lại
-  const clear = () => setUi({ toast: null })
-  if (!item) return <p className="toast" key={id} onAnimationEnd={clear}>{text}</p>
+  if (!item) return <p className="toast" key={id} onAnimationEnd={clearToast}>{text}</p>
   return (
-    <div className="toast toast-catch" key={id} onAnimationEnd={clear}>
+    <div className="toast toast-catch" key={id} onAnimationEnd={clearToast}>
       <CatchPicture species={item.species} />
       <b>{SPECIES[item.species].name}</b>
       <span>
         {item.weightKg.toFixed(2).replace('.', ',')} kg{item.damaged && ', gãy râu'}
       </span>
-      <strong>{formatMoney(priceOf(item))}</strong>
+      <strong>{formatMoney(catchPrice(item))}</strong>
     </div>
   )
 }
@@ -204,7 +204,9 @@ function TopButtons() {
   const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
-      <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      {breathingKit().hasLight && (
+        <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      )}
       <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView} style={knob(1)} />
       <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
     </div>

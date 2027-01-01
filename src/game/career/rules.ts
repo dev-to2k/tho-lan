@@ -1,11 +1,12 @@
 // Luật thuần: không đọc store, không đụng trình duyệt. Mọi con số lấy từ economy.json và species.json.
 import economy from '../data/economy.json' with { type: 'json' }
 import speciesData from '../data/species.json' with { type: 'json' }
+import treasureData from '../data/treasures.json' with { type: 'json' }
 import { pinchLoss } from '../balance.ts'
 import { orderBrandAdd } from './orders.ts'
 import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
-  SaleLine,
+  SaleLine, Treasure,
 } from './types.ts'
 
 const CHAPTER_NAMES: Record<ChapterId, string> = {
@@ -21,6 +22,7 @@ export const ZONE_REQUIRES: Record<CareerZone, Requires> = {
 
 export const SPECIES_IDS: CareerSpecies[] = ['top_shell', 'blue_crab', 'green_lobster', 'ornate_lobster', 'king_crab']
 export const GEAR = (economy.gear as Gear[]).filter((item) => item.launch)
+export const TREASURES = (treasureData as Treasure[]).filter((item) => item.launch)
 export const BUSINESSES = economy.business.items as Business[]
 export const CHAPTERS = economy.chapters.map((item) => ({ ...item, name: CHAPTER_NAMES[item.id as ChapterId] })) as Chapter[]
 export const CONTRACTS = economy.contracts.items as Contract[]
@@ -32,6 +34,7 @@ export const initialCareer = (): CareerState => ({
   active: false,
   chapter: 'ch0',
   gear: [...economy.start.gear] as GearId[],
+  treasures: [],
   biz: { biz_diver: 0, biz_cage: 0, biz_depot: 0, biz_fleet: 0, biz_plant: 0, biz_chain: 0, biz_export: 0 },
   reputation: 0,
   market: {},
@@ -53,10 +56,17 @@ export const initialCareer = (): CareerState => ({
 
 const chapterRank = (id: ChapterId) => CHAPTERS.findIndex((chapter) => chapter.id === id)
 
+/** Tên ngắn cho thẻ giá trên điện thoại, chỉ rộng chừng 90 px. */
+const SHORT_NAMES: Partial<Record<GearId, string>> = {
+  mask_old: 'kính', bag_net: 'túi lưới', bag_crate: 'thùng lưới', fins_basic: 'chân vịt', suit_dry: 'đồ lặn khô',
+  tank_small: 'bình nhỏ', tank_big: 'bình lớn', tank_twin: 'bình đôi', boat_basket: 'thuyền thúng',
+  boat_fix_1: 'trám thuyền', boat_fix_2: 'thay ván', boat_wood: 'thuyền của cha',
+}
+
 /** Thứ đầu tiên còn thiếu, null khi đủ. */
 export function missingRequirement({ gear = [], chapter }: Requires, career: CareerState) {
   const needed = GEAR.find((item) => gear.includes(item.id) && !career.gear.includes(item.id))
-  if (needed) return `Cần ${needed.name}`
+  if (needed) return `Cần ${SHORT_NAMES[needed.id] ?? needed.name.toLowerCase()}`
   if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return `Mở ở chặng ${CHAPTER_NAMES[chapter]}`
   return null
 }
@@ -91,11 +101,15 @@ export function dailyProfit(biz: CareerState['biz']) {
 
 export const companyValue = (biz: CareerState['biz']) => dailyProfit(biz) * economy.business.valuationDays
 
+export const treasureValue = (owned: string[]) =>
+  TREASURES.filter((item) => owned.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
+
 export const gearValue = (gear: GearId[]) =>
   GEAR.filter((item) => gear.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
 
+/** Món sắm tính đủ giá mua, để sắm nhà xe không làm lùi mục tiêu tài sản. */
 export const netWorth = (money: number, debt: number, career: CareerState) =>
-  money + gearValue(career.gear) + companyValue(career.biz) - debt
+  money + gearValue(career.gear) + treasureValue(career.treasures) + companyValue(career.biz) - debt
 
 /** Điểm chuyến từ 0 tới 1: bán đủ mục tiêu của vùng là trọn điểm. */
 export const tripScore = (revenue: number, zone: CareerZone) => Math.min(1, revenue / economy.brand.zoneTarget[zone])
@@ -175,6 +189,10 @@ export function openContract({ chapter, contractsDone }: CareerState): Contract 
 /** Món được tặng ngay khi đủ điều kiện. */
 export const dueGifts = (career: CareerState) =>
   GEAR.filter((item) => item.gift && !career.gear.includes(item.id) && !missingRequirement(item.requires, career)).map(({ id }) => id)
+
+/** Món sắm được tặng khi lên chặng. */
+export const dueTreasures = (career: CareerState) =>
+  TREASURES.filter(({ id, gift, chapter }) => gift && !career.treasures.includes(id) && !missingRequirement({ chapter }, career)).map(({ id }) => id)
 
 /** số đồ nghề đang dùng, engine đọc */
 export function diveStats(gear: GearId[]) {

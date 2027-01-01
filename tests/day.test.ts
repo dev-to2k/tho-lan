@@ -387,7 +387,7 @@ test('tải lại khi đang mở bảng: việc chưa nhận vẫn chưa nhận,
   assert.equal(weigh(), 200_000)
 })
 
-test('tải lại khi đang lặn: mất hàng, làm lại từ bến, tiền và ngày giữ nguyên', () => {
+test('tải lại khi đang lặn: lặn tiếp với hàng trong túi, tiền và ngày giữ nguyên', () => {
   setState({ money: 40_000 })
   openDay()
   takeTodayJob()
@@ -395,9 +395,10 @@ test('tải lại khi đang lặn: mất hàng, làm lại từ bến, tiền v�
   startDive()
   addCatch('top_shell', KG)
   reload()
-  assert.deepEqual([getState().phase, getState().bag.length, money(), getState().day], ['shore', 0, 40_000, 1])
-  assert.deepEqual([getDay().job, getDay().isBack, nextStep().spot], ['job_day1', false, 'beach'])
-  dive(2)
+  assert.deepEqual([getState().phase, getState().bag.length, money(), getState().day], ['surface', 1, 40_000, 1])
+  assert.deepEqual([getDay().job, getDay().isBack], ['job_day1', false])
+  addCatch('top_shell', KG)
+  finishDive()
   assert.equal(weigh(), 200_000)
 })
 

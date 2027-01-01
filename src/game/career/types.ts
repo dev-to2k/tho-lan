@@ -1,8 +1,7 @@
 // Hợp đồng dữ liệu của bản đầy đủ: đồ nghề, làm ăn, 8 chặng. Demo không dùng các kiểu này.
 import type { CatchItem, SpeciesId, ZoneId } from '../types.ts'
 
-// Ghẹ xanh và tôm hùm bông vào types.ts chung cùng PR của đội con vật.
-export type CareerSpecies = SpeciesId | 'ornate_lobster' | 'blue_crab'
+export type CareerSpecies = SpeciesId
 export type CareerZone = ZoneId
 export type CareerCatch = Omit<CatchItem, 'species'> & { species: CareerSpecies }
 
@@ -48,6 +47,20 @@ export interface Gear {
   requires: Requires
   /** không bán, tự được tặng khi đủ requires */
   gift?: { from: string }
+}
+
+/** Món sắm cho đời sống: nhà, xe, tàu chơi. Không đổi số lặn hay tiền làm ăn. */
+export interface Treasure {
+  id: string
+  group: 'kit' | 'vessel' | 'home' | 'daily' | 'estate'
+  name: string
+  chapter: ChapterId
+  price: number
+  /** một câu nói món này là gì với Bảy */
+  line: string
+  launch: boolean
+  /** không bán, tự có khi lên tới chapter */
+  gift?: boolean
 }
 
 export interface Business {
@@ -106,6 +119,8 @@ export interface CareerState {
   active: boolean
   chapter: ChapterId
   gear: GearId[]
+  /** món đã sắm, theo ID trong treasures.json */
+  treasures: string[]
   /** số cấp đã mua của từng cơ sở */
   biz: Record<BizId, number>
   reputation: number
