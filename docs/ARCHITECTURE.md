@@ -33,6 +33,7 @@ Mỗi phần một người giữ. Chỉ sửa file của phần mình; cần đ
 
 ## Ngân sách (toàn bộ tải về dưới ~35 MB)
 - creatures: 9 MB, env + textures: 20 MB, audio: 2 MB, code: 1 MB
+- Điện thoại: tải lần đầu dưới 8 MB. `tools/phone/build.ts` tự sinh `public/assets-phone` từ `public/assets` mỗi lần dev hoặc build; chỉ sửa file trong `public/assets`, đừng sửa bản sinh ra.
 
 ## Code
 - Không useMemo, không useCallback; hạn chế tối đa useEffect, đặt logic trong event handler.

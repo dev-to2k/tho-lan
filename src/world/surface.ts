@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { WATER_GLSL, waterUniforms } from '../engine/water'
+import { getState } from '../game/store'
 
 const SKY_GLSL = /* glsl */ `
 uniform sampler2D uSky;
@@ -59,13 +60,15 @@ vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
 }`
 
 export function createSurface() {
-  // lưới dày ở gần, thưa dần ra xa
-  const geometry = new THREE.PlaneGeometry(2, 2, 160, 160).rotateX(-Math.PI / 2)
+  // lưới đều khoảng 0,6 m quanh người chơi rồi thưa dần ra xa
+  const segments = getState().quality === 'low' ? 64 : 96
+  const spread = (u: number) => Math.sign(u) * Math.pow(Math.abs(u), 8) * 1400 + u * 30
+  const geometry = new THREE.PlaneGeometry(2, 2, segments, segments).rotateX(-Math.PI / 2)
   const position = geometry.attributes.position
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i)
     const z = position.getZ(i)
-    position.setXYZ(i, Math.sign(x) * Math.pow(Math.abs(x), 4) * 1400 + x * 22, 0, Math.sign(z) * Math.pow(Math.abs(z), 4) * 1400 + z * 22)
+    position.setXYZ(i, spread(x), 0, spread(z))
   }
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -148,9 +151,9 @@ export function createSurface() {
         vec3 glow = uWaterCol * (0.06 + 0.5 * max(dot(g.xy, normalize(uSunA.xz)), 0.0));
         vec3 color = sky * fres + sun + (body * deep + glow) * (1.0 - fres);
         float alpha = mix(fres, 1.0, deep);
-        float haze = 1.0 - exp(-dist * 0.003);
+        float haze = 1.0 - exp(-dist * 0.009);
         vec3 horizon = skyMap(normalize(vec3(V.x, 0.03, V.z)), 4.0);
-        return vec4(mix(color, horizon, haze * 0.9), alpha);
+        return vec4(mix(color, horizon, haze), alpha);
       }
       void main(){
         vec3 V = vW - cameraPosition;
