@@ -8,8 +8,27 @@ interface Exports {
   input(core: number): number
   frame(core: number): number
   set_ground(core: number, x: number, z: number, step: number, columns: number, rows: number, data: number): void
-  add_batch(core: number, levels: number, count: number, data: number): number
-  add_school(core: number, seed: number, levels: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number): number
+  add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
+  add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
+  set_rocks(core: number, count: number, data: number): void
+  set_flow(core: number, depth: number, currentX: number, currentZ: number, eddies: number, count: number, data: number): void
+  prey_row(core: number): number
+  add_prey_kind(core: number, data: number): number
+  prey_update(core: number, kind: number, dt: number): number
+  prey_poke(core: number, kind: number): void
+  prey_scare(core: number, kind: number): void
+  prey_grab(core: number, kind: number): number
+  add_nodes(core: number, parent: number, count: number, data: number): number
+  set_node(core: number, node: number, path: number, x: number, y: number, z: number, w: number): void
+  add_rig(core: number, floats: number, data: number): number
+  add_animator(core: number, rig: number, root: number): number
+  play(core: number, animator: number, clip: number, fade: number, looping: number, speed: number): void
+  stop(core: number, animator: number, fade: number): void
+  set_awake(core: number, animator: number, awake: number): void
+  ended(core: number, animator: number): number
+  add_model(core: number, levels: number, transparent: number, castsShadow: number, x: number, y: number, z: number, radius: number, near: number, middle: number, reach: number): number
+  add_part(core: number, model: number, node: number, joints: number, data: number): number
+  set_visible(core: number, part: number, visible: number): void
 }
 
 const LAYOUT = 1
@@ -29,6 +48,7 @@ export interface GroundGrid {
 export interface SchoolInput {
   seed: number
   levels: number
+  castsShadow?: boolean
   detail: number
   reach: number
   count: number
@@ -38,14 +58,77 @@ export interface SchoolInput {
   spread: number
   speed: number
   align: number
+  /** Thợ lặn vào trong khoảng này thì cá né, mét */
+  shy?: number
+}
+
+/** Số ô của PreyRow trong rust/src/prey_row.rs */
+const PREY_ROW = 16
+export const NO_PARENT = 0xffffffff
+export const PATHS = ['translation', 'rotation', 'scale'] as const
+const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
+
+export interface NodeInput {
+  /** Số thứ tự trong nhánh, cha đứng trước con; -1 là gốc nhánh */
+  parent: number
+  translation: ArrayLike<number>
+  rotation: ArrayLike<number>
+  scale: ArrayLike<number>
+}
+
+/** Tên theo đúng chuẩn glTF, node tính từ gốc nhánh */
+export interface ChannelInput {
+  node: number
+  path: (typeof PATHS)[number]
+  interpolation: (typeof INTERPOLATIONS)[number]
+  times: ArrayLike<number>
+  values: ArrayLike<number>
+}
+
+export interface ClipInput {
+  duration: number
+  channels: ChannelInput[]
+}
+
+export interface ModelInput {
+  levels: number
+  transparent?: boolean
+  castsShadow?: boolean
+  center: [number, number, number]
+  radius: number
+  near: number
+  middle: number
+  reach: number
+}
+
+export interface SkinInput {
+  /** Mã node trong lõi */
+  joints: number[]
+  /** 16 số mỗi khớp */
+  inverseBind: ArrayLike<number>
+}
+
+/** `Flow` của engine: depth, current và modes, mỗi sóng 8 số */
+export interface FlowInput {
+  depth: number
+  current: [number, number]
+  /** Số sóng đầu bảng thuộc loại xoáy */
+  eddies: number
+  modes: Float64Array
 }
 
 /** Danh sách vẽ của một khung: các mảng trỏ thẳng vào bộ nhớ của Rust, chỉ dùng trong khung đó */
 export interface FrameView {
   /** 8 số mỗi lệnh: lưới (lô * 4 + mức), vật liệu, world, xương, instance đầu, số instance, cờ, trống */
   draws: Uint32Array
+  /** Như draws, cho lượt vẽ bóng đổ */
+  shadowDraws: Uint32Array
   instances: Float32Array
   extras: Float32Array
+  /** 16 số mỗi node */
+  worlds: Float32Array
+  /** 16 số mỗi khớp, đã ở hệ world: shader không nhân thêm ma trận world của lưới */
+  joints: Float32Array
 }
 
 export class Core {
@@ -73,13 +156,114 @@ export class Core {
   }
 
   /** Vật đứng yên cùng loại, ITEM_FLOATS số mỗi vật. Trả về mã lô */
-  addBatch(levels: number, items: Float32Array) {
-    return this.wasm.add_batch(this.core, levels, items.length / ITEM_FLOATS, this.send(items))
+  addBatch(levels: number, items: Float32Array, castsShadow = false) {
+    return this.wasm.add_batch(this.core, levels, Number(castsShadow), items.length / ITEM_FLOATS, this.send(items))
   }
 
   /** Một đàn cá. Trả về mã lô */
-  addSchool({ seed, levels, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align }: SchoolInput) {
-    return this.wasm.add_school(this.core, seed, levels, detail, reach, count, length, x, y, z, roam, spread, speed, align)
+  addSchool({ seed, levels, castsShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }: SchoolInput) {
+    return this.wasm.add_school(this.core, seed, levels, Number(castsShadow), detail, reach, count, length, x, y, z, roam, spread, speed, align, shy)
+  }
+
+  /** Đá cho cá tránh, 4 số mỗi tảng: tâm và bán kính */
+  setRocks(rocks: Float32Array) {
+    this.wasm.set_rocks(this.core, rocks.length / 4, this.send(rocks))
+  }
+
+  private sendDoubles(values: Float64Array) {
+    return this.send(new Float32Array(values.buffer, values.byteOffset, values.length * 2))
+  }
+
+  setFlow({ depth, current: [x, z], eddies, modes }: FlowInput) {
+    this.wasm.set_flow(this.core, depth, x, z, eddies, modes.length / 8, this.sendDoubles(modes))
+  }
+
+  /** Ô nhớ để đặt một con vật trước khi gọi các luật prey. Lấy lại mỗi lần vì bộ nhớ Rust có thể nở ra */
+  preyRow() {
+    return new Float64Array(this.wasm.memory.buffer, this.wasm.prey_row(this.core), PREY_ROW)
+  }
+
+  /** Bộ số của một loài, trả về mã loài */
+  addPreyKind(numbers: number[]) {
+    return this.wasm.add_prey_kind(this.core, this.sendDoubles(Float64Array.from(numbers)))
+  }
+
+  updatePrey(kind: number, dt: number) {
+    return this.wasm.prey_update(this.core, kind, dt) === 1
+  }
+
+  pokePrey(kind: number) {
+    this.wasm.prey_poke(this.core, kind)
+  }
+
+  scarePrey(kind: number) {
+    this.wasm.prey_scare(this.core, kind)
+  }
+
+  grabPrey(kind: number) {
+    return this.wasm.prey_grab(this.core, kind)
+  }
+
+  /** Thêm cả nhánh vật thể. Trả về mã node đầu, các node sau đánh số liền theo */
+  addNodes(nodes: NodeInput[], parent = NO_PARENT) {
+    const values = nodes.flatMap((node) => [node.parent, ...Array.from(node.translation), ...Array.from(node.rotation), ...Array.from(node.scale)])
+    return this.wasm.add_nodes(this.core, parent, nodes.length, this.send(Float32Array.from(values)))
+  }
+
+  setNode(node: number, path: (typeof PATHS)[number], [x, y, z, w = 0]: number[]) {
+    this.wasm.set_node(this.core, node, PATHS.indexOf(path), x, y, z, w)
+  }
+
+  /** Bộ clip của một loài */
+  addRig(clips: ClipInput[]) {
+    const channelValues = ({ node, path, interpolation, times, values }: ChannelInput) =>
+      [node, PATHS.indexOf(path), INTERPOLATIONS.indexOf(interpolation), times.length, ...Array.from(times), ...Array.from(values)]
+    const values = Float32Array.from(clips.flatMap(({ duration, channels }) => [duration, channels.length, ...channels.flatMap(channelValues)]))
+    return this.wasm.add_rig(this.core, values.length, this.send(values))
+  }
+
+  /** Cho nhánh có gốc là root chuyển động theo bộ clip */
+  addAnimator(rig: number, root: number) {
+    return this.wasm.add_animator(this.core, rig, root)
+  }
+
+  /** Hòa từ tư thế đang thấy trong fade giây; speed âm là phát ngược */
+  play(animator: number, clip: number, { fade = 0.2, loop = true, speed = 1 } = {}) {
+    this.wasm.play(this.core, animator, clip, fade, Number(loop), speed)
+  }
+
+  stop(animator: number, fade = 0.2) {
+    this.wasm.stop(this.core, animator, fade)
+  }
+
+  setAwake(animator: number, awake: boolean) {
+    this.wasm.set_awake(this.core, animator, Number(awake))
+  }
+
+  ended(animator: number) {
+    return this.wasm.ended(this.core, animator) === 1
+  }
+
+  /** Một lưới cùng vật liệu. Trả về mã lô, chung dãy số với addBatch và addSchool */
+  addModel({ levels, transparent = false, castsShadow = false, center: [x, y, z], radius, near, middle, reach }: ModelInput) {
+    return this.wasm.add_model(this.core, levels, Number(transparent), Number(castsShadow), x, y, z, radius, near, middle, reach)
+  }
+
+  /** Đặt một lưới vào node. Trả về mã vật, dùng cho setVisible */
+  addPart(model: number, node: number, { joints, inverseBind }: SkinInput = { joints: [], inverseBind: [] }) {
+    const matrices = Array.from(inverseBind)
+    const values = joints.flatMap((joint, i) => [joint, ...matrices.slice(i * 16, i * 16 + 16)])
+    return this.wasm.add_part(this.core, model, node, joints.length, this.send(Float32Array.from(values)))
+  }
+
+  setVisible(part: number, visible: boolean) {
+    this.wasm.set_visible(this.core, part, Number(visible))
+  }
+
+  /** Ma trận nhìn từ mặt trời và nửa bề rộng vùng bóng, mét. Chưa gọi thì không có lượt bóng */
+  setShadow(matrix: ArrayLike<number>, halfWidth: number) {
+    const at = this.wasm.input(this.core)
+    new Float32Array(this.wasm.memory.buffer, at + 108, 17).set([halfWidth, ...Array.from(matrix)])
   }
 
   /** viewProjection: 16 số xếp theo cột. margin: nới cầu bao khi lọc, mét */
@@ -98,8 +282,11 @@ export class Core {
     if (cells[14] !== LAYOUT) throw new Error(`Lõi Rust dùng bố cục ${cells[14]}, trang này đọc bố cục ${LAYOUT}`)
     return {
       draws: new Uint32Array(buffer, cells[0], cells[1] * DRAW_WORDS),
+      shadowDraws: new Uint32Array(buffer, cells[2], cells[3] * DRAW_WORDS),
       instances: new Float32Array(buffer, cells[8], cells[9] * 16),
       extras: new Float32Array(buffer, cells[15], cells[9] * 4),
+      worlds: new Float32Array(buffer, cells[4], cells[5] * 16),
+      joints: new Float32Array(buffer, cells[6], cells[7] * 16),
     }
   }
 }

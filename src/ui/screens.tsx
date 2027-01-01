@@ -29,6 +29,8 @@ import { isTrialBay } from '../game/save.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
+import { useDay } from '../game/day.ts'
+import { isDayMode, switchDayMode } from '../game/mode.ts'
 import { enterLandscape } from '../input/landscape.ts'
 import { Legal } from './Legal.tsx'
 import { CatchPicture, GearPicture } from './pictures.tsx'
@@ -66,10 +68,11 @@ const GESTURES = [
 ]
 
 function Controls() {
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   const row = ([key, text]: string[]) => (
     <div key={key}>
       <dt>{key}</dt>
-      <dd>{text}</dd>
+      <dd>{isWading && text === t('Bắt, lên thuyền') ? t('Bắt, lội về bờ') : text}</dd>
     </div>
   )
   return (
@@ -107,9 +110,12 @@ export function LoadingScreen() {
   )
 }
 
+/** Ở bản chơi nhanh, nút chính là nút dẫn sang ngày đầu */
+const mainButton = isDayMode ? 'primary' : undefined
+
 function NewGameButton({ hasSave }: { hasSave: boolean }) {
   const confirming = useUi((state) => state.confirmingNewGame)
-  if (!hasSave) return <button className="primary" onClick={enter(newGame)}>{t('Bắt đầu')}</button>
+  if (!hasSave) return <button className={mainButton} onClick={enter(newGame)}>{t('Bắt đầu')}</button>
   if (!confirming) return <button onClick={() => setUi({ confirmingNewGame: true })}>{t('Ván mới')}</button>
   // Nút giữ nằm đúng chỗ nút Ván mới, bấm đúp không xóa nhầm ván
   return (
@@ -132,8 +138,14 @@ export function TitleScreen() {
       </Sign>
       <div className="title-menu">
         <nav>
+          {!isDayMode && (
+            <button className="primary" onClick={switchDayMode}>
+              {t('Chơi ngày đầu')}
+              <small>{t('Từ bến cá, hai bàn tay trắng')}</small>
+            </button>
+          )}
           {saved && (
-            <button className="primary" onClick={enter(continueGame)}>
+            <button className={mainButton} onClick={enter(continueGame)}>
               {saved.diving ? t('Tiếp tục lặn') : t('Chơi tiếp')}
               <small>
                 {t('Ngày {day}', { day: saved.day })}, {formatMoney(saved.money)}
@@ -141,6 +153,12 @@ export function TitleScreen() {
             </button>
           )}
           <NewGameButton hasSave={saved !== null} />
+          {isDayMode && (
+            <button onClick={switchDayMode}>
+              {t('Bản chơi nhanh')}
+              <small>{t('Xuống nước ngay')}</small>
+            </button>
+          )}
           <button onClick={enter(startBay)}>
             {t('Thử Vịnh Sương')}
             <small>{t('Nước lạnh, cua hoàng đế')}</small>
@@ -345,6 +363,7 @@ export function PauseScreen() {
   const autoView = useGame((state) => state.autoView)
   const cameraShake = useGame((state) => state.cameraShake)
   const bareEyeBlur = useGame((state) => state.bareEyeBlur)
+  const isDayMode = useDay((state) => state.active)
   const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
@@ -375,7 +394,7 @@ export function PauseScreen() {
               <OnOff on={cameraShake} toggle={() => setCameraShake(!cameraShake)} />
             </div>
           )}
-          {ENGINE_USES.bareEyeBlur && (
+          {(ENGINE_USES.bareEyeBlur || isDayMode) && (
             <div className="setting">
               <span>{t('Nhòe rìa khi chưa có kính')}</span>
               <OnOff on={bareEyeBlur} toggle={() => setBareEyeBlur(!bareEyeBlur)} />
@@ -396,6 +415,9 @@ export function PauseScreen() {
 
 export function BlackoutScreen() {
   const isTrial = isTrialBay()
+  // có bến thì ngất là được đưa thẳng về bến
+  const hasShore = useDay((state) => state.active)
+  const leaveText = hasShore ? t('Về bến') : t('Lên thuyền')
   const fee = currentRescueFee()
   const blackoutText = fee > 0
     ? t('Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá và mất {money} tiền cứu.', { money: formatMoney(fee) })
@@ -408,7 +430,7 @@ export function BlackoutScreen() {
       )}
       {isTrial && <p>{t('Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.')}</p>}
       <button className="primary" onClick={finishDive}>
-        {isTrial ? t('Về màn hình chính') : t('Lên thuyền')}
+        {isTrial ? t('Về màn hình chính') : leaveText}
       </button>
     </main>
   )

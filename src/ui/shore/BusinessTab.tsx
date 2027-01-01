@@ -29,7 +29,7 @@ function BusinessRow({ business, level }: { business: Business; level: number })
         )}
         {level < business.maxLevel && (
           <p>
-            {t('Cấp {level} lời thêm', { level: level + 1 })} <span>{formatShortMoney(bizProfit(business.id, level + 1))}</span>
+            {t('Cấp {level} thêm', { level: level + 1 })} <span>{formatShortMoney(bizProfit(business.id, level + 1))}</span>
           </p>
         )}
       </div>
@@ -37,6 +37,7 @@ function BusinessRow({ business, level }: { business: Business; level: number })
         offer={bizOffer(business.id)}
         ownedText={t('Đã lớn nhất')}
         label={t('Mua {name} cấp {level}', { name: t(business.name), level: level + 1 })}
+        verb={level > 0 ? t('Nâng cấp') : t('Mua')}
         onBuy={() => buyBiz(business.id)}
       />
     </li>
