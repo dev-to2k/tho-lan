@@ -168,31 +168,5 @@ export async function enterSea(session: Session, label: string | RegExp) {
   await press(session, label)
   await page.waitForFunction(() => (window as any).__qa.game.world.creatures !== (window as any).__before)
   await storyDone(page)
-  await holdMouse(session)
   await step(page, 0.5)
-}
-
-/**
- * Trình duyệt khóa và nhả chuột theo nhịp riêng. Máy chậm thì cảnh truyện mở màn làm hai việc đó chồng nhau,
- * người chơi thấy game dừng hoặc rê chuột không quay, rồi bấm lại. Ở đây cũng làm vậy tới khi chuột giữ yên.
- */
-export async function holdMouse({ page, profile }: Session) {
-  if (profile === 'phone') return
-  let calm = 0
-  for (let tries = 0; tries < 50 && calm < 3; tries++) {
-    const { phase, isLocked } = await page.evaluate(() => ({
-      phase: (window as any).__qa.getState().phase, isLocked: document.pointerLockElement !== null,
-    }))
-    const isReady = isLocked && phase !== 'paused'
-    calm = isReady ? calm + 1 : 0
-    if (!isReady) {
-      await page.evaluate(() => {
-        if ((window as any).__qa.getState().phase !== 'paused') return document.querySelector('canvas')!.requestPointerLock()
-        const resume = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Lặn tiếp')
-        resume?.click()
-      })
-    }
-    await page.waitForTimeout(100)
-  }
-  if (calm < 3) throw new Error('Trình duyệt không giữ được chuột')
 }
