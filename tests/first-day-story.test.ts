@@ -18,7 +18,7 @@ Object.defineProperty(globalThis, 'document', {
 
 const { addCatch, backToTitle, finishDive, newGame } = await import('../src/game/actions.ts')
 const { buyGear, getCareer, setCareer } = await import('../src/game/career/career.ts')
-const { acceptJob, arrive, backToShore, interact, sleep, weighIn } = await import('../src/game/dayActions.ts')
+const { acceptJob, arrive, backToShore, interact, leaveShop, sleep, weighIn } = await import('../src/game/dayActions.ts')
 const { endVoyage, getDay } = await import('../src/game/day.ts')
 const { getState, setState } = await import('../src/game/store.ts')
 const { signal, skipScene, startStory } = await import('../src/story/director.ts')
@@ -76,8 +76,10 @@ async function shop(id: Parameters<typeof buyGear>[0]) {
   interact('shop')
   buyGear(id)
   const ids = await listen()
-  backToShore()
-  return ids
+  // kệ nhỏ mở ngay trên bến, có túi rồi mới mở màn chợ
+  if (getDay().panel) leaveShop()
+  else backToShore()
+  return [...ids, ...(await listen())]
 }
 
 test('ngày đầu: cảnh nào cũng ra đúng chỗ, đúng lúc', async () => {

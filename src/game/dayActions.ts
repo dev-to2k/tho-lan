@@ -4,7 +4,7 @@ import { buyGear, endDay, getCareer } from './career/career.ts'
 import {
   getDay, jobResults, leaveShore, putDownBasket, replan, setNight, setPanel, settleJob, starterGear, startMorning, takeJob, todayPlan, travelTo, type Panel, type SpotId,
 } from './day.ts'
-import { emit, setState } from './store.ts'
+import { emit, getState, setState } from './store.ts'
 import { signal } from '../story/director.ts'
 
 function openPanel(panel: Panel) {
@@ -57,7 +57,8 @@ export function arrive(spot: SpotId) {
   const { carrying, job, isBack, settled, part, plan } = getDay()
   if (carrying) return
   if (spot === 'board' && !job) {
-    if (plan.id === 'job_day1') signal('opening', 'board')
+    if (plan.id === 'job_day1' && getState().day > 1) signal('job_repeat', null)
+    else if (plan.id === 'job_day1') signal('opening', 'board')
     else signal('job_offer', plan.id)
   }
   if (spot === 'beach' && job === 'job_day1' && !isBack) signal('opening', 'beach')
@@ -83,7 +84,7 @@ export function spotLabel(spot: SpotId): string | null {
     shop: 'xem kệ đồ nghề',
     tu: 'nói chuyện với ông Tư',
     may: 'nói chuyện với Mây',
-    hai: 'nói chuyện với anh Hai',
+    hai: 'nói chuyện với anh Hải',
     boat: canLeave && go === 'boat' ? 'lên thuyền ra khơi' : null,
     beach: canLeave && go === 'wade' ? 'hít hơi, lặn xuống' : null,
     father_boat: null,
@@ -130,6 +131,7 @@ export function weighIn() {
   closePanel()
   // hai lượt đầu mới bắt buộc, chưa xong việc 2 cũng nghe được mẹo của ông Tư
   if (main.isDone || id === 'job_day2') signal('job_done', id)
+  else signal('job_short', null)
   replan()
   save()
 }
