@@ -37,11 +37,12 @@ interface GearItemProps {
   gear: Gear
   current?: Gear
   ownedText: string
+  verb?: string
   children?: ReactNode
 }
 
 /** Một món đứng trên kệ, thẻ giá treo dưới mép kệ. */
-function GearItem({ gear, current, ownedText, children }: GearItemProps) {
+function GearItem({ gear, current, ownedText, verb = 'Mua', children }: GearItemProps) {
   return (
     <li>
       <div>
@@ -53,7 +54,8 @@ function GearItem({ gear, current, ownedText, children }: GearItemProps) {
         <OfferButton
           offer={gearOffer(gear.id)}
           ownedText={ownedText}
-          label={`Mua ${gear.name}`}
+          label={`${verb} ${gear.name}`}
+          verb={verb}
           onBuy={() => buyGear(gear.id)}
         />
       </div>
@@ -71,13 +73,13 @@ function LadderItem({ group, owned }: { group: GearGroup; owned: GearId[] }) {
   const next = repair ?? better
   if (next?.id === 'boat_wood' || next?.group === 'boat_repair') {
     return (
-      <GearItem gear={next} ownedText="">
+      <GearItem gear={next} ownedText="" verb="Góp">
         <BoatFund owned={owned} />
       </GearItem>
     )
   }
   if (next) return <GearItem gear={next} current={current} ownedText="" />
-  return current && <GearItem gear={current} ownedText="Món tốt nhất" />
+  return current && <GearItem gear={current} ownedText="Đã có" />
 }
 
 export function GearTab() {
