@@ -58,7 +58,7 @@ const away = new THREE.Vector3()
 const scale = new THREE.Vector3()
 const contact: Contact = { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0, facing: 0 }
 
-function readCorners({ attributes: { position }, index }: THREE.BufferGeometry) {
+export function readCorners({ attributes: { position }, index }: THREE.BufferGeometry) {
   const count = index?.count ?? position.count
   const corners = new Float32Array(count * 3)
   for (let i = 0; i < count; i++) point.fromBufferAttribute(position, index ? index.getX(i) : i).toArray(corners, i * 3)
