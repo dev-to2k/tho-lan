@@ -122,6 +122,11 @@ vec3 causticAt(vec3 p, float bias) {
   return mix(c, c * c, 0.35);
 }
 
+// Giữ nguyên chỗ sáng vừa, ép chỗ chói: 1 vẫn là 1, cao nhất khoảng 3
+vec3 softCaustic(vec3 c) {
+  return 3.0 * c / (2.0 + c);
+}
+
 // Nắng còn lại ở độ sâu depth
 vec3 sunAtDepth(float depth) {
   return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth) * uSunGain;
@@ -196,6 +201,8 @@ export interface WaterOptions {
   /** đặt tên khác nhau cho mỗi biến thể shader */
   key?: string
   patch?: ShaderPatch
+  /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
+  isBody?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
 }
@@ -203,6 +210,7 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
+  const caustic = options.isBody ? 'softCaustic(causticAt(vWPos * 2.4, 0.0))' : 'causticAt(vWPos, 0.0)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
@@ -232,7 +240,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         float uwDepth = max(-vWPos.y, 0.0);
         vec3 uwDown = sunAtDepth(uwDepth);
         float uwWet = step(vWPos.y, 0.0);
-        vec3 uwCaustic = mix(vec3(1.0), causticAt(vWPos, 0.0), uwWet * uCausticGain * exp(-uwDepth * 0.05));
+        vec3 uwCaustic = mix(vec3(1.0), ${caustic}, uwWet * uCausticGain * exp(-uwDepth * 0.05));
         vec3 uwSun = uwDown * uwCaustic;
         ${lightsChunk()}
         ${translucency > 0 ? `reflectedLight.directDiffuse += diffuseColor.rgb * uwDown * ${translucency.toFixed(2)} * max(0.0, 0.55 + 0.45 * dot(normalize(vViewPosition), -normalize((viewMatrix * vec4(uSunW, 0.0)).xyz)));` : ''}`,
@@ -257,6 +265,6 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
       )
     options.patch?.(shader)
   }
-  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}`
+  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}-${options.isBody ?? false}`
   return material
 }

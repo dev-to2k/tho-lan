@@ -17,7 +17,9 @@ import { SafetyStop } from './ascent'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
-const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
+const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 2048 }
+/** Điện thoại vẽ lại bóng mỗi ba khung. Nắng đứng yên nên bóng đá không đổi, chỉ cá và tay trễ một chút */
+const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
@@ -49,6 +51,7 @@ export class Game {
   private bayEnding = 0
   private frameTimes: number[] = []
   private resolution: AdaptiveResolution
+  private frameCount = 0
   /** Kiểm thử đặt camera cố định */
   freeze = false
 
@@ -60,6 +63,7 @@ export class Game {
     this.renderer.info.autoReset = false
     this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
     this.post = new PostPipeline(this.renderer, quality)
     this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
     this.setupLights()
@@ -368,7 +372,10 @@ export class Game {
     this.lamp.decay = isBay ? 1.1 : 1.6
     const lampPower = isBay ? 70 : 46
     this.lamp.intensity = lightOn ? lampPower : 0
-    this.followShadow()
+    if (this.frameCount++ % SHADOW_EVERY[this.quality] === 0) {
+      this.followShadow()
+      this.renderer.shadowMap.needsUpdate = true
+    }
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1
     this.post.setLens(this.wetLens, faint)

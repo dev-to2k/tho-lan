@@ -135,7 +135,7 @@ export async function createCreatures(
     const material = mesh.material as THREE.MeshStandardMaterial
     // vỏ tôm gốc rất tối, xuống nước mất hết hoa văn
     if (species === 'green_lobster') material.color.setScalar(2.2)
-    underwater(material)
+    underwater(material, { isBody: true })
   })
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)

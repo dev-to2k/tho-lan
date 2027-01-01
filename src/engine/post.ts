@@ -15,7 +15,7 @@ interface PostPreset {
   aoTaps: number
 }
 const PRESETS: Record<Quality, PostPreset> = {
-  low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 0 },
+  low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 6 },
   medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33, aoTaps: 7 },
   high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
 }
