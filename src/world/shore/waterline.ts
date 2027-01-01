@@ -90,7 +90,10 @@ export function createWaterline(objects: THREE.Mesh[]): THREE.DataTexture {
     }
   }
   const texture = new THREE.DataTexture(pixels, COLUMNS, ROWS)
-  texture.magFilter = texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
+  // soi vật càng xa thì đọc bản càng mờ, mép bóng mềm dần thay vì thành bậc
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
   texture.needsUpdate = true
   return texture
 }
@@ -98,6 +101,6 @@ export function createWaterline(objects: THREE.Mesh[]): THREE.DataTexture {
 /** Hàm GLSL đọc bản đồ: trả về (chiều cao vật, bọt, độ sâu) tính bằng mét */
 export const WATERLINE_GLSL = /* glsl */ `
 uniform sampler2D uWaterline;
-vec3 waterlineAt(vec2 p) {
-  return textureLod(uWaterline, (p - vec2(${AREA.x.toFixed(1)}, ${AREA.z.toFixed(1)})) / vec2(${AREA.width.toFixed(1)}, ${AREA.length.toFixed(1)}), 0.0).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
+vec3 waterlineAt(vec2 p, float lod) {
+  return textureLod(uWaterline, (p - vec2(${AREA.x.toFixed(1)}, ${AREA.z.toFixed(1)})) / vec2(${AREA.width.toFixed(1)}, ${AREA.length.toFixed(1)}), lod).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
 }`

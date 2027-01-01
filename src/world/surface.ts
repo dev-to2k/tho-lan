@@ -76,29 +76,32 @@ const SHORE_GLSL = /* glsl */ `
   const vec3 WOOD = vec3(0.075, 0.06, 0.045);
   const vec3 HILL = vec3(0.17, 0.15, 0.085);
   // Tia phản xạ đi là là trên mặt nước, gặp vật cao hơn nó thì soi vật đó; không gặp gì mà hướng vào bờ thì soi sườn đồi
-  vec3 shoreMirror(vec3 sky, vec3 p, vec3 r) {
+  // w: bị vật che bao nhiêu
+  vec4 shoreMirror(vec3 sky, vec3 p, vec3 r) {
     float along = max(length(r.xz), 0.05);
     vec2 dir = r.xz / along;
     float hill = smoothstep(0.35, -0.15, dir.y) * smoothstep(0.5, 0.18, r.y);
     vec3 seen = mix(min(sky, vec3(0.55)), HILL, hill);
     float hit = 0.0;
-    // xê dịch điểm dò theo từng điểm ảnh để mép bóng không thành bậc
-    float t = 0.15 * (1.0 + 0.45 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))));
+    float t = 0.2;
     for (int i = 0; i < SHORE_STEPS; i++) {
-      float over = waterlineAt(p.xz + dir * t).r - t * r.y / along;
-      hit = max(hit, smoothstep(0.0, 0.35, over));
+      float over = waterlineAt(p.xz + dir * t, log2(1.0 + t * 1.5)).r - t * r.y / along;
+      hit = max(hit, smoothstep(-0.1, 0.5, over));
       t *= 1.45;
     }
-    return mix(seen, WOOD, 0.9 * hit);
+    return vec4(mix(seen, WOOD, 0.9 * hit), hit);
   }
   // Bọt: viền quanh cọc và mạn thuyền, cộng một dải sóng liếm lên bãi
   float shoreFoam(vec2 p) {
-    vec3 line = waterlineAt(p);
+    vec3 line = waterlineAt(p, 0.0);
     vec2 drift = uTime * vec2(0.03, -0.02);
     float grain = texture2D(uWavesN, p / 0.9 + drift).x * 0.6 + texture2D(uWavesN, p.yx / 0.37 - drift).y * 0.4;
     float lap = 0.06 + 0.035 * sin(uTime * 0.9 + p.x * 0.35) + 0.02 * sin(p.x * 1.3);
     float edge = smoothstep(0.0, 0.012, line.b) * (1.0 - smoothstep(lap * 0.5, lap, line.b));
-    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5);
+    // đợt sóng trước vừa rút để lại một dải bọt mỏng và rách hơn
+    float old = smoothstep(lap, lap * 1.5, line.b) * (1.0 - smoothstep(lap * 1.8, lap * 2.6, line.b));
+    float ring = 0.45 * smoothstep(0.45, 0.9, line.g);
+    return max(ring, smoothstep(0.62, 0.95, max(max(line.g, edge), 0.62 * old) * 0.8 + grain * 0.5));
   }
 #endif`
 
@@ -215,7 +218,8 @@ export function createSurface(waterline?: THREE.Texture) {
         float boat = boatMirror(vW, r);
         vec3 sky = mix(skyMap(r, 3.0 + sigma * 12.0), vec3(0.07, 0.1, 0.09), boat);
         #ifdef SHORE
-          sky = shoreMirror(sky, vW, r);
+          vec4 mirror = shoreMirror(sky, vW, r);
+          sky = mirror.rgb;
         #endif
         // vệt nắng: xác suất mặt sóng con nghiêng đúng hướng hắt nắng vào mắt
         vec3 h = normalize(uSunA - V);
@@ -230,7 +234,7 @@ export function createSurface(waterline?: THREE.Texture) {
         // nhìn xuyên xuống rạn thật; đường trong nước đủ dài hoặc ra rìa địa hình thì nước tự có màu
         vec3 body = scatter(0.0, V, 60.0);
         #ifdef SHORE
-          float path = (waterlineAt(vW.xz).b + 0.05) / max(-V.y, 0.01);
+          float path = (waterlineAt(vW.xz, 0.0).b + 0.05) / max(-V.y, 0.01);
         #else
           float path = bedDepth(vW.z) / max(-V.y, 0.01);
         #endif
@@ -248,6 +252,9 @@ export function createSurface(waterline?: THREE.Texture) {
         float alpha = max(mix(fres, 1.0, deep), 0.45 * boat);
         color *= 1.0 - 0.45 * boat;
         #ifdef SHORE
+          // chân kè, mạn thuyền tối xuống thành bóng soi méo theo sóng
+          color *= 1.0 - 0.45 * mirror.w;
+          alpha = max(alpha, 0.45 * mirror.w);
           float foam = 0.6 * shoreFoam(vW.xz);
           color = mix(color, vec3(0.72, 0.7, 0.66), foam);
           alpha = max(alpha, foam);
