@@ -1,5 +1,27 @@
 //! Lõi tính toán của game. JavaScript nạp cảnh một lần, rồi mỗi khung ghi `Input`, gọi `frame`, đọc `Frame`.
 
+// Đã chuyển sang Rust, chờ nối vào frame()
+#[allow(dead_code)]
+mod bubbles;
+#[allow(dead_code)]
+mod collision;
+#[allow(dead_code)]
+mod flow;
+#[allow(dead_code)]
+mod math;
+#[allow(dead_code)]
+mod particles;
+#[allow(dead_code)]
+mod prey;
+#[allow(dead_code)]
+mod scene;
+#[allow(dead_code)]
+mod school_forces;
+#[allow(dead_code)]
+mod skeleton;
+#[allow(dead_code)]
+mod swimmer;
+
 mod cull;
 mod flock;
 mod frame;
