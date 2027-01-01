@@ -10,4 +10,10 @@ def use(name):
     import mhload
     load = mhload.original = mhload.load
     mhload.load = lambda: load(((f'../../npc/mh/{name}.target', 1.),))
+    import skeleton
+    import rig
+    to_bone = skeleton.mh_to_bone
+    # ngón cái đi theo bàn tay, không theo xương bốn ngón: nắm tay chặt hơn mà da không rách
+    skeleton.mh_to_bone = lambda n: 'hand_' + n[-1].lower() if n.startswith('finger1') else to_bone(n)
+    rig.CURL_MAX = 60
     return importlib.import_module('chars.' + name)

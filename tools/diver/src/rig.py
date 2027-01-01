@@ -174,13 +174,17 @@ def gaze(o, C, pitch=0., yaw=0., tilt=0.):
     body(o, neck=half, head=half)
 
 
+# skeleton.py cho ngón cái đi theo xương fingers: gập quá mức này thì gốc ngón cái rách. Khi nào ngón cái tách ra thì bỏ chặn
+CURL_MAX = 30
+
+
 def reach(o, s, C, wrist, pole, fingers, palm, shrug=0., curl=38.):
     """Như arm() của thợ lặn nhưng mọi hướng viết trong hệ thế giới; wrist tính từ khớp vai. Viết cho tay trái."""
     k = 1 if s == 'l' else -1
     flip = np.array([k, 1, 1])
     local = lambda v: C.inv().apply(np.asarray(v, float) * flip) * flip
     shoulder = J['shoulder_l'] + rz(shrug).apply(J['upperarm_l'] - J['shoulder_l'])
-    arm(o, s, shoulder + local(wrist), local(pole), local(fingers), local(palm), rz(k * shrug), curl)
+    arm(o, s, shoulder + local(wrist), local(pole), local(fingers), local(palm), rz(k * shrug), min(curl, CURL_MAX))
 
 
 # điểm giữa lòng bàn tay khi nắm hờ, tính từ khớp cổ tay

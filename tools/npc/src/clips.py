@@ -158,30 +158,30 @@ def scrub(u):
     work = above(0, WASH_HEIGHT, .60 * LEG_LENGTH)
     gaze(o, C, 62 - 8 * rinse, 3 * scrubbing * sin(a))
     shake = np.array([.016 * sin(9 * t), .10 + .02 * sin(9 * t + 1), -.03]) * rinse
-    grab(o, 'r', work + [-.07, .03, 0] + np.array([.075 * sin(a), 0, .085 * cos(a)]) * scrubbing + shake, (1, .1, -.5), (-.35, -.55, 1), (-.25, -1, -.45), 0, 40)
+    grab(o, 'r', work + [-.07, .047, 0] + np.array([.075 * sin(a), 0, .085 * cos(a)]) * scrubbing + shake, (1, .1, -.5), (-.35, -.55, 1), (-.25, -1, -.45), 0, 40)
     grab(o, 'l', work + [.15, .04, .01 * scrubbing * cos(a)] + shake, (1, .1, -.5), (-.5, -.6, .9), (-.8, -.6, -.4), 0, 52)
     return o
 
 
-FISH_BASKET, RACK = above(-.38, BASKET_HEIGHT, .24), above(0, RACK_HEIGHT, .49)
+FISH_BASKET, RACK = above(-.34, BASKET_HEIGHT, .28), above(0, RACK_HEIGHT, .49)
 
 
 def dry(u):
     t = TAU * u
     down = bump(u, -.20, .20) + bump(u, .80, 1.20)             # khom lấy cá trong rổ bên phải
     lay = hold(u, .22, .38, .52, .66)                          # chồm tới trải cá lên giàn
-    o = working(5 + 9 * down + 9 * lay, (1.15, .02, 10), (1.25, -.04, 16), .992 - .012 * down, .012 - .035 * down)
+    o = working(5 + 13 * down + 9 * lay, (1.15, .02, 10), (1.25, -.04, 16), .992 - .012 * down, .012 - .035 * down)
     C = trunk(o, rx(3 + 6 * down + 3 * lay) * ry(-9 * down) * rz(-4 * down), rx(3 + 4 * down + 4 * lay - sin(2 * t)) * ry(-13 * down + 3 * lay) * rz(-3 * down))
-    right = track(u, (0, .12, .24, .37, .50, .62, .84), [FISH_BASKET, RACK + [-.27, .12, -.10], RACK + [-.13, .14, -.03], RACK + [-.11, .035, .04],
-                                                         RACK + [-.05, .035, .07], RACK + [-.16, .09, -.03], FISH_BASKET + [.02, .15, .03]])
-    left = track(u, (0, .24, .37, .50, .72), [RACK + [.16, .05, -.03], RACK + [.07, .13, -.02], RACK + [.08, .035, .04], RACK + [.15, .035, .07], RACK + [.18, .045, 0]])
+    right = track(u, (0, .12, .24, .37, .50, .62, .84), [FISH_BASKET + [.03, .06, 0], RACK + [-.27, .12, -.10], RACK + [-.13, .14, -.03], RACK + [-.11, .035, .04],
+                                                         RACK + [-.05, .035, .07], RACK + [-.16, .09, -.03], FISH_BASKET + [.04, .17, .03]])
+    left = track(u, (0, .24, .37, .50, .72), [RACK + [.10, .04, -.13], RACK + [.07, .13, -.02], RACK + [.08, .035, .04], RACK + [.15, .035, .07], RACK + [.15, .045, -.06]])
     look_at(o, C, right, .75)
     grab(o, 'r', right, (.8, -.7, -.6), (-.15 - .2 * lay, -.45, 1), (-.25, -1, -.45), 1, 50 - 22 * bump(u, .40, .60))
     grab(o, 'l', left, (.8, -.7, -.6), (-.3, -.35, 1), (-.25, -1, -.35), 1, 40)
     return o
 
 
-GLASS, POT = above(.07, COUNTER_HEIGHT + .05, .40), above(-.20, COUNTER_HEIGHT + .09, .36)
+GLASS, POT = above(.07, COUNTER_HEIGHT + .05, .37), above(-.20, COUNTER_HEIGHT + .09, .34)
 
 
 def pour(u):
@@ -190,9 +190,9 @@ def pour(u):
     serve = bump(u, .66, 1.0)                                  # đẩy ly cho khách, ngẩng lên
     o = working(5 + 2 * flow + 2 * serve, (1.1, -.02, 12), (1.2, .03, 14), .994, .010 * sin(t))
     C = trunk(o, rx(5 + 3 * flow), rx(5 + 3 * flow - sin(2 * t)) * ry(3 * flow - 3 * serve) * rz(-2 * flow))
-    right = track(u, (0, .12, .30, .44, .54, .66, .78, .90), [POT, POT + [0, .11, .02], GLASS + [-.17, .17, .01], GLASS + [-.17, .25, .01],
-                                                              GLASS + [-.17, .19, .01], POT + [.01, .12, .02], POT, POT])
-    glass = GLASS + [0, 0, .07 * serve]
+    right = track(u, (0, .12, .30, .44, .54, .66, .78, .90), [POT, POT + [0, .11, .02], GLASS + [-.15, .17, .01], GLASS + [-.15, .22, .01],
+                                                              GLASS + [-.15, .18, .01], POT + [.01, .12, .02], POT, POT])
+    glass = GLASS + [0, 0, .05 * serve]
     customer = above(.25, 1.45, 1.6)
     look_at(o, C, glass + serve * (customer - glass), .8, 2 * sin(t))
     # ấm nghiêng về phía ly: cổ tay sấp lại
@@ -205,29 +205,42 @@ def pour(u):
 CLIPS = {**land.CLIPS, 'talk': (4.0, 49, talk), 'mend': (4.0, 41, mend), 'sit': (6.0, 61, sit), 'yoke': (YOKE.seconds, 41, yoke), 'play': (PLAY.seconds, 41, play),
          'scrub': (4.0, 81, scrub), 'dry': (5.0, 61, dry), 'pour': (6.0, 61, pour)}
 
-# {clip: {món đồ: (xương hoặc None, pha lúc món đồ đứng thẳng, điểm đặt trong hệ thế giới lúc đó)}}. None: để yên trên mặt đất.
-# Điểm đặt: tâm món đồ cầm tay, giữa đòn gánh, giữa đáy thúng, giữa mặt ghế, mặt bàn, mặt giàn. Cá ở clip dry chỉ nằm trong tay khi u < .40.
+def lap(o):
+    return (on_thigh(o, 'l', .65, .075) + on_thigh(o, 'r', .65, .075)) / 2
+
+
+_lung = flesh('chest')
+_lung = _lung[abs(_lung[:, 1] - J['chest'][1] - .12) < .03][:, 2].min()                       # mặt lưng, để đặt cặp
+BACK = np.array([0, J['chest'][1] + .03, _lung - .014])
+
+# {clip: {món: (xương hoặc None, pha lúc món đứng thẳng, điểm đặt trong hệ thế giới lúc đó, pha hiện, pha ẩn)}}. None: để yên trên mặt đất.
+# Món trùng tên node trong do_nghe.glb thì gắn thẳng vào; seat, work, basket, rack, counter là chỗ cảnh phải đặt ghế, chậu, rổ, giàn, bàn.
+ground = lambda x, height, z: (None, 0., lambda o: above(x, height, z), 0., 1.)
+right, left = (lambda u=0., start=0., end=1., s=s: (f'hand_{s}', u, lambda o: grip(o, s), start, end) for s in 'rl')
 PROPS = {
-    'carry': {'basket': ('chest', 0., lambda o: (grip(o, 'l') + grip(o, 'r')) / 2)},
-    'mend': {'seat': (None, 0., lambda o: above(0, SEAT_HEIGHT, -.02)), 'needle': ('hand_r', 0., lambda o: grip(o, 'r')), 'net': ('hand_l', 0., lambda o: grip(o, 'l'))},
-    'sit': {'seat': (None, 0., lambda o: above(0, SEAT_HEIGHT, -.02)), 'cup': ('hand_r', 0., lambda o: grip(o, 'r'))},
-    'yoke': {'pole': ('chest', 0., pole)},
-    'scrub': {'work': (None, 0., lambda o: above(0, WASH_HEIGHT, .60 * LEG_LENGTH)), 'brush': ('hand_r', 0., lambda o: grip(o, 'r'))},
-    'dry': {'basket': (None, 0., lambda o: FISH_BASKET), 'rack': (None, 0., lambda o: RACK), 'fish': ('hand_r', .30, lambda o: grip(o, 'r'))},
-    'pour': {'counter': (None, 0., lambda o: above(0, COUNTER_HEIGHT, .40)), 'pot': ('hand_r', 0., lambda o: grip(o, 'r')), 'glass': ('hand_l', 0., lambda o: grip(o, 'l'))},
+    '*': {'cap_hoc': ('chest', None, lambda o: BACK, 0., 1.)},
+    'carry': {'ro_ca': ('chest', 0., lambda o: (grip(o, 'l') + grip(o, 'r')) / 2 + [0, .012, 0], 0., 1.)},
+    'mend': {'seat': ground(0, SEAT_HEIGHT, -.02), 'luoi': ('hips', 0., lap, 0., 1.), 'luoi_tay': left(), 'kim_va': right()},
+    'sit': {'seat': ground(0, SEAT_HEIGHT, -.02), 'ly_ca_phe': right()},
+    'yoke': {'don_ganh': ('chest', 0., pole, 0., 1.)},
+    'scrub': {'work': ground(0, WASH_HEIGHT, .60 * LEG_LENGTH), 'co_cha': right()},
+    'dry': {'basket': ground(*(FISH_BASKET - above(0, 0, 0))), 'rack': ground(*(RACK - above(0, 0, 0))), 'ca_tay': right(.30, .02, .42)},
+    'pour': {'counter': ground(0, COUNTER_HEIGHT, .40), 'am': right(), 'ly_ca_phe': left()},
 }
 
 
 def anchors(names):
-    """{clip: {món: dict(bone, offset, turn)}} cho người đang nạp, ghi được ra JSON. offset (mét) và turn (quaternion xyzw) trong hệ của xương,
-    gắn thẳng vào node con; món đồ dựng với +Y lên, +Z ra trước. bone None thì offset tính từ điểm trên đất ngay dưới gốc người."""
+    """{clip: {món: dict(bone, position, quaternion, from, to)}} cho người đang nạp, ghi được ra JSON. position (mét) và quaternion (xyzw)
+    trong hệ của xương, gắn thẳng vào node con; món đồ dựng với +Y lên, +Z ra trước. bone None thì tính từ điểm trên đất ngay dưới gốc người."""
     out = {}
     for clip in names:
         out[clip] = {}
-        for prop, (bone, u, point) in PROPS.get(clip, {}).items():
-            o = CLIPS[clip][2](u)
+        for prop, (bone, u, point, start, end) in PROPS.get(clip, {}).items():
+            o = {'root': np.zeros(3), 'hips': np.zeros(3)} if u is None else CLIPS[clip][2](u)     # u None: đặt ở thế nghỉ
             at, turn = world(o, bone) if bone else (above(0, 0, 0), R.identity())
-            out[clip][prop] = dict(bone=bone, offset=turn.inv().apply(point(o) - at).round(4).tolist(), turn=turn.inv().as_quat().round(4).tolist())
+            out[clip][prop] = {'bone': bone, 'position': turn.inv().apply(point(o) - at).round(4).tolist(), 'quaternion': turn.inv().as_quat().round(4).tolist(), 'from': start, 'to': end}
+    if '*' in out:
+        out['*']['cap_hoc']['scale'] = round(float((J['neck'] - J['chest'])[1] / .214), 3)        # cặp dựng theo dáng v_be1
     return out
 
 
