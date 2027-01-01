@@ -6,7 +6,7 @@ import {
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
 import {
-  bizOffer, buyBiz, buyGear, gearOffer, getCareer, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
+  bizOffer, buyBiz, buyGear, depart, departOffer, endDay, gearOffer, getCareer, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
 } from '../src/game/career/career.ts'
 import {
   bizPrice, bizProfit, brandMult, BUSINESSES, canEnterZone, CHAPTERS, companyValue, CONTRACTS, dailyProfit, diveStats, GEAR,
@@ -59,9 +59,26 @@ test('mặc định không bật bản đầy đủ, và chỉ Bãi Rạn là d�
 })
 
 test('món chưa ra mắt không bán', () => {
-  assert.ok(!allGear.includes('suit_wet'))
-  assert.equal(gearOffer('suit_wet').kind, 'locked')
-  assert.equal(buyGear('suit_wet'), false)
+  const hidden = economy.gear.filter((item) => !item.launch).map((item) => item.id as GearId)
+  for (const id of hidden) {
+    assert.ok(!allGear.includes(id))
+    assert.equal(gearOffer(id).kind, 'locked')
+    assert.equal(buyGear(id), false)
+  }
+})
+
+test('bắt đầu từ số không: không tiền, không nợ, tay không; đủ kính và túi thì được tặng que', () => {
+  assert.deepEqual([getState().money, getState().debt, getState().bagCapacityKg], [0, 0, 1.2])
+  assert.deepEqual([breathingKit().hasLure, breathingKit().clearVision, breathingKit().shiftTimeSec], [false, false, 180])
+  setState({ money: 1_350_000 })
+  assert.equal(buyGear('tool_lure'), false)
+  assert.ok(buyGear('mask_old'))
+  assert.deepEqual([breathingKit().clearVision, breathingKit().hasLure], [true, false])
+  assert.ok(buyGear('bag_net'))
+  assert.deepEqual([breathingKit().hasLure, getState().bagCapacityKg, getState().money], [true, 4, 1_000_000])
+  assert.ok(buyGear('suit_wet'))
+  assert.equal(breathingKit().shiftTimeSec, 300)
+  assert.ok(saved().career.gear.includes('tool_lure'))
 })
 
 test('giá và lời cơ sở theo cấp, làm tròn 3 chữ số có nghĩa', () => {
@@ -132,10 +149,13 @@ test('lặn mãi một vùng thì khách ngán: đếm trong 5 lượt gần nh�
 
 test('chặng: thiếu 1 đồng thì chưa lên, lên nhiều chặng một lúc, không tụt', () => {
   const target = CHAPTERS.find((item) => item.id === 'ch2')!.netWorth!
-  assert.equal(reachedChapter(target - 1, 0, career()), 'ch1')
-  assert.equal(reachedChapter(target, 0, career()), 'ch2')
-  assert.equal(reachedChapter(1e14, 1, career()), 'ch0')
-  assert.equal(reachedChapter(1e14, 0, career()), 'ch4')
+  const withBoat = career({ gear: [...initialCareer().gear, 'boat_wood'] })
+  const gearWorth = netWorth(0, 0, withBoat)
+  assert.equal(reachedChapter(target - gearWorth - 1, 0, withBoat), 'ch1')
+  assert.equal(reachedChapter(target - gearWorth, 0, withBoat), 'ch2')
+  assert.equal(reachedChapter(1e14, 1, withBoat), 'ch0')
+  assert.equal(reachedChapter(1e14, 0, career()), 'ch0', 'chưa chuộc được thuyền của cha')
+  assert.equal(reachedChapter(1e14, 0, withBoat), 'ch4')
   assert.equal(reachedChapter(0, 20_000_000, career({ chapter: 'ch4' })), 'ch4')
   assert.equal(reachedChapter(1e14, 0, career({ chapter: 'ch4', contractsDone: ['ch5'] })), 'ch5')
 })
@@ -168,7 +188,7 @@ test('số đồ nghề: lấy món tốt nhất, tàu gỗ chỉ tăng hơi c�
   const start = initialCareer().gear
   const { sec, ratio } = economy.airPenalty.crab
   assert.deepEqual(diveStats(start), {
-    airMaxSec: 45, hasTank: false, bagKg: 4, swimSpeed: 1.4, hasLure: true, hasLight: false, pinchAirLossSec: sec,
+    airMaxSec: 45, hasTank: false, bagKg: 1.2, swimSpeed: 1.4, hasLure: false, hasLight: false, clearVision: false, shiftTimeSec: 180, pinchAirLossSec: sec,
   })
   assert.equal(diveStats([...start, 'boat_wood']).airMaxSec, 45)
   assert.equal(diveStats([...start, 'tool_gloves']).pinchAirLossSec, sec / 2)
@@ -205,6 +225,9 @@ test('cơ sở: khóa theo chặng, dừng ở cấp tối đa', () => {
   assert.equal(bizOffer('biz_cage').kind, 'locked')
   assert.equal(buyBiz('biz_cage'), false)
   payDebt(1)
+  setCareer({ gear: [...initialCareer().gear, 'boat_basket'] })
+  assert.equal(buyGear('boat_wood'), false, 'phải sửa đủ ba lần')
+  for (const id of ['boat_fix_1', 'boat_fix_2', 'boat_wood'] as const) assert.ok(buyGear(id), id)
   const { maxLevel } = BUSINESSES.find((item) => item.id === 'biz_cage')!
   for (let i = 0; i < maxLevel; i++) assert.ok(buyBiz('biz_cage'))
   assert.equal(bizOffer('biz_cage').kind, 'owned')
@@ -214,7 +237,8 @@ test('cơ sở: khóa theo chặng, dừng ở cấp tối đa', () => {
 
 test('trả nợ: có mức tối thiểu, phần lẻ cuối trả được, trả dư thì kẹp', () => {
   const { minPayment } = economy.debt
-  setState({ money: 30_000_000 })
+  setCareer({ gear: [...initialCareer().gear, 'boat_wood'] })
+  setState({ money: 30_000_000, debt: 20_000_000 })
   assert.equal(payDebt(minPayment - 1), 0)
   assert.equal(payDebt(-5), 0)
   assert.equal(payDebt(Number.NaN), 0)
@@ -488,7 +512,7 @@ test('đi trọn từ tay trắng tới tỷ phú đô trong 200 ngày', () => {
 test('ván demo mở ở bản đầy đủ không mất tiền, nợ, hàng hay chân vịt', () => {
   setCareer({ active: false })
   newGame()
-  setState({ money: 800_000, day: 4 })
+  setState({ money: 800_000, day: 4, debt: 20_000_000 })
   buyUpgrade('fins_basic')
   setState({ money: 1_234_567 })
   startDive()
@@ -501,7 +525,8 @@ test('ván demo mở ở bản đầy đủ không mất tiền, nợ, hàng hay
   const { phase, money, debt, day, bag } = getState()
   assert.deepEqual([phase, money, debt, day, bag.length], ['market', 1_234_567, 20_000_000, 4, 1])
   assert.equal(swimSpeed(), diveStats(['fins_basic']).swimSpeed)
-  assert.ok(saved().career.gear.includes('fins_basic'))
+  for (const id of ['fins_basic', 'mask_old', 'bag_net', 'tool_lure']) assert.ok(saved().career.gear.includes(id), id)
+  assert.deepEqual([breathingKit().hasLure, getState().bagCapacityKg], [true, 4])
   assert.equal(JSON.parse(memory.get('tho-lan.save')!).money, 1_234_567)
 })
 
@@ -535,21 +560,27 @@ test('bản lưu thiếu món trong bộ đồ ban đầu thì mở được và
   startDive()
   finishDive()
   const old = saved()
-  old.career.gear = ['fins_basic']
+  old.career.gear = ['fins_basic', 'bag_net', 'tool_lure']
   old.debt = 7_000_000
   memory.set(FULL_KEY, JSON.stringify(old))
   continueGame()
   assert.equal(getState().debt, 7_000_000)
   assert.equal(getState().bagCapacityKg, 4)
-  assert.deepEqual([...getCareer().gear].sort(), [...initialCareer().gear, 'fins_basic'].sort())
+  assert.deepEqual([...getCareer().gear].sort(), [...initialCareer().gear, 'fins_basic', 'bag_net', 'tool_lure', 'mask_old'].sort())
 })
 
-test('không có que thì không dụ được tôm, demo luôn có', () => {
-  assert.equal(breathingKit().hasLure, true)
-  setCareer({ gear: initialCareer().gear.filter((id) => id !== 'tool_lure') })
+test('không có que thì không dụ được tôm, demo cũng phải có kính và túi mới được tặng', () => {
   assert.equal(breathingKit().hasLure, false)
-  setCareer({ active: false })
+  setCareer({ gear: [...initialCareer().gear, 'tool_lure'] })
   assert.equal(breathingKit().hasLure, true)
+  setCareer({ active: false })
+  newGame()
+  setState({ money: 350_000 })
+  assert.equal(buyUpgrade('tool_lure'), false)
+  assert.ok(buyUpgrade('bag_net'))
+  assert.deepEqual([breathingKit().hasLure, getState().bagCapacityKg], [false, 4])
+  assert.ok(buyUpgrade('mask_old'))
+  assert.deepEqual([breathingKit().hasLure, breathingKit().clearVision, getState().money], [true, true, 0])
 })
 
 test('góc nhìn và rung hình: kẹp trong khoảng, lưu lại, không mất khi đổi ván, số hỏng thì về mặc định', () => {
@@ -565,4 +596,22 @@ test('góc nhìn và rung hình: kẹp trong khoảng, lưu lại, không mất 
   memory.set('tho-lan.settings', '{"quality":"low","fov":"rộng"}')
   loadSettings()
   assert.deepEqual([getState().fov, getState().cameraShake], [FOV.normal, true])
+})
+
+test('ngủ rồi sáng mai mới ra khơi: cùng kết quả với sail, tiền làm ăn chỉ cộng một lần', () => {
+  setCareer({ gear: allGear, chapter: 'ch3', biz: { ...initialCareer().biz, biz_cage: 2 } })
+  dive([fish('green_lobster')])
+  const before = getState().money + saleAmount()
+  const payout = endDay()
+  assert.deepEqual([getState().phase, getState().day, getState().bag.length], ['market', 2, 0])
+  assert.equal(getState().money, before + payout.amount)
+  assert.equal(getCareer().diveZone, 'zone_reef')
+
+  setState({ money: tripCost('zone_fjord') - 1 })
+  assert.equal(departOffer('zone_fjord').kind, 'poor')
+  assert.equal(depart('zone_fjord'), false)
+  setState({ money: tripCost('zone_fjord') })
+  assert.ok(depart('zone_fjord'))
+  assert.deepEqual([getState().phase, getState().day, getState().money], ['surface', 2, 0])
+  assert.deepEqual(getCareer().pastZones, ['zone_reef'])
 })

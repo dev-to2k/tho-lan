@@ -94,7 +94,7 @@ export function TitleScreen() {
     <main className="screen title">
       <div className="title-body">
         <h1>Thợ Lặn</h1>
-        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
+        <p className="tagline">Hôm qua còn vác tôm thuê. Hôm nay hai bàn tay trắng, tự xuống nước.</p>
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
@@ -157,19 +157,25 @@ function Receipt() {
   )
 }
 
+function describeUpgrade({ effect, gift }: (typeof UPGRADES)[number]) {
+  if (gift) return 'Ông Tư chẻ cho khi có kính và túi lưới'
+  if (effect.clearVision) return 'Nhìn rõ dưới nước'
+  if (effect.bagKg) return `Đựng được ${effect.bagKg} kg, thay cho hai tay ${PLAYER.bagKg.toLocaleString('vi-VN')} kg`
+  return `Bơi nhanh hơn ${Math.round(((effect.swimSpeed ?? 0) / PLAYER.swimSpeed - 1) * 100)}%`
+}
+
 function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
   const money = useGame((state) => state.money)
   const owned = useGame((state) => state.upgrades.includes(upgrade.id))
   const missing = upgrade.price - money
-  const gain = Math.round((upgrade.effect.swimSpeed / PLAYER.swimSpeed - 1) * 100)
   return (
     <li>
       <div>
         <h3>{upgrade.name}</h3>
-        <p>Bơi nhanh hơn {gain}%</p>
+        <p>{describeUpgrade(upgrade)}</p>
       </div>
       {owned && <span className="owned">Đang dùng</span>}
-      {!owned && (
+      {!owned && !upgrade.gift && (
         <button className="primary" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
           {missing > 0 && <small>còn thiếu {formatMoney(missing)}</small>}

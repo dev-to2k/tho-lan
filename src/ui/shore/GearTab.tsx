@@ -35,7 +35,10 @@ function GearOffer({ gear, current }: { gear: Gear; current?: Gear }) {
 function LadderGroup({ group, title, owned }: { group: GearGroup; title: string; owned: GearId[] }) {
   const ladder = listGroup(group)
   const current = ladder.findLast((gear) => owned.includes(gear.id))
-  const next = ladder.find((gear) => gear.launch && gear.tier > (current?.tier ?? -1))
+  const better = ladder.find((gear) => gear.launch && gear.tier > (current?.tier ?? -1))
+  // Thuyền của cha phải sửa từng phần rồi mới hạ thủy
+  const repair = better?.id === 'boat_wood' ? listGroup('boat_repair').find((gear) => !owned.includes(gear.id)) : undefined
+  const next = repair ?? better
   return (
     <li className="card">
       <h3>{title}</h3>

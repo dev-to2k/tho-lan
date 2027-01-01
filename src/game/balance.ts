@@ -17,10 +17,30 @@ interface Upgrade {
   id: UpgradeId
   name: string
   price: number
-  effect: { swimSpeed: number }
+  effect: { swimSpeed?: number; bagKg?: number; canLure?: boolean; clearVision?: boolean }
+  /** không bán, tự được tặng khi đủ requires */
+  gift?: boolean
+  requires?: UpgradeId[]
 }
 
 export const UPGRADES = data.upgrades as Upgrade[]
+
+/** Số đồ nghề của demo: tay không cộng với món đã có. */
+export function demoStats(upgrades: UpgradeId[]) {
+  const effects = UPGRADES.filter((item) => upgrades.includes(item.id)).map((item) => item.effect)
+  return {
+    swimSpeed: Math.max(data.player.swimSpeed, ...effects.map((effect) => effect.swimSpeed ?? 0)),
+    bagKg: Math.max(data.player.bagKg, ...effects.map((effect) => effect.bagKg ?? 0)),
+    hasLure: effects.some((effect) => effect.canLure),
+    clearVision: effects.some((effect) => effect.clearVision),
+  }
+}
+
+/** Ca lặn nín thở của demo: hai ngày đầu ngắn để học nhanh. */
+export const demoShiftSec = (day: number) => (day <= 2 ? data.firstDay.shiftTimeSecFirst2Dives : DIVE.shiftTimeSec)
+
+/** Cua kẹp: mất số giây cố định, hoặc một phần bình nếu bình lớn. */
+export const pinchLoss = ({ sec, ratio }: { sec: number; ratio: number }, airMaxSec: number) => Math.max(sec, ratio * airMaxSec)
 
 /** Cân nặng ngẫu nhiên, lệch về con nhỏ. */
 export function rollWeight(species: SpeciesId, random = Math.random) {

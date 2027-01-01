@@ -2,7 +2,7 @@
 
 export type SpeciesId = 'top_shell' | 'green_lobster' | 'king_crab'
 
-export type UpgradeId = 'fins_basic'
+export type UpgradeId = 'mask_old' | 'bag_net' | 'tool_lure' | 'fins_basic'
 
 export type ZoneId = 'zone_reef' | 'zone_fjord'
 

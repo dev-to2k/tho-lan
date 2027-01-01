@@ -1,6 +1,6 @@
 import type { CatchItem, UpgradeId, ZoneId } from './types.ts'
-import type { CareerCatch, CareerState } from './career/types.ts'
-import { DIVE, FOV, SPECIES, UPGRADES } from './balance.ts'
+import type { CareerCatch, CareerState, GearId } from './career/types.ts'
+import { demoStats, DIVE, FOV, SPECIES, UPGRADES } from './balance.ts'
 import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
 import { createStore, getState, setState } from './store.ts'
 
@@ -128,6 +128,12 @@ function settleAbandonedCareer(data: CareerSave): CareerSave {
   return { ...data, diving: false, ashore: true, bag: [], saleMult: 1, money: Math.max(0, data.money - DIVE.blackoutFee) }
 }
 
+/** Bản lưu từ thời còn nợ: kính, túi 4 kg và que lúc đó có sẵn. */
+function withOldKit(data: SaveData): SaveData {
+  if (data.debt === 0) return data
+  return { ...data, upgrades: [...new Set<UpgradeId>([...data.upgrades, 'mask_old', 'bag_net', 'tool_lure'])] }
+}
+
 /** Ván demo chơi tiếp được ở bản đầy đủ: giữ tiền, nợ, ngày, túi; món đã mua thành đồ nghề cùng ID. */
 function fromDemoSave({ upgrades, dived: _dived, ...data }: SaveData): CareerSave {
   const { active: _, ...career } = initialCareer()
@@ -138,7 +144,7 @@ export function readCareerSave() {
   const data = readKey(CAREER_KEY)
   if (isCareerSave(data)) return settleAbandonedCareer(data)
   const demo = readKey(SAVE_KEY)
-  return isSave(demo) ? settleAbandonedCareer(fromDemoSave(demo)) : null
+  return isSave(demo) ? settleAbandonedCareer(fromDemoSave(withOldKit(demo))) : null
 }
 
 function saveCareer(diving: boolean) {
@@ -154,7 +160,9 @@ function loadCareer() {
   if (!data) return false
   const { money, debt, day, totalEarned, saleMult, bag, career } = data
   // Bộ đồ ban đầu có thể đổi giữa các bản: thiếu món nào thì bù, không thì hơi và túi bằng 0
-  const gear = [...new Set([...initialCareer().gear, ...career.gear])]
+  // Bản lưu trước khi có kính: người đó vẫn nhìn rõ như cũ
+  const hadMask: GearId[] = career.gear.includes('mask_none') ? [] : ['mask_old']
+  const gear = [...new Set([...initialCareer().gear, ...career.gear, ...hadMask])]
   careerStore.setState({ ...career, gear })
   // types.ts chung chưa có zone_wall và hai loài mới
   setState({ zone: career.diveZone as ZoneId, money, debt, day, totalEarned, saleMult, bag: bag as CatchItem[] })
@@ -174,7 +182,7 @@ function settleAbandonedDive(data: SaveData): SaveData {
 
 function readDemoSave() {
   const data = readKey(SAVE_KEY)
-  return isSave(data) ? settleAbandonedDive(data) : null
+  return isSave(data) ? settleAbandonedDive(withOldKit(data)) : null
 }
 
 export function readSave() {
@@ -222,7 +230,7 @@ export function load() {
   const data = readDemoSave()
   if (!data) return false
   const { money, debt, day, totalEarned, saleMult, bag, upgrades } = data
-  setState({ zone: 'zone_reef', money, debt, day, totalEarned, saleMult, bag, upgrades })
+  setState({ zone: 'zone_reef', money, debt, day, totalEarned, saleMult, bag, upgrades, bagCapacityKg: demoStats(upgrades).bagKg })
   save()
   return true
 }

@@ -5,16 +5,52 @@
   "note": "Đơn vị: đồng, giây, kg, m/s, ngày. 1 lượt lặn = 1 ngày. Kiểm bằng sim/simulate.py. Giải thích ở 02-kinh-te.md. launch=false: giữ id nhưng không bán trong cửa hàng ở bản ra mắt. Chặng đòi trong requires là chặng đã đạt.",
   "start": {
     "cash": 0,
-    "debt": 20000000,
+    "debt": 0,
     "gear": [
-      "tool_lure",
+      "mask_none",
       "tank_none",
       "suit_none",
-      "bag_net",
+      "bag_none",
       "fins_none"
     ]
   },
   "gear": [
+    {
+      "id": "mask_none",
+      "group": "mask",
+      "tier": 0,
+      "name": "Mắt trần",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "clearVision": false
+      },
+      "requires": {}
+    },
+    {
+      "id": "mask_old",
+      "group": "mask",
+      "tier": 1,
+      "name": "Kính lặn cũ",
+      "price": 200000,
+      "launch": true,
+      "effect": {
+        "clearVision": true
+      },
+      "requires": {}
+    },
+    {
+      "id": "bag_none",
+      "group": "bag",
+      "tier": -1,
+      "name": "Hai tay",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "bagKg": 1.2
+      },
+      "requires": {}
+    },
     {
       "id": "tank_none",
       "group": "tank",
@@ -82,7 +118,8 @@
       "price": 0,
       "launch": true,
       "effect": {
-        "warmth": 0
+        "warmth": 0,
+        "shiftTimeSec": 180
       },
       "requires": {}
     },
@@ -90,11 +127,12 @@
       "id": "suit_wet",
       "group": "suit",
       "tier": 1,
-      "name": "Đồ lặn ướt",
-      "price": 3000000,
-      "launch": false,
+      "name": "Áo lặn cũ",
+      "price": 1000000,
+      "launch": true,
       "effect": {
-        "warmth": 1
+        "warmth": 1,
+        "shiftTimeSec": 300
       },
       "requires": {}
     },
@@ -106,7 +144,8 @@
       "price": 35000000,
       "launch": true,
       "effect": {
-        "warmth": 2
+        "warmth": 2,
+        "shiftTimeSec": 300
       },
       "requires": {
         "chapter": "ch3"
@@ -116,8 +155,8 @@
       "id": "bag_net",
       "group": "bag",
       "tier": 0,
-      "name": "Túi lưới 4 kg",
-      "price": 0,
+      "name": "Túi lưới Mây đan 4 kg",
+      "price": 150000,
       "launch": true,
       "effect": {
         "bagKg": 4
@@ -198,13 +237,22 @@
       "id": "tool_lure",
       "group": "tool",
       "tier": 0,
-      "name": "Que dụ tôm",
+      "name": "Que tre dụ tôm",
       "price": 0,
       "launch": true,
       "effect": {
         "canLure": true
       },
-      "requires": {}
+      "requires": {
+        "gear": [
+          "mask_old",
+          "bag_net"
+        ]
+      },
+      "gift": {
+        "from": "npc_tu",
+        "rule": "Tự có ngay khi đủ requires, không bán ở kệ. Ông Tư chẻ cho."
+      }
     },
     {
       "id": "tool_gloves",
@@ -246,11 +294,39 @@
       "requires": {}
     },
     {
+      "id": "boat_fix_1",
+      "group": "boat_repair",
+      "tier": 1,
+      "name": "Lật thuyền cha lên, trám lại",
+      "price": 6000000,
+      "launch": true,
+      "effect": {},
+      "requires": {
+        "gear": [
+          "boat_basket"
+        ]
+      }
+    },
+    {
+      "id": "boat_fix_2",
+      "group": "boat_repair",
+      "tier": 2,
+      "name": "Thay ván, sơn lại thuyền cha",
+      "price": 6000000,
+      "launch": true,
+      "effect": {},
+      "requires": {
+        "gear": [
+          "boat_fix_1"
+        ]
+      }
+    },
+    {
       "id": "boat_wood",
       "group": "boat",
       "tier": 2,
-      "name": "Tàu gỗ",
-      "price": 22000000,
+      "name": "Hạ thủy thuyền của cha",
+      "price": 6000000,
       "launch": true,
       "effect": {
         "tankAirMult": 1.15,
@@ -258,9 +334,8 @@
       },
       "requires": {
         "gear": [
-          "boat_basket"
-        ],
-        "chapter": "ch1"
+          "boat_fix_2"
+        ]
       }
     }
   ],
@@ -427,7 +502,7 @@
     "interestPerDay": 0,
     "deadlineDay": null,
     "minPayment": 1000000,
-    "rule": "Tự nguyện, trả ở bờ với số tiền tự chọn. Nợ còn dưới minPayment thì trả hết phần còn lại."
+    "rule": "Từ bản 2.1 không còn nợ lúc đầu (start.debt = 0). Giữ mục này để bản lưu cũ còn nợ vẫn trả được."
   },
   "zoneTrip": {
     "rule": "Trả trước mỗi lượt. Thiếu tiền thì không đi được, hai vùng kia luôn miễn phí nên không bao giờ kẹt.",
@@ -451,8 +526,11 @@
     },
     {
       "id": "ch1",
-      "netWorth": null,
-      "debtPaid": true
+      "netWorth": 18000000,
+      "debtPaid": true,
+      "gear": [
+        "boat_wood"
+      ]
     },
     {
       "id": "ch2",
@@ -488,7 +566,7 @@
       "contract": true
     }
   ],
-  "chapterRule": "tài sản = tiền mặt + 100% giá mua đồ + tổng lời mỗi ngày * valuationDays - nợ. Chặng đã đạt không tụt lại.",
+  "chapterRule": "tài sản = tiền mặt + 100% giá mua đồ + tổng lời mỗi ngày * valuationDays - nợ. Chặng đã đạt không tụt lại. ch1 đạt khi mua lại được thuyền của cha (boat_wood).",
   "vndPerUsd": 25000,
   "airPenalty": {
     "rule": "mất hơi = max(sec, ratio * airMax). Khớp trường airLoss trong species.json.",

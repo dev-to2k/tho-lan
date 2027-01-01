@@ -116,7 +116,7 @@ export class Game {
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
     this.air = breathingKit().airMaxSec
-    this.shiftLeft = DIVE.shiftTimeSec
+    this.shiftLeft = breathingKit().shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0

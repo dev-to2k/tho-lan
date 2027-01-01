@@ -1,6 +1,7 @@
 // Luật thuần: không đọc store, không đụng trình duyệt. Mọi con số lấy từ economy.json và species.json.
 import economy from '../data/economy.json' with { type: 'json' }
 import speciesData from '../data/species.json' with { type: 'json' }
+import { pinchLoss } from '../balance.ts'
 import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
   SaleLine,
@@ -146,8 +147,9 @@ export function meetsContract(bag: CareerCatch[], { species, minKg, allowDamaged
 /** chặng cao nhất đạt được lúc này, không bao giờ thấp hơn career.chapter */
 export function reachedChapter(money: number, debt: number, career: CareerState): ChapterId {
   const worth = netWorth(money, debt, career)
-  const isReached = ({ id, debtPaid, netWorth: target }: Chapter) =>
+  const isReached = ({ id, debtPaid, netWorth: target, gear = [] }: Chapter) =>
     (!debtPaid || debt === 0) &&
+    gear.every((item) => career.gear.includes(item)) &&
     worth >= (target ?? -Infinity) &&
     (career.contractsDone.includes(id) || !CONTRACTS.some((contract) => contract.chapter === id))
   let rank = chapterRank(career.chapter)
@@ -164,13 +166,16 @@ export function openContract({ chapter, contractsDone }: CareerState): Contract 
 
 // --- Đồ nghề ---
 
+/** Món được tặng ngay khi đủ điều kiện. */
+export const dueGifts = (career: CareerState) =>
+  GEAR.filter((item) => item.gift && !career.gear.includes(item.id) && !missingRequirement(item.requires, career)).map(({ id }) => id)
+
 /** số đồ nghề đang dùng, engine đọc */
 export function diveStats(gear: GearId[]) {
   const effects = GEAR.filter((item) => gear.includes(item.id)).map((item) => item.effect)
-  const best = (key: 'airMaxSec' | 'bagKg' | 'swimSpeed' | 'tankAirMult') => Math.max(...effects.map((effect) => effect[key] ?? 0))
+  const best = (key: 'airMaxSec' | 'bagKg' | 'swimSpeed' | 'tankAirMult' | 'shiftTimeSec') => Math.max(...effects.map((effect) => effect[key] ?? 0))
   const hasTank = GEAR.some((item) => item.group === 'tank' && item.tier > 0 && gear.includes(item.id))
   const airMaxSec = best('airMaxSec') * (hasTank ? best('tankAirMult') || 1 : 1)
-  const { sec, ratio } = economy.airPenalty.crab
   const pinchMult = effects.find((effect) => effect.pinchMult !== undefined)?.pinchMult ?? 1
   return {
     airMaxSec,
@@ -179,6 +184,8 @@ export function diveStats(gear: GearId[]) {
     swimSpeed: best('swimSpeed'),
     hasLure: effects.some((effect) => effect.canLure),
     hasLight: effects.some((effect) => effect.lightRangeM !== undefined),
-    pinchAirLossSec: Math.max(sec, ratio * airMaxSec) * pinchMult,
+    clearVision: effects.some((effect) => effect.clearVision),
+    shiftTimeSec: best('shiftTimeSec'),
+    pinchAirLossSec: pinchLoss(economy.airPenalty.crab, airMaxSec) * pinchMult,
   }
 }
