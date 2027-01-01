@@ -28,9 +28,9 @@ const NEAR = 3.8 // tới gần chừng này thì cảnh thoại ở chỗ đó 
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
 
-/** Chỗ ngắm thuyền của cha: trên bãi, hoặc trên cầu khi thuyền đã xuống nước */
+/** Chỗ ngắm thuyền của cha: trên bãi, hoặc mép nước khi thuyền đã nổi */
 const BEACH_VIEW = { at: [-6.8, -6.6], look: [-2, -5] }
-const AFLOAT_VIEW = { at: [1.7, 2.2], look: [1.3, 8] }
+const AFLOAT_VIEW = { at: [-3.2, 2.2], look: [1.5, 8] }
 
 const SCALE_PAN = [9.2, 2.26, -2.6] as const
 
