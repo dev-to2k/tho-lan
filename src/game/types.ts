@@ -9,6 +9,8 @@ export type ZoneId = 'zone_reef' | 'zone_wall' | 'zone_fjord'
 export type Phase =
   | 'loading'
   | 'title'
+  | 'shore' // đi lại trên bến, sáng và chiều (bản #ngay)
+  | 'voyage' // thuyền đang chạy giữa bến và chỗ lặn
   | 'surface' // nổi trên mặt nước, cạnh thuyền
   | 'diving'
   | 'market' // mở bảng bán hàng và nâng cấp trên thuyền
@@ -95,3 +97,13 @@ export type GameEvent =
   | { type: 'blackout' }
   | { type: 'sold'; amount: number }
   | { type: 'upgraded'; id: UpgradeId }
+  | { type: 'step'; ground: 'wood' | 'sand' | 'wade'; isRunning: boolean }
+  | { type: 'jobTaken' }
+  | { type: 'jobResult'; isDone: boolean; hasBonus: boolean }
+  | { type: 'scaleTurn'; species: SpeciesId; seconds: number }
+  | { type: 'scaleStop' }
+  | { type: 'sleep' }
+  | { type: 'newDay' }
+  | { type: 'openingScale' }
+  | { type: 'titleShown' }
+  | { type: 'boatRepaired'; part: 1 | 2 | 3 }
