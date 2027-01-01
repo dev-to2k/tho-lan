@@ -64,9 +64,7 @@ export async function createBoat(onLaunch: (hull: SolidSource[]) => void) {
     }
   }
 
-  /** Góp đủ ba lần thì từ đó ra khơi bằng thuyền của cha */
   async function launch() {
-    isOwn = true
     tuBoat.visible = false
     const { scene } = await loadModel('shore/thuyen_cha_3.glb')
     scene.traverse((node) => {
@@ -81,19 +79,25 @@ export async function createBoat(onLaunch: (hull: SolidSource[]) => void) {
     onLaunch(hullOf(group, scene))
   }
 
+  /** Góp đủ ba lần thì từ đó ra khơi bằng thuyền của cha */
+  function changeBoat() {
+    if (isOwn || !hasFatherBoat()) return
+    isOwn = true
+    launch().catch(() => {
+      console.warn('Chưa tải được thuyền của cha, đi tạm ghe ông Tư')
+      tuBoat.visible = true
+    })
+  }
+
   return {
     group,
     solids,
+    changeBoat,
     get isTu() {
       return tuBoat.visible
     },
     update(time: number) {
-      if (!isOwn && hasFatherBoat()) {
-        launch().catch(() => {
-          console.warn('Chưa tải được thuyền của cha, đi tạm ghe ông Tư')
-          tuBoat.visible = true
-        })
-      }
+      changeBoat()
       if (shadow) shadow.count = 1
       const { x, z } = BOAT_POSITION
       const y = waveHeight(x, z, time)

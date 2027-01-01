@@ -262,6 +262,11 @@ export class World {
     return this.rust?.prey ?? preyRules
   }
 
+  /** Gọi lúc còn trên bờ để thuyền đúng đã sẵn khi rời bến */
+  readyBoat() {
+    this.boat?.changeBoat()
+  }
+
   get boatGroup() {
     return this.boat!.group
   }
