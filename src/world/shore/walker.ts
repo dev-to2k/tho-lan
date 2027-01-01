@@ -9,7 +9,7 @@ const FADE = 0.2
 /** Đồ lặn cởi ra khi lên bờ */
 const WATER_GEAR: Part[] = ['tank', 'snorkel', 'fins', 'mask', 'bag', 'belt']
 /** Tốc độ đi thật của từng clip, m/s */
-const CLIP_SPEED: Record<string, number> = { walk: 1.3, run: 3, carry: 1 }
+const CLIP_SPEED: Record<string, number> = { walk: 1.3, stride: 2.2, run: 3, carry: 1 }
 const RUN_FROM = 2.8 // nhanh hơn chừng này m/s thì dùng clip chạy
 const ARMS = /^(shoulder|upperarm|forearm|hand|fingers)_/
 const SIDES = [['l', 1], ['r', -1]] as const
@@ -62,7 +62,7 @@ function footStep(part: number, stance: number, length: number, run: number) {
 }
 
 /** Đứng yên mà vẫn ôm giỏ: thân và chân của stand, hai tay của carry. */
-function standHolding(stand: THREE.AnimationClip, carry: THREE.AnimationClip) {
+export function standHolding(stand: THREE.AnimationClip, carry: THREE.AnimationClip) {
   const legs = stand.tracks.filter(({ name }) => !ARMS.test(name))
   return new THREE.AnimationClip('hold', -1, [...legs, ...carry.tracks.filter(({ name }) => ARMS.test(name))])
 }
@@ -154,7 +154,8 @@ export class Walker {
     const isMoving = speed > 0.1
     if (isCarrying && this.actions.has('carry')) return isMoving ? 'carry' : 'hold'
     if (!isMoving) return 'stand'
-    return speed > RUN_FROM ? 'run' : 'walk'
+    if (speed > RUN_FROM) return 'run'
+    return this.actions.has('stride') ? 'stride' : 'walk'
   }
 
   /** Clip chạy nhanh chậm theo tốc độ thật. Mỗi vòng clip có hai lần bàn chân chạm đất. */

@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { underwater } from '../../engine/water'
-import type { DayPart } from '../../game/day'
+import { getDay, type DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
+import { findPath } from './findPath'
 import { groundHeight, isBlocked } from './ground'
+import { loadNpc, type Npc } from './npc'
 import routes from './villagerRoutes.json'
 import data from './villagers.json'
 
@@ -65,7 +67,30 @@ const PEOPLE = Object.entries(routes.people as Record<string, Route>).map(([id, 
   return { ...route, id, line, body: body as Person['body'] }
 })
 
-// --- Dựng hình. Có model thật thì chỉ thay drawPerson: Pose đã cho sẵn vị trí mọi khớp và việc đang làm. ---
+/** Người sẽ có model public/assets/npc/<id>.glb. Thiếu file thì giữ khối tạm. Có thêm file thì thêm tên vào đây. */
+const MODELLED = ['v_muaCa', 'v_ganhCa', 'v_caPhe', 'v_gacCan']
+/** Tốc độ đi thật của từng clip, m/s */
+const CLIP_SPEED: Record<string, number> = { walk: 1.3, run: 3, carry: 1, yoke: 1 }
+const CLIPS: Partial<Record<Act, string[]>> = {
+  talk: ['talk'],
+  work: ['pour', 'dry', 'scrub'],
+  pick: ['scrub', 'dry'],
+  mend: ['mend'],
+  sit: ['sit'],
+  tell: ['sit'],
+  play: ['play', 'sit'],
+}
+const LOADS: Partial<Record<Hold, string>> = { basket: 'ro_ca', pole: 'don_ganh' }
+
+/** Clip hợp với việc đang làm, trả về null là model chưa có dáng đó, cứ dùng khối. */
+function pickClip(npc: Npc, act: Act, hold: Hold, isMoving: boolean, isRunning: boolean) {
+  if (hold === 'baby' || act === 'sleep') return null
+  const moving = [hold === 'pole' && 'yoke', hold === 'basket' && 'carry', isRunning && 'run', 'walk']
+  const staying = [act === 'stand' && hold === 'basket' && 'hold', ...(CLIPS[act] ?? []), 'stand']
+  return (isMoving ? moving : staying).find((name) => name && npc.has(name)) || null
+}
+
+// --- Khối tạm cho người chưa có model ---
 
 const SHAPES: Record<Shape, (around: number) => THREE.BufferGeometry> = {
   // khúc tròn hai đầu, cao 1 rộng 1, kéo giãn thành tay, chân, thân, đòn gánh
@@ -266,6 +291,11 @@ class Villager {
   /** giây dồn lại của người ở xa, tới lượt mới tính */
   owed = 0
   hasSpoken = false
+  /** hết việc trong buổi này, khuất mắt Bảy là về */
+  isLeaving = false
+  npc: Npc | null = null
+  /** các điểm rẽ để tới chỗ làm của buổi mới */
+  private detour: number[][] = []
   private yaw = 0
   private speed = 0
   private stride = 0
@@ -281,11 +311,34 @@ class Villager {
     this.person = person
     this.route = route
     this.seed = seed
+    this.index = 0
+    this.wait = 0
+    this.moveTo(route)
+  }
+
+  /** Có mặt ngay ở chỗ làm */
+  moveTo(route: Stop[]) {
+    this.route = route
     this.index = route.findIndex(({ stay }) => stay)
+    this.detour = []
+    this.isLeaving = false
+    this.speed = 0
     const { at, stay = 0, look = at } = this.stop
     this.position.set(at[0], groundHeight(at[0], at[1]), at[1])
     this.yaw = Math.atan2(look[0] - at[0], look[1] - at[1])
     this.wait = stay * 0.6
+  }
+
+  /** Đi bộ tới chỗ làm mới, hết đường thì có mặt luôn. */
+  walkTo(route: Stop[]) {
+    const index = route.findIndex(({ stay }) => stay)
+    const path = findPath([this.position.x, this.position.z], route[index].at)
+    if (!path) return this.moveTo(route)
+    this.route = route
+    this.index = index
+    this.detour = path
+    this.isLeaving = false
+    this.wait = 0
   }
 
   private get stop() {
@@ -331,13 +384,15 @@ class Villager {
   }
 
   private walk(dt: number, visitor: THREE.Vector3, crowd: Villager[]) {
-    const { at, stay = 0 } = this.stop
+    const { stay = 0 } = this.stop
+    const at = this.detour[0] ?? this.stop.at
     const toGo = vec(at[0] - this.position.x, 0, at[1] - this.position.z)
     const left = toGo.length()
     if (left < 0.06 + this.speed * dt) {
       this.position.x = at[0]
       this.position.z = at[1]
-      if (stay) this.wait = stay
+      if (this.detour.length) this.detour.shift()
+      else if (stay) this.wait = stay
       else this.index = (this.index + 1) % this.route.length
       return
     }
@@ -397,9 +452,29 @@ class Villager {
 
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, this.yaw)
     this.body.begin(new THREE.Matrix4().compose(this.position, turn, vec(size, size, size)))
+    if (this.animateModel(dt, act, hold, isStaying, this.position.distanceTo(visitor))) {
+      if (hold === 'kite' || hold === 'ball' || hold === 'lamp') drawLoad(this.body, hold, this.pose, this.down, beat * walking, time)
+      return
+    }
     drawPerson(this.body, this.person, SKINS[this.seed % SKINS.length], this.pose)
     drawLoad(this.body, hold, this.pose, this.down, beat * walking, time)
     if (seat) drawFurniture(this.body, act)
+  }
+
+  /** Cử động bằng model thật, trả về false thì phải vẽ khối. */
+  private animateModel(dt: number, act: Act, hold: Hold, isStaying: boolean, distance: number) {
+    const { npc } = this
+    if (!npc) return false
+    const isMoving = !isStaying && this.speed > 0.1
+    const clip = pickClip(npc, act, hold, isMoving, this.speed > 2)
+    const holder = npc.root.parent!
+    holder.visible = clip !== null
+    if (!clip) return false
+    holder.position.copy(this.position)
+    holder.rotation.y = this.yaw
+    const isDropped = isStaying && this.down > 0.5
+    npc.update(dt, this.pose.headYaw, false, distance, clip, isMoving ? this.speed / CLIP_SPEED[clip] : 1, isDropped ? LOADS[hold] : null)
+    return true
   }
 
   /** Bảy lại gần thì ngó theo, không thì nhìn quanh. */
@@ -517,6 +592,11 @@ export function createVillagers(quality: Quality) {
   const bubble = createBubble()
   let part: DayPart | null = null
   let crowd: Villager[] = []
+  /** người của buổi này chưa ra vì chỗ của họ đang ở trước mắt Bảy */
+  let waiting: Villager[] = []
+  const npcs = new Map<string, Npc>()
+  let camera: THREE.Camera | null = null
+  let isGone = false
   let turn = 0
 
   // chỗ chứa tối đa cho mỗi người, kể cả đồ cầm theo
@@ -528,16 +608,67 @@ export function createVillagers(quality: Quality) {
     mesh.receiveShadow = true
     meshes.set(shape, mesh)
     group.add(mesh)
+    mesh.onBeforeRender = (_renderer, _scene, current) => (camera = current)
   }
   group.add(bubble.sprite)
 
+  /** Hỏi một chỗ có nằm trong khung hình của Bảy không. Chưa vẽ lần nào hay màn đang tối thì không thấy gì. */
+  function createEye() {
+    if (!camera || getDay().night) return () => false
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    return ({ x, y, z }: THREE.Vector3) => view.intersectsSphere(new THREE.Sphere(vec(x, y + 0.9, z), 1))
+  }
+
+  /** Sang buổi: ai đang ở trước mắt Bảy thì đi bộ tới chỗ mới, khuất mắt thì có mặt ở đó luôn. */
   function callOut(next: DayPart) {
     part = next
     bubble.silence()
-    crowd = PEOPLE.flatMap((person, seed) => {
+    const canSee = createEye()
+    const before = new Map(crowd.map((villager) => [villager.person.id, villager]))
+    waiting = []
+    PEOPLE.forEach((person, seed) => {
       const route = person[next]
-      return route ? [new Villager(person, route, seed)] : []
+      const villager = before.get(person.id)
+      if (villager) {
+        villager.hasSpoken = false
+        villager.isLeaving = !route
+      }
+      if (!route) return
+      const fresh = new Villager(person, route, seed)
+      fresh.npc = npcs.get(person.id) ?? null
+      if (!villager) waiting.push(fresh)
+      else if (canSee(villager.position) || canSee(fresh.position)) villager.walkTo(route)
+      else villager.moveTo(route)
     })
+  }
+
+  /** Người mới tới và người ra về đều chờ lúc khuất mắt Bảy. */
+  function swap() {
+    if (!waiting.length && !crowd.some(({ isLeaving }) => isLeaving)) return
+    const canSee = createEye()
+    crowd = crowd.filter(({ isLeaving, position, npc }) => {
+      const isStaying = !isLeaving || canSee(position)
+      if (!isStaying && npc) npc.root.parent!.visible = false
+      return isStaying
+    })
+    crowd.push(...waiting.filter(({ position }) => !canSee(position)))
+    waiting = waiting.filter((villager) => !crowd.includes(villager))
+  }
+
+  /** Model tải lần lượt khi đã đứng ở bến. */
+  async function dress() {
+    for (const id of MODELLED) {
+      const npc = await loadNpc(id, quality)
+      if (isGone) return npc?.dispose()
+      if (!npc) continue
+      const holder = new THREE.Group()
+      holder.name = id
+      holder.visible = false
+      holder.add(npc.root)
+      group.add(holder)
+      npcs.set(id, npc)
+      for (const villager of [...crowd, ...waiting]) if (villager.person.id === id) villager.npc = npc
+    }
   }
 
   function fillMeshes() {
@@ -558,7 +689,9 @@ export function createVillagers(quality: Quality) {
     group,
     update(time: number, dt: number, visitor: THREE.Vector3, wanted: DayPart) {
       const isNewPart = wanted !== part
+      if (!part) void dress()
       if (isNewPart) callOut(wanted)
+      swap()
       if (dt === 0 && !isNewPart) return
       turn += 1
       crowd.forEach((villager, i) => {
@@ -572,6 +705,8 @@ export function createVillagers(quality: Quality) {
       fillMeshes()
     },
     dispose() {
+      isGone = true
+      npcs.forEach((npc) => npc.dispose())
       meshes.forEach((mesh) => mesh.dispose())
       bubble.dispose()
     },
