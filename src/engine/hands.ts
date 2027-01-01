@@ -4,10 +4,15 @@ import { careerStore, isCareer } from '../game/save'
 import type { ZoneId } from '../game/types'
 import { loadOptional } from './assets'
 import { wornParts } from './outfit'
-import { underwater } from './water'
+import { type ShaderPatch, underwater } from './water'
 
 export type HandPose = 'idle' | 'swim' | 'reach' | 'grab' | 'hold' | 'hold_rod'
 const ONE_SHOT: HandPose[] = ['reach', 'grab']
+/** Từ giữa mai ra chỗ mỗi bàn tay nắm, theo hệ tọa độ camera, mét */
+const CARRY_GRIP = new THREE.Vector3(0.105, 0.035, 0.03)
+const CARRY_SPEED = 6
+const grip = new THREE.Vector3()
+const mirrored = new THREE.Quaternion()
 
 /** Ba bộ tay cùng xương, cùng clip, chỉ khác đồ đang mặc */
 function pickFile(zone: ZoneId) {
@@ -15,6 +20,15 @@ function pickFile(zone: ZoneId) {
   if (worn.has('suit')) return 'hands/diver-hands.glb'
   if (worn.has('gloves')) return 'hands/diver-hands-gloves.glb'
   return 'hands/diver-hands-start.glb'
+}
+
+/** Da sáng ở sát mắt: bớt nắng gắt, thêm sáng nền ở vùng nông để hai tay không lệch nhau,
+ *  xuống sâu thì bớt lại cho tay khỏi phát sáng, da ướt bóng hơn đá */
+const softenLight: ShaderPatch = (shader) => {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('vec3 uwSun = uwDown * uwCaustic;', 'vec3 uwSun = uwDown * (0.3 + 0.25 * uwCaustic);')
+    .replace('vec3 uwAmb = uwDown * mix(0.45, 1.25,', 'vec3 uwAmb = uwDown * mix(vec3(1.5), vec3(0.95, 0.66, 0.6), smoothstep(4.0, 14.0, uwDepth)) * mix(0.75, 1.15,')
+    .replace('mix(0.2, 1.0, metalnessFactor)', 'mix(0.5, 1.0, metalnessFactor)')
 }
 
 function disposeModel(model: THREE.Object3D) {
@@ -38,6 +52,10 @@ export class Hands {
   private actions = new Map<string, THREE.AnimationAction>()
   private pose: HandPose | null = null
   private rod: THREE.Object3D | null = null
+  /** vật to ôm bằng hai tay, và mức đã vươn tới nó 0..1 */
+  carried: THREE.Object3D | null = null
+  private carry = 0
+  private carryPoint = new THREE.Vector3()
 
   /** Gọi mỗi lần bắt đầu lặn, chỉ tải khi đồ đã đổi. warmUp dịch shader trước để lúc thay không khựng */
   async load(zone: ZoneId, warmUp: (model: THREE.Object3D) => Promise<unknown>) {
@@ -51,7 +69,7 @@ export class Hands {
         if (!mesh.isMesh) return
         mesh.frustumCulled = false
         mesh.receiveShadow = true
-        underwater(mesh.material as THREE.MeshStandardMaterial)
+        underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true, key: 'hands', patch: softenLight })
       })
       await warmUp(gltf.scene)
     }
@@ -120,5 +138,31 @@ export class Hands {
     if (!this.mixer) return
     this.mixer.timeScale = this.pose === 'swim' ? 0.6 + swimRate * 0.5 : 1
     this.mixer.update(dt)
+    this.reachCarried(dt)
+  }
+
+  /** Clip chỉ nắm bằng tay phải: tay trái soi gương theo, rồi cả hai dời tới hai bên mai */
+  private reachCarried(dt: number) {
+    const goal = this.carried ? 1 : 0
+    this.carry += (goal - this.carry) * (1 - Math.exp(-CARRY_SPEED * dt))
+    if (this.carry < 0.01 || !this.model) return
+    if (this.carried) this.root.worldToLocal(this.carried.getWorldPosition(this.carryPoint))
+    this.model.traverse((bone) => {
+      if (!bone.name.endsWith('_r') || !(bone as THREE.Bone).isBone) return
+      const left = this.model!.getObjectByName(bone.name.replace(/_r$/, '_l'))
+      const { x, y, z, w } = bone.quaternion
+      left?.quaternion.slerp(mirrored.set(x, -y, -z, w), this.carry)
+    })
+    this.model.updateWorldMatrix(true, true)
+    for (const [side, sign] of [['l', -1], ['r', 1]] as const) {
+      const forearm = this.model.getObjectByName(`forearm_${side}`)
+      const palm = this.model.getObjectByName(`grip_${side}`)
+      if (!forearm || !palm) continue
+      this.root.worldToLocal(palm.getWorldPosition(grip))
+      const { x, y, z } = this.carryPoint
+      forearm.position.x += (x + CARRY_GRIP.x * sign - grip.x) * this.carry
+      forearm.position.y += (y + CARRY_GRIP.y - grip.y) * this.carry
+      forearm.position.z += (z + CARRY_GRIP.z - grip.z) * this.carry
+    }
   }
 }

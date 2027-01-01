@@ -1,15 +1,22 @@
 import data from './data/tutorial.json' with { type: 'json' }
 import type { Phase } from '../game/types.ts'
-import type { Coach, StoryGame, TutorialStep } from './types.ts'
+import type { StoryGame, TutorialStep } from './types.ts'
+import { breathingKit } from '../game/actions.ts'
 import { bagWeight, SPECIES, UPGRADES } from '../game/balance.ts'
+import { gearOffer, getCareer } from '../game/career/career.ts'
+import { getDay } from '../game/day.ts'
+import { GEAR } from '../game/career/rules.ts'
+import { isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { showToast } from '../ui/uiState.ts'
+import { createVoice, isShoreStep, show } from './guide.ts'
 import { getProgress, setProgress } from './progress.ts'
 import { sense, type Sense } from './sense.ts'
-import { getView, say, setView } from './view.ts'
+import { getView } from './view.ts'
+import { createZoneTutorial } from './zoneTutorial.ts'
+import { t } from '../i18n/i18n.ts'
 
 const STEPS: TutorialStep[] = data.steps
-const FINS = UPGRADES.find((item) => item.id === 'fins_basic')!
 const LURE_RANGE = SPECIES.green_lobster.lureRangeM
 const LOOK_ANGLE = Math.PI / 6
 const SWIM_DISTANCE = 4
@@ -17,6 +24,7 @@ const SHELL_NEAR = 8
 const LOBSTER_NEAR = 6
 const LOW_AIR = 0.5
 const LAST_CALL_SECONDS = 60
+const LAST_CALL_SHARE = 0.25
 const FAIL_HINT_TIMES = 2
 /** Chờ dòng báo cân nặng và giá tắt rồi mới nhắc */
 const AFTER_CATCH_SECONDS = 3.8
@@ -44,12 +52,13 @@ const freshFacts = () => ({
   boarded: false,
   sold: false,
   skippedBuy: false,
+  /** số món đang có lúc vừa lên bờ */
+  gearAtShore: null as number | null,
   startedNewDay: false,
   /** giây còn lại của ca lúc bắt gãy râu */
   brokenAt: null as number | null,
   failShown: { tooSlow: 0, broken: 0 },
-  current: null as string | null,
-  voiced: new Set<string>(),
+  speak: createVoice(),
 })
 
 type Facts = ReturnType<typeof freshFacts>
@@ -67,11 +76,24 @@ interface Rule {
   ashore?: boolean
 }
 
+/** Bến tự ghi việc kế tiếp và phím bấm ở từng chỗ, nên chỉ cần dạy đi lúc mở màn. */
+const WALK = data.shoreSteps.find(({ id }) => id === 'walk') as TutorialStep
+const isLearningToWalk = () => getState().phase === 'shore' && getDay().carrying && getDay().near === null
+
 const isSwimming = (phase: Phase) => phase === 'surface' || phase === 'diving'
 const hasLobster = ({ bag }: Sense) => bag.some((item) => item.species === 'green_lobster')
 const countShells = ({ bag }: Sense) => bag.filter((item) => item.species === 'top_shell').length
-const ownsFins = () => getState().upgrades.includes(FINS.id)
-const canBuyFins = () => !ownsFins() && getState().money >= FINS.price
+const countGear = () => (isCareer() ? getCareer().gear : getState().upgrades).length
+const hasLure = () => breathingKit().hasLure
+/** Ca của mấy ngày đầu chỉ 90 giây, nhắc ở phút cuối là quá sớm */
+const lastCall = () => Math.min(LAST_CALL_SECONDS, breathingKit().shiftTimeSec * LAST_CALL_SHARE)
+
+/** Kệ đồ nghề có món mua nổi */
+function canBuyGear() {
+  if (isCareer()) return GEAR.some(({ id }) => gearOffer(id).kind === 'ready')
+  const { money, upgrades } = getState()
+  return UPGRADES.some(({ id, gift, price }) => !gift && !upgrades.includes(id) && money >= price)
+}
 
 /** Không nhét thêm nổi một ổ ốc nhỏ nhất */
 const isBagFull = ({ bag }: Sense) => bagWeight(bag) + SPECIES.top_shell.kgMin > getState().bagCapacityKg
@@ -119,7 +141,7 @@ const RULES: Record<string, Rule> = {
     done: ({ now }) => now.bag.some((item) => item.species === 'green_lobster' && !item.damaged),
   },
   surface: {
-    show: ({ now }) => hasLobster(now) || now.shiftLeft <= LAST_CALL_SECONDS || isBagFull(now),
+    show: ({ now }) => hasLobster(now) || now.shiftLeft <= lastCall() || isBagFull(now),
     done: ({ facts }) => facts.boarded,
     ashore: true,
   },
@@ -129,8 +151,8 @@ const RULES: Record<string, Rule> = {
     ashore: true,
   },
   buy: {
-    show: canBuyFins,
-    done: ({ facts }) => facts.skippedBuy || ownsFins(),
+    show: canBuyGear,
+    done: ({ facts }) => facts.skippedBuy || (facts.gearAtShore !== null && countGear() > facts.gearAtShore),
     ashore: true,
   },
   next_day: {
@@ -140,16 +162,15 @@ const RULES: Record<string, Rule> = {
   },
 }
 
-const isCoach = (id: string): id is Coach => id === 'sell' || id === 'buy' || id === 'next_day'
-
 // --- Ghi nhớ ---
 
 /** Nhớ lại khi đổi màn: lên thuyền, rời thuyền, hết lượt lặn. */
 function rememberMove(facts: Facts, from: Phase, to: Phase) {
-  if (isSwimming(from) && to === 'market') facts.boarded = true
+  if (isSwimming(from) && ['market', 'shore', 'voyage'].includes(to)) facts.boarded = true
+  if (to === 'market') facts.gearAtShore = countGear()
   if (from === 'market' && isSwimming(to)) {
     facts.startedNewDay = true
-    facts.skippedBuy = canBuyFins()
+    facts.skippedBuy = canBuyGear()
   }
   if (isSwimming(to) || to === 'paused') return
   Object.assign(facts, { start: null, last: null, swum: 0, lowAir: false, brokenAt: null })
@@ -164,31 +185,15 @@ function rememberSwim(facts: Facts, now: Sense) {
 
 // --- Hiện ra ---
 
-/** setView tự bỏ qua khi không có gì đổi. */
-function show(step: TutorialStep | null) {
-  const coach = step && isCoach(step.id) ? step.id : null
-  setView({ hint: coach ? null : step, coach })
-}
-
-/** Lấn vào lời người khác thì bỏ luôn câu này, chữ nhắc đã đủ. */
-function speak(facts: Facts, step: TutorialStep | null) {
-  const id = step?.id ?? null
-  if (id === facts.current) return
-  facts.current = id
-  if (!step?.voice || facts.voiced.has(step.id)) return
-  facts.voiced.add(step.id)
-  if (getView().subtitles.length === 0) say([{ speaker: 'npc_tu', text: step.voice }])
-}
-
 function showFail(facts: Facts, id: FailId) {
   if (facts.failShown[id] >= FAIL_HINT_TIMES) return
   facts.failShown[id] += 1
-  showToast(FAIL_HINTS[id])
+  showToast(t(FAIL_HINTS[id]))
 }
 
 /** Chỉ nhắc lỗi bắt tôm tới khi bắt được một con lành. */
 function checkFails({ now, facts, isDone }: Moment, before: Sense | null) {
-  if (isDone('grab')) return
+  if (isDone('grab') || !hasLure()) return
   const wentHome = now.lobster.state === 'retreat' && before?.lobster.state !== 'retreat'
   if (wentHome && now.lobster.distance < LOBSTER_NEAR) showFail(facts, 'tooSlow')
   if (facts.brokenAt === null || facts.brokenAt - now.shiftLeft < AFTER_CATCH_SECONDS) return
@@ -209,23 +214,40 @@ function markDone(moment: Moment, swimming: boolean) {
 /** Hết hơi thì phải thở đã, rồi tới giờ về thuyền, mọi việc khác để sau. */
 const URGENT = ['breathe', 'surface']
 
+/** Chưa có que thì chưa dạy bắt tôm. */
+const forGear = (steps: TutorialStep[]) => (hasLure() ? steps : steps.filter(({ needs }) => needs !== 'tool_lure'))
+
 function pickStep(moment: Moment, steps: TutorialStep[]) {
   const waiting = steps.filter(({ id }) => !moment.isDone(id) && RULES[id].show(moment))
   const urgent = URGENT.flatMap((id) => waiting.find((step) => step.id === id) ?? [])
   return urgent[0] ?? waiting[0] ?? null
 }
 
-const SEA_STEPS = STEPS.filter(({ id }) => !isCoach(id))
-const SHORE_STEPS = STEPS.filter(({ id }) => isCoach(id))
+/** Lội từ bãi thì không có thuyền để về, và ông Tư không ở cạnh mà gọi. Dựng sẵn để mỗi nhịp không sinh vật mới. */
+const WADE_STEPS = STEPS.flatMap((step) =>
+  (step.hintWade ? [{ ...step, hint: step.hintWade, hintTouch: step.hintWade, voice: step.voiceWade }] : []))
+
+function forWading(step: TutorialStep | null) {
+  const { active, plan } = getDay()
+  if (!step || !active || plan.go !== 'wade') return step
+  return WADE_STEPS.find(({ id }) => id === step.id) ?? step
+}
+
+const SEA_STEPS = STEPS.filter((step) => !isShoreStep(step))
+const SHORE_STEPS = STEPS.filter(isShoreStep)
+/** Ở bến đi lại được thì bán ở cân và ngủ ở nhà, màn chợ chỉ còn để mua */
+const SHELF_STEPS = STEPS.filter(({ id }) => id === 'buy')
 
 function stepsFor(phase: Phase, swimming: boolean) {
-  if (swimming) return SEA_STEPS
-  return phase === 'market' ? SHORE_STEPS : []
+  if (swimming) return forGear(SEA_STEPS)
+  if (phase !== 'market') return []
+  return getDay().active ? SHELF_STEPS : SHORE_STEPS
 }
 
 /** Năm phút đầu: nhắc từng việc một, không khóa điều khiển. Gọi một lần sau khi game dựng xong. */
 export function startTutorial(game: StoryGame) {
   let facts = freshFacts()
+  const updateZone = createZoneTutorial()
   let phase = getState().phase
   let doneCount = getProgress().tutorialDone.length
   /** đàn cũ lúc vào lượt: engine còn đang rải con mới, vị trí người chơi vẫn là của lượt trước */
@@ -258,8 +280,9 @@ export function startTutorial(game: StoryGame) {
     followReset()
     followPhase(now.phase)
     const isMenu = now.phase === 'title' || now.phase === 'loading'
-    if (isMenu || now.zone !== 'zone_reef') return show(null)
     const swimming = isSwimming(now.phase) && isReady()
+    if (isMenu || now.zone !== 'zone_reef') updateZone(now, swimming)
+    if (isMenu || now.zone !== 'zone_reef') return
     const before = facts.last
     if (swimming) {
       rememberSwim(facts, now)
@@ -270,9 +293,9 @@ export function startTutorial(game: StoryGame) {
     markDone(moment, swimming)
     doneCount = getProgress().tutorialDone.length
     if (swimming) checkFails(moment, before)
-    const step = pickStep(moment, stepsFor(now.phase, swimming))
+    const step = isLearningToWalk() ? WALK : forWading(pickStep(moment, stepsFor(now.phase, swimming)))
     show(step)
-    speak(facts, step)
+    facts.speak(step)
   }
 
   subscribe(update)

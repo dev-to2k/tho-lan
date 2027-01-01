@@ -11,6 +11,7 @@ export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
 export const SPECIES = {
   top_shell: data.species.top_shell,
   green_lobster: data.species.green_lobster,
+  blue_crab: { ...fullData.species.blue_crab, name: fullData.species.blue_crab.nameVi, count: fullData.species.blue_crab.countPerDive.zone_reef },
   ornate_lobster: { ...fullData.species.ornate_lobster, name: fullData.species.ornate_lobster.nameVi, count: fullData.species.ornate_lobster.countPerDive.zone_wall },
   king_crab: FJORD.king_crab,
 }
@@ -69,22 +70,23 @@ export function bagWeight(bag: CatchItem[]) {
   return bag.reduce((sum, item) => sum + item.weightKg, 0)
 }
 
-export function bagValue(bag: CatchItem[]) {
-  return bag.reduce((sum, item) => sum + priceOf(item), 0)
+export function bagValue(bag: CatchItem[], valueOf = priceOf) {
+  return bag.reduce((sum, item) => sum + valueOf(item), 0)
 }
 
-/** Bỏ dần con rẻ nhất theo kg cho tới khi vừa túi. null khi không đáng đổi. */
-export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number) {
+/** Bỏ dần con rẻ nhất theo kg cho tới khi vừa túi. null khi không đáng đổi. valueOf là giá bán hôm nay. */
+export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number, valueOf = priceOf) {
   const limit = capacityKg + 1e-6
-  const kept = [...bag].sort((a, b) => pricePerKg(b) - pricePerKg(a))
+  const perKg = (old: CatchItem) => valueOf(old) / old.weightKg
+  const kept = [...bag].sort((a, b) => perKg(b) - perKg(a))
   while (kept.length > 0 && bagWeight(kept) + item.weightKg > limit) kept.pop()
   const next = bag.filter((old) => kept.includes(old)).concat(item)
-  const isWorthIt = bagWeight(next) <= limit && bagValue(next) > bagValue(bag)
+  const isWorthIt = bagWeight(next) <= limit && bagValue(next, valueOf) > bagValue(bag, valueOf)
   return isWorthIt ? next : null
 }
 
 /** Thanh góc nhìn trong màn Tạm dừng, độ ngang ở màn 16:9. */
-export const FOV = { min: 75, max: 110, normal: 90 }
+export const FOV = { min: 75, max: 110, normal: 100 }
 
 export function initialState(): GameState {
   return {
