@@ -105,7 +105,7 @@ def leafy(seed, K=3):
         t = ((x - px) * math.sin(a) + (y - py) * math.cos(a)) / ln; b = (x - px) * math.cos(a) - (y - py) * math.sin(a) + .03 * ln * np.sin(t * 5 + a * 9); p = r.uniform(0, 6)
         hw = W * np.clip(np.sin(math.pi * np.clip(t, 0, 1) ** .75), 0, 1) ** .8 * (1 + .10 * np.sin(t * 38 + p) + .05 * np.sin(t * 71 + p)) + .005 * ((t > 0) & (t < 1)); m = np.clip((hw - np.abs(b)) * h / 2 + .5, 0, 1) * ((t > 0) & (t < 1))
         e = np.abs(b) / np.maximum(hw, 1e-4); rib = np.exp(-(b / .0055) ** 2); vein = np.clip(np.cos((t * 9 - np.abs(b) / W * .9) * TAU), 0, 1) ** 4 * (e < .95)
-        sh = r.uniform(.7, 1.15); q = mix(np.broadcast_to(col(.30, .050, .060) * sh, c.shape), np.broadcast_to(col(.50, .135, .125) * sh, c.shape), np.clip(ss(.3, 1, e) * .55 + .18 * vein + .12 * t, 0, 1)); q = mix(q, np.broadcast_to(col(.28, .025, .04), c.shape), rib * .75)
+        sh = r.uniform(.7, 1.15); q = mix(np.broadcast_to(col(.21, .036, .045) * sh, c.shape), np.broadcast_to(col(.37, .095, .090) * sh, c.shape), np.clip(ss(.3, 1, e) * .55 + .18 * vein + .12 * t, 0, 1)); q = mix(q, np.broadcast_to(col(.28, .025, .04), c.shape), rib * .75)
         c = mix(c * (1 - .45 * np.clip(blur(m, 5 * K), 0, 1) * (1 - m))[..., None], q, m); H = H * (1 - m) + m * (rib * 3 + vein * 1.3 + 2 * np.sin(t * 20 + p) * e); al = np.maximum(al, m)
     return c, al, H, K
 def feathery(seed, K=3):
@@ -203,7 +203,7 @@ def tangle(cfg, lod):
         P = c[:, None] + u[None, :, None] * ((rr - l) / 2)[:, None] + (u ** 2)[None, :, None] * ((l + rr) / 2 - c)[:, None]
         U = (i + cfg['off'] + (u + 1) / 2) % (2 * PALM_N); U = np.where(np.isclose(U, 0) & (u > 0), 2 * PALM_N, U); x = PALM_N - np.abs(U - PALM_N); T = np.dstack(np.broadcast_arrays(np.clip(x * PALM_W, 1, PALM_N * PALM_W - 1) / S, .998 - rows[:, None] * .996)); m.grid(P, T, np.tile((.3 + .7 * rows ** 1.1)[:, None], (1, cols + 1)))
     # rong do bam than: tung dam lech ben, cho tro cho ram, day dan len dinh, xep doc than nhu long chim
-    n = 40 if hi else 9; cl = np.array(cfg['tufts']); wt = cl[:, 2] / cl[:, 2].sum()
+    n = (36 if N > 10 else 40) if hi else 9; cl = np.array(cfg['tufts']); wt = cl[:, 2] / cl[:, 2].sum()
     for i in range(n):
         k = int(np.searchsorted(np.cumsum(wt), (i + .5) / n)); t = float(np.clip(cl[k, 0] + r.normal() * cl[k, 1], .12, .97)); p = path(np.array([t]))[0]; a = k * 2.1 + r.normal() * 1.15; o = np.array((math.cos(a), math.sin(a), 0)); sz = r.uniform(.09, .18) * (1 if hi else 1.25) * (.7 + .5 * t); tw = r.uniform(-.6, .6)
         card(m, p + o * .010, o * r.uniform(.45, 1.) + (0, 0, r.choice((-.9, .7, 1.)) * r.uniform(.5, 1.)), np.array((-o[1], o[0], 0)) * math.cos(tw) + np.array((0, 0, 1)) * math.sin(tw), sz, sz * r.uniform(.6, .9), int(r.choice((2, 3))), 3 if hi else 1, 2, r.uniform(-.3, 1.), sway(t), sway(t) + .08, flip=i % 2 == 0)

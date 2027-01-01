@@ -88,7 +88,7 @@ function gurgle(seconds: number) {
 }
 
 /** Vài bọt lẻ, mỗi bọt một cao độ. */
-function looseBubbles({ ctx, direct }: Mixer, count: number, volume: number, from: number, spread: number) {
+export function looseBubbles({ ctx, direct }: Mixer, count: number, volume: number, from: number, spread: number) {
   for (let i = 0; i < count; i++) {
     const frequency = between(320, 1100)
     const delay = from + (spread * (i + Math.random() * 0.8)) / count

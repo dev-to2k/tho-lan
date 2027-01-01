@@ -1,16 +1,16 @@
 import type { Chapter } from '../../game/career/types.ts'
 import { useCareer } from '../../game/career/career.ts'
-import { CHAPTERS, CONTRACTS, netWorth, ZONE_NAMES } from '../../game/career/rules.ts'
-import { PLAYER } from '../../game/balance.ts'
+import { CHAPTERS, CONTRACTS, GEAR, netWorth, ZONE_NAMES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { formatShortMoney } from './money.ts'
 
 const hasContract = (chapter: Chapter) => CONTRACTS.some((contract) => contract.chapter === chapter.id)
 
 function chapterGoal(chapter: Chapter) {
-  if (chapter.netWorth === null) return chapter.debtPaid ? 'Trả hết nợ' : 'Bắt đầu với món nợ'
+  if (chapter.netWorth === null) return 'Bắt đầu từ hai bàn tay'
   const contract = hasContract(chapter) ? ' và xong hợp đồng' : ''
-  return `Tài sản ${formatShortMoney(chapter.netWorth)}${contract}`
+  const gear = GEAR.filter((item) => chapter.gear?.includes(item.id)).map((item) => `, có ${item.name}`).join('')
+  return `Tài sản ${formatShortMoney(chapter.netWorth)}${gear}${contract}`
 }
 
 function chapterStatus(index: number, reached: number) {
@@ -40,7 +40,7 @@ function Progress({ next }: { next: Chapter }) {
   const debt = useGame((state) => state.debt)
   const worth = netWorth(money, debt, career)
   const target = next.netWorth
-  const ratio = clampRatio(target === null ? 1 - debt / PLAYER.startDebt : worth / target)
+  const ratio = clampRatio(target === null ? 0 : worth / target)
   return (
     <div className="goal">
       <p>
@@ -49,7 +49,7 @@ function Progress({ next }: { next: Chapter }) {
       </p>
       <p>
         Chặng tới: {next.name}
-        <strong>{target === null ? `còn nợ ${formatShortMoney(debt)}` : formatShortMoney(target)}</strong>
+        <strong>{formatShortMoney(target ?? 0)}</strong>
       </p>
       <div className="goal-bar" role="progressbar" aria-label={`Tới chặng ${next.name}`} aria-valuenow={Math.floor(ratio * 100)}>
         <i style={{ scale: `${ratio} 1` }} />

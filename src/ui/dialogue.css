@@ -89,7 +89,7 @@
   flex: 1;
   place-items: center;
   color: var(--hose);
-  font: 600 clamp(44px, 11vw, 112px) / 1 var(--body);
+  font: 600 clamp(44px, 11cqw, 112px) / 1 var(--body);
 }
 
 .scale span {
@@ -121,7 +121,7 @@
 
 .subtitle {
   bottom: var(--bottom);
-  max-width: min(560px, 100vw - 440px);
+  max-width: min(560px, 100cqw - 440px);
   padding: 8px 16px;
   border-radius: 6px;
   background: rgb(2 16 20 / 0.62);
@@ -137,7 +137,7 @@
 /* Hiện 6 giây, nghỉ, rồi nhắc lại sau 20 giây nếu chưa làm được. */
 .hint {
   bottom: calc(var(--bottom) + 92px);
-  max-width: min(480px, 100vw - 440px);
+  max-width: min(480px, 100cqw - 440px);
   padding: 8px 18px;
   border-radius: 999px;
   background: var(--hose);
@@ -163,22 +163,22 @@
 /* --- Điện thoại --- */
 
 :root[data-input='touch'] :is(.subtitle, .hint) {
-  max-width: min(480px, 100vw - 372px);
+  max-width: min(480px, 100cqw - 372px);
   font-size: 17px;
 }
 
-@media (max-width: 700px) {
+@container (max-width: 700px) {
   :root[data-input] .subtitle {
     top: calc(24% + 66px);
     bottom: auto;
-    width: calc(100vw - 32px);
+    width: calc(100cqw - 32px);
     max-width: none;
   }
 
   /* Trên cụm nút ba tầng ở góc phải. */
   :root[data-input] .hint {
     bottom: calc(var(--bottom) + 212px);
-    max-width: calc(100vw - 32px);
+    max-width: calc(100cqw - 32px);
   }
 
   .scene-line {
@@ -186,7 +186,7 @@
   }
 }
 
-@media (max-height: 480px) {
+@container (max-height: 480px) {
   .scene-overlay {
     padding-bottom: max(16px, var(--bottom));
   }

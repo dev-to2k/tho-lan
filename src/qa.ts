@@ -28,7 +28,7 @@ export function installQa(game: Game) {
   }
   Object.assign(window, { __qa: qa })
   setInterval(() => {
-    const { fps, drawCalls, triangles, textures } = qa.stats()
-    panel.textContent = `${fps} fps\n${drawCalls} draw\n${Math.round(triangles / 1000)}k tam giác\n${textures} texture\n${getState().quality}`
+    const { fps, drawCalls, triangles, textures, resolution } = qa.stats()
+    panel.textContent = `${fps} fps\n${drawCalls} draw\n${Math.round(triangles / 1000)}k tam giác\n${textures} texture\n${getState().quality} ${resolution}`
   }, 500)
 }
