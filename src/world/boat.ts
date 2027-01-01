@@ -7,6 +7,9 @@ export const BOAT_POSITION = new THREE.Vector3(-2.3, 0, -1.9)
 /** Trong khoảng này thì leo lên thuyền được */
 export const BOARD_DISTANCE = 5.8
 
+/** Xa hơn mức này (mét) thì vẽ bản ít tam giác */
+const FAR_DISTANCE = 12
+
 export async function createBoat() {
   const group = new THREE.Group()
   group.position.copy(BOAT_POSITION)
@@ -21,7 +24,9 @@ export async function createBoat() {
       mesh.receiveShadow = true
       underwater(mesh.material as THREE.MeshStandardMaterial)
     })
-    group.add(gltf.scene)
+    const lod = new THREE.LOD()
+    ;['boat', 'boat_far'].forEach((name, level) => lod.addLevel(gltf.scene.getObjectByName(name)!, level * FAR_DISTANCE))
+    group.add(gltf.scene, lod)
   }
   return {
     group,
