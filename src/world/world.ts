@@ -94,14 +94,14 @@ export class World {
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     const turn = ++this.spawnTurn
+    const creatures = await this.createCatch()
+    // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
+    if (turn !== this.spawnTurn) return
+    // con cũ ở lại tới khi có con mới, biển không lúc nào trống
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
     })
-    this.creatures = []
-    const creatures = await this.createCatch()
-    // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
-    if (turn !== this.spawnTurn) return
     this.creatures = creatures
     this.creatures.forEach((creature) => this.group.add(creature.object))
   }
