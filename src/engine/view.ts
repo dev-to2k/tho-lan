@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { getCareer } from '../game/career/career'
+import { isCareer, isTrialBay } from '../game/save'
 import { getState } from '../game/store'
 import { input } from '../input/input'
 import { BOAT_POSITION } from '../world/boat'
@@ -99,7 +101,7 @@ export class View {
     this.diver.root.visible = this.reach > BODY_FROM
     if (!this.diver.ready || this.reach === 0) return
     if (this.diver.root.visible) this.carryCatch(player, world)
-    this.diver.dress(world.zone, getState().upgrades)
+    this.diver.dress(isCareer() ? getCareer().gear : getState().upgrades, isTrialBay())
     this.diver.update(dt, player, input.sprint, world.site.height)
   }
 
