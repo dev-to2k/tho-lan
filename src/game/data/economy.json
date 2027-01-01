@@ -1,0 +1,504 @@
+{
+  "status": {
+    "ổn định": "cấu trúc file, gear, debt, market, rescue, zoneTrip, chapters (mốc), contracts (đề bài)",
+    "còn đổi số": "business.items, business.valuationDays, brand.zoneTarget"
+  },
+  "version": 1,
+  "contract": "01-vong-choi-loi.md bản 2.0",
+  "note": "Đơn vị: đồng, giây, kg, m/s, ngày. 1 lượt lặn = 1 ngày. Kiểm bằng sim/simulate.py. Giải thích ở 02-kinh-te.md. launch=false: giữ id nhưng không bán trong cửa hàng ở bản ra mắt. Chặng đòi trong requires là chặng đã đạt.",
+  "start": {
+    "cash": 0,
+    "debt": 20000000,
+    "gear": [
+      "tool_lure",
+      "tank_none",
+      "suit_none",
+      "bag_net",
+      "fins_none"
+    ]
+  },
+  "gear": [
+    {
+      "id": "tank_none",
+      "group": "tank",
+      "tier": 0,
+      "name": "Nín thở",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "airMaxSec": 45,
+        "refillAtSurface": true
+      },
+      "requires": {}
+    },
+    {
+      "id": "tank_small",
+      "group": "tank",
+      "tier": 1,
+      "name": "Bình hơi nhỏ",
+      "price": 2500000,
+      "launch": true,
+      "effect": {
+        "airMaxSec": 360
+      },
+      "requires": {}
+    },
+    {
+      "id": "tank_big",
+      "group": "tank",
+      "tier": 2,
+      "name": "Bình hơi lớn",
+      "price": 10000000,
+      "launch": true,
+      "effect": {
+        "airMaxSec": 480
+      },
+      "requires": {
+        "gear": [
+          "tank_small"
+        ],
+        "chapter": "ch1"
+      }
+    },
+    {
+      "id": "tank_twin",
+      "group": "tank",
+      "tier": 3,
+      "name": "Bình đôi",
+      "price": 28000000,
+      "launch": true,
+      "effect": {
+        "airMaxSec": 660
+      },
+      "requires": {
+        "gear": [
+          "tank_big"
+        ],
+        "chapter": "ch2"
+      }
+    },
+    {
+      "id": "suit_none",
+      "group": "suit",
+      "tier": 0,
+      "name": "Quần đùi áo thun",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "warmth": 0
+      },
+      "requires": {}
+    },
+    {
+      "id": "suit_wet",
+      "group": "suit",
+      "tier": 1,
+      "name": "Đồ lặn ướt",
+      "price": 3000000,
+      "launch": false,
+      "effect": {
+        "warmth": 1
+      },
+      "requires": {}
+    },
+    {
+      "id": "suit_dry",
+      "group": "suit",
+      "tier": 2,
+      "name": "Đồ lặn khô",
+      "price": 35000000,
+      "launch": true,
+      "effect": {
+        "warmth": 2
+      },
+      "requires": {
+        "chapter": "ch3"
+      }
+    },
+    {
+      "id": "bag_net",
+      "group": "bag",
+      "tier": 0,
+      "name": "Túi lưới 4 kg",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "bagKg": 4
+      },
+      "requires": {}
+    },
+    {
+      "id": "bag_crate",
+      "group": "bag",
+      "tier": 1,
+      "name": "Thùng lưới 12 kg",
+      "price": 1500000,
+      "launch": true,
+      "effect": {
+        "bagKg": 12
+      },
+      "requires": {}
+    },
+    {
+      "id": "bag_lift",
+      "group": "bag",
+      "tier": 2,
+      "name": "Túi nâng 30 kg",
+      "price": 12000000,
+      "launch": true,
+      "effect": {
+        "bagKg": 30
+      },
+      "requires": {
+        "gear": [
+          "bag_crate"
+        ],
+        "chapter": "ch2"
+      }
+    },
+    {
+      "id": "fins_none",
+      "group": "fins",
+      "tier": 0,
+      "name": "Chân trần",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "swimSpeed": 1.4
+      },
+      "requires": {}
+    },
+    {
+      "id": "fins_basic",
+      "group": "fins",
+      "tier": 1,
+      "name": "Chân vịt thường",
+      "price": 800000,
+      "launch": true,
+      "effect": {
+        "swimSpeed": 1.9
+      },
+      "requires": {}
+    },
+    {
+      "id": "fins_pro",
+      "group": "fins",
+      "tier": 2,
+      "name": "Chân vịt sợi carbon",
+      "price": 7000000,
+      "launch": true,
+      "effect": {
+        "swimSpeed": 2.4
+      },
+      "requires": {
+        "gear": [
+          "fins_basic"
+        ],
+        "chapter": "ch1"
+      }
+    },
+    {
+      "id": "tool_lure",
+      "group": "tool",
+      "tier": 0,
+      "name": "Que dụ tôm",
+      "price": 0,
+      "launch": true,
+      "effect": {
+        "canLure": true
+      },
+      "requires": {}
+    },
+    {
+      "id": "tool_gloves",
+      "group": "tool",
+      "tier": 1,
+      "name": "Găng tay dày",
+      "price": 500000,
+      "launch": true,
+      "effect": {
+        "urchinAirPenaltySec": 0,
+        "pinchMult": 0.5
+      },
+      "requires": {}
+    },
+    {
+      "id": "tool_light",
+      "group": "tool",
+      "tier": 1,
+      "name": "Đèn lặn",
+      "price": 3000000,
+      "launch": true,
+      "effect": {
+        "lightRangeM": 12
+      },
+      "requires": {
+        "chapter": "ch1"
+      }
+    },
+    {
+      "id": "boat_basket",
+      "group": "boat",
+      "tier": 1,
+      "name": "Thuyền thúng máy",
+      "price": 2500000,
+      "launch": true,
+      "effect": {
+        "unlocksZone": "zone_wall"
+      },
+      "requires": {}
+    },
+    {
+      "id": "boat_wood",
+      "group": "boat",
+      "tier": 2,
+      "name": "Tàu gỗ",
+      "price": 22000000,
+      "launch": true,
+      "effect": {
+        "tankAirMult": 1.15,
+        "unlocksBiz": "biz_diver"
+      },
+      "requires": {
+        "gear": [
+          "boat_basket"
+        ],
+        "chapter": "ch1"
+      }
+    }
+  ],
+  "business": {
+    "levelRule": "cấp n: giá mua, thu và chi đều = số gốc * growth^(n-1). Lời cơ sở = tổng (thu - chi) các cấp đã mua. Làm tròn 3 chữ số có nghĩa.",
+    "payoutRule": "tiền làm ăn hôm nay = tổng lời * hệ số thương hiệu (brand)",
+    "valuationDays": 10,
+    "items": [
+      {
+        "id": "biz_diver",
+        "name": "Đội thợ lặn",
+        "basePrice": 15000000,
+        "growth": 1.3,
+        "maxLevel": 5,
+        "incomePerDay": 6000000,
+        "costPerDay": 3500000,
+        "requires": {
+          "gear": [
+            "boat_wood"
+          ],
+          "chapter": "ch2"
+        }
+      },
+      {
+        "id": "biz_cage",
+        "name": "Bè nuôi tôm",
+        "basePrice": 32000000,
+        "growth": 1.3,
+        "maxLevel": 5,
+        "incomePerDay": 12000000,
+        "costPerDay": 6500000,
+        "requires": {
+          "chapter": "ch2"
+        }
+      },
+      {
+        "id": "biz_depot",
+        "name": "Vựa hải sản",
+        "basePrice": 85000000,
+        "growth": 1.4,
+        "maxLevel": 4,
+        "incomePerDay": 50000000,
+        "costPerDay": 33000000,
+        "requires": {
+          "chapter": "ch3"
+        }
+      },
+      {
+        "id": "biz_fleet",
+        "name": "Đội tàu",
+        "basePrice": 210000000,
+        "growth": 1.7,
+        "maxLevel": 8,
+        "incomePerDay": 200000000,
+        "costPerDay": 110000000,
+        "requires": {
+          "chapter": "ch4"
+        }
+      },
+      {
+        "id": "biz_plant",
+        "name": "Nhà máy đông lạnh",
+        "basePrice": 7000000000,
+        "growth": 1.7,
+        "maxLevel": 8,
+        "incomePerDay": 8000000000,
+        "costPerDay": 5000000000,
+        "requires": {
+          "chapter": "ch5"
+        }
+      },
+      {
+        "id": "biz_chain",
+        "name": "Chuỗi nhà hàng",
+        "basePrice": 11500000000,
+        "growth": 1.7,
+        "maxLevel": 8,
+        "incomePerDay": 15000000000,
+        "costPerDay": 10000000000,
+        "requires": {
+          "chapter": "ch5"
+        }
+      },
+      {
+        "id": "biz_export",
+        "name": "Công ty xuất khẩu",
+        "basePrice": 175000000000,
+        "growth": 1.7,
+        "maxLevel": 8,
+        "incomePerDay": 200000000000,
+        "costPerDay": 125000000000,
+        "requires": {
+          "chapter": "ch6"
+        }
+      }
+    ]
+  },
+  "brand": {
+    "rule": "điểm = min(1, tiền bán thực nhận của lượt / zoneTarget); hệ số = min + (maxByZone[vùng] - min) * điểm. Ngất đã giảm nửa tiền bán nên không nhân thêm lần nữa.",
+    "min": 0.2,
+    "zoneTarget": {
+      "zone_reef": 2100000,
+      "zone_wall": 13000000,
+      "zone_fjord": 24000000
+    },
+    "maxByZone": {
+      "zone_reef": 1.2,
+      "zone_wall": 1.6,
+      "zone_fjord": 2.0
+    }
+  },
+  "contracts": {
+    "rule": "Đề bài mở ngay khi vào chặng trước (ch5 mở ở ch4, ch6 ở ch5, ch7 ở ch6). Lượt lặn nào đạt đề bài và không ngất thì xong, kể cả lúc chưa đủ tài sản. Lên chặng khi có đủ cả hai. Trượt không mất gì.",
+    "items": [
+      {
+        "chapter": "ch5",
+        "zone": "zone_wall",
+        "species": "ornate_lobster",
+        "count": 3,
+        "minKg": 0,
+        "allowDamaged": false,
+        "brief": "Nhà hàng đòi hàng mẫu: 3 tôm hùm bông còn đủ râu trong một lượt."
+      },
+      {
+        "chapter": "ch6",
+        "zone": "zone_fjord",
+        "species": "king_crab",
+        "count": 3,
+        "minKg": 0,
+        "allowDamaged": false,
+        "brief": "Khách nước ngoài tới xem tận mắt: 3 king crab trong một lượt."
+      },
+      {
+        "chapter": "ch7",
+        "zone": "zone_fjord",
+        "species": "king_crab",
+        "count": 1,
+        "minKg": 5.0,
+        "allowDamaged": false,
+        "guaranteedSpawn": true,
+        "brief": "Nhà đầu tư muốn thấy tận tay Bảy: 1 king crab từ 5 kg. Lượt này chắc chắn có ít nhất một con đủ cỡ, không ôm trứng."
+      }
+    ]
+  },
+  "market": {
+    "multMin": 0.8,
+    "multMax": 1.25,
+    "bulkFreeCount": 10,
+    "bulkMult": 0.7,
+    "damagedMult": 0.5,
+    "repMax": 100,
+    "repBonusMax": 0.15,
+    "eggReleaseRep": 2
+  },
+  "debt": {
+    "lender": "npc_ngan",
+    "interestPerDay": 0,
+    "deadlineDay": null,
+    "minPayment": 1000000,
+    "rule": "Tự nguyện, trả ở bờ với số tiền tự chọn. Nợ còn dưới minPayment thì trả hết phần còn lại."
+  },
+  "zoneTrip": {
+    "rule": "Trả trước mỗi lượt. Thiếu tiền thì không đi được, hai vùng kia luôn miễn phí nên không bao giờ kẹt.",
+    "zone_reef": 0,
+    "zone_wall": 0,
+    "zone_fjord": 6000000
+  },
+  "limits": {
+    "king_crab": 5
+  },
+  "rescue": {
+    "fee": 200000,
+    "saleMult": 0.5,
+    "floorCashAtZero": true
+  },
+  "chapters": [
+    {
+      "id": "ch0",
+      "netWorth": null,
+      "debtPaid": false
+    },
+    {
+      "id": "ch1",
+      "netWorth": null,
+      "debtPaid": true
+    },
+    {
+      "id": "ch2",
+      "netWorth": 60000000,
+      "debtPaid": true
+    },
+    {
+      "id": "ch3",
+      "netWorth": 250000000,
+      "debtPaid": true
+    },
+    {
+      "id": "ch4",
+      "netWorth": 1000000000,
+      "debtPaid": true
+    },
+    {
+      "id": "ch5",
+      "netWorth": 50000000000,
+      "debtPaid": true,
+      "contract": true
+    },
+    {
+      "id": "ch6",
+      "netWorth": 1000000000000,
+      "debtPaid": true,
+      "contract": true
+    },
+    {
+      "id": "ch7",
+      "netWorth": 25000000000000,
+      "debtPaid": true,
+      "contract": true
+    }
+  ],
+  "chapterRule": "tài sản = tiền mặt + 100% giá mua đồ + tổng lời mỗi ngày * valuationDays - nợ. Chặng đã đạt không tụt lại.",
+  "vndPerUsd": 25000,
+  "airPenalty": {
+    "rule": "mất hơi = max(sec, ratio * airMax). Khớp trường airLoss trong species.json.",
+    "crab": {
+      "sec": 8,
+      "ratio": 0.12
+    },
+    "moray": {
+      "sec": 10,
+      "ratio": 0.15
+    },
+    "jellyfish": {
+      "sec": 5,
+      "ratio": 0.08
+    }
+  }
+}
