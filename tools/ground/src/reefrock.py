@@ -18,9 +18,9 @@ def stones(x, y, count, seed, keep, size):
     r = np.random.default_rng(seed + 1)
     sides = 7
     angle = (np.arange(sides) + r.uniform(-.38, .38, (count, sides))) / sides * TAU + r.uniform(0, TAU, (count, 1))
-    wide = size * np.exp(r.normal(0, .30, (count, 1))) * (r.random((count, 1)) < keep)
+    wide = size * np.exp(r.normal(0, .46, (count, 1))) * (r.random((count, 1)) < keep)
     reach = wide * r.uniform(.62, 1.15, (count, sides)) - 1e-3
-    lean = r.normal(0, .16, (count, 2))
+    lean = r.normal(0, .24, (count, 2))
     best, who, slope = np.full(x.shape, -1., np.float32), np.zeros(x.shape, int), np.zeros(x.shape, np.float32)
     for k in range(5):
         i = cell[..., k]
@@ -45,12 +45,12 @@ def build(tile):
     wide, patch, fine = ragged(4, 85), ragged(11, 63), ragged(34, 62)
     bend = fbm(N, 10, 6, 51, .6) - .5
     worn = ndi.gaussian_filter(patch, 7, mode='wrap')                          # mép đá mòn tròn, không răng cưa
-    wx, wy = X + .075 * bend + .0042 * worn + .0004 * patch, Y + .075 * shifted(bend, 1) + .0042 * shifted(worn, 2) + .0004 * shifted(patch, 2)
+    wx, wy = X + .075 * bend + .0024 * worn + .0004 * patch, Y + .075 * shifted(bend, 1) + .0024 * shifted(worn, 2) + .0004 * shifted(patch, 2)
     height = .010 * shifted(wide, 6) + .0050 * shifted(worn, 9) + .0012 * shifted(patch, 9) + .0007 * fine
     stone_color, stone = np.zeros((N, N, 3), np.float32), np.zeros((N, N), np.float32)
     gap, stone_top = np.zeros((N, N), np.float32), np.zeros((N, N), np.float32)
     bases = np.stack([lin(c) for c in PALETTE])
-    for count, seed, keep, size, tall in ((24, 5, .9, .150, .070), (110, 9, .9, .042, .024), (800, 7, .7, .0145, .010), (5200, 13, .45, .0052, .0036)):
+    for count, seed, keep, size, tall in ((24, 5, .9, .135, .070), (110, 9, .9, .042, .024), (800, 7, .7, .0145, .010), (5200, 13, .45, .0052, .0036)):
         deep, who, lean = stones(wx, wy, count, seed, keep, size)
         r = np.random.default_rng(seed + 2)
         if count > 15:                                                                  # viên nhỏ nằm trong khe, chỉ vài viên leo lên mặt phiến
@@ -78,10 +78,19 @@ def build(tile):
     mud = mix(mud, lin('8b8068'), step(-.1, 1.0, shifted(wide, 14) + .35 * shifted(fine, 3)) * .6)            # vôi xám trơ
     mud = mix(mud, lin('8f8468'), step(.2, 1.4, shifted(patch, 16) + .4 * fine) * .6)
     color = mix(mud, stone_color, stone * .92)
-    rosy = 1.05 * shifted(wide, 8) + .30 * shifted(patch, 8) + .15 * shifted(fine, 9)
-    crust = step(.75, 1.5, rosy) * (1 - pits) * (1 - .55 * gap)                                              # tảo vỏ hồng tím phủ cả viên lẫn nền
-    tint = mix(np.broadcast_to(lin('90706c'), (N, N, 3)), lin('776468'), step(-.8, .8, shifted(patch, 24)))
-    color = mix(color, tint * (.65 + .9 * (color.mean(-1) / color.mean())[..., None] * .5), crust * (.55 + .25 * step(-1, 1, shifted(fine, 16))))
+    near_gap = ndi.gaussian_filter(gap, 26, mode='wrap')
+    near_gap = near_gap / near_gap.max()
+    moss = step(-.15, .75, .75 * shifted(patch, 41) + .45 * shifted(fine, 42) + 1.5 * near_gap - .35 * relief(height, 22))   # rêu bò từ khe lên, phủ nửa mặt phiến
+    weed = mix(np.broadcast_to(lin('6f6a3e'), (N, N, 3)), lin('46431f'), step(-.8, .9, shifted(fine, 43)))
+    color = mix(color, weed, moss * .72)
+    height = height + .0016 * moss
+    crumbs = np.maximum(holes(wx, wy, 2600, 81, .55, .55), holes(wx, wy, 9000, 83, .55, .5)) * step(-.7, .5, shifted(patch, 45))   # vụn đá vãi trên mặt phiến
+    color = mix(color, bases[np.random.default_rng(46).integers(0, len(bases), 9000)][worley(wx, wy, 9000, 83)[1][..., 0]] * 1.15, crumbs * .75)
+    height = height + .0042 * crumbs
+    rosy = .55 * shifted(wide, 8) + .60 * shifted(patch, 8) + .30 * shifted(fine, 9) + 1.3 * near_gap
+    crust = step(.35, 1.05, rosy) * (1 - pits) * (1 - .55 * gap)                                              # tảo vỏ hồng tím phủ cả viên lẫn nền
+    tint = mix(np.broadcast_to(lin('9a6c6b'), (N, N, 3)), lin('776468'), step(-.8, .8, shifted(patch, 24)))
+    color = mix(color, tint * (.65 + .9 * (color.mean(-1) / color.mean())[..., None] * .5), crust * (.66 + .25 * step(-1, 1, shifted(fine, 16))))
     sponge = step(2.0, 2.4, shifted(patch, 10) + .35 * shifted(fine, 10))
     color = mix(color, lin('94694a'), sponge * .5)
     lime = step(.55, 1.5, shifted(patch, 30) + .5 * shifted(fine, 31)) * (1 - pits) * (1 - gap)          # chỗ trơ vôi trắng, tảo bị gặm
