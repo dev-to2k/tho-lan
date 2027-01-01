@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { afterEach, test } from 'node:test'
+import { afterEach, beforeEach, test } from 'node:test'
 import { setCareer } from '../src/game/career/career.ts'
 import { CONTRACTS, initialCareer } from '../src/game/career/rules.ts'
 import type { CareerSpecies, CareerZone } from '../src/game/career/types.ts'
 import day from '../src/game/data/day.json' with { type: 'json' }
-import { spawnCount } from '../src/game/spawnCount.ts'
+import { startMorning } from '../src/game/day.ts'
+import { guaranteedKg, spawnCount } from '../src/game/spawnCount.ts'
 
+beforeEach(() => setCareer({ active: true }))
 afterEach(() => setCareer(initialCareer()))
 
 test('số con mỗi lượt theo species.json', () => {
@@ -32,5 +34,32 @@ test('đơn đòi nhiều hơn số con thì thêm cho đủ và dư một, ch�
   setCareer({ active: true, order: { zone: 'zone_reef', main: { species: 'green_lobster', count: 4, cash: 0 }, bonus: null } })
   assert.equal(spawnCount('zone_reef', 'green_lobster'), 5)
   assert.equal(spawnCount('zone_reef', 'blue_crab'), 5)
+  assert.equal(spawnCount('zone_wall', 'green_lobster'), 6)
+})
+
+test('demo giữ số con của poc.json ở Bãi Rạn', () => {
+  setCareer({ active: false })
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 5)
+  assert.equal(spawnCount('zone_reef', 'top_shell'), 10)
+  assert.equal(spawnCount('zone_reef', 'blue_crab'), 5)
+  assert.equal(spawnCount('zone_fjord', 'king_crab'), 5)
+})
+
+test('hợp đồng chặng 7 đang mở thì có sẵn một cua từ 5 kg', () => {
+  assert.equal(guaranteedKg('zone_fjord', 'king_crab'), 0)
+  setCareer({ chapter: 'ch6' })
+  assert.equal(guaranteedKg('zone_fjord', 'king_crab'), 5)
+  assert.equal(guaranteedKg('zone_wall', 'ornate_lobster'), 0)
+  setCareer({ contractsDone: ['ch7'] })
+  assert.equal(guaranteedKg('zone_fjord', 'king_crab'), 0)
+})
+
+test('việc bắt con tôm đầu tiên có 5 tôm xanh ở rạn, việc khác thì 3', () => {
+  startMorning()
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 3)
+  setCareer({ gear: [...initialCareer().gear, 'mask_old', 'bag_net', 'tool_lure'] })
+  startMorning()
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 5)
+  assert.equal(spawnCount('zone_reef', 'top_shell'), 10)
   assert.equal(spawnCount('zone_wall', 'green_lobster'), 6)
 })
