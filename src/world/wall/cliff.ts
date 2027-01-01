@@ -417,7 +417,7 @@ function strays(site: Site, random: Random): Stone[] {
 }
 
 /** Ba tảng chồng nhìn thấy từ xa. Lệch khỏi mốc để chừa chỗ ba hang tôm quanh đó */
-const STACK_SHIFT = { x: -1, z: -1.2 }
+const STACK_SHIFT = { x: 0.8, z: 4 } // đứng sau lưng hai hang tôm, không chắn cửa
 const STACKED: { kind: StoneKind; at: [number, number, number]; turn: [number, number, number]; scale: [number, number, number] }[] = [
   { kind: BLOCKS[0], at: [-0.75, 0, 0.15], turn: [0, 0.5, 0.06], scale: [1.35, 1.35, 1.35] },
   { kind: BLOCKS[1], at: [0.85, 0, -0.15], turn: [0, 0.3, -0.08], scale: [1.45, 1.6, 1.35] },

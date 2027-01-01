@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { InputState } from '../game/types'
+import type { BodyPhysics } from '../rust/physics'
 
 const LOOK_SPEED = 0.0022
 const SURFACE_Y = 0.17 // mắt khi nổi
@@ -22,6 +23,8 @@ export class Player {
   velocity = new THREE.Vector3()
   yaw = Math.PI
   pitch = -0.25
+  /** Vật lý viết bằng Rust; null thì dùng cách tính đơn giản ở cuối move() */
+  body: BodyPhysics | null = null
   private wish = new THREE.Vector3()
   private forward = new THREE.Vector3()
   private right = new THREE.Vector3()
@@ -57,6 +60,10 @@ export class Player {
     this.wish.y += input.vertical
     if (this.wish.lengthSq() > 1) this.wish.normalize()
     this.wish.multiplyScalar(this.topSpeed(input, stats))
+    if (this.body) {
+      this.body.swim(this.position, this.velocity, this.wish, Math.max(this.topSpeed(input, stats), stats.swimSpeed), dt)
+      return
+    }
     // nước cản: tăng tốc vừa, trôi thêm một đoạn khi thả phím
     const response = this.wish.lengthSq() > 0.001 ? 2.6 : 1.5
     this.velocity.lerp(this.wish, 1 - Math.exp(-response * dt))
@@ -99,15 +106,8 @@ export class Player {
     this.position.y += (waterTop + SURFACE_Y - this.position.y) * Math.min(1, dt * 5)
   }
 
-  applyTo(camera: THREE.PerspectiveCamera, time: number, bobbing: number) {
+  applyTo(camera: THREE.PerspectiveCamera) {
     camera.position.copy(this.position)
-    camera.position.y += bobbing
-    const sway = 0.006
-    camera.rotation.set(
-      this.pitch + Math.sin(time * 0.9) * sway,
-      this.yaw + Math.sin(time * 0.63) * sway,
-      -this.velocity.dot(this.right) * 0.035 + Math.sin(time * 0.5) * sway,
-      'YXZ',
-    )
+    camera.rotation.set(this.pitch, this.yaw, -this.velocity.dot(this.right) * 0.035, 'YXZ')
   }
 }

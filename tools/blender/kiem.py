@@ -67,14 +67,15 @@ def lod_cua(ten):
 
 
 def keo_gian(s):
-    """Phần trăm tam giác có (diện tích UV / diện tích thật) lệch quá 3 lần so với mức giữa của node."""
+    """Phần trăm tam giác có (diện tích UV / diện tích thật) lệch quá 3 lần so với mức giữa của node; và phần diện tích của chúng."""
     s = s[s[:, 0] > 1e-14]
     if not len(s):
-        return 0
+        return 0, 0
     ti, thu = s[:, 1] / s[:, 0], np.argsort(s[:, 1] / s[:, 0])
     don = np.cumsum(s[thu, 0])
     giua = ti[thu][np.searchsorted(don, don[-1] / 2)]  # mức giữa tính theo diện tích
-    return 100 * ((ti > giua * 3) | (ti < giua / 3)).mean()
+    xau = (ti > giua * 3) | (ti < giua / 3)
+    return 100 * xau.mean(), 100 * s[xau, 0].sum() / s[:, 0].sum()
 
 
 def goc(ten):
@@ -120,7 +121,7 @@ def kiem(path, tam_giac=None, kb=None, anh=None, chi=None, ktx2=False, tung_mon=
         if anh and max(size) > anh:
             loi.append(f'{ten}: {size[0]}x{size[1]}, tối đa {anh}')
     for m in j.get('materials', []):
-        if m.get('alphaMode') == 'BLEND':
+        if m.get('alphaMode') == 'BLEND' and not m.get('name', '').endswith('kinh'):      # chỉ mặt kính được trong suốt
             loi.append(f'vật liệu {m.get("name")}: alphaMode BLEND')
 
     hong_so = []
@@ -195,9 +196,9 @@ def kiem(path, tam_giac=None, kb=None, anh=None, chi=None, ktx2=False, tung_mon=
             canh.append(f'{ten}: {det} tam giác mảnh như sợi chỉ')
         if lech:
             loi.append(f'{ten}: {lech} đỉnh có tổng trọng số khác 1')
-        keo = keo_gian(np.concatenate(gian)) if gian else 0
+        keo, dt_keo = keo_gian(np.concatenate(gian)) if gian else (0, 0)
         if keo > 10:
-            canh.append(f'{ten}: {keo:.0f}% tam giác bị kéo giãn UV quá 3 lần')
+            canh.append(f'{ten}: {keo:.0f}% tam giác bị kéo giãn UV quá 3 lần ({dt_keo:.0f}% diện tích)')
         bang.append((ten, lod_cua(ten), tong, dinh, keo))
     thieu = set(chi or ()) - {t for t, *_ in bang}
     if thieu:

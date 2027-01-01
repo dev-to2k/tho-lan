@@ -11,6 +11,8 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
 
 const SOURCE = 'public/assets'
+/** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính */
+const FULL_MESH = /[\\/]diver[\\/]/
 
 /** Mức nén cho một loại máy */
 interface Profile {
@@ -85,7 +87,7 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   const kind = source.includes('env') ? 'scene' : 'creature'
   // đá rạn đã có bản nhẹ dựng riêng, giảm thêm là viền gãy thành góc
   const hasOwnLevels = /env.(rocks|rock.ran_)/.test(source)
-  if (profile.simplifyError && !hasOwnLevels) {
+  if (profile.simplifyError && !hasOwnLevels && !FULL_MESH.test(source)) {
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind] }))
   }
   roundPositions(document, profile.grid[kind])

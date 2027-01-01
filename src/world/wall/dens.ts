@@ -59,17 +59,19 @@ const mean = (list: number[]) => list.reduce((sum, value) => sum + value, 0) / l
 const TURN_STEPS = 12
 const TURN_COST = 0.6
 const GENTLE = 0.35 // dốc thoải cỡ này thì hang nghiêng theo được
+const MOUTH_GENTLE = 0.2 // trước cửa dốc hơn mức này thì tôm bò ra là chui vào cát, tay thợ không với tới
+const BLOCKED_COST = 8
 const MOUTH_POINTS = [[-0.5, 0.7], [0, 0.7], [0.5, 0.7], [-0.4, 1.4], [0.4, 1.4]]
 const BODY_POINTS = [[-1.2, -0.3], [1.2, -0.3], [-1.2, -1.5], [0, -1.5], [1.2, -1.5]]
 
 /** Chỗ xấu: dốc lấp trước cửa, đất hụt dưới thân, hoặc hai bên cửa cao thấp lệch nhau */
 function yawCost(site: Site, spot: Placement, turn: number) {
-  const rises = (points: number[][]) => points.map(([u, v]) => riseAt(site, spot, spot.yaw + turn, u, v) - GENTLE * v)
-  const blocked = mean(rises(MOUTH_POINTS).map((rise) => Math.max(0, rise - 0.1)))
+  const rises = (points: number[][], gentle = GENTLE) => points.map(([u, v]) => riseAt(site, spot, spot.yaw + turn, u, v) - gentle * v)
+  const blocked = mean(rises(MOUTH_POINTS, MOUTH_GENTLE).map((rise) => Math.max(0, rise - 0.1)))
   const hanging = mean(rises(BODY_POINTS).map((rise) => Math.max(0, -rise - 0.2)))
   const [left, right] = rises([[-1, 0], [1, 0]])
   const lopsided = Math.max(0, Math.abs(left - right) - 0.6)
-  return blocked * 3 + hanging + lopsided + Math.abs(turn) * TURN_COST
+  return blocked * BLOCKED_COST + hanging + lopsided + Math.abs(turn) * TURN_COST
 }
 
 /** Hướng cửa hang thật. Giữ hướng thiết kế; chỗ nào hướng đó úp mặt vào vách thì xoay ít nhất có thể cho cửa thoáng */

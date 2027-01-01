@@ -111,7 +111,7 @@ uniform vec3 uSunGain;
 // Chiếu caustics dọc theo tia nắng đã khúc xạ
 vec3 causticAt(vec3 p, float bias) {
   float depth = max(-p.y, 0.0);
-  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 5.0;
+  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 3.9;
   float f = mod(uTime * 8.0, 32.0);
   float a = floor(f);
   float lod = bias + depth * 0.045;
@@ -120,6 +120,11 @@ vec3 causticAt(vec3 p, float bias) {
   vec3 c = mix(c0, c1, f - a);
   c = c * c * 6.0;
   return mix(c, c * c, 0.35);
+}
+
+// Giữ nguyên chỗ sáng vừa, ép chỗ chói: 1 vẫn là 1, cao nhất khoảng 3
+vec3 softCaustic(vec3 c) {
+  return 3.0 * c / (2.0 + c);
 }
 
 // Nắng còn lại ở độ sâu depth
@@ -167,9 +172,14 @@ float torchSpot(vec3 dir, vec3 axis) {
   float r = acos(clamp(dot(dir, axis), -1.0, 1.0)) * 2.0;
   vec2 p = (dir - axis).xy;
   float smudge = sin(p.x * 17.0 + 1.3) * sin(p.y * 14.0 + 0.4) + 0.6 * sin(p.x * 31.0 - p.y * 23.0);
-  float ring = exp(-pow((r - 0.78) * 8.0, 2.0)) * 0.1;
+  // pow với cơ số âm ra số hỏng trên vài card điện thoại, nên nhân tay
+  float fromRing = (r - 0.78) * 8.0;
+  float ring = exp(-fromRing * fromRing) * 0.1;
   return min((exp(-r * r * 2.8) * 0.7 + exp(-r * r * 1.3) * 0.3 + ring) * (1.0 + 0.09 * smudge), 1.0);
 }
+
+// Mắt co lại khi vật sát đèn: dưới 2 m giảm sáng để không cháy trắng
+float torchNear(float d) { return (d * d + 0.25) / (d * d + 2.0); }
 
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
@@ -177,7 +187,9 @@ vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float veil = d * d / (d + 4.0);
   float pop = uCamY < 0.0 ? 0.28 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
   color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
-  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), veil);
+  // sương nước lên sớm hơn phần màu bị nuốt một chút, để khe đá ở xa không đen kịt
+  float haze = d * d / (d + 2.6);
+  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), haze);
 }
 `
 
@@ -188,7 +200,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchNear(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
   ],
 ]
 
@@ -199,12 +211,20 @@ function lightsChunk() {
   }, THREE.ShaderChunk.lights_fragment_begin)
 }
 
+// Nắng đập xuống đáy cát rồi hắt ngược lên: mặt nằm trong bóng vẫn sáng ấm. Đáy rộng nên đứng cao hay thấp đều nhận gần như nhau
+const SAND_BOUNCE = /* glsl */ `
+        #if NUM_DIR_LIGHTS > 0
+          irradiance += directionalLights[0].color * uwDown * vec3(0.4, 0.35, 0.27) * uwWet * uCausticGain * (0.5 - 0.5 * uwN.y);
+        #endif`
+
 export type ShaderPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => void
 
 export interface WaterOptions {
   /** đặt tên khác nhau cho mỗi biến thể shader */
   key?: string
   patch?: ShaderPatch
+  /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
+  isBody?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
 }
@@ -212,6 +232,7 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
+  const caustic = options.isBody ? 'softCaustic(causticAt(vWPos * 2.4, 0.0))' : 'causticAt(vWPos, 0.0)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
@@ -241,7 +262,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         float uwDepth = max(-vWPos.y, 0.0);
         vec3 uwDown = sunAtDepth(uwDepth);
         float uwWet = step(vWPos.y, 0.0);
-        vec3 uwCaustic = mix(vec3(1.0), causticAt(vWPos, 0.0), uwWet * uCausticGain * exp(-uwDepth * 0.05));
+        vec3 uwCaustic = mix(vec3(1.0), ${caustic}, uwWet * uCausticGain * exp(-uwDepth * 0.05));
         vec3 uwSun = uwDown * uwCaustic;
         ${lightsChunk()}
         ${translucency > 0 ? `reflectedLight.directDiffuse += diffuseColor.rgb * uwDown * ${translucency.toFixed(2)} * max(0.0, 0.55 + 0.45 * dot(normalize(vViewPosition), -normalize((viewMatrix * vec4(uSunW, 0.0)).xyz)));` : ''}`,
@@ -255,6 +276,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         // nước nông tán ánh trời thành sáng đều và hơi ấm, không để màu trời xanh nhuộm đá cát
         vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;
+        ${options.isBody ? SAND_BOUNCE : ''}
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
         #endif
@@ -266,6 +288,6 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
       )
     options.patch?.(shader)
   }
-  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}`
+  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}-${options.isBody ?? false}`
   return material
 }
