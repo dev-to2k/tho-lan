@@ -111,6 +111,9 @@ test('thương hiệu: từ đáy chung tới trần riêng của từng vùng',
 test('lặn liền một vùng thì khách ngán, đổi vùng là về đủ, số lượt liền được lưu', () => {
   const mults = [1, 2, 3, 4, 9].map((sameZoneDives) => brandMult(career({ sameZoneDives })) / economy.brand.min)
   assert.deepEqual(mults.map((mult) => Number(mult.toFixed(4))), [1, 1, 0.85, 0.7, 0.7])
+  dive([])
+  assert.ok(sail('zone_reef'))
+  assert.equal(getCareer().sameZoneDives, 1, 'mới có một vùng thì chưa phạt')
   setCareer({ gear: allGear })
   for (const expected of [2, 3]) {
     dive([])

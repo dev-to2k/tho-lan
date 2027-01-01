@@ -7,7 +7,7 @@ import { careerStore, save, session } from '../save.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, GEAR, initialCareer, meetsContract,
-  missingRequirement, openContract, quoteBag, reachedChapter, rollMarket, tripCost, ZONE_REQUIRES,
+  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, rollMarket, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
 export const getCareer = careerStore.getState
@@ -135,6 +135,13 @@ export function zoneOffer(zone: CareerZone): Offer {
   return missing > 0 ? { kind: 'poor', price, missing } : { kind: 'ready', price }
 }
 
+/** Số lượt liền nhau của chuyến sắp đi. Mới vào được một vùng thì chưa tính, vì chưa có chỗ nào để đổi. */
+function nextSameZoneDives(zone: CareerZone) {
+  const career = getCareer()
+  const openZones = PLAYABLE_ZONES.filter((id) => canEnterZone(id, career))
+  return zone === career.diveZone && openZones.length > 1 ? career.sameZoneDives + 1 : 1
+}
+
 /** Cộng tiền làm ăn, đổi giá chợ, sang ngày rồi ra khơi tới vùng đã chọn. false khi không đi được. */
 export function sail(zone: CareerZone) {
   if (getState().phase !== 'market' || zoneOffer(zone).kind !== 'ready') return false
@@ -143,11 +150,10 @@ export function sail(zone: CareerZone) {
   sellCareerBag()
 
   const { money, day, totalEarned } = getState()
-  const { diveZone, sameZoneDives } = getCareer()
   session.hasDived = false
   setCareer({
     market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, diveZone: zone, lastPayout: payout,
-    sameZoneDives: zone === diveZone ? sameZoneDives + 1 : 1,
+    sameZoneDives: nextSameZoneDives(zone),
   })
   setState({
     // types.ts chung chưa có zone_wall
