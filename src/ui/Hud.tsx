@@ -99,7 +99,7 @@ function BagMeter() {
       )}
       <div className="bag-text">
         <span className="bag-weight">
-          <b>{formatKg(weight)}</b> / {formatKg(capacity)} kg
+          <b>{formatNumber(weight, 2)}</b> / {formatKg(capacity)} kg
         </span>
         <b className="bag-value">{formatMoney(saleAmount())}</b>
         <TripScore />
