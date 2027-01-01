@@ -232,8 +232,12 @@ export class Game {
     this.resumeDive()
   }
 
+  /** Lượt lặn dở đã đưa người chơi về chỗ cũ */
+  private resumed = session.resume
+
   /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
   private resumeDive() {
+    this.resumed = session.resume
     if (!session.resume) return
     const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
     this.player.position.set(x, y, z)
@@ -245,8 +249,9 @@ export class Game {
     this.hasDived = true
   }
 
+  /** null khi cảnh chưa dựng xong hoặc chưa về chỗ cũ: lúc đó bản lưu giữ nguyên chỗ đã ghi */
   private readPose = (): DiverPose | null => {
-    if (this.world.zone !== getState().zone) return null
+    if (this.world.zone !== getState().zone || this.resumed !== session.resume) return null
     const { position, yaw, pitch } = this.player
     return [position.x, position.y, position.z, yaw, pitch]
   }
