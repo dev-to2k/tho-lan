@@ -131,7 +131,9 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
     vec2 texels = vMapUv * vec2(textureSize(map, 0));
     vec2 across = dFdx(texels);
     vec2 down = dFdy(texels);
-    diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+    // đọc mép lá ở ảnh nét hơn một bậc: tán ở xa còn lá, không dồn thành cục viền cứng
+    diffuseColor.a = opacity * texture2D(map, vMapUv, -1.0).a;
+    diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))) - 1.0);
   #endif`
 /** Mép lá mềm đều hai bên ngưỡng cắt. Mặc định của three.js chỉ mềm vào phía trong nên lá mảnh bị ăn mòn thành chấm. */
 const SOFT_EDGE = /* glsl */ `
@@ -187,23 +189,50 @@ const forestDetail: WaterOptions = {
   key: 'nui-xa',
   patch: (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      /* glsl */ `#include <common>
+      vec2 treeAt(vec2 cell) {
+        return fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+      }
+      // một lớp tán cây tròn: x là độ cao trong tán, y là sắc riêng của từng cây, z là phía được nắng
+      vec3 canopy(vec2 at) {
+        vec2 cell = floor(at);
+        vec3 best = vec3(0.0);
+        for (int i = -1; i <= 1; i++) {
+          for (int j = -1; j <= 1; j++) {
+            vec2 tree = cell + vec2(float(i), float(j));
+            vec2 seed = treeAt(tree);
+            vec2 away = at - tree - seed;
+            float size = 0.4 + 0.75 * fract(seed.x * 7.3 + seed.y);
+            float rise = (1.0 - dot(away, away) / (size * size)) * (0.55 + 0.45 * size);
+            if (rise > best.x) best = vec3(rise, seed.x, (away.x - away.y) / size);
+          }
+        }
+        return best;
+      }`,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
-      #ifdef USE_EMISSIVEMAP
-        const vec2 PATCH_AT = vec2(0.698, 0.70);
-        const vec2 PATCH_SIZE = vec2(0.07, 0.2);
-        // hai lớp lệch cỡ nhân nhau, mắt không thấy chỗ ảnh lật gương
-        vec2 wide = abs(fract(vEmissiveMapUv / PATCH_SIZE * 1.27 + 0.31) * 2.0 - 1.0);
-        vec2 fine = abs(fract(vEmissiveMapUv / PATCH_SIZE * 2.13 + vec2(0.57, 0.12)) * 2.0 - 1.0);
-        vec3 trees = sqrt(texture2D(emissiveMap, PATCH_AT + wide * PATCH_SIZE).rgb * texture2D(emissiveMap, PATCH_AT + fine * PATCH_SIZE).rgb);
-        vec3 around = textureLod(emissiveMap, PATCH_AT + 0.5 * PATCH_SIZE, 6.0).rgb;
+      /* glsl */ `#ifdef USE_EMISSIVEMAP
+        vec2 dot4k = vEmissiveMapUv * vec2(4096.0, 512.0);
+        // xoay và bẻ cong lưới gieo cây, nếu không tán xếp hàng như vảy cá
+        vec2 sown = mat2(0.8, 0.6, -0.6, 0.8) * dot4k + 3.0 * sin(dot4k.yx * vec2(0.19, 0.13) + dot4k * 0.07);
+        vec3 crowns = canopy(sown / 5.2);
+        vec3 twigs = canopy(mat2(0.3, 0.954, -0.954, 0.3) * dot4k / 2.3 + 17.0);
+        float grove = 0.5 + 0.5 * sin(dot4k.x * 0.11 + 2.0 * sin(dot4k.y * 0.09)) * sin(dot4k.y * 0.15 + 2.0 * sin(dot4k.x * 0.06));
+        // tán cây nhô lên khỏi sườn nên đường đỉnh núi lô nhô, không phẳng như cắt giấy
+        float lift = (2.6 * crowns.x + 1.0 * twigs.x) / 512.0;
+        vec3 seen = texture2D(emissiveMap, vEmissiveMapUv + vec2(0.0, lift)).rgb;
         // trời xanh hơn lục, mây thì sáng: hai thứ đó không có cây
-        vec3 seen = totalEmissiveRadiance;
         float isLand = smoothstep(-0.02, 0.06, (seen.g - seen.b) / max(seen.g, 0.01)) * smoothstep(0.36, 0.24, seen.g);
         // vách đá không xanh: bớt vân cây, tối thêm cho khe đá tách khỏi rừng
         float isRock = smoothstep(0.04, -0.04, (seen.g - seen.r) / max(seen.g, 0.01)) * isLand;
-        totalEmissiveRadiance *= mix(1.0, clamp(trees.g / around.g, 0.45, 1.8), (0.8 - 0.5 * isRock) * isLand);
-        totalEmissiveRadiance *= 1.0 - 0.35 * isRock * smoothstep(0.22, 0.12, seen.g);
+        float shade = 0.82 + 0.28 * crowns.x + 0.14 * crowns.z * crowns.x + 0.34 * (twigs.x - 0.45) + 0.3 * (crowns.y - 0.5) + 0.22 * (grove - 0.5);
+        seen *= mix(1.0, clamp(shade, 0.4, 1.5), isLand * (0.85 - 0.6 * isRock));
+        seen *= 1.0 - 0.35 * isRock * smoothstep(0.22, 0.12, seen.g);
+        // hơi biển: chân núi nhạt dần vào màu trời sát mép nước
+        vec3 mist = textureLod(emissiveMap, vec2(vEmissiveMapUv.x, 0.93), 7.0).rgb;
+        totalEmissiveRadiance *= mix(seen, mist, 0.4 * smoothstep(0.74, 0.97, vEmissiveMapUv.y) * isLand);
       #endif`,
     )
   },
