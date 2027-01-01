@@ -145,7 +145,7 @@ export class PostPipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
-      uniform vec2 uRayTexel; uniform float uTime; uniform float uCamY; uniform float uWetLens; uniform float uDim;
+      uniform vec2 uRayTexel; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // AgX của Troy Sobotka, xấp xỉ đa thức của Benjamin Wrensch
       vec3 agx(vec3 v){
@@ -172,10 +172,8 @@ export class PostPipeline {
         r += texture2D(tRays, uv + vec2(-1.0, 1.0) * uRayTexel).rgb + texture2D(tRays, uv + vec2(1.0, 1.0) * uRayTexel).rgb;
         c += r / 4.0;
         c += texture2D(tBloom, uv).rgb * 0.055;
-        float shallow = exp(min(uCamY, 0.0) * 0.05);
-        if (uCamY < 0.0) c.r *= 1.0 + 0.22 * shallow;
         c *= uDim;
-        c = agx(c * 1.55);
+        c = agx(c * 1.55 * uExposure);
         vec2 q = vUv - 0.5;
         c *= 1.0 - dot(q, q) * 0.55;
         c += (hash(vUv + fract(uTime)) - 0.5) * 0.014;
@@ -187,7 +185,7 @@ export class PostPipeline {
         tBloom: { value: this.mips[0].texture },
         uRayTexel: { value: new THREE.Vector2() },
         uTime: waterUniforms.uTime,
-        uCamY: waterUniforms.uCamY,
+        uExposure: waterUniforms.uExposure,
         uWetLens: { value: 0 },
         uDim: { value: 1 },
       },
