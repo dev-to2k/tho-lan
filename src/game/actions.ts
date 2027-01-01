@@ -4,6 +4,7 @@ import { careerKit, careerPrice, careerSaleAmount, checkContract, checkOrder, di
 import type { SavedDive } from './save.ts'
 import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
+import { formatNumber, locale } from '../i18n/i18n.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
 
@@ -13,11 +14,10 @@ const freshDive = (day: number) => ({ oxygen: DIVE.airMaxSec, oxygenMax: DIVE.ai
 let phaseBeforePause: Phase = 'surface'
 
 export function formatMoney(amount: number) {
-  const digits = Math.round(amount).toFixed(0)
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ'
+  return Math.round(amount).toLocaleString(locale) + 'đ'
 }
 
-export const formatKg = (kg: number) => kg.toFixed(1).replace('.', ',')
+export const formatKg = (kg: number) => formatNumber(kg, 1)
 
 export function isPlaying() {
   const { phase } = getState()

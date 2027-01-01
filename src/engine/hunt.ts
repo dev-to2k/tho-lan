@@ -10,25 +10,26 @@ import { distanceTo, grabPrey, pokePrey, scare, updatePrey } from '../world/prey
 import type { World } from '../world/world'
 import type { Hands } from './hands'
 import type { Player } from './player'
+import { t } from '../i18n/i18n.ts'
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches
 const LABELS = {
-  sneak: TOUCH ? 'Đẩy cần nhẹ tay để áp sát' : 'Giữ chuột phải để áp sát',
-  poke: TOUCH ? 'Chạm Chọc que để dụ tôm ra' : 'Q: chọc que dụ tôm ra',
-  pokeAgain: TOUCH ? 'Chọc thêm một lần' : 'Q: chọc thêm một lần',
-  above: 'Ngoi cao hơn, bắt từ trên lưng',
-  grabLobster: TOUCH ? 'Giữ Bắt: chộp từ trên lưng' : 'Giữ E: chộp từ trên lưng',
-  grabBare: TOUCH ? 'Giữ Bắt: chưa có que, dễ gãy râu tôm' : 'Giữ E: chưa có que, dễ gãy râu tôm',
-  shellNear: 'Ổ ốc hương ngay đây, lại gần',
-  pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
-  behind: 'Vòng ra sau lưng cua',
-  followCrab: TOUCH ? 'Đúng hướng rồi, đẩy cần nhẹ tay lại gần' : 'Đúng hướng rồi, giữ chuột phải lại gần',
-  behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
-  grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
-  grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
-  closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
-  dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
-  board: TOUCH ? 'Giữ Bắt để lên thuyền' : 'Giữ E để lên thuyền',
+  sneak: TOUCH ? t('Đẩy cần nhẹ tay để áp sát') : t('Giữ chuột phải để áp sát'),
+  poke: TOUCH ? t('Chạm Chọc que để dụ tôm ra') : t('Q: chọc que dụ tôm ra'),
+  pokeAgain: TOUCH ? t('Chọc thêm một lần') : t('Q: chọc thêm một lần'),
+  above: t('Ngoi cao hơn, bắt từ trên lưng'),
+  grabLobster: TOUCH ? t('Giữ Bắt: chộp từ trên lưng') : t('Giữ E: chộp từ trên lưng'),
+  grabBare: TOUCH ? t('Giữ Bắt: chưa có que, dễ gãy râu tôm') : t('Giữ E: chưa có que, dễ gãy râu tôm'),
+  shellNear: t('Ổ ốc hương ngay đây, lại gần'),
+  pickup: TOUCH ? t('Giữ Bắt để nhặt') : t('Giữ E để nhặt'),
+  behind: t('Vòng ra sau lưng cua'),
+  followCrab: TOUCH ? t('Đúng hướng rồi, đẩy cần nhẹ tay lại gần') : t('Đúng hướng rồi, giữ chuột phải lại gần'),
+  behindSmall: t('Vòng ra sau lưng ghẹ kẻo bị kẹp'),
+  grabSmall: TOUCH ? t('Giữ Bắt: nắm mai ghẹ từ phía sau') : t('Giữ E: nắm mai ghẹ từ phía sau'),
+  grabCrab: TOUCH ? t('Giữ Bắt: ôm mai cua') : t('Giữ E: ôm mai cua'),
+  closer: TOUCH ? t('Chạm nút góc nhìn để nhìn gần và bắt') : t('V: nhìn gần để bắt'),
+  dive: TOUCH ? t('Giữ nút mũi tên xuống để lặn') : t('Giữ C: lặn xuống'),
+  board: TOUCH ? t('Giữ Bắt để lên thuyền') : t('Giữ E để lên thuyền'),
 }
 
 /** Giữ trên tay cho người chơi ngắm trước khi vào túi, giây */
@@ -103,7 +104,7 @@ export class Hunt {
       if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
       if (!fled) continue
       const isDazzled = lampOnPrey && player.speed <= PLAYER.sneakSpeed * 1.3
-      const reason = isDazzled ? 'Đèn rọi vào mặt, nó giật mình chạy mất' : 'Bơi nhanh quá, nó giật mình chạy mất'
+      const reason = isDazzled ? t('Đèn rọi vào mặt, nó giật mình chạy mất') : t('Bơi nhanh quá, nó giật mình chạy mất')
       emit({ type: 'escaped', species: creature.species, reason })
     }
   }
@@ -150,12 +151,12 @@ export class Hunt {
     if (result === 'too_low' || result === 'pinched') {
       scare(prey)
       const pinched = result === 'pinched'
-      emit({ type: 'escaped', species, reason: pinched ? 'Bắt từ phía trước nên bị kẹp' : 'Bắt thấp quá, phải chộp từ trên lưng' })
+      emit({ type: 'escaped', species, reason: pinched ? t('Bắt từ phía trước nên bị kẹp') : t('Bắt thấp quá, phải chộp từ trên lưng') })
       if (pinched) emit({ type: 'hurt' })
       return pinched ? breathingKit().pinchAirLossSec : 0
     }
     if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
-      showToast('Túi đầy rồi, lên thuyền bán đã')
+      showToast(t('Túi đầy rồi, lên thuyền bán đã'))
       return 0
     }
     // Con trước còn trên tay thì cho vào túi luôn, không để nó treo lơ lửng dưới nước
