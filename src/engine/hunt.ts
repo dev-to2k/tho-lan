@@ -132,6 +132,8 @@ export class Hunt {
       return inReach ? LABELS.grabCrab : LABELS.followCrab
     }
     if (species === 'blue_crab') {
+      // ghẹ còn xa thì đừng nhắc, kẻo lấn lời chỉ chỗ tôm với ốc
+      if (distance >= 2.5) return null
       if (this.world.preyRules.grab(prey, player.position) === 'pinched') return LABELS.behindSmall
       return inReach ? LABELS.grabSmall : LABELS.sneak
     }

@@ -1,4 +1,4 @@
-"""props.glb: mo neo + xich, ong thep, ong gay, den day lan, day thung (vinh fjord).
+"""props.glb: mo neo + xich, ong thep, ong gay, den day lan, day thung, phao (vinh fjord).
 Tu dung 100% bang cong thuc; chi tiet hat lay tu texture CC0 san co trong public/assets/textures.
   python props.py            dung + nuong + xuat glb + kiem tra
   python props.py preview    chi render anh xem thu tu glb da xuat
@@ -344,6 +344,13 @@ def glass(g,L):
     nt=mt.node_tree; b=nt.nodes['Principled BSDF']; t=nt.nodes.new('ShaderNodeTexImage'); t.image=D.images.load(f1); mx=nt.nodes.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1; mx.inputs[7].default_value=(*[((x/255+.055)/1.055)**2.4 for x in(255,196,90)],1); nt.links.new(t.outputs[0],mx.inputs[6]); nt.links.new(mx.outputs[2],b.inputs['Emission Color'])
     for k,x in(('Emission Strength',1.),('Base Color',(.42,.30,.12,1)),('Roughness',.28),('Metallic',0.)): b.inputs[k].default_value=x
     mt.use_backface_culling=True; sel(gl,L); bpy.ops.object.join(); return L
+def buoy():
+    """phao nhua luoi keo: giu day den dung thang, goc toa do o dinh day, hai tai xo day tren duoi"""
+    ax=lambda s:A([0,0,s]); q=.112; t=np.linspace(-1.42,1.42,15); body=[(q+q*math.sin(x)*.94,q*math.cos(x),q*math.cos(x)) for x in t]
+    seam=[(q-.007,q+.0005,q+.0005),(q-.004,q+.004,q+.004),(q+.004,q+.004,q+.004),(q+.007,q+.0005,q+.0005)]
+    o=[Part('paint',ax,body,circ(20),d=(.05,1)),Part('paint',ax,seam,circ(20),d=(1,1))]
+    for z in(.004,2*q-.004): o.append(Part('paint',lambda s,z=z:A([.022*math.cos(s/.022),0,z+.022*math.sin(s/.022)]),[(0,.008,.011),(2*pi*.022,.008,.011)],circ(6),ref=(0,1,0),closed=True,d=(.0138,1)))
+    return group('buoy',o,256,ground=False,lod=False,q=(82,84,76),dist=.08)[0]
 def rope():
     """3 tao, 10 vong xoan/m; texture va hinh lap theo Y"""
     W,H=128,1024; R=.015; r=np.random.default_rng(5); jj,ii=np.mgrid[0:H,0:W]; u=(ii+.5)/W; y=1-(jj+.5)/H; P=np.stack([np.cos(2*pi*u)*R,np.sin(2*pi*u)*R,y],-1); k=ss(.75,1,y); per=lambda f,o,s:fbm(P,f,o,s)*(1-k)+fbm(P-A([0,0,1]),f,o,s)*k
@@ -367,7 +374,7 @@ def check():
     for m in J['materials']: print('  vat lieu',m['name'],{k:m[k] for k in m if k in('doubleSided','alphaMode','emissiveFactor','emissiveTexture')})
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    obs=group('anchor',anchor(),1024,keep1=lambda p:not(p.tile or p.tag=='stud'))+group('pipe',pipe(),1024,keep1=lambda p:not(p.tile or p.tag in('band','weld')))+group('pipe_broken',broken(),1024,lod=False)+[lamp(),rope()]
+    obs=group('anchor',anchor(),1024,keep1=lambda p:not(p.tile or p.tag=='stud'))+group('pipe',pipe(),1024,keep1=lambda p:not(p.tile or p.tag in('band','weld')))+group('pipe_broken',broken(),1024,lod=False)+[lamp(),rope(),buoy()]
     sel(*obs); bpy.ops.export_scene.gltf(filepath=OUT,use_selection=True,export_format='GLB',export_image_format='AUTO',export_apply=False,export_yup=True,export_animations=False,export_vertex_color='NONE',export_tangents=False); check()
 
 # ---------------------------------------------------------------- xem thu: den lan gan may anh, nen xanh toi
@@ -392,7 +399,7 @@ def shot(name,show,loc,tgt,lens=30,pw=260,lo=(.55,.1,.35),ground=True,place={}):
 NEAR=(.3,.05,.2); ROW=[(0,0,0),(0,-6,0),(0,6,0)]
 SH={'anchor':(['anchor'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'anchor_back':(['anchor'],(-2.1,.0,1.0),(0,.75,.5),25,420),'anchor_close':(['anchor'],(1.15,.25,1.1),(.0,1.0,.75),28,120,NEAR),'chain':(['anchor'],(1.75,-3.0,.75),(.55,-2.75,.02),28,110,NEAR),
  'pipe':(['pipe'],(2.2,1.5,1.15),(0,-.7,.25),24,650,(.55,.1,.35),True,{'pipe':ROW}),'flange':(['pipe'],(1.1,-3.9,.75),(.1,-2.9,.28),30,160,NEAR),'broken':(['pipe_broken'],(1.25,-3.3,.85),(.05,-1.35,.28),28,420,(.45,.05,.25)),'broken_in':(['pipe_broken'],(.35,-3.1,.5),(0,-1.4,.25),30,170,NEAR),
- 'lamp':(['lamp'],(.55,-.62,-.05),(0,0,-.17),50,14,(.25,0,.15),False,{'rope':[(-.02,.02,-.6),(-.02,.02,.4)]}),'rope':(['rope'],(.16,-.20,.56),(0,0,.5),40,2.2,(.15,0,.1),False),'anchor_side':(['anchor'],(3.1,1.3,1.0),(0,.55,.55),24,650),'lod_anchor':(['anchor_lod1'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'lod_pipe':(['pipe_lod1'],(2.2,1.5,1.15),(0,-.7,.25),24,650)}
+ 'lamp':(['lamp'],(.55,-.62,-.05),(0,0,-.17),50,14,(.25,0,.15),False,{'rope':[(-.02,.02,-.6),(-.02,.02,.4)]}),'buoy':(['buoy'],(.5,-.5,.25),(0,0,.1),50,14,(.25,0,.15),False),'rope':(['rope'],(.16,-.20,.56),(0,0,.5),40,2.2,(.15,0,.1),False),'anchor_side':(['anchor'],(3.1,1.3,1.0),(0,.55,.55),24,650),'lod_anchor':(['anchor_lod1'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'lod_pipe':(['pipe_lod1'],(2.2,1.5,1.15),(0,-.7,.25),24,650)}
 if __name__=='__main__':
     a=sys.argv[1:]
     if a[:1]==['preview']: [shot(n,*SH[n]) for n in a[1:] or SH]

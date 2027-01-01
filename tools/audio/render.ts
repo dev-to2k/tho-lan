@@ -2,12 +2,14 @@ import { createMixer, loadSamples } from '../../src/audio/mixer.ts'
 import { ambienceCues } from './cues/ambience.ts'
 import { breathCues } from './cues/breath.ts'
 import { catchCues } from './cues/catch.ts'
+import { dayCues } from './cues/day.ts'
 import { musicCues } from './cues/music.ts'
 import { sceneCues } from './cues/scene.ts'
 import { shoreCues } from './cues/shore.ts'
+import { stepCues } from './cues/step.ts'
 
 const RATE = 44100
-const groups = { ambience: ambienceCues, breath: breathCues, catch: catchCues, music: musicCues, scene: sceneCues, shore: shoreCues }
+const groups = { ambience: ambienceCues, breath: breathCues, catch: catchCues, music: musicCues, scene: sceneCues, shore: shoreCues, step: stepCues, day: dayCues }
 
 /** Dựng một tiếng qua đúng bộ trộn của game, trả về mẫu float32 xen kẽ hai kênh dạng base64. */
 async function render(cue: (typeof ambienceCues)[number]) {

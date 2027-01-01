@@ -314,7 +314,7 @@ CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
-HEM, SHORTS_TOP, SHORTS_HEM = -.045, -.012, -.345
+HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
@@ -381,7 +381,7 @@ def make_shorts(body_tree, colliders):
     m = region((CEN[:, 1] < SHORTS_TOP) & (CEN[:, 1] > SHORTS_HEM) & (ON_ARM < .3))
     snap(m, [(np.array([0, y, 0]), np.array([0, 1., 0])) for y in (SHORTS_TOP, SHORTS_HEM)])
     border, edge_y = m.border(), m.P[:, 1].copy()
-    down = ss(-.02, SHORTS_HEM, m.P[:, 1])
+    down = ss(SHORTS_TOP - .04, SHORTS_HEM, m.P[:, 1])
     n = unit(m.smooth(m.normals(), 4) * [1, .15, 1])
     P = m.smooth(m.P + n * (.003 + .024 * down)[:, None], 12, border, .6)
     m.P = keep_out(P, body_tree, .003 + .010 * down)
@@ -392,17 +392,26 @@ def make_shorts(body_tree, colliders):
     b = hi.border()
     hi.A['hem'] = hi.distance(b & (hi.P[:, 1] < -.2))
     hi.A['side'] = hi.P[:, 2] - np.interp(hi.P[:, 1], [-.43, 0], [.035, .03])
+    gap = ss(.075, .02, np.abs(hi.P[:, 0])) * ss(.03, -.01, hi.P[:, 2]) * ss(SHORTS_TOP - .30, SHORTS_TOP - .20, hi.P[:, 1]) * ss(SHORTS_TOP, SHORTS_TOP - .03, hi.P[:, 1])
+    bins = np.round(hi.P[:, 1] / .012).astype(int)
+    cheek = (np.abs(hi.P[:, 0]) > .05) & (np.abs(hi.P[:, 0]) < .10) & (hi.P[:, 2] < 0)
+    for b in np.unique(bins[gap > .01]):                     # vải căng qua mông, không lún vào khe
+        row = bins == b
+        if (row & cheek).any():
+            back = hi.P[row & cheek, 2].min() + .006
+            hi.P[row, 2] = np.minimum(hi.P[row, 2], hi.P[row, 2] * (1 - gap[row]) + back * gap[row])
+    hi.P = hi.smooth(hi.P, 40, gap < .01, .6)
     start = hi.P.copy()
     rest = hi.P * [1, 1.10, 1]
     for s, sg in (('l', 1), ('r', -1)):
         ctr = J['shin_' + s] * np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1) + J['thigh_' + s] * (1 - np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1))
-        k = .03 + .17 * ss(-.03, -.2, hi.P[:, [1]])
+        k = (.03 + .17 * ss(-.03, -.2, hi.P[:, [1]])) * (1 - gap[:, None])
         rest = np.where(hi.P[:, [0]] * sg > 0, rest + (hi.P - ctr) * [1, 0, 1] * k, rest)
-    hi.P = cloth(hi, rest, ss(-.035, -.014, hi.P[:, 1]), colliders, steps=28)
+    hi.P = cloth(hi, rest, ss(SHORTS_TOP - .02, SHORTS_TOP, hi.P[:, 1]), colliders, steps=28)
     hi.P = keep_out(hi.smooth(hi.P, 2, None, .4), body_tree, .004)
     hi.P = smooth_border(hi, 6)
     n = hi.normals()
-    hi.P = lerp(hi.P, start - n * .0015, ss(-.04, -.016, start[:, [1]]))                          # cạp quần bó sát để nằm gọn dưới áo
+    hi.P = lerp(hi.P, start + n * .0025, ss(SHORTS_TOP - .05, SHORTS_TOP - .02, start[:, [1]]))      # cạp quần ôm sát eo
     return hi
 
 
@@ -697,7 +706,7 @@ def paint_shirt(p, n, at, ao, big, mid, fine):
 
 
 def paint_shorts(p, n, at, ao, big, mid, fine):
-    c = mix(lin('20242b'), lin('4a5058'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
+    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
     c = c * (.72 + .36 * ss(.3, .95, ao))[:, None] * (.9 + .2 * fine)[:, None]
     h = (fbm(p * [40, 26, 40], 4, 8) - .5) * 2.0 + (fine - .5) * .2
     out = ss(.3, .7, np.abs(n[:, 0])) * (np.abs(p[:, 0]) > .1)
@@ -763,23 +772,23 @@ def paint_eye(p):
 def paint_legs(p, n, skin, r, h):
     y = p[:, 1]
     bony = np.exp(-((y + .42) / .05) ** 2) * ss(0, .8, n[:, 2]) + np.exp(-((y + .86) / .03) ** 2)
-    skin = mix(skin, lin('7a4630'), np.clip(bony * .45, 0, 1))
+    skin = mix(skin, lin('bd7659'), np.clip(bony * .4, 0, 1))
     shin = ss(-.45, -.55, y) * ss(-.84, -.76, y)
-    skin = mix(skin, lin('2a1a12'), ss(.66, .74, noise(p * [700, 90, 700], 51)) * shin * .14)
-    skin = mix(skin, lin('5d3626'), ss(.70, .76, fbm(p * 55, 3, 77)) * ss(-.40, -.50, y) * .18)           # vết trầy cũ
+    skin = mix(skin, lin('4a3226'), ss(.70, .78, noise(p * [700, 90, 700], 51)) * shin * .14)
+    skin = mix(skin, lin('b0735a'), ss(.72, .78, fbm(p * 55, 3, 77)) * ss(-.40, -.50, y) * .18)           # vết trầy cũ
     sole = ss(-.5, -.85, n[:, 1]) * ss(-.88, -.90, y)
-    skin = mix(skin, lin('c99674'), sole * .7)
+    skin = mix(skin, lin('dfb79e'), sole * .7)
     return skin, r + .05, h
 
 
 def paint_head(p, skin, r, h, hair, fine):
     x, y, z = np.abs(p[:, 0]), p[:, 1] - J_EYE[1], p[:, 2] - J_EYE[2]
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2) * (z > -.03)
-    skin = mix(skin, lin('9a5a42'), np.clip(g(.045, -.032, .022, .016) + g(0, -.045, .014, .012), 0, 1) * .4)
+    skin = mix(skin, lin('cc7d64'), np.clip(g(.045, -.032, .022, .016) + g(0, -.045, .014, .012), 0, 1) * .4)
     lips = ss(.9, .55, np.hypot(x / .0235, (y + .0705) / .0085)) * (z > -.01)
-    skin = mix(skin, lin('7c4438'), lips * .75)
+    skin = mix(skin, lin('a8574c'), lips * .75)
     beard = (ss(1.2, .5, np.hypot(x / .032, (y + .066) / .020)) + ss(1.2, .5, np.hypot(x / .03, (y + .098) / .018))) * (1 - lips) * (z > -.03)
-    skin = mix(skin, lin('3a2a22'), np.clip(beard, 0, 1) * .28 * (.6 + .8 * fine))
+    skin = mix(skin, lin('3a2a22'), np.clip(beard, 0, 1) * .05 * (.6 + .8 * fine))
     brow = ss(1, .6, np.hypot((x - .031) / .021, (y - .019 - .12 * (x - .031) + 9 * (x - .031) ** 2) / .0052)) * (z > -.03)
     skin = mix(skin, lin('120d0b'), np.clip(brow * (.55 + .5 * noise(p * [900, 400, 400], 61)), 0, 1))
     skin = mix(skin, lin('140e0c'), g(.031, .0045, .017, .0026) * .6)
