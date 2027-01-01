@@ -9,7 +9,7 @@ const VIEWS = {
   foot: [14, -17, 23, -0.1, -0.1, true],
   crack: [-14, -12, 22, 0, 0.1, false],
   fan: [14, -15, 21.5, -0.5, 0, true],
-  boulder: [-3, -19.5, 29, Math.PI, -0.1, true],
+  boulder: [-3, -20, 32, Math.PI, 0, true],
   deep: [5, -16, 42, 0.1, 0.05, false],
 }
 
