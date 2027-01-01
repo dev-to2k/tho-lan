@@ -2,7 +2,7 @@
 // Xóa tam giác suy biến và thêm node boat_far (dưới 8.000 tam giác) dùng chung vật liệu với boat.
 import { NodeIO, type Primitive } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { prune, simplifyPrimitive, weldPrimitive } from '@gltf-transform/functions'
+import { prune, quantize, simplifyPrimitive, weldPrimitive } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
 
 const FILE = 'public/assets/env/ghe-tu.glb'
@@ -85,5 +85,6 @@ for (const primitive of far.listPrimitives()) {
 const farNode = document.createNode('boat_far').setMesh(far)
 farNode.setTranslation(boat.getTranslation()).setRotation(boat.getRotation()).setScale(boat.getScale())
 root.listScenes()[0].addChild(farNode)
-await document.transform(prune())
+// POSITION giữ float vì shader nước đọc theo mét
+await document.transform(prune(), quantize({ pattern: /^(NORMAL|TEXCOORD)/, quantizeNormal: 10, quantizeTexcoord: 14 }))
 await io.write(FILE, document)

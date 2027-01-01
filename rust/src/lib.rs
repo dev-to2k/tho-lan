@@ -7,8 +7,9 @@ mod bubbles;
 mod collision;
 #[allow(dead_code)]
 mod particles;
-#[allow(dead_code)]
+#[allow(dead_code)] // `travel` chờ cử động con vật chuyển sang Rust
 mod prey;
+mod prey_row;
 #[allow(dead_code)]
 mod swimmer;
 
@@ -31,6 +32,7 @@ use flow::{Flow, Zone};
 use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
 use models::{Model, Models, Part, Skin};
+use prey_row::PreyRow;
 use scene::{Path, Scene};
 use school::{School, Water};
 use school_forces::Rock;
@@ -49,6 +51,8 @@ pub struct Core {
     scene: Scene,
     skeletons: Skeletons,
     models: Models,
+    prey_row: PreyRow,
+    prey_kinds: Vec<prey::Params>,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -68,6 +72,8 @@ pub extern "C" fn create() -> Box<Core> {
         scene: Scene::default(),
         skeletons: Skeletons::default(),
         models: Models::default(),
+        prey_row: PreyRow::default(),
+        prey_kinds: Vec::new(),
     })
 }
 
@@ -84,6 +90,12 @@ pub extern "C" fn alloc(floats: usize) -> *mut f32 {
 /// `data` phải là con trỏ do `alloc(floats)` trả về và chưa dùng lần nào.
 unsafe fn take(data: *mut f32, floats: usize) -> Vec<f32> {
     unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, floats)) }.into_vec()
+}
+
+/// Mảng f64 đi nhờ vùng nhớ f32: mỗi số nằm trong hai ô liền nhau
+fn doubles(floats: &[f32]) -> Vec<f64> {
+    let number = |pair: &[f32; 2]| f64::from_bits(u64::from(pair[0].to_bits()) | u64::from(pair[1].to_bits()) << 32);
+    floats.as_chunks::<2>().0.iter().map(number).collect()
 }
 
 #[unsafe(no_mangle)]
@@ -152,9 +164,7 @@ pub unsafe extern "C" fn set_rocks(core: &mut Core, count: usize, data: *mut f32
 /// `data` lấy từ `alloc(count * 16)`, chứa count * 8 số f64
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn set_flow(core: &mut Core, depth: f64, current_x: f64, current_z: f64, eddies: usize, count: usize, data: *mut f32) {
-    let floats = unsafe { take(data, count * 16) };
-    let number = |pair: &[f32; 2]| f64::from_bits(u64::from(pair[0].to_bits()) | u64::from(pair[1].to_bits()) << 32);
-    let numbers: Vec<f64> = floats.as_chunks::<2>().0.iter().map(number).collect();
+    let numbers = doubles(&unsafe { take(data, count * 16) });
     let modes = numbers.as_chunks::<8>().0.to_vec();
     core.flow = Some(Flow::new(&Zone { depth, current: [current_x, current_z], eddies, modes }));
 }
@@ -283,6 +293,45 @@ pub extern "C" fn set_visible(core: &mut Core, part: u32, visible: u32) {
     core.models.set_visible(part, visible != 0);
 }
 
+/// Chỗ JavaScript đặt con vật trước khi gọi các hàm `prey_*`
+#[unsafe(no_mangle)]
+pub extern "C" fn prey_row(core: &mut Core) -> *mut PreyRow {
+    &mut core.prey_row
+}
+
+/// Bộ số của một loài, theo thứ tự ở `Params::from_numbers`. Trả về mã loài.
+/// # Safety
+/// `data` lấy từ `alloc(40)`, chứa 20 số f64
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_prey_kind(core: &mut Core, data: *mut f32) -> usize {
+    let numbers = doubles(&unsafe { take(data, prey::Params::NUMBERS * 2) });
+    core.prey_kinds.push(prey::Params::from_numbers(&std::array::from_fn(|i| numbers[i])));
+    core.prey_kinds.len() - 1
+}
+
+/// Trả về 1 đúng lúc con vật bỏ chạy
+#[unsafe(no_mangle)]
+pub extern "C" fn prey_update(core: &mut Core, kind: usize, dt: f64) -> u32 {
+    let hunter = core.prey_row.hunter();
+    u32::from(core.with_prey(kind, |prey| prey.update(&hunter, dt)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prey_poke(core: &mut Core, kind: usize) {
+    core.with_prey(kind, prey::Prey::poke);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prey_scare(core: &mut Core, kind: usize) {
+    core.with_prey(kind, prey::Prey::scare);
+}
+
+/// Mã kết quả theo thứ tự của `Grab`, không đổi trạng thái con vật
+#[unsafe(no_mangle)]
+pub extern "C" fn prey_grab(core: &mut Core, kind: usize) -> u32 {
+    core.prey_row.read(core.prey_kinds[kind]).grab(core.prey_row.hunter) as u32
+}
+
 /// Cả khung hình trong một lần gọi
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(core: &mut Core) -> *const Frame {
@@ -296,6 +345,13 @@ pub extern "C" fn frame(core: &mut Core) -> *const Frame {
 }
 
 impl Core {
+    fn with_prey<T>(&mut self, kind: usize, rule: impl FnOnce(&mut prey::Prey) -> T) -> T {
+        let mut prey = self.prey_row.read(self.prey_kinds[kind]);
+        let result = rule(&mut prey);
+        self.prey_row.write(&prey);
+        result
+    }
+
     fn take_batch(&mut self, levels: usize, count: usize) -> u32 {
         let id = self.next_batch;
         self.next_batch += 1;
