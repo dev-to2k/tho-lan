@@ -1,4 +1,5 @@
-{
+// Khóa là nguyên văn câu tiếng Việt trong game
+export default {
   "Bến Gành Rạn, năm giờ sáng. Bảy vác cá thuê, công tính từng giỏ.": "Gành Rạn harbor, five in the morning. Bảy carries fish for hire, paid by the basket.",
   "Giỏ này mười triệu. Công em vác nó: hai mươi ngàn.": "This basket is worth ten million. Your pay for carrying it: twenty thousand.",
   "Hai mươi ngàn. Đủ mua gạo bữa nay, rồi tối lại về số không.": "Twenty thousand. Enough for today's rice, and by tonight we're back to zero.",
@@ -421,4 +422,4 @@
   "Bỏ qua": "Skip",
   "Tiếp": "Next",
   "Xong": "Done"
-}
+} as Record<string, string>

@@ -21,7 +21,7 @@ function pickLang(): Lang {
 export const lang = pickLang()
 
 // Người chơi tiếng Việt không phải tải bản dịch
-const words: Record<string, string> = lang === 'en' ? (await import('./en.json', { with: { type: 'json' } })).default : {}
+const words: Record<string, string> = lang === 'en' ? (await import('./en.ts')).default : {}
 
 /** t('Còn {count} con', { count: 2 }) */
 export function t(text: string, values: Record<string, string | number> = {}): string {
