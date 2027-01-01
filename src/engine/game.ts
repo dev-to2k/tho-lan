@@ -343,8 +343,7 @@ export class Game {
   private frame = (now: number) => {
     const elapsed = now / 1000
     const dt = Math.min(elapsed - this.last, 0.05)
-    // vừa quay lại từ tab khác thì khung này dài bất thường, không tính là máy chậm
-    if (elapsed - this.last < 1) this.frameTimes.push(elapsed - this.last)
+    this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
     if (this.resolution.sample(elapsed - this.last)) {
       // máy chậm thì bớt cả chi tiết chứ không chỉ độ phân giải
