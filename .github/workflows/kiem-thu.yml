@@ -1,0 +1,46 @@
+name: Kiểm thử
+
+on:
+  pull_request:
+    branches: [poc, main]
+  push:
+    branches: [poc]
+
+permissions:
+  contents: read
+
+# PR có bản mới hơn thì bỏ lượt đang chạy của bản cũ
+concurrency:
+  group: kiem-thu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  choi-thu:
+    name: Build và máy tự chơi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Cài trình duyệt
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+      - name: Chạy bài kiểm
+        run: node --test --test-reporter=spec tests/*.test.ts tests/e2e/*.test.ts
+      - name: Giữ ảnh chụp
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: anh-choi-thu
+          path: tests/.shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
