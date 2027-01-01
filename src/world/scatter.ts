@@ -207,6 +207,14 @@ export function buildCells(
   return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail, solids: solidsOf(root, name, levels, items) }]
 }
 
+/** Dồn cây của other sang cell cùng loài, cùng lưới để vẽ chung một lượt. Gọi trước khung hình đầu tiên */
+export function adopt(cell: Cell, other: Cell) {
+  cell.items.push(...other.items.splice(0))
+  for (const mesh of [...cell.levels, ...cell.shadows].flat()) {
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cell.items.length * 16), 16).setUsage(THREE.DynamicDrawUsage)
+  }
+}
+
 /** Lấy sắc độ của màu, pha chút trắng cho bớt gắt rồi nâng sáng vì texture gốc tối */
 function paletteOf(colors: string[], white = 0.12, gain = 1.9) {
   return colors.map((hex) => {
