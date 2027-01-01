@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
+import { getState } from '../game/store'
 import { perchMatrix } from '../hero/growth'
 import { createDrifts, type Drift } from './drifts'
 import { loadCoral, loadSet } from './reefModels'
@@ -38,7 +39,7 @@ const WRECK_SOLIDS: [number, number, number, number][] = [
 
 /** Nằm ngay dưới thuyền, phải có từ đầu. Các file còn lại cách chỗ xuống nước khoảng 8 mét trở lên */
 const NEAR_FILES = ['trash', 'flipflop']
-/** Máy quay xuống dưới mức này (mét) thì mới tải các file ở xa */
+/** Máy quay xuống dưới mức này (mét) thì mới tải các file ở xa. Màn đầu không tính dù máy quay cũng lướt dưới nước */
 const FAR_LOAD_Y = -0.8
 
 const WRECK_DRIFTS: Drift[] = [
@@ -220,7 +221,7 @@ export function createProps(site: Site, sand: THREE.Material) {
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
     load: () => loadFiles(NEAR_FILES),
     update(camera: THREE.Vector3) {
-      if (camera.y < FAR_LOAD_Y) void loadFar()
+      if (camera.y < FAR_LOAD_Y && getState().phase !== 'title') void loadFar()
       showCells(cells, camera)
     },
   }
