@@ -8,22 +8,23 @@ import { useGame } from '../../game/store.ts'
 import { CatchPicture } from '../pictures.tsx'
 import { useUi } from '../uiState.ts'
 import { formatCash, formatShortMoney } from './money.ts'
+import { formatNumber, t } from '../../i18n/i18n.ts'
 
 /** Bỏ phần chú trong ngoặc cho vừa một dòng. */
-const shortName = (species: CareerSpecies) => speciesName(species).split(' (')[0]
+const shortName = (species: CareerSpecies) => t(speciesName(species)).split(' (')[0]
 
 function ReceiptRow({ line }: { line: SaleLine }) {
   const { item, amount, isBulk } = line
-  const wound = item.species.endsWith('crab') ? 'gãy càng' : 'gãy râu'
+  const wound = item.species.endsWith('crab') ? t('gãy càng') : t('gãy râu')
   return (
     <li>
       <CatchPicture species={item.species} />
       <span className="catch">
         <span>{shortName(item.species)}</span>
         {item.damaged && <em>{wound}</em>}
-        {isBulk && <em>bán dồn</em>}
+        {isBulk && <em>{t('bán dồn')}</em>}
       </span>
-      <span>{item.weightKg.toFixed(2).replace('.', ',')} kg</span>
+      <span className="weight">{formatNumber(item.weightKg, 2)} kg</span>
       <b>{formatMoney(amount)}</b>
     </li>
   )
@@ -31,10 +32,10 @@ function ReceiptRow({ line }: { line: SaleLine }) {
 
 function EmptyReceipt() {
   const lastSale = useUi((state) => state.lastSale)
-  if (lastSale === null) return <p className="receipt-empty">Túi đang trống. Xuống nước kiếm vài con đã.</p>
+  if (lastSale === null) return <p className="receipt-empty">{t('Túi đang trống. Xuống nước kiếm vài con đã.')}</p>
   return (
     <p className="stamp">
-      Đã bán
+      {t('Đã bán')}
       <strong>{formatCash(lastSale)}</strong>
     </p>
   )
@@ -49,16 +50,16 @@ function FullReceipt() {
   return (
     <>
       <div className="receipt-scroll">
-        {saleMult < 1 && <p className="receipt-note">Ngất dưới nước: mất nửa tiền hàng.</p>}
+        {saleMult < 1 && <p className="receipt-note">{t('Ngất dưới nước: mất nửa tiền hàng.')}</p>}
         <ul>
           {lines.map((line) => (
             <ReceiptRow key={line.item.id} line={line} />
           ))}
         </ul>
-        {hasBulk && <p className="receipt-note">Bán dồn: cùng loài bán quá nhiều trong ngày thì bị ép giá.</p>}
+        {hasBulk && <p className="receipt-note">{t('Bán dồn: cùng loài bán quá nhiều trong ngày thì bị ép giá.')}</p>}
       </div>
       <button className="sell" onClick={sellCareerBag}>
-        Bán hết <strong>{formatCash(careerSaleAmount())}</strong>
+        {t('Bán hết')} <strong>{formatCash(careerSaleAmount())}</strong>
       </button>
     </>
   )
@@ -70,8 +71,8 @@ function ShoreReceipt() {
   return (
     <section className="receipt">
       <header>
-        <h2>Phiếu cân</h2>
-        <span>{isEmpty ? 'Vựa chị Ba Ngân' : `${bag.length} con, ${formatKg(bagWeight(bag))} kg`}</span>
+        <h2>{t('Phiếu cân')}</h2>
+        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatKg(bagWeight(bag)) })}</span>
       </header>
       {isEmpty ? <EmptyReceipt /> : <FullReceipt />}
     </section>
@@ -80,16 +81,16 @@ function ShoreReceipt() {
 
 function priceChange(mult: number) {
   const percent = Math.round((mult - 1) * 100)
-  if (percent > 0) return { trend: 'up', text: `tăng ${percent}%` }
-  if (percent < 0) return { trend: 'down', text: `giảm ${-percent}%` }
-  return { trend: 'same', text: 'như thường' }
+  if (percent > 0) return { trend: 'up', text: t('tăng {percent}%', { percent }) }
+  if (percent < 0) return { trend: 'down', text: t('giảm {percent}%', { percent: -percent }) }
+  return { trend: 'same', text: t('như thường') }
 }
 
 function MarketPrices() {
   const market = useCareer((state) => state.market)
   return (
     <section className="board-prices">
-      <h3>Giá chợ hôm nay</h3>
+      <h3>{t('Giá chợ hôm nay')}</h3>
       <ul className="prices">
         {SPECIES_IDS.map((species) => {
           const { trend, text } = priceChange(market[species] ?? 1)
@@ -113,11 +114,11 @@ function paymentChoices(money: number, debt: number) {
   const most = Math.min(money, debt)
   const half = Math.floor(money / 2000) * 1000
   const smaller = [
-    { label: 'Trả', amount: minPayment },
-    { label: 'Nửa tiền mặt', amount: half },
+    { label: t('Trả'), amount: minPayment },
+    { label: t('Nửa tiền mặt'), amount: half },
   ].filter(({ amount }) => amount >= minPayment && amount < most)
   const distinct = half === minPayment ? smaller.slice(0, 1) : smaller
-  return [...distinct, { label: most === debt ? 'Trả hết nợ' : 'Hết tiền mặt', amount: most }]
+  return [...distinct, { label: most === debt ? t('Trả hết nợ') : t('Hết tiền mặt'), amount: most }]
 }
 
 function DebtPanel() {
@@ -127,8 +128,8 @@ function DebtPanel() {
   const canPay = money >= Math.min(minPayment, debt)
   return (
     <section className="debt">
-      <h3>Trả nợ chị Ba Ngân</h3>
-      {!canPay && <p>Mỗi lần trả ít nhất {formatShortMoney(Math.min(minPayment, debt))}. Bán hàng rồi quay lại nhé.</p>}
+      <h3>{t('Trả nợ chị Ba Ngân')}</h3>
+      {!canPay && <p>{t('Mỗi lần trả ít nhất {money}. Bán hàng rồi quay lại nhé.', { money: formatShortMoney(Math.min(minPayment, debt)) })}</p>}
       {canPay && (
         <div className="payments">
           {paymentChoices(money, debt).map(({ label, amount }) => (

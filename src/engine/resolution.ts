@@ -31,6 +31,11 @@ export class AdaptiveResolution {
     return this.ratio
   }
 
+  /** Phần độ nét đang giữ so với mức cao nhất của máy, 0 tới 1 */
+  get share() {
+    return this.ratio / this.max
+  }
+
   /** Gọi mỗi khung. Trả về true khi độ phân giải vừa đổi */
   sample(seconds: number) {
     if (seconds <= 0 || seconds > HITCH_SEC) return false

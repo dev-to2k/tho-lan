@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { takeLoadedTextures } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
 import { setWaterZone, waterUniforms } from '../engine/water'
+import { createReefBlocks, lightGrotto } from '../hero/block'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
@@ -12,6 +13,8 @@ import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
+import { createProps } from './props'
+import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
@@ -29,8 +32,8 @@ const DENS: DenSpot[] = [
 ]
 
 const SHELLS: Placement[] = [
-  [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.5, 11], [-8.6, 13.5],
-  [5.5, 15.5], [-2.2, 17.4], [9.8, 23], [-10.5, 27], [14, 29], [3.4, 31.5],
+  [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.9, 12.45], [-8.3, 14.7],
+  [5.5, 15.5], [-2.2, 17.4], [9.5, 24.2], [-10.5, 27], [14, 29], [3.4, 31.5],
 ].map(([x, z], i) => ({ x, z, yaw: i * 1.7 }))
 
 // Ghẹ nằm trên lạch cát trống, đầu quay về phía thuyền
@@ -70,7 +73,10 @@ export class World {
   private textures: THREE.Texture[] = []
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
+  private props: ReturnType<typeof createProps> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
+  private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
   private rust: ((time: number, dt: number, camera: THREE.Vector3) => void) | null = null
@@ -86,23 +92,47 @@ export class World {
     const world = new World(zone, quality)
     setWaterZone(zone)
     takeLoadedTextures()
-    const [terrain, scenery, boat, fish] = await Promise.all([
+    const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
       createZoneScenery(zone, world.site, quality),
       createBoat(),
       createFish(world.site, zone, quality),
+      zone === 'zone_reef' ? createReefBlocks(world.site, quality, DENS) : null,
     ])
     world.textures = takeLoadedTextures()
     world.boat = boat
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.seabed.add(terrain, scenery.group)
+    world.terrain = terrain
+    world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
-    fish?.setRocks(scenery.obstacles)
+    if (reef) {
+      world.reef = reef
+      world.obstacles.push(...reef.obstacles)
+      world.seabed.add(reef.group)
+      lightGrotto(terrain.group)
+    }
+    fish?.setRocks(world.obstacles)
+    forgetReefModels()
     world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    if (zone === 'zone_reef') world.addProps()
     return world
+  }
+
+  /** Nhận nguyên đàn con vật đang sống từ cảnh cũ */
+  adopt(old: World) {
+    this.creatures = old.creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
+  private addProps() {
+    this.props = createProps(this.ground)
+    this.obstacles = [...this.obstacles, ...this.props.obstacles]
+    this.seabed.add(this.props.group)
+    void this.props.load()
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
@@ -161,8 +191,11 @@ export class World {
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
+    this.terrain?.update(camera)
+    this.reef?.update(camera)
     this.rust?.(time, dt, camera)
     if (!this.rust) this.scenery?.update(camera)
+    this.props?.update(camera)
     this.boat?.update(time)
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)

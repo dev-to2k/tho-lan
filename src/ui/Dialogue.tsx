@@ -1,7 +1,9 @@
 import type { MouseEvent } from 'react'
 import { formatMoney } from '../game/actions.ts'
 import { useGame } from '../game/store.ts'
+import { t } from '../i18n/i18n.ts'
 import { advanceLine, skipScene } from '../story/director.ts'
+import { isAshorePhase } from '../story/place.ts'
 import type { Line, Scene, SpeakerId } from '../story/types.ts'
 import { nextSubtitle, useStoryView } from '../story/view.ts'
 import './dialogue.css'
@@ -15,8 +17,8 @@ const NAMES: Record<SpeakerId, string | null> = {
   npc_erik: 'Erik',
 }
 
-/** Cảnh mở đầu: hai dòng đầu trên nền đen, từ dòng thứ ba mới thấy biển (kịch bản mục 5). */
-const OPENING_ID = 'start'
+/** Cảnh mở đầu: hai dòng đầu trên nền đen, từ dòng thứ ba mới thấy cảnh (design/05 mục 1). */
+const OPENING_ID = 'open_scale'
 const SCALE_LINE = 1
 
 /** Giá giỏ tôm rồi tiền công, hiện nối nhau bằng css. */
@@ -43,14 +45,15 @@ function SceneOverlay({ scene }: { scene: Scene }) {
     <section className="scene-overlay" data-dark={isOpening && lineIndex <= SCALE_LINE} onClick={advanceLine}>
       {isOpening && lineIndex === SCALE_LINE && <ScaleReading />}
       <div className="scene-box">
+        {NAMES[speaker] && <img className="scene-face" key={speaker} src={`./assets/ui/face/${speaker}.webp`} alt="" />}
         <div className="scene-line" key={lineIndex} data-speaker={speaker} aria-live="polite">
-          {NAMES[speaker] && <h2>{NAMES[speaker]}</h2>}
-          <p>{text}</p>
+          {NAMES[speaker] && <h2>{t(NAMES[speaker])}</h2>}
+          <p>{t(text)}</p>
         </div>
         <div className="scene-actions">
-          <button onClick={skip}>Bỏ qua</button>
+          <button onClick={skip}>{t('Bỏ qua')}</button>
           <button className="primary" autoFocus>
-            {lineIndex < scene.lines.length - 1 ? 'Tiếp' : 'Xong'}
+            {lineIndex < scene.lines.length - 1 ? t('Tiếp') : t('Xong')}
           </button>
         </div>
       </div>
@@ -63,21 +66,25 @@ const readingSeconds = (text: string) => 1.6 + text.length * 0.055
 /** Câu tự tan khi đủ thời gian đọc. Tạm dừng giữa câu thì lúc quay lại câu đó hiện lại từ đầu. */
 function Subtitle({ line }: { line: Line }) {
   const name = NAMES[line.speaker]
+  const text = t(line.text)
   return (
     <p
       className="subtitle"
       data-speaker={line.speaker}
-      style={{ animationDuration: `${readingSeconds(line.text)}s` }}
+      style={{ animationDuration: `${readingSeconds(text)}s` }}
       onAnimationEnd={nextSubtitle}
     >
-      {name && <b>{name}: </b>}
-      {line.text}
+      {name && <b>{t(name)}: </b>}
+      {text}
     </p>
   )
 }
 
 /** Các bước này game đã có lời nhắc theo con vật ở giữa màn hình, hiện thêm là thừa. */
-const PROMPTED_STEPS = new Set(['dive', 'pickup', 'find_lobster', 'sneak', 'lure', 'grab', 'surface'])
+const PROMPTED_STEPS = new Set([
+  'dive', 'pickup', 'find_lobster', 'sneak', 'lure', 'grab', 'surface',
+  'wall_find_ornate', 'wall_sneak', 'wall_stop', 'fjord_find_crab', 'fjord_circle',
+])
 
 function Hint() {
   const hint = useStoryView((state) => state.hint)
@@ -85,11 +92,14 @@ function Hint() {
   if (!hint || (hasPrompt && PROMPTED_STEPS.has(hint.id))) return null
   return (
     <p className="hint" key={hint.id}>
-      <span className="for-mouse">{hint.hint}</span>
-      <span className="for-touch">{hint.hintTouch ?? hint.hint}</span>
+      <span className="for-mouse">{t(hint.hint)}</span>
+      <span className="for-touch">{t(hint.hintTouch ?? hint.hint)}</span>
     </p>
   )
 }
+
+/** Phụ đề đứng chờ, quay lại thì hiện tiếp */
+const SILENT_PHASES = new Set<string>(['loading', 'title', 'paused', 'blackout'])
 
 /** Lớp thoại và hướng dẫn, nằm trên mọi màn hình. */
 export function Dialogue() {
@@ -97,11 +107,13 @@ export function Dialogue() {
   const subtitle = useStoryView((state) => state.subtitles[0])
   const coach = useStoryView((state) => state.coach)
   const isPlaying = useGame((state) => state.phase === 'surface' || state.phase === 'diving')
+  const isAshore = useGame((state) => isAshorePhase(state.phase))
+  const isHidden = useGame((state) => SILENT_PHASES.has(state.phase))
   if (scene) return <SceneOverlay scene={scene} />
   return (
-    <div className="story" data-coach={coach}>
+    <div className="story" data-coach={coach} data-ashore={isAshore}>
       {isPlaying && <Hint />}
-      {isPlaying && subtitle && <Subtitle key={subtitle.text} line={subtitle} />}
+      {!isHidden && subtitle && <Subtitle key={subtitle.text} line={subtitle} />}
     </div>
   )
 }

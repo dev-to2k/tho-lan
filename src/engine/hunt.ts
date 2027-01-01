@@ -10,25 +10,30 @@ import { distanceTo, grabPrey, pokePrey, scare, updatePrey } from '../world/prey
 import type { World } from '../world/world'
 import type { Hands } from './hands'
 import type { Player } from './player'
+import { t } from '../i18n/i18n.ts'
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches
 const LABELS = {
-  sneak: TOUCH ? 'Đẩy cần nhẹ tay để áp sát' : 'Giữ chuột phải để áp sát',
-  poke: TOUCH ? 'Chạm Chọc que để dụ tôm ra' : 'Q: chọc que dụ tôm ra',
-  pokeAgain: TOUCH ? 'Chọc thêm một lần' : 'Q: chọc thêm một lần',
-  above: 'Ngoi cao hơn, bắt từ trên lưng',
-  grabLobster: TOUCH ? 'Giữ Bắt: chộp từ trên lưng' : 'Giữ E: chộp từ trên lưng',
-  grabBare: TOUCH ? 'Giữ Bắt: chưa có que, dễ gãy râu tôm' : 'Giữ E: chưa có que, dễ gãy râu tôm',
-  shellNear: 'Ổ ốc hương ngay đây, lại gần',
-  pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
-  behind: 'Vòng ra sau lưng cua',
-  behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
-  grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
-  grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
-  closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
-  dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
-  board: TOUCH ? 'Giữ Bắt để lên thuyền' : 'Giữ E để lên thuyền',
+  sneak: TOUCH ? t('Đẩy cần nhẹ tay để áp sát') : t('Giữ chuột phải để áp sát'),
+  poke: TOUCH ? t('Chạm Chọc que để dụ tôm ra') : t('Q: chọc que dụ tôm ra'),
+  pokeAgain: TOUCH ? t('Chọc thêm một lần') : t('Q: chọc thêm một lần'),
+  above: t('Ngoi cao hơn, bắt từ trên lưng'),
+  grabLobster: TOUCH ? t('Giữ Bắt: chộp từ trên lưng') : t('Giữ E: chộp từ trên lưng'),
+  grabBare: TOUCH ? t('Giữ Bắt: chưa có que, dễ gãy râu tôm') : t('Giữ E: chưa có que, dễ gãy râu tôm'),
+  shellNear: t('Ổ ốc hương ngay đây, lại gần'),
+  pickup: TOUCH ? t('Giữ Bắt để nhặt') : t('Giữ E để nhặt'),
+  behind: t('Vòng ra sau lưng cua'),
+  followCrab: TOUCH ? t('Đúng hướng rồi, đẩy cần nhẹ tay lại gần') : t('Đúng hướng rồi, giữ chuột phải lại gần'),
+  behindSmall: t('Vòng ra sau lưng ghẹ kẻo bị kẹp'),
+  grabSmall: TOUCH ? t('Giữ Bắt: nắm mai ghẹ từ phía sau') : t('Giữ E: nắm mai ghẹ từ phía sau'),
+  grabCrab: TOUCH ? t('Giữ Bắt: ôm mai cua') : t('Giữ E: ôm mai cua'),
+  closer: TOUCH ? t('Chạm nút góc nhìn để nhìn gần và bắt') : t('V: nhìn gần để bắt'),
+  dive: TOUCH ? t('Giữ nút mũi tên xuống để lặn') : t('Giữ C: lặn xuống'),
+  board: TOUCH ? t('Giữ Bắt để lên thuyền') : t('Giữ E để lên thuyền'),
 }
+
+/** Giữ trên tay cho người chơi ngắm trước khi vào túi, giây */
+const TROPHY_SEC: Partial<Record<SpeciesId, number>> = { top_shell: 0.7, king_crab: 4 }
 
 export interface HuntResult {
   prompt: string | null
@@ -42,7 +47,7 @@ type TryCatch = (species: SpeciesId, weightKg: number, damaged: boolean) => bool
 
 /** Nối người chơi với con mồi: nhắm, chọc que, bắt */
 export class Hunt {
-  private world: World
+  world: World
   private camera: THREE.Camera
   private hands: Hands
   /** con vừa bắt, còn giãy trên tay */
@@ -97,7 +102,10 @@ export class Hunt {
       const before = creature.prey.alert
       const fled = updatePrey(creature.prey, { position: player.position, speed: player.speed, lampOnPrey }, dt)
       if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
-      if (fled) emit({ type: 'escaped', species: creature.species, reason: 'Bơi nhanh quá, nó giật mình chạy mất' })
+      if (!fled) continue
+      const isDazzled = lampOnPrey && player.speed <= PLAYER.sneakSpeed * 1.3
+      const reason = isDazzled ? t('Đèn rọi vào mặt, nó giật mình chạy mất') : t('Bơi nhanh quá, nó giật mình chạy mất')
+      emit({ type: 'escaped', species: creature.species, reason })
     }
   }
 
@@ -116,8 +124,9 @@ export class Hunt {
     const inReach = distance < PLAYER.reachM
     if (species === 'top_shell') return inReach ? LABELS.pickup : LABELS.shellNear
     if (species === 'king_crab') {
-      if (!inReach) return distance < 5 ? LABELS.behind : null
-      return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
+      if (distance >= 5) return null
+      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behind
+      return inReach ? LABELS.grabCrab : LABELS.followCrab
     }
     if (species === 'blue_crab') {
       if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
@@ -142,19 +151,19 @@ export class Hunt {
     if (result === 'too_low' || result === 'pinched') {
       scare(prey)
       const pinched = result === 'pinched'
-      emit({ type: 'escaped', species, reason: pinched ? 'Bắt từ phía trước nên bị kẹp' : 'Bắt thấp quá, phải chộp từ trên lưng' })
+      emit({ type: 'escaped', species, reason: pinched ? t('Bắt từ phía trước nên bị kẹp') : t('Bắt thấp quá, phải chộp từ trên lưng') })
       if (pinched) emit({ type: 'hurt' })
       return pinched ? breathingKit().pinchAirLossSec : 0
     }
     if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
-      showToast('Túi đầy rồi, lên thuyền bán đã')
+      showToast(t('Túi đầy rồi, lên thuyền bán đã'))
       return 0
     }
     // Con trước còn trên tay thì cho vào túi luôn, không để nó treo lơ lửng dưới nước
     if (this.trophy) this.trophy.creature.prey.state = 'caught'
     prey.state = 'grabbed'
     this.world.stirSand(prey.position)
-    this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }
+    this.trophy = { creature, left: TROPHY_SEC[species] ?? 2 }
     return 0
   }
 
@@ -169,10 +178,12 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = this.toPrey.set(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.1 : -0.2, big ? -0.85 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
+    // cua to thì xoay qua xoay lại cho thấy cả mai lẫn càng
+    if (big) creature.object.rotateY(Math.sin(this.trophy.left * 1.6) * 0.5)
   }
 
   private poseHands(target: Creature | null, player: Player, distance: number) {

@@ -34,10 +34,9 @@ const GUIDE_LAMPS = [
   { x: -1.2, z: 12.4 },
 ]
 
-const DENSITY: Record<Quality, number> = { low: 0.4, medium: 0.75, high: 1 }
 /** Tính bằng số lần bán kính vật. Vịnh chỉ nhìn xa 12 m nên vật ở xa bỏ sớm hơn ngoài rạn */
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2.5, middle: 9, reach: 26 },
+  low: { near: 2, middle: 7, reach: 22 },
   medium: { near: 5, middle: 15, reach: 34 },
   high: { near: 9, middle: 30, reach: 45 },
 }
@@ -106,7 +105,7 @@ interface Boulder {
 }
 
 /** Mỗi chỗ cua có một cụm đá tựa lưng, kèm đá rải ngẫu nhiên */
-function planBoulders(random: Random, density: number): Boulder[] {
+function planBoulders(random: Random): Boulder[] {
   const shelters = FJORD_CRAB_SPOTS.flatMap(({ x, z, yaw }, i) =>
     [-0.75, 0, 0.8].map((turn, k) => {
       const away = 5.6 + k * 0.5 + (i % 2) * 0.4
@@ -115,7 +114,7 @@ function planBoulders(random: Random, density: number): Boulder[] {
     }),
   )
   const loose: Boulder[] = []
-  const wanted = Math.round(70 * density)
+  const wanted = 70
   for (let tries = 0; loose.length < wanted && tries < 3000; tries++) {
     const x = (random() * 2 - 1) * 32
     const z = -10 + random() * 54
@@ -170,9 +169,9 @@ function pebbleNode(material: THREE.Material) {
   return root
 }
 
-function planPebbles(site: Site, random: Random, density: number) {
+function planPebbles(site: Site, random: Random) {
   const matrices: THREE.Matrix4[] = []
-  const wanted = Math.round(900 * density)
+  const wanted = 900
   for (let tries = 0; matrices.length < wanted && tries < 9000; tries++) {
     const x = (random() * 2 - 1) * 26
     const z = -6 + random() * 42
@@ -213,11 +212,11 @@ const LITTER: Record<string, LitterRule> = {
 }
 
 /** Dạt thành từng đám như bị nước gom lại, chừa chỗ cua đứng. Vật thấp nên không cản người. */
-function planLitter(site: Site, rule: LitterRule, random: Random, density: number) {
+function planLitter(site: Site, rule: LitterRule, random: Random) {
   const [near, far] = rule.ring
   return LITTER_SPOTS.flatMap(([centerX, centerZ]) => {
     const matrices: THREE.Matrix4[] = []
-    const wanted = Math.round(rule.count * density)
+    const wanted = rule.count
     for (let tries = 0; matrices.length < wanted && tries < wanted * 12; tries++) {
       const angle = random() * Math.PI * 2
       const away = near + (far - near) * random() ** 0.8
@@ -386,7 +385,6 @@ function planLamps(site: Site) {
 
 export async function createFjordScenery(site: Site, quality: Quality) {
   const random = seeded(91)
-  const density = DENSITY[quality]
   const detail = DETAIL[quality]
   const plain = { ...detail, near: detail.near * 2, shadow: false } // vật nhỏ: giữ bản đẹp lâu hơn, khỏi vẽ bóng
   const group = new THREE.Group()
@@ -410,13 +408,13 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   if (boulder) {
     const node = boulder.getObjectByName('boulder')!
     const reach = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()).x / 2
-    boulders = planBoulders(random, density)
+    boulders = planBoulders(random)
     const matrices = boulders.map(({ x, z, size }) =>
       groundMatrix(site, x, z, size / reach, random() * 6.28, size * 0.2, 0.5),
     )
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
     cells.push(...buildCells(boulder, 'boulder', matrices, coldRock, undefined, detail))
-    if (life) cells.push(...growLife(site, life.scene, boulder, matrices, random, density, plain))
+    if (life) cells.push(...growLife(site, life.scene, boulder, matrices, random, plain))
   }
   if (cliff) {
     const matrices = planWalls(site, random)
@@ -425,8 +423,8 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
   const pebbles = pebbleNode(pebbleMaterial)
-  cells.push(...buildCells(pebbles, 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
-  if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density, detail))
+  cells.push(...buildCells(pebbles, 'pebble', planPebbles(site, random), () => pebbleMaterial, undefined, plain))
+  if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, detail))
   if (props) cells.push(...placeProps(site, props.scene, obstacles, detail))
 
   const scatter = seeded(37)
@@ -440,7 +438,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   Object.entries(LITTER).forEach(([name, rule]) => {
     const [source, prepare] = sources.find(([root]) => root?.getObjectByName(name)) ?? []
     if (!source || !prepare) return
-    cells.push(...buildCells(source, name, planLitter(site, rule, scatter, density), prepare, undefined, plain))
+    cells.push(...buildCells(source, name, planLitter(site, rule, scatter), prepare, undefined, plain))
   })
 
   const { hanging, grounded } = planLamps(site)
@@ -452,7 +450,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
 
-function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, density: number, detail: Detail) {
+function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, detail: Detail) {
   // lấy điểm trên bản nhẹ: nhanh hơn, mà vẫn khớp bản đầy đủ
   let source: THREE.Mesh | null = null
   boulder.updateWorldMatrix(true, true)
@@ -464,7 +462,7 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
   return (Object.keys(LIFE) as Kind[]).flatMap((name, kind) => {
     const rule: LifeRule = LIFE[name]
     const matrices: THREE.Matrix4[] = []
-    for (let i = 0; i < Math.round(rule.count * density); i++) {
+    for (let i = 0; i < rule.count; i++) {
       // mỗi loài chuộng vài tảng riêng, nên thành đám chứ không rải đều
       const spot = perch([rule.slope[0], rule.slope[1]], (rock) => (rock * 7 + kind * 3) % 5 < 2)
       const size = rule.size[0] + random() * (rule.size[1] - rule.size[0])
@@ -475,7 +473,7 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
   })
 }
 
-function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random: Random, density: number, detail: Detail) {
+function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random: Random, detail: Detail) {
   const isInForest = (x: number, z: number) => Math.hypot(x - KELP_CENTER.x, (z - KELP_CENTER.z) * 0.8) < 9
   const isOffRocks = (x: number, z: number) => boulders.every((rock) => Math.hypot(rock.x - x, rock.z - z) > rock.size * 0.95)
   const plans: [string, number, number, [number, number], (x: number, z: number) => boolean][] = [
@@ -486,7 +484,7 @@ function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random:
   ]
   return plans.flatMap(([name, count, amount, [min, max], accept]) => {
     const spots: Spot[] = []
-    for (let tries = 0; spots.length < count * density && tries < 6000; tries++) {
+    for (let tries = 0; spots.length < count && tries < 6000; tries++) {
       const x = (random() * 2 - 1) * 28
       const z = -10 + random() * 46
       if (accept(x, z) && isClearOfCrabs(x, z, 2.6) && isOpenGround(x, z, 0.5) && isOffRocks(x, z)) spots.push([x, z])

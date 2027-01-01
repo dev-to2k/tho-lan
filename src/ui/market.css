@@ -1,9 +1,11 @@
 /* --- Chợ: tủ đồ nghề bên trái, phiếu cân và nút xuống nước bên phải --- */
 
 .ui .market {
-  --side: max(var(--left), var(--right), 50cqw - clamp(590px, 41cqw, 760px));
+  --w: 1cqw;
+  --h: 1cqh;
+  --side: max(var(--left), var(--right), 50 * var(--w) - max(590px, 43 * var(--w)));
   /* tủ cao vừa bốn món, phần dư chia đều trên dưới */
-  --air: max(var(--bottom), (100cqh - 338px - 19cqw) / 2);
+  --air: max(var(--bottom), (100 * var(--h) - 318px - 19 * var(--w)) / 2);
 
   display: grid;
   grid-template:
@@ -213,7 +215,7 @@
   column-gap: 14px;
   position: relative;
   min-height: 0;
-  padding-top: 26px;
+  padding-top: 22px;
 }
 
 .shop ul::after {
@@ -238,7 +240,7 @@
 
 .shop h3 {
   align-self: end;
-  font: 800 clamp(20px, 1.5cqw, 28px) / 1.15 var(--display);
+  font: 800 max(20px, 1.5 * var(--w)) / 1.15 var(--display);
   text-wrap: balance;
 }
 
@@ -254,14 +256,14 @@
   height: 100%;
   object-fit: contain;
   object-position: bottom;
-  scale: 1.1;
+  scale: 1.2;
   transform-origin: bottom;
-  translate: 0 1.9cqw;
+  translate: 0 calc(1.9 * var(--w));
 }
 
 /* hai hình này chừa chân nhiều hơn, hạ thêm cho chạm kệ */
 .shop img:is([src*='mask_old'], [src*='tool_lure']) {
-  translate: 0 2.5cqw;
+  translate: 0 calc(2.5 * var(--w));
 }
 
 .ui .shop :is(.price, .owned) {
@@ -321,6 +323,16 @@
 
 .ui .market:has(.sell) footer .primary:active {
   border-image: var(--brown-plank-down);
+}
+
+/* Màn hình lớn: phóng cả màn như màn bến */
+@container (min-width: 1800px) and (min-height: 960px) {
+  .ui .market {
+    --w: calc(1cqw / 1.33);
+    --h: calc(1cqh / 1.33);
+
+    zoom: 1.33;
+  }
 }
 
 /* --- Điện thoại nằm ngang: mỗi món một hàng trên kệ riêng --- */
@@ -538,6 +550,11 @@
 
   .stamp ~ .buying {
     display: none;
+  }
+
+  .ui .market .sell {
+    min-height: 44px;
+    margin-top: 4px;
   }
 
   .ui .market :is(.sell, footer button) {

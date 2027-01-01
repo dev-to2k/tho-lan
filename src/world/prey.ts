@@ -82,9 +82,11 @@ function updateAlert(prey: Prey, hunter: Hunter, dt: number) {
   const { senseRadius = 0, alertRate = 0, alertDecay = 0.2, facingMultFront = 1.5, facingMultBack = 1.1 } = prey.params
   if (senseRadius === 0) return
   const near = distanceTo(prey, hunter.position) < senseRadius
-  if (near && hunter.lampOnPrey) prey.alert += 0.15 * dt
+  const isInFront = angleFromFace(prey, hunter.position) <= 90
+  // đèn chỉ làm nó chói khi rọi vào mặt, rình từ sau lưng thì không sao
+  if (near && hunter.lampOnPrey && isInFront) prey.alert += 0.05 * dt
   if (near && hunter.speed >= 0.15) {
-    const facing = angleFromFace(prey, hunter.position) <= 90 ? facingMultFront : facingMultBack
+    const facing = isInFront ? facingMultFront : facingMultBack
     prey.alert += alertRate * (hunter.speed / 2) ** 2 * facing * dt
   } else {
     prey.alert -= alertDecay * dt

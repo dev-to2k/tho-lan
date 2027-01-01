@@ -9,7 +9,7 @@ interface Toast {
   text?: string
 }
 
-export type ShoreTab = 'sell' | 'gear' | 'business' | 'chapters'
+export type ShoreTab = 'sell' | 'gear' | 'treasures' | 'business' | 'chapters'
 
 interface UiState {
   loading: number
@@ -20,6 +20,8 @@ interface UiState {
   /** thẻ đang mở và vùng đang chọn ở màn bến */
   shoreTab: ShoreTab
   shoreZone: CareerZone
+  /** tốc độ vẽ đo trong lúc chơi, hiện ở màn tạm dừng */
+  frameReport: string
 }
 
 const ui = createStore<UiState>({
@@ -29,6 +31,7 @@ const ui = createStore<UiState>({
   confirmingNewGame: false,
   shoreTab: 'sell',
   shoreZone: 'zone_reef',
+  frameReport: '',
 })
 
 export const useUi = ui.useStore

@@ -1,5 +1,6 @@
 /* --- Ghi công và quyền riêng tư: tờ giấy, đầu trang đứng yên, chữ cuộn bên trong --- */
 
+.ui .lang,
 .ui .legal > button {
   min-height: 48px;
   margin: 6px auto 0;
