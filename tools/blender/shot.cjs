@@ -53,6 +53,7 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
       player.velocity.set(-Math.sin(0.6) * speed, 0, -Math.cos(0.6) * speed)
       // game tự tính tốc độ từ velocity; ép thẳng cho chắc
       Object.defineProperty(player, 'speed', { get: () => speed, configurable: true })
+      view.diver.root.traverse((o) => { if (o.material?.name === 'toc') o.material.alphaToCoverage = true })
       const world = game.world
       view.diver.snap(player)
       for (let i = 0; i < 90; i++) view.diver.update(1 / 30, player, false, world.site.height)
