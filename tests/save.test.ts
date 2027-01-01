@@ -125,6 +125,27 @@ test('mở lại sau khi bán rồi mua: tiền, nợ và đồ nghề còn nguy
   assert.equal(swimSpeed(), 1.9)
 })
 
+test('tải lại ở chợ thì vẫn ở chợ ngày đó, bán và mua được, bấm ngày mới mới sang ngày', () => {
+  setState({ money: 300_000 })
+  catchAndBoard()
+  for (let i = 0; i < 2; i++) {
+    reopen()
+    assert.equal(getState().phase, 'market')
+    assert.equal(getState().day, 1)
+  }
+  assert.equal(sellAll(), 800_000)
+  assert.ok(buyUpgrade('mask_old'))
+  reopen()
+  assert.equal(getState().phase, 'market')
+  assert.deepEqual(getState().upgrades, ['mask_old'])
+  newDay()
+  assert.equal(getState().phase, 'surface')
+  assert.equal(getState().day, 2)
+  reopen()
+  assert.equal(getState().phase, 'surface')
+  assert.equal(getState().day, 2)
+})
+
 test('lặn xong tải lại ở chợ vẫn được tính là một ngày', () => {
   catchAndBoard()
   sellAll()

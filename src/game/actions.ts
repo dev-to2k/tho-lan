@@ -3,7 +3,7 @@ import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initia
 import { careerKit, careerPrice, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
 import type { SavedDive } from './save.ts'
-import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readSave, save, saveSettings, session } from './save.ts'
+import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readDemoSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 import { formatNumber, locale } from '../i18n/i18n.ts'
 
@@ -194,12 +194,14 @@ export function newGame() {
 export function continueGame() {
   session.isTrial = false
   if (isCareer()) return continueCareer()
-  const saved = readSave()
+  const saved = readDemoSave()
   if (!saved || !load()) return newGame()
   forgetDive()
   setState({ ...freshDive(getState().day) })
   if (saved.diving) return resumeDive(saved.dive)
-  setState({ phase: 'surface' })
+  // lặn xong mà không còn dưới nước là đang ở chợ: về lại chợ, bấm ngày mới thì mới sang ngày
+  session.hasDived = saved.dived === true
+  setState({ phase: saved.dived ? 'market' : 'surface' })
 }
 
 /** Vào lại lượt lặn dở: đúng chỗ, đúng hơi, đúng giờ ca. Bản lưu cũ không ghi các số này thì lặn lại từ thuyền. */

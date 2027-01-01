@@ -14,6 +14,8 @@ interface CloseUpLook {
   repeat: number
   strength: number
   bump: number
+  /** bớt bao nhiêu nét của ảnh gốc khi lại gần, 0 tới 1 */
+  calm?: number
 }
 
 async function loadGrain(name: string): Promise<Grain> {
@@ -21,7 +23,7 @@ async function loadGrain(name: string): Promise<Grain> {
   return { color, normal }
 }
 
-export async function createCloseUp(name: string, { repeat, strength, bump }: CloseUpLook) {
+export async function createCloseUp(name: string, { repeat, strength, bump, calm = 0 }: CloseUpLook) {
   const grain = await loadGrain(name)
   return (material: THREE.Material) => {
     const { onBeforeCompile, customProgramCacheKey } = material
@@ -36,11 +38,27 @@ export async function createCloseUp(name: string, { repeat, strength, bump }: Cl
           /* glsl */ `
           float closeBy = smoothstep(3.2, 0.6, distance(cameraPosition, vWPos));
           if (closeBy > 0.0) {
-            vec3 cn = inverseTransformDirection(normal, viewMatrix);
+            vec3 wx = dFdx(vWPos), wy = dFdy(vWPos);
+            // Hướng mặt thật của tam giác: dùng normal đã bẻ theo ảnh thì chiếu nhầm trục, vân bị kéo thành sọc
+            vec3 face = normalize(cross(wx, wy));
+            vec3 cn = normalize(face + 0.35 * inverseTransformDirection(normal, viewMatrix));
             vec3 cw = pow(abs(cn), vec3(5.0)); cw /= cw.x + cw.y + cw.z;
             vec3 cp = vWPos * ${repeat.toFixed(2)};
             vec3 gc = texture2D(uCloseC, cp.zy).rgb * cw.x + texture2D(uCloseC, cp.xz).rgb * cw.y + texture2D(uCloseC, cp.xy).rgb * cw.z;
             vec3 gm = textureLod(uCloseC, cp.xz, 7.0).rgb;
+            // chỗ ảnh trải bị kéo: cùng một quãng trên đá mà chiều này ăn nhiều ảnh hơn hẳn chiều kia
+            #ifdef USE_MAP
+              float ux = length(dFdx(vMapUv)) / max(length(wx), 1e-5), uy = length(dFdy(vMapUv)) / max(length(wy), 1e-5);
+              float calm = closeBy * ${calm.toFixed(2)} * mix(0.35, 1.0, smoothstep(1.5, 2.6, max(ux, uy) / max(min(ux, uy), 1e-5)));
+              // Ảnh trải UV bị kéo ở mép đá: lại gần thì chỉ giữ mảng màu lớn, vân nhỏ lấy từ lớp chiếu ba mặt
+              vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
+              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0).rgb / sharp, 0.3, 3.0), calm);
+            #ifdef USE_NORMALMAP_TANGENTSPACE
+              vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0).xyz * 2.0 - 1.0;
+              broad.xy *= normalScale;
+              normal = normalize(mix(normal, normalize(tbn * broad), calm));
+            #endif
+            #endif
             diffuseColor.rgb *= mix(vec3(1.0), clamp(gc / max(gm, 0.02), 0.2, 2.4), closeBy * ${strength.toFixed(2)});
             vec3 gx = texture2D(uCloseN, cp.zy).xyz * 2.0 - 1.0;
             vec3 gy = texture2D(uCloseN, cp.xz).xyz * 2.0 - 1.0;
@@ -51,6 +69,6 @@ export async function createCloseUp(name: string, { repeat, strength, bump }: Cl
           #include <lights_physical_fragment>`,
         )
     }
-    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close-${name}-${repeat}`
+    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close-${name}-${repeat}-${calm}`
   }
 }
