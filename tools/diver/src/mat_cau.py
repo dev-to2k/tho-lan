@@ -40,13 +40,13 @@ def paint(p, at, nguoi):
     ring2 = np.stack([np.cos(turn + bend), np.sin(turn + bend)], 1)
     fine = noise(np.c_[ring2 * 17, t * 2.2], 2) * .55 + noise(np.c_[ring2 * 34, t * 3.0], 3) * .45
     wide = fiber(5.5, 2.5, 4)
-    light = .46 + .72 * ss(.25, .85, fine) * (.65 + .5 * wide)
+    light = .34 + .52 * ss(.25, .85, fine) * (.65 + .5 * wide)
     light *= 1 - .35 * ss(.62, .85, fiber(8, 5, 5)) * ss(.5, .7, t)
     base = lin(mau['mong_mat'])
-    warm = base * [1.12, 1.24, 1.2]
+    warm = base * [1.05, 1.2, 1.25]
     collar = np.exp(-((t - .52 - .05 * (fine - .5)) / .07) ** 2)                                  # vành hoa quanh đồng tử
     iris = mix(base, warm, np.clip(collar * .8 + .25 * wide, 0, 1)) * light[:, None]
-    iris = iris * np.clip(1.10 - .95 * up / np.sin(IRIS), .45, 1.75)[:, None]                     # sáng xuyên giác mạc dồn xuống dưới
+    iris = iris * np.clip(1.10 - .95 * up / np.sin(IRIS), .45, 1.6)[:, None]                     # sáng xuyên giác mạc dồn xuống dưới
     iris = mix(iris, base * .10, ss(.74, 1.0, t) * .88)                                           # viền mống
     iris = mix(iris, lin('060404'), ss(PUPIL + .035, PUPIL - .025, t + .02 * (fine - .5)))
 
