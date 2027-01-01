@@ -13,6 +13,7 @@ import mat_cau
 import muscle
 import skeleton as S
 import suit
+import the_toc
 import toc
 from bakelib import fbm, lin, mix, noise, ss
 
@@ -154,7 +155,7 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     """'body' là đầu và tóc, luôn hiện; 'skin' là da từ cổ tới cổ tay và chân, tắt khi mặc đồ lặn; 'hands' tắt khi đeo găng. Chung một bộ ảnh."""
     head = skin.A['headw'] > .5
     tree = B.bvh(skin.P, skin.tri()[0])
-    hair = toc.hair(skin.A['scalp'][head], skin.A['scalp_n'][head], strips, NGUOI['toc']) + mat.brows(tree, strips, NGUOI['long_may']) + mat.lashes(skin.rims, strips, NGUOI['mi']) + mat.mouth_plug(skin.mouth, strips)
+    hair = mat.lashes(skin.rims, strips, NGUOI['mi']) + mat.mouth_plug(skin.mouth, strips)
     hair = [tuple(np.concatenate([h[k] for h in hair]) if k != 3 else np.concatenate([h[3] + n for h, n in zip(hair, np.cumsum([0] + [len(h[0]) for h in hair]))]) for k in range(5)) + (True,)]
     hair = hair[0]
     part = B.finish('body', mat.lower(skin, tris) + B.lower(eyes, 360) + [hair], baked, flat=[strips])
@@ -164,7 +165,8 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     hand = part.W[:, :] * np.isin(part.J, [S.NAMES.index(f'{b}_{s}') for b in ('hand', 'fingers') for s in 'lr'])
     t = np.where(low[:, 0] > 0, B.arm_t(low, 'l'), B.arm_t(low, 'r'))
     hands = (hand.sum(1)[part.F].mean(1) > .5) | (np.abs(low[:, 0]) > J['forearm_l'][0]) & (t > B.CUFF + .05)
-    return [cut(part, 'body', above), cut(part, 'skin', ~above & ~hands), cut(part, 'hands', hands & ~above)]
+    mane = the_toc.build(skin.A['scalp'][head], skin.A['scalp_n'][head], tree, NGUOI)
+    return [cut(part, 'body', above), mane, cut(part, 'skin', ~above & ~hands), cut(part, 'hands', hands & ~above)]
 
 
 def cut(part, name, faces):
