@@ -12,13 +12,12 @@ from mathutils import Vector, noise
 NAME = sys.argv[1]
 SOURCE = Path(__file__).resolve().parents[2] / f'public/assets/hero/{NAME}.glb'
 OUT = f'/tmp/{NAME}-vien.glb'
-# tên mức: cạnh gờ dài hơn bao nhiêu mét thì chia, số tam giác sau khi bớt
+# tên mức: cạnh gờ dài hơn bao nhiêu mét thì chia, số tam giác sau khi bớt, số lần vát mũi nhọn.
+# Chỉ vát mức nhẹ: mức nặng đã có gờ thật, vát thêm là thành nếp gập
 LEVELS = {
-    'hang': {'hang_LOD0': (0.035, 13000), 'hang_LOD1': (0.07, 4400)},
-    'tang-ran': {'tang_a_LOD0': (0.06, 4800), 'tang_a_LOD1': (0.12, 1250)},
+    'hang': {'hang_LOD0': (0.035, 13000, 0), 'hang_LOD1': (0.07, 4400, 0)},
+    'tang-ran': {'tang_a_LOD0': (0.06, 4800, 0), 'tang_a_LOD1': (0.12, 1250, 2)},
 }[NAME]
-# số lần vát mũi nhọn
-BLUNT = {'hang': 0, 'tang-ran': 2}[NAME]
 SHARP = math.radians(24)
 
 
@@ -34,7 +33,7 @@ def ridges(bm, longest):
     return [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > SHARP and e.calc_length() > longest]
 
 
-def roughen(obj, longest, target):
+def roughen(obj, longest, target, blunt):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
@@ -45,7 +44,7 @@ def roughen(obj, longest, target):
         around = {e for edge in edges for f in edge.link_faces for e in f.edges if e.calc_length() > longest}
         bmesh.ops.subdivide_edges(bm, edges=list(around), cuts=1, smooth=0.0)
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
-    for _ in range(BLUNT):
+    for _ in range(blunt):
         corners = list({v for e in ridges(bm, 0) for v in e.verts if not v.is_boundary})
         bmesh.ops.smooth_vert(bm, verts=corners, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.normal_update()
