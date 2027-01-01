@@ -117,7 +117,7 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 0, middle: 3, reach: 50 },
+  low: { near: 3.2, middle: 9, reach: 80 },
   medium: { near: 2.5, middle: 7, reach: 60 },
   high: { near: 3.2, middle: 9, reach: 80 },
 }
@@ -185,17 +185,25 @@ function rubble(random: () => number, count: number) {
 
 const ROCK_FILES = { boulder: 'env/rock/rock_boulder_05', cliff: 'env/rock/rock_cliff_02' }
 
-/** Gắn bản rất xa vào root, mượn vật liệu của bản gần */
-function addFarLevel(root: THREE.Object3D, name: string, far: THREE.Object3D) {
-  const source = far.getObjectByName(`${name}_lod2`) as THREE.Mesh | undefined
+/** Gắn bản nhẹ `<name>_lod<level>` vào root, mượn vật liệu của bản gần */
+function addLighterLevel(root: THREE.Object3D, name: string, far: THREE.Object3D, level: number) {
+  const source = far.getObjectByName(`${name}_lod${level}`) as THREE.Mesh | undefined
   const near = root.getObjectByName(name)
   if (!source || !near) return
-  near.traverse((child) => {
-    const mesh = child as THREE.Mesh
-    if (!mesh.isMesh || root.getObjectByName(source.name)) return
-    const light = new THREE.Mesh(source.geometry, mesh.material)
-    light.name = source.name
-    root.add(light)
+  let material: THREE.Material | undefined
+  near.traverse((child) => (material ??= (child as THREE.Mesh).material as THREE.Material | undefined))
+  const light = new THREE.Mesh(source.geometry, material)
+  light.name = source.name
+  root.add(light)
+}
+
+/** Máy yếu: bỏ bản nặng nhất, mỗi bản lùi xuống một bậc; dáng, màu và chỗ mọc giữ y như máy mạnh */
+function dropHeaviest(root: THREE.Object3D, name: string) {
+  const levels = [root.getObjectByName(name), ...[1, 2, 3].map((level) => root.getObjectByName(`${name}_lod${level}`))].filter((node) => node !== undefined)
+  if (levels.length < 2) return
+  levels.forEach((node, i) => {
+    if (i === 0) node.name = `${name}_unused`
+    else node.name = i === 1 ? name : `${name}_lod${i - 1}`
   })
 }
 
@@ -252,7 +260,8 @@ interface Layout {
 const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
 
-const isCarpet = (kind: string) => kind === 'bo_tao' || kind.startsWith('mang_reu')
+const isMatKind = (kind: string) => kind.startsWith('mang_reu')
+const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
 
 function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout {
   const random = seeded(seed)
@@ -270,7 +279,7 @@ function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout
     return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
   })
   const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)
-  return { thickets, crusts, turf, rubble: rubble(random, quality === 'low' ? 120 : 420) }
+  return { thickets, crusts, turf, rubble: rubble(random, 420) }
 }
 
 /** Đặt vật nhỏ xuống đúng mặt cát ở chỗ thật của nó */
@@ -292,7 +301,7 @@ export interface Dressing {
 /** Dựng khối rạn có hang tôm ở mỗi chỗ trong places */
 export async function createDressing(site: Site, quality: Quality, places: THREE.Matrix4[]): Promise<Dressing> {
   const detail = DETAIL[quality]
-  const [boulder, cliff, hang, crusts, debris, mats, oldRocks, far, ...corals] = await Promise.all([
+  const [boulder, cliff, hang, crusts, debris, mats, oldRocks, far, lighter, ...corals] = await Promise.all([
     loadScan('boulder'),
     loadScan('cliff'),
     loadSet('hero/hang.glb'),
@@ -301,10 +310,26 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     loadSet('hero/mang-reu.glb'),
     loadModel('env/rocks.glb'),
     loadModel('env/reef_far.glb'),
+    loadModel('hero/reef-lod.glb'),
     ...KINDS.map((kind) => (kind === 'brain_coral' ? loadBrain() : loadModel(`env/coral/${kind}.glb`))),
   ])
   const roots = { hang, boulder, cliff, rock_3: oldRocks.scene, rock_0: oldRocks.scene }
-  addFarLevel(boulder, 'boulder', far.scene)
+  addLighterLevel(boulder, 'boulder', far.scene, 2)
+  CRUSTS.forEach(({ kind }) => addLighterLevel(crusts, kind, lighter.scene, 2))
+  KINDS.forEach((kind, i) => {
+    addLighterLevel(corals[i].scene, kind, far.scene, 2)
+    addLighterLevel(corals[i].scene, kind, lighter.scene, 3)
+  })
+  // đo mặt đá trước khi bỏ bản nặng, để san hô mọc đúng một chỗ trên mọi máy
+  const surfaces = new Map(STONES.map(({ kind }) => [kind, bakedGeometry(roots[kind], kind)]))
+  if (quality === 'low') {
+    KINDS.forEach((kind, i) => dropHeaviest(corals[i].scene, kind))
+    CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
+    Object.entries({ hang, boulder, cliff }).forEach(([name, root]) => dropHeaviest(root, name))
+    ;['rock_3', 'rock_0', 'rock_5'].forEach((name) => dropHeaviest(oldRocks.scene, name))
+    dropHeaviest(hang, 'hang_tao')
+    dropHeaviest(debris, 'vun')
+  }
   const rockMaterials = new Set<THREE.Material>()
   const keepRock = (material: THREE.MeshStandardMaterial) => {
     const ready = solid(material)
@@ -319,8 +344,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: quality === 'low' ? 0 : 3, middle: 40, reach: 90 }))
-    const geometry = bakedGeometry(roots[kind], kind)
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 3, middle: 40, reach: 90 }))
+    const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
     if (kind !== 'hang') obstacles.push(...matrices.flatMap((matrix) => obstacleFor(node, matrix)))
@@ -338,7 +363,6 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   KINDS.forEach((kind, i) => {
     const root = corals[i].scene
     const { max } = new THREE.Box3().setFromObject(root.getObjectByName(kind)!)
-    addFarLevel(root, kind, far.scene)
     const colonies = places.flatMap((place, p) =>
       THICKETS.flatMap((thicket, k) => {
         if (thicket.kind !== kind) return []
@@ -354,8 +378,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   CRUSTS.forEach(({ kind }, i) => {
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
-    const isMat = kind.startsWith('mang_reu')
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? random : undefined, { palette: MAT_TINTS, near: quality === 'high' ? 4.5 : 0, middle: 60, reach: 130, shadow: false }))
+    const isMat = isMatKind(kind)
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? random : undefined, { palette: MAT_TINTS, near: 5, middle: 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>

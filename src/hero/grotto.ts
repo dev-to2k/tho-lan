@@ -40,7 +40,7 @@ float openness(vec3 p) {
   vec3 q = inGrotto(p);
   float side = smoothstep(0.62, 0.48, abs(q.x) / uGrottoSize.x) * smoothstep(1.3, 1.0, q.y / uGrottoSize.y);
   float deep = smoothstep(0.12, -0.85, q.z / uGrottoSize.z) * smoothstep(-1.5, -1.15, q.z / uGrottoSize.z);
-  return 1.0 - 0.9 * side * deep;
+  return 1.0 - 0.8 * side * deep;
 }
 
 // Sáng hắt từ mảng cát nắng nằm ngửa trước cửa hang
@@ -74,7 +74,7 @@ vec3 applyGrottoWater(vec3 color, vec3 cam, vec3 p) {
   vec3 dir = normalize(p - cam);
   vec2 span = grottoSpan(cam, dir, d) * d / (d + 4.0);
   float fromY = min(cam.y, 0.0);
-  return applyWaterColumn(color, cam, p) - (scatter(fromY, dir, span.y) - scatter(fromY, dir, span.x)) * 0.85;
+  return applyWaterColumn(color, cam, p) - (scatter(fromY, dir, span.y) - scatter(fromY, dir, span.x)) * 0.62;
 }
 `
 
