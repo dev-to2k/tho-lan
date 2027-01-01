@@ -6,7 +6,7 @@ import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
-import { rememberView, setDetailScale } from '../world/scatter'
+import { rememberView } from '../world/scatter'
 import { World } from '../world/world'
 import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
@@ -19,10 +19,6 @@ import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
 const SHADOW_RANGE = 17
-/** Khung hình dài hơn ngần này giây là máy vẽ không kịp: đích 30 hình mỗi giây cho điện thoại, 60 cho máy tính */
-const SLOW_FRAME: Record<Quality, number> = { low: 1 / 28, medium: 1 / 28, high: 1 / 45 }
-/** Dưới mức này hình nhòe thấy rõ, từ đó chỉ hạ chi tiết ở xa */
-const MIN_RENDER_SCALE = 0.7
 const HUD_INTERVAL = 0.1
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
@@ -100,7 +96,6 @@ export class Game {
   }
 
   private renderScale = 1
-  private detailScale = 1
   private hasDived = false
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
@@ -160,15 +155,13 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
-  /** Máy vẽ không kịp thì hạ độ phân giải và chi tiết từng nấc, giữ game mượt trước đã */
+  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
   private keepSmooth() {
-    if (this.frameTimes.length < 60 || this.detailScale <= 0.5) return
+    if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
     const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
     this.frameTimes.length = 0
-    if (mean < SLOW_FRAME[this.quality]) return
-    this.detailScale -= 0.12
-    setDetailScale(this.detailScale)
-    this.renderScale = Math.max(MIN_RENDER_SCALE, this.detailScale)
+    if (mean < 1 / 38) return
+    this.renderScale = Math.max(0.5, this.renderScale - 0.12)
     this.resize()
   }
 
@@ -358,8 +351,7 @@ export class Game {
   private frame = (now: number) => {
     const elapsed = now / 1000
     const dt = Math.min(elapsed - this.last, 0.05)
-    // vừa quay lại từ tab khác thì khung này dài bất thường, không tính là máy chậm
-    if (elapsed - this.last < 1) this.frameTimes.push(elapsed - this.last)
+    this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
     this.keepSmooth()
     this.last = elapsed
