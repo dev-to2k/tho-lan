@@ -27,8 +27,10 @@ const raised = new THREE.Vector3()
 
 /** Phần đường đi (0..1) từ eye theo offset trước khi chạm quả cầu */
 function reachToBall(eye: THREE.Vector3, offset: THREE.Vector3, { center, radius }: Ball) {
-  const r = radius + BALL_MARGIN
   toCenter.subVectors(center, eye)
+  // đang ép sát đá thì co lề lại, để vẫn lùi được dọc theo mặt đá
+  const gap = Math.max(0, toCenter.length() - radius)
+  const r = radius + Math.min(BALL_MARGIN, gap * 0.8)
   const a = offset.lengthSq()
   const b = toCenter.dot(offset)
   const c = toCenter.lengthSq() - r * r
@@ -62,7 +64,7 @@ export function cameraReach(eye: THREE.Vector3, offset: THREE.Vector3, around: S
 }
 
 /** Vướng phía sau thì thử nhấc camera lên cao dần; trả về độ nâng thoáng nhất */
-const LIFTS = [0, 0.8, 1.6]
+const LIFTS = [0, 0.8, 1.6, 2.4]
 const ROOMY = 0.75
 
 export function findRoom(eye: THREE.Vector3, offset: THREE.Vector3, around: Surroundings) {
