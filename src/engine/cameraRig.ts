@@ -14,7 +14,7 @@ export interface Surroundings {
 
 /** Chỗ đứng của camera so với mắt thợ lặn: lệch vai phải, cao hơn, phía sau (trục của camera) */
 export const SHOULDER = new THREE.Vector3(0.45, 0.8, 3.5)
-const BALL_MARGIN = 0.25
+const BALL_MARGIN = 0.5
 /** điểm đặt camera cách đáy chừng này, dọc đường lùi thì chỉ cần không chạm */
 const GROUND_MARGIN = 0.4
 const GROUND_TOUCH = 0.15

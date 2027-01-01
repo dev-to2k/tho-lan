@@ -15,6 +15,8 @@ const RETURN_DELAY = 1
 /** Camera gần hơn chừng này (phần của SHOULDER) thì thân che hết màn hình: ẩn thân */
 const BODY_FROM = 0.4
 const HANDS_UNTIL = 0.06
+/** camera được trễ sau chỗ thoáng tối đa chừng này (phần của SHOULDER, khoảng 15 cm) */
+const LAG = 0.04
 /** thợ lặn không lệch khỏi giữa khung hình quá góc này (radian) */
 const FRAME_TILT = 0.38
 
@@ -116,6 +118,8 @@ export class View {
   private pull(dt: number, target: number) {
     const rate = target < this.reach ? 11 : 3.5
     this.reach += (target - this.reach) * (1 - Math.exp(-rate * dt))
+    // xoay nhanh cạnh đá: không để camera trễ quá phần lề an toàn
+    if (target > 0) this.reach = Math.min(this.reach, target + LAG)
     if (target === 0 && this.reach < 0.01) this.reach = 0
   }
 
