@@ -9,7 +9,8 @@ python3 xuat.py <nguồn .blend hoặc .glb> <file ra .glb> --loai da [--ten ...
   --chat-luong 84     mức nén WebP cao nhất; vật tĩnh tự giảm dần tới 66 để vừa ngân sách KB
   --giu tank=2,belt=2 (có xương) node này giữ nhiều tam giác gấp mấy lần mức chung ở LOD1, LOD2; dùng cho dây, đai mảnh
   --sai 1.1,body=0    (có xương) bớt tam giác LOD0 chừng nào bề mặt còn lệch dưới 1,1 mm, riêng body giữ nguyên; không nướng lại ảnh
-  --co-anh body=1280,mask=512  (có xương) cỡ ảnh màu và normal theo tên vật liệu; ORM giữ nguyên
+  --co-anh body=1024/1152/512  (có xương) cỡ ảnh màu/normal/ORM theo tên vật liệu, bỏ bớt số sau thì giữ nguyên
+  --kb-anh 88         (có xương) hạ mức nén từng ảnh tới khi dưới ngần này KB (shrink.ts thu đôi ảnh trên 90 KB cho điện thoại)
   --chi body,suit     (có xương) node mặc cùng lúc, để tính ngân sách và chụp; --clip swim: tư thế khi chụp
   --cao 1.8           kích thước dùng để tính khoảng đổi LOD, mét
   --tach-lod0         LOD0 ra file riêng <tên>-lod0.glb để nạp ngầm sau; file chính còn LOD1, LOD2
@@ -186,8 +187,13 @@ def lanh(P, F):
     return np.linalg.norm(np.cross(e[:, 0], e[:, 1]), axis=1) > 2e-6 * (e ** 2).sum(-1).max(1) + 1e-20
 
 
-def giam(P, F, UV, muc):
-    """Giảm lưới còn khoảng `muc` tam giác, UV theo góc đi cùng."""
+def o_toa(P):
+    """Ô toạ độ 0,01 mm để so hai đỉnh có trùng chỗ không."""
+    return np.round(np.asarray(P) * 1e5).astype('i8')
+
+
+def giam(P, F, UV, muc, khoa=frozenset()):
+    """Giảm lưới còn khoảng `muc` tam giác, UV theo góc đi cùng. `khoa`: các ô toạ độ phải giữ nguyên đỉnh."""
     P, F, giu = han(P, F)
     F, UV = F[giu], None if UV is None else UV.reshape(-1, 3, 2)[giu].reshape(-1, 2)
     if len(F) <= muc:
@@ -195,6 +201,10 @@ def giam(P, F, UV, muc):
     o = dung('giam', P, F, UV)
     d = o.modifiers.new('d', 'DECIMATE')
     d.use_collapse_triangulate = True
+    if khoa:  # cạnh giữa hai đỉnh trọng số 0 không bị gộp, cạnh nối ra ngoài đắt tới mức gộp sau cùng
+        giu_dinh = np.array([tuple(x) in khoa for x in o_toa(P).tolist()])
+        o.vertex_groups.new(name='g').add(np.nonzero(~giu_dinh)[0].tolist(), 1, 'REPLACE')
+        d.vertex_group, d.vertex_group_factor = 'g', 1000
     ti = muc / len(F)
     for _ in range(6):
         d.ratio = ti
@@ -338,12 +348,12 @@ def trai_phang(L0, so, c, ung, tot, xau, mat_do):
         tot[t] = np.clip(uv + day[np.abs(day).argmax(0), [0, 1]], 0, 1)
 
 
-def bac(L, muc, trai=False):
+def bac(L, muc, trai=False, khoa=frozenset()):
     """Các bản nhẹ dần từ LOD0 L; mỗi bản giảm từ bản ngay trước."""
     be, ra = Be(L), []
     P, F, UV = L['P'], L['F'], L['UV'][L['F']].reshape(-1, 2)
     for m in muc:
-        P, F, UV = giam(P, F, UV, max(m, 24))
+        P, F, UV = giam(P, F, UV, max(m, 24), khoa)
         ra.append(be.chep(P, F, chinh_uv(L, P, F, UV, trai), xa=True))
     return ra
 
@@ -660,10 +670,13 @@ def co_xuong(a, src):
     print(f'  {len(node)} node, {tong} tam giác, {len(j.get("animations", []))} clip; LOD0 ' + (f'giảm còn {muc[0]} và nướng lại ảnh' if nuong_lai else 'giữ nguyên lưới gốc'))
     lod, moi, cao_nhe = {}, {}, {}
     vl = {m.name.split('.')[0]: m for m in bpy.data.materials}
+    # cổ, cổ tay: hai node ráp mép với nhau, mép phải giữ y nguyên ở cả hai bên, không thì hở
+    o_node = {k: set(map(tuple, o_toa(L['P']).tolist())) for k, L in luoi.items()}
     for khoa, L in luoi.items():
         goc = L
+        mep = o_node[khoa] & set().union(*(o for k, o in o_node.items() if k != khoa))
         if nuong_lai:
-            P, F, UV = giam(L['P'], L['F'], L['UV'][L['F']].reshape(-1, 2), max(32, round(len(L['F']) * muc[0] / tong)))
+            P, F, UV = giam(L['P'], L['F'], L['UV'][L['F']].reshape(-1, 2), max(32, round(len(L['F']) * muc[0] / tong)), mep)
             L = Be(L).chep(P, F, UV)
             k = j['meshes'][j['nodes'][khoa[0]]['mesh']]['primitives'][khoa[1]]['material']
             lat = lambda x: np.stack([x['UV'][:, 0], 1 - x['UV'][:, 1]], 1)[x['F']].reshape(-1, 2)
@@ -672,9 +685,11 @@ def co_xuong(a, src):
             o2 = dung('nhe', L['P'], L['F'], lat(L), L['N'][L['F']].reshape(-1, 3))
             cao_nhe.setdefault(anh_cua(j, k), []).append((o1, o2))
         elif sai := a.sai.get(j['nodes'][khoa[0]]['name'], a.sai.get('', 0)):
-            L, xa = got(L, sai / 1000)
+            L, xa = got(L, sai / 1000, mep)
             print(f'    {j["nodes"][khoa[0]]["name"]:<12}{len(goc["F"]):>6} -> {len(L["F"]):>5} tam giác, {len(goc["P"]):>5} -> {len(L["P"]):>5} đỉnh, lệch {xa * 1000:.2f} mm')
-        lod[khoa] = [L] + bac(L, [round(len(goc['F']) * min(m / tong * a.giu.get(j['nodes'][khoa[0]]['name'], 1), 1)) for m in muc[1:]])
+        if mep:
+            print(f'    {j["nodes"][khoa[0]]["name"]}: khoá {len(mep)} đỉnh mép ráp với node khác')
+        lod[khoa] = [L] + bac(L, [round(len(goc['F']) * min(m / tong * a.giu.get(j['nodes'][khoa[0]]['name'], 1), 1)) for m in muc[1:]], khoa=mep)
     for bo_anh, cap in cao_nhe.items():
         canh = min(a.anh, max(Image.open(io.BytesIO(kiem.khuc(j, b, j['images'][k]['bufferView']))).size[0] for k in bo_anh if k is not None))
         for k, im in zip(bo_anh, nuong(cap, canh)):
@@ -711,15 +726,19 @@ def co_xuong(a, src):
                 s['input'], s['output'] = chep(s['input']), chep(s['output'], k in quay)
         bo_anh = [anh_cua(j, k) for k in range(len(j.get('materials', [])))]
         mau, la_normal = {x[0] for x in bo_anh}, {x[1] for x in bo_anh}
-        co_anh_rieng = {i: a.co_anh[m['name']] for m, x in zip(j.get('materials', []), bo_anh) for i in x[:2] if m['name'] in a.co_anh}
+        co_anh_rieng = {i: c for m, x in zip(j.get('materials', []), bo_anh) for i, c in zip(x, a.co_anh.get(m['name'], ()))}
         for k, im in enumerate(g.j.get('images', [])):
             d, mm = kiem.khuc(j, b, im['bufferView']), im.get('mimeType')
             pil = moi.get(k) or Image.open(io.BytesIO(d))
             canh = min(a.anh, co_anh_rieng.get(k, a.anh))
+            q = a.chat_luong
             if k in moi or mm != 'image/webp' or max(pil.size) > canh or a.ktx2:
                 if max(pil.size) > canh:
                     pil = thu_normal(pil, canh) if k in la_normal else pil.resize([round(x * canh / max(pil.size)) for x in pil.size], Image.LANCZOS)
-                d, mm = nen(pil.convert('RGBA' if pil.mode in ('RGBA', 'P', 'LA') else 'RGB'), a.chat_luong, a.ktx2, k in mau)
+                d, mm = nen(mo_mau(pil), q, a.ktx2, k in mau)
+            while a.kb_anh and len(d) > a.kb_anh * 1024 and q > 50 and not a.ktx2:
+                q -= 4
+                d, mm = nen(mo_mau(pil), q)
             im.update(mimeType=mm, bufferView=g.vung(d))
         for t in g.j.get('textures', []):
             k = nguon_anh(t)
@@ -758,6 +777,10 @@ def co_xuong(a, src):
     return np.ptp(het_dinh, 0).max(), tong, sum(dung_luong(v) * v[0]['F'].size for v in lod.values()) / sum(v[0]['F'].size for v in lod.values())
 
 
+def mo_mau(im):
+    return im.convert('RGBA' if im.mode in ('RGBA', 'P', 'LA') else 'RGB')
+
+
 def thu_normal(im, canh):
     """Thu nhỏ ảnh normal rồi kéo vector về dài bằng 1, không thì gờ bị bẹt."""
     n = np.asarray(im.convert('RGB'), 'f') / 127.5 - 1
@@ -766,11 +789,11 @@ def thu_normal(im, canh):
     return Image.fromarray(np.round(n * 127.5 + 127.5).clip(0, 255).astype('u1'))
 
 
-def got(L, sai):
+def got(L, sai, khoa=frozenset()):
     """Bớt tam giác của LOD0 tới khi bề mặt lệch `sai` mét hoặc ảnh trượt quá nửa chừng đó. Trả về (lưới, lệch)."""
     be = Be(L)
     for ti in np.arange(.5, .96, .05):
-        P, F, UV = giam(L['P'], L['F'], L['UV'][L['F']].reshape(-1, 2), round(len(L['F']) * ti))
+        P, F, UV = giam(L['P'], L['F'], L['UV'][L['F']].reshape(-1, 2), round(len(L['F']) * ti), khoa)
         m = be.chep(P, F, chinh_uv(L, P, F, UV))
         xa = max(be.tim(m['P'])[2].max(), np.percentile(Be(m).tim(L['P'])[2], 99.5))
         if xa <= sai and lech(L, m)[1] <= sai / 2 and len(m['P']) < len(L['P']):
@@ -831,12 +854,13 @@ def main():
     a.add_argument('--chup')
     a.add_argument('--giu', type=lambda s: {k: float(v) for k, v in (x.split('=') for x in s.split(','))}, default={})
     a.add_argument('--sai', type=lambda s: {k: float(v) for k, _, v in (x.rpartition('=') for x in s.split(','))}, default={})
-    a.add_argument('--co-anh', type=lambda s: {k: int(v) for k, v in (x.split('=') for x in s.split(','))}, default={})
+    a.add_argument('--co-anh', type=lambda s: {k: [int(c) for c in v.split('/')] for k, v in (x.split('=') for x in s.split(','))}, default={})
+    a.add_argument('--kb-anh', type=float)
     a.add_argument('--clip', default='')
     a = a.parse_args()
     a.tam_giac, kb, anh = kiem.LOAI[a.loai]
     a.kb, a.anh = a.kb or kb, a.anh or anh
-    if any(x % 4 for x in (a.anh, a.anh_xa, *a.co_anh.values())):
+    if any(x % 4 for x in (a.anh, a.anh_xa, *(c for v in a.co_anh.values() for c in v))):
         sys.exit('cỡ ảnh phải chia hết cho 4')
     if a.lod and (len(a.lod) < 2 or sorted(a.lod[1:], reverse=True) != a.lod[1:]):
         sys.exit('--lod cần ít nhất hai số giảm dần, ví dụ 4000,1200,320')
