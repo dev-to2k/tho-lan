@@ -1,14 +1,17 @@
 import { breathingKit } from '../game/actions.ts'
 import { CRITICAL_OXYGEN, LOW_OXYGEN } from '../game/balance.ts'
+import { getDay } from '../game/day.ts'
+import { isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
-import type { GameEvent } from '../game/types.ts'
+import type { GameEvent, Phase } from '../game/types.ts'
 import { getView } from '../story/view.ts'
 import { startAmbience } from './ambience.ts'
 import { blackout, breathIn, breathOut, enterWater, exitWater, heartbeat } from './breath.ts'
 import { followCareer } from './career.ts'
 import { alarmed, caught, escaped, hurt, poke, rattle, sold, upgraded } from './catch.ts'
 import { createMixer, loadSamples, MASTER_VOLUME, type Mixer } from './mixer.ts'
-import { startMusic } from './music.ts'
+import { startMusic, type Opening } from './music.ts'
+import { onDayEvent, openingOf, placeOf } from './today.ts'
 
 /** Con vật căng tới mức này thì bắt đầu lách cách */
 const RATTLE_FROM = 0.25
@@ -18,6 +21,9 @@ let mixer: Mixer | null = null
 let ambience: ReturnType<typeof startAmbience> | null = null
 let music: ReturnType<typeof startMusic> | null = null
 let isUnderwater = false
+/** phase gần nhất không tính lúc dừng */
+let lastPhase: Phase = 'loading'
+let opening: Opening | null = null
 let nextBeat = 0
 let nextRattle = 0
 
@@ -47,8 +53,12 @@ function onGameEvent(event: GameEvent) {
     case 'sold':
       return sold(mixer, event.amount)
     case 'upgraded':
-      return upgraded(mixer)
+      // bản đầy đủ đã có tiếng mua riêng từng món ở career.ts
+      return isCareer() ? undefined : upgraded(mixer)
+    case 'titleShown':
+      music?.playTitle()
   }
+  onDayEvent(mixer, event)
 }
 
 /** Tim đập nhanh dần khi sắp cạn hơi. */
@@ -75,19 +85,28 @@ function setUnderwater(under: boolean) {
   ambience?.setDepth(under ? depth : null, zone)
 }
 
+function followOpening() {
+  const next = openingOf(lastPhase)
+  if (next !== opening) music?.playOpening(next)
+  opening = next
+}
+
 function followState() {
   if (!ctx || !mixer) return
   const { phase, muted } = getState()
-  // lúc thoại, game cũng dừng bằng phase 'paused' nhưng tiếng nước và nhạc vẫn phải còn
-  const isStopped = phase === 'paused' && !getView().scene
+  // thoại và bảng trên bến cũng dừng game bằng phase 'paused' nhưng tiếng nước và nhạc vẫn phải còn
+  const isStopped = phase === 'paused' && !getView().scene && !getDay().panel
   const shouldRun = !isStopped && !document.hidden
   if (shouldRun && ctx.state !== 'running') void ctx.resume()
   if (!shouldRun && ctx.state === 'running') void ctx.suspend()
   mixer.master.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05)
+  if (phase !== 'paused') lastPhase = phase
+  const place = placeOf(lastPhase)
   if (phase === 'diving') setUnderwater(true)
-  else if (phase === 'market' || (isUnderwater && phase !== 'blackout' && phase !== 'paused')) setUnderwater(false)
-  ambience?.setAshore(phase === 'market')
-  music?.setMood(getState())
+  else if (place !== 'sea' || (isUnderwater && phase !== 'blackout' && phase !== 'paused')) setUnderwater(false)
+  ambience?.setPlace(place)
+  music?.setMood(getState(), place)
+  followOpening()
   followOxygen(ctx.currentTime)
   followAlert(ctx.currentTime)
 }
@@ -104,7 +123,7 @@ export function initAudio() {
   void loadSamples(built).then(() => {
     ambience = startAmbience(built)
     setUnderwater(isUnderwater)
-    ambience.setAshore(getState().phase === 'market')
+    ambience.setPlace(placeOf(lastPhase))
   })
   onEvent(onGameEvent)
   followCareer(built)

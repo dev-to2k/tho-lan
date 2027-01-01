@@ -738,7 +738,5 @@ export function startAmbience(mixer: Mixer) {
     riseToAir(FADE)
   }
 
-  /** Tạm giữ cho audio.ts tới khi nối setPlace. */
-  const setAshore = (ashore: boolean) => setPlace(ashore ? 'market' : 'sea')
-  return { setDepth, setPlace, setAshore }
+  return { setDepth, setPlace }
 }

@@ -4,7 +4,7 @@ import { alarmed, caught, escaped, rattle, sold } from '../../../src/audio/catch
 import { jobResult, jobTaken, newDay, openingScale, scaleStop, scaleTurn, sleep } from '../../../src/audio/day.ts'
 import type { Mixer } from '../../../src/audio/mixer.ts'
 import { createMusic, type Mood } from '../../../src/audio/music.ts'
-import { buyMask } from '../../../src/audio/shore.ts'
+import { buyGear } from '../../../src/audio/shore.ts'
 import { diveUnder, footstep, type Ground } from '../../../src/audio/step.ts'
 import type { Cue } from './types.ts'
 
@@ -74,7 +74,7 @@ function firstDay(mixer: Mixer) {
     [48, stop],
     [48.5, () => sold(mixer, 150_000)],
     [50.5, () => jobResult(mixer, true, false)],
-    [53.5, () => buyMask(mixer)],
+    [53.5, () => buyGear(mixer, 'mask')],
     [60, () => goTo('home')],
     [69, () => sleep(mixer)],
     [72, () => { goTo('dawn'); newDay(mixer) }],
