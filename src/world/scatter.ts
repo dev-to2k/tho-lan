@@ -69,6 +69,8 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   medium: { near: 2.5, middle: 7 },
   high: { near: 6, middle: 18 },
 }
+/** Trên điện thoại, đá tảng ngoài rạn sang bản xa cùng lúc với đá ở khối rạn mẫu (hero/dressing.ts) */
+const STONE_MIDDLE = 4
 const SHADOW_RADII = 30 // lon, chai nhỏ cỡ bàn tay thì xa vài mét là bóng nhỏ hơn một điểm của bản đồ bóng
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
@@ -880,7 +882,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const pebbles = stones.filter((_, i) => boulders[i].size <= PEBBLE_SIZE)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const cells = [
-    ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
+    ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, { ...detail, middle: quality === 'high' ? detail.middle : STONE_MIDDLE }),
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
