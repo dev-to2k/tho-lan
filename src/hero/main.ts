@@ -5,6 +5,7 @@ import { loadCaustics, loadTexture } from '../engine/assets'
 import { PostPipeline } from '../engine/post'
 import { SUN_DIR_WATER, setWaterZone, updateWaterForDepth, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
+import { rememberView } from '../world/scatter'
 import { createReefScene, GROUND } from './reef'
 
 interface Shot {
@@ -105,6 +106,7 @@ renderer.setAnimationLoop((now: number) => {
   waterUniforms.uTime.value = time
   placeCamera(time)
   updateWaterForDepth(camera.position.y)
+  rememberView(camera)
   reef.update(time, dt, camera.position)
   renderer.info.reset()
   refreshShadow()

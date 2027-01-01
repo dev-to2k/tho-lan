@@ -49,6 +49,11 @@ const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
     { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.042, 0.272, 0.33] },
     { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
+  zone_wall: [
+    { depth: 0, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
+    { depth: 8, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
+    { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
+  ],
   zone_fjord: [
     { depth: 0, ext: [0.42, 0.25, 0.27], color: [0.028, 0.13, 0.18] },
     { depth: 35, ext: [0.42, 0.25, 0.27], color: [0.022, 0.108, 0.165] },
@@ -57,17 +62,19 @@ const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
 /** tắt dần của nắng theo độ sâu, 1/m */
 const KD: Record<ZoneId, Rgb> = {
   zone_reef: [0.24, 0.05, 0.038],
+  zone_wall: [0.24, 0.05, 0.036],
   zone_fjord: [0.25, 0.08, 0.074],
 }
+/** vân nắng: vách chỉ có nhẹ, vịnh lạnh không có (design/data/zones.json) */
+const CAUSTIC_GAIN: Record<ZoneId, number> = { zone_reef: 1, zone_wall: 0.5, zone_fjord: 0 }
+const SUN_GAIN: Record<ZoneId, Rgb> = { zone_reef: [1, 1, 1], zone_wall: [1, 1, 1], zone_fjord: [0.4, 0.32, 0.42] }
 let depthKeys = DEPTH_KEYS.zone_reef
 
 export function setWaterZone(zone: ZoneId) {
   depthKeys = DEPTH_KEYS[zone]
   waterUniforms.uKd.value.set(...KD[zone])
-  // vịnh lạnh không có vân nắng, tia nắng (design/data/zones.json)
-  waterUniforms.uCausticGain.value = zone === 'zone_reef' ? 1 : 0
-  if (zone === 'zone_reef') waterUniforms.uSunGain.value.set(1, 1, 1)
-  else waterUniforms.uSunGain.value.set(0.4, 0.32, 0.42)
+  waterUniforms.uCausticGain.value = CAUSTIC_GAIN[zone]
+  waterUniforms.uSunGain.value.set(...SUN_GAIN[zone])
 }
 
 const mixRgb = (a: Rgb, b: Rgb, t: number) => a.map((value, i) => THREE.MathUtils.lerp(value, b[i], t))

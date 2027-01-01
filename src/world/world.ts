@@ -13,6 +13,7 @@ import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
+import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
 const DENS: DenSpot[] = [
@@ -30,9 +31,18 @@ const SHELLS: Placement[] = [
   [5.5, 15.5], [-2.2, 17.4], [9.8, 23], [-10.5, 27], [14, 29], [3.4, 31.5],
 ].map(([x, z], i) => ({ x, z, yaw: i * 1.7 }))
 
+// species.json: countPerDive của tôm hùm xanh ở zone_wall
+const WALL_LOBSTER_COUNT = 6
+
 function pickSome<T>(list: T[], count: number, always: number) {
   const rest = list.slice(always).sort(() => Math.random() - 0.5)
   return [...list.slice(0, always), ...rest].slice(0, count)
+}
+
+function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
+  if (zone === 'zone_wall') return createWallScenery(site, quality)
+  if (zone === 'zone_fjord') return createFjordScenery(site, quality)
+  return createScenery(site, quality, DENS, false)
 }
 
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
@@ -48,6 +58,7 @@ export class World {
   private quality: Quality
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
@@ -60,27 +71,27 @@ export class World {
 
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
-    const cold = zone === 'zone_fjord'
     setWaterZone(zone)
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
-      cold ? createFjordScenery(world.site, quality) : createScenery(world.site, quality, DENS, cold),
+      createZoneScenery(zone, world.site, quality),
       createBoat(),
       createFish(world.site, zone, quality),
-      cold ? null : createReefBlocks(world.site, quality, DENS),
+      zone === 'zone_reef' ? createReefBlocks(world.site, quality, DENS) : null,
     ])
     world.boat = boat
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.seabed.add(terrain, scenery.group)
+    world.terrain = terrain
+    world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     if (reef) {
       world.reef = reef
       world.obstacles.push(...reef.obstacles)
       world.seabed.add(reef.group)
-      lightGrotto(terrain)
+      lightGrotto(terrain.group)
     }
     return world
   }
@@ -91,6 +102,9 @@ export class World {
     const { height } = this.site
     if (this.zone === 'zone_fjord') {
       this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
+    } else if (this.zone === 'zone_wall') {
+      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0)
+      this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
       const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
@@ -113,11 +127,13 @@ export class World {
   }
 
   get bounds() {
+    if (this.zone === 'zone_wall') return WALL_BOUNDS
     return this.zone === 'zone_fjord' ? { halfWidth: 30, length: 40 } : { halfWidth: REEF.sizeM[0] / 2, length: REEF.sizeM[1] }
   }
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
+    this.terrain?.update(camera)
     this.scenery?.update(camera)
     this.reef?.update(camera)
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy

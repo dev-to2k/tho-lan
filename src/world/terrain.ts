@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { loadTexture } from '../engine/assets'
 import { underwater } from '../engine/water'
 import { fbm, noise2 } from './noise'
+import { createWallSite } from './wall/site'
 import type { Quality, ZoneId } from '../game/types'
 
 export const WORLD_SIZE = 180
@@ -23,7 +24,7 @@ interface SiteShape {
   ceiling: number
 }
 
-const SHAPES: Record<ZoneId, SiteShape> = {
+const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
   // Thuyền ở giữa cạnh nông (0,0), đáy dốc đều về phía +Z
   zone_reef: {
     base: (x, z) => -3.5 - smooth(z, 0, 50) * 5.5 - smooth(z, 55, 90) * 9 - smooth(Math.abs(x), 34, 80) * 4 + smooth(-z, 4, 60) * 0.6 + fbm(x * 0.07, z * 0.07, 2) * 0.5,
@@ -60,6 +61,7 @@ function sandAtDens(x: number, z: number) {
 }
 
 export function createSite(zone: ZoneId): Site {
+  if (zone === 'zone_wall') return createWallSite()
   const shape = SHAPES[zone]
   const mask = (x: number, z: number) => {
     const warpX = x + fbm(x * 0.03, z * 0.03, 2) * 16
@@ -90,21 +92,31 @@ export function createSite(zone: ZoneId): Site {
   return { height, mask, normal }
 }
 
-const SEGMENTS: Record<Quality, number> = { low: 30, medium: 48, high: 66 }
-const CHUNKS = 5
+const CHUNKS = 10
+const CHUNK_SIZE = WORLD_SIZE / CHUNKS
+/** Số ô mỗi cạnh của một mảnh 18 m khi ở gần; xa thì dùng FAR_SEGMENTS */
+const SEGMENTS: Record<Quality, number> = { low: 14, medium: 24, high: 33 }
+const FAR_SEGMENTS = 9
+const DETAIL_DISTANCE = 14
+const REACH = 32 // xa hơn nữa thì nước đã che hết
+const SKIRT = 0.5 // viền buông xuống che khe giữa mảnh dày và mảnh thưa
 
 function buildChunk(site: Site, cx: number, cz: number, segments: number) {
-  const size = WORLD_SIZE / CHUNKS
-  const geometry = new THREE.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2)
-  geometry.translate((cx + 0.5) * size - WORLD_SIZE / 2, 0, (cz + 0.5) * size - WORLD_SIZE / 2)
+  const row = segments + 3 // thêm một vòng viền quanh mảnh
+  const geometry = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, row - 1, row - 1).rotateX(-Math.PI / 2)
   const position = geometry.attributes.position
   const normal = geometry.attributes.normal
   const rock = new Float32Array(position.count)
   const n = new THREE.Vector3()
+  const along = (step: number, chunk: number) => (chunk + THREE.MathUtils.clamp(step - 1, 0, segments) / segments) * CHUNK_SIZE - WORLD_SIZE / 2
+  const isEdge = (step: number) => step === 0 || step === row - 1
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i)
-    const z = position.getZ(i)
-    position.setY(i, site.height(x, z))
+    const column = i % row
+    const line = Math.floor(i / row)
+    const x = along(column, cx)
+    const z = along(line, cz)
+    const drop = isEdge(column) || isEdge(line) ? SKIRT : 0
+    position.setXYZ(i, x, site.height(x, z) - drop, z)
     site.normal(x, z, n)
     normal.setXYZ(i, n.x, n.y, n.z)
     rock[i] = THREE.MathUtils.clamp(site.mask(x, z) * 1.15 + (1 - n.y) * 2.2 - 0.18, 0, 1)
@@ -112,6 +124,31 @@ function buildChunk(site: Site, cx: number, cz: number, segments: number) {
   geometry.setAttribute('aRock', new THREE.BufferAttribute(rock, 1))
   geometry.computeBoundingSphere()
   return geometry
+}
+
+interface Chunk {
+  /** mảnh ngoài vùng chơi không có bản dày */
+  near: THREE.Mesh | null
+  far: THREE.Mesh
+  /** góc nhỏ nhất của mảnh */
+  x: number
+  z: number
+}
+
+/** Khoảng cách ngang tới mép gần nhất của mảnh */
+function distanceToChunk({ x, z }: Chunk, camera: THREE.Vector3) {
+  const dx = Math.max(x - camera.x, 0, camera.x - x - CHUNK_SIZE)
+  const dz = Math.max(z - camera.z, 0, camera.z - z - CHUNK_SIZE)
+  return Math.hypot(dx, dz)
+}
+
+function showChunks(chunks: Chunk[], camera: THREE.Vector3) {
+  for (const chunk of chunks) {
+    const distance = distanceToChunk(chunk, camera)
+    const showNear = chunk.near !== null && distance < DETAIL_DISTANCE
+    if (chunk.near) chunk.near.visible = showNear
+    chunk.far.visible = !showNear && distance < REACH
+  }
 }
 
 const LAYERS = ['sand', 'reefrock', 'rubble'] as const
@@ -190,15 +227,22 @@ export async function createTerrain(site: Site, quality: Quality) {
     },
   })
   const group = new THREE.Group()
+  const createMesh = (cx: number, cz: number, segments: number) => {
+    const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
+    mesh.receiveShadow = true
+    mesh.renderOrder = 3 // vẽ sau đá và san hô, chỗ bị che khỏi tô
+    group.add(mesh)
+    return mesh
+  }
+  const chunks: Chunk[] = []
   for (let cx = 0; cx < CHUNKS; cx++) {
     for (let cz = 0; cz < CHUNKS; cz++) {
-      // vùng chơi lưới dày, vòng ngoài chìm trong nước đục nên lưới thưa
-      const inPlay = cx >= 1 && cx <= 3 && cz >= 2
-      const segments = inPlay ? SEGMENTS[quality] : Math.round(SEGMENTS[quality] / 6)
-      const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
-      mesh.receiveShadow = true
-      group.add(mesh)
+      const x = cx * CHUNK_SIZE - WORLD_SIZE / 2
+      const z = cz * CHUNK_SIZE - WORLD_SIZE / 2
+      // người chơi không tới được vòng ngoài nên chỗ đó chỉ cần lưới thưa
+      const inPlay = Math.abs(x + CHUNK_SIZE / 2) < 46 && z > -37 && z < 73
+      chunks.push({ near: inPlay ? createMesh(cx, cz, SEGMENTS[quality]) : null, far: createMesh(cx, cz, FAR_SEGMENTS), x, z })
     }
   }
-  return group
+  return { group, update: (camera: THREE.Vector3) => showChunks(chunks, camera) }
 }

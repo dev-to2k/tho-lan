@@ -23,6 +23,13 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'parrotfish', count: 5, length: 0.38, center: [9, -4.2, 18], roam: 6, spread: 2, speed: 0.5, align: 0.5 },
     { file: 'grouper', count: 1, length: 0.75, center: [14, -5.6, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
   ],
+  // tâm đàn theo fish_school trong wall/zone.json, đã đổi trục
+  zone_wall: [
+    { file: 'fish_a', count: 50, length: 0.24, center: [16, -9.3, 18], roam: 5, spread: 1.8, speed: 0.8, align: 0.9 },
+    { file: 'fish_a', count: 36, length: 0.2, center: [-14, -9, 16], roam: 4, spread: 1.5, speed: 0.85, align: 0.9 },
+    { file: 'grouper', count: 1, length: 0.75, center: [-4, -10, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
+    { file: 'chromis', count: 40, length: 0.085, center: [4, -7, 14], roam: 2, spread: 1.2, speed: 0.22, align: 0.15 },
+  ],
   zone_fjord: [
     { file: 'saithe', count: 52, length: 0.48, center: [3, -14.5, 15], roam: 8, spread: 2.4, speed: 0.85, align: 0.92 },
     { file: 'saithe', count: 30, length: 0.42, center: [-14, -15, 24], roam: 9, spread: 2.2, speed: 0.9, align: 0.92 },
@@ -32,7 +39,7 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
 
 const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
 /** Trong khoảng này mới dùng bản đầy đủ, mét */
-const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 7 }
+const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 4.5 }
 /** Xa hơn nữa thì nước đã nuốt mất */
 const DRAW_DISTANCE = 26
 /** Cá nhỏ xa hơn ngần này lần thân thì chỉ còn một chấm, khỏi vẽ */

@@ -43,11 +43,11 @@ export async function createReefScene(quality: Quality) {
     createReefBlocks(site, quality, [DEN]),
     createCloseUp('sand', { repeat: 2.3, strength: 0.75, bump: 0.5 }),
   ])
-  sandGrain((terrain.children[0] as THREE.Mesh).material as THREE.Material)
+  sandGrain((terrain.group.children[0] as THREE.Mesh).material as THREE.Material)
   lobster.object.position.set(0.02, GROUND - 0.018, -0.3)
   lobster.object.rotation.y = DEN.yaw - 0.7
   const near = new THREE.Group()
-  near.add(terrain, reef.group, lobster.object)
+  near.add(terrain.group, reef.group, lobster.object)
   lightGrotto(near)
   fish.group.position.copy(FISH_SHIFT)
   const diver = new THREE.Vector3()
@@ -58,6 +58,7 @@ export async function createReefScene(quality: Quality) {
     group,
     update(time: number, dt: number, camera: THREE.Vector3) {
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
+      terrain.update(camera)
       reef.update(camera)
       lobster.update(dt)
       fish.update(time, dt, diver.subVectors(camera, FISH_SHIFT))
