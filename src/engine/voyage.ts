@@ -7,8 +7,8 @@ import { DressUp } from './dressUp'
 
 const { first: FIRST_SEC, later: LATER_SEC } = dayData.goSea.rideSec
 const SPEED = 4.2
-/** Mắt lúc ngồi trên sạp, hệ tọa độ của thuyền: mũi là +Z. Ông Tư cầm lái phía sau. */
-const SEAT = new THREE.Vector3(0.3, 1.75, -0.35)
+/** Mắt lúc ngồi ở sạp trước, ngoài tấm bạt, hệ tọa độ của thuyền: mũi là +Z. Ông Tư cầm lái phía sau. */
+const SEAT = new THREE.Vector3(0.25, 1.5, 0.75)
 /** Người ngồi giữ đầu thăng bằng nên chỉ nghiêng theo thuyền một phần */
 const HEAD_ROLL = 0.35
 

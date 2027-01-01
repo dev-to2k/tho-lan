@@ -13,7 +13,6 @@ const STAND = new THREE.Vector3(0, 0.2, 1)
 /** Mỗi món một góc máy: chỗ đặt máy và chỗ nhìn, so với bàn chân Bảy. Kính đeo sau cùng. */
 const SHOTS = [
   { group: 'tank', from: [0.9, 1.75, -1.25], at: [0, 1.2, 0] },
-  { group: 'fins', from: [0.5, 1.2, 0.72], at: [0, 0, 0.12] },
   { group: 'mask', from: [0.32, 1.66, 0.74], at: [0, 1.56, 0] },
 ] as const
 
@@ -53,6 +52,8 @@ export class DressUp {
     walker.root.visible = false
     await walker.load()
     if (this.walker !== walker) return
+    // ván ngồi che bàn chân nên chân vịt mang sẵn, không có góc máy riêng
+    if (bestOf('fins')) walker.putOn('fins')
     shots.filter((shot) => !this.shots.includes(shot)).forEach(({ item }) => walker.putOn(item.group))
     boat.add(walker.root)
   }

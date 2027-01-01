@@ -5,6 +5,7 @@ import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
 import { input } from '../input/input'
 import { groundHeight, isBlocked, step } from '../world/shore/ground'
+import { findPath } from '../world/shore/findPath'
 import { Daylight } from '../world/shore/daylight'
 import { createBasket, createHarbour, facing } from '../world/shore/harbour'
 import layout from '../world/shore/layout.json'
@@ -21,6 +22,7 @@ const EYE = 1.6
 const BACK = 3.3
 const SIDE = 0.45
 const REACH = 1.9
+const TURN_REACHED = 1.2 // tới gần chỗ rẽ chừng này thì cờ nhảy sang chặng sau
 const NEAR = 3.8 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
@@ -59,6 +61,9 @@ export class Shore {
   /** quãng đi được thật trong khung này, vướng tường thì bằng 0 */
   private moved = 0
   private daylight = new Daylight()
+  private flagAt = [0, 0]
+  private flagSpot: SpotId | null = null
+  private flagAge = 0
 
   private constructor(scene: Awaited<ReturnType<typeof createHarbour>>) {
     this.scene = scene
@@ -119,9 +124,23 @@ export class Shore {
     if (hasStepped) emit({ type: 'step', ground: groundKind(this.position), isRunning: this.speed > WALK + 0.5 })
     this.moved = 0
     this.placeBasket(dt)
-    const [x, z] = spotAt(nextStep().spot)
+    const [x, z] = this.nextTurn(dt)
     this.marker.position.set(x, groundHeight(x, z) + 2.35 + Math.sin(time * 2.4) * 0.08, z)
     this.marker.rotation.y = time * 1.2
+  }
+
+  /** Cờ đứng ở chỗ rẽ kế tiếp, để đi thẳng tới cờ là không vướng. Nửa giây mới tìm đường lại một lần. */
+  private nextTurn(dt: number) {
+    const { spot } = nextStep()
+    this.flagAge -= dt
+    if (this.flagAge > 0 && spot === this.flagSpot) return this.flagAt
+    const goal = spotAt(spot)
+    const turns = findPath([this.position.x, this.position.z], goal)?.slice(1, -1) ?? []
+    const isAhead = ([x, z]: number[]) => Math.hypot(x - this.position.x, z - this.position.z) > TURN_REACHED
+    this.flagAt = turns.find(isAhead) ?? goal
+    this.flagSpot = spot
+    this.flagAge = 0.5
+    return this.flagAt
   }
 
   /** Giỏ theo tay khi đang vác, đặt xuống thì nằm trên cân một lúc. */

@@ -251,6 +251,15 @@ export function goalOf(): Goal | null {
   return job && !settled ? mainGoal(todayPlan()) : null
 }
 
+/** Xong việc chính rồi thì nhắc phần làm thêm còn đếm được, ví dụ con ốc thứ ba. */
+export function extraGoal(): Goal | null {
+  const main = goalOf()
+  const plan = todayPlan()
+  const isCounted = plan.bonus?.kind === 'extra' || plan.bonus?.kind === 'count'
+  if (!main || main.done < main.need || getDay().isBack || !isCounted) return null
+  return bonusGoal(plan, false)
+}
+
 /** Gọi trước khi bán, lúc hàng còn trong túi. */
 export const settleJob = () => setDay({ settled: true, hasCaughtLobster: getDay().hasCaughtLobster || countOf('green_lobster') > 0 })
 

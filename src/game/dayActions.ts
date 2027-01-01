@@ -60,6 +60,7 @@ export const interact = (spot: SpotId) => USE[spot]()
 export function arrive(spot: SpotId) {
   const { carrying, job, isBack, settled, part, plan } = getDay()
   if (carrying) return
+  if (spot === 'scale' && isBack && !settled && getState().bag.length > 0) signal('chapter_enter', 'ch0')
   if (spot === 'board' && !job) {
     if (plan.id === 'job_day1' && getState().day > 1) signal('job_repeat', null)
     else if (plan.id === 'job_day1') signal('opening', 'board')

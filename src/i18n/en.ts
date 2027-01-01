@@ -2,7 +2,7 @@
 export default {
   "Bến Gành Rạn, năm giờ sáng. Bảy vác cá thuê, công tính từng giỏ.": "Gành Rạn harbor, five in the morning. Bảy carries fish for hire, paid by the basket.",
   "Giỏ này mười triệu. Công em vác nó: hai mươi ngàn.": "This basket is worth ten million. Your pay for carrying it: twenty thousand.",
-  "Hai mươi ngàn. Đủ mua gạo bữa nay, rồi tối lại về số không.": "Twenty thousand. Enough for today's rice, and by tonight we're back to zero.",
+  "Hai mươi ngàn. Em mua gạo rồi, vậy là lại về số không.": "Twenty thousand. I already spent it on rice, so we're back to zero.",
   "Chiếc thuyền của cha. Sáu năm trước, nhà bán nó để chữa chân cho cha.": "Dad's boat. Six years ago the family sold it to pay for his legs.",
   "Chị mua rồi để đó, chưa cho ai ra giá. Chừng nào em góp đủ thì nó về lại nhà em.": "I bought it and left it there. Nobody else gets to make an offer. When you've saved enough, it goes home with you.",
   "Ở bến này, người vác thì đủ ăn, người bắt thì có dư, người có vựa có tàu mới giàu.": "In this harbor, those who carry get by. Those who catch have a little extra. Those with a depot and boats get rich.",
@@ -739,6 +739,7 @@ export default {
   "Nhận việc": "Take the job",
   "Làm tiếp": "Back to work",
   "Đã được {done}/{need}": "So far {done}/{need}",
+  "Thêm: {done}/{need}": "Bonus: {done}/{need}",
   "Mở bảng việc": "Open the job board",
   "Mặc đồ: {name}": "Gear up: {name}",
   "Xuống nước luôn": "Jump in now",

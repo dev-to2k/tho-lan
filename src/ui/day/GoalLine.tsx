@@ -1,4 +1,4 @@
-import { goalOf, useDay } from '../../game/day.ts'
+import { extraGoal, goalOf, useDay } from '../../game/day.ts'
 import { openJob } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { t } from '../../i18n/i18n.ts'
@@ -19,10 +19,12 @@ export function GoalLine() {
   useDay((state) => state.job)
   const goal = goalOf()
   if (!goal) return null
+  const extra = extraGoal()
   return (
     <button className="goal-line" ref={bindKey} aria-label={t('Mở bảng việc')} data-done={goal.done >= goal.need} key={goal.done} onClick={openJob}>
       <kbd>J</kbd>
       <span>{goal.text} <b>{goal.done}/{goal.need}</b></span>
+      {extra && <span>{t('Thêm: {done}/{need}', { done: extra.done, need: extra.need })}</span>}
     </button>
   )
 }
