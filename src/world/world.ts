@@ -6,6 +6,7 @@ import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
+import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { Bubbles, createMarineSnow } from './particles'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
@@ -57,9 +58,9 @@ export class World {
     setWaterZone(zone)
     const [terrain, scenery, boat, fish] = await Promise.all([
       createTerrain(world.site, quality),
-      createScenery(world.site, quality, cold ? [] : DENS, cold),
+      cold ? createFjordScenery(world.site, quality) : createScenery(world.site, quality, DENS, cold),
       createBoat(),
-      cold ? null : createFish(world.site),
+      createFish(world.site, zone, quality),
     ])
     world.boat = boat
     world.fish = fish
@@ -76,7 +77,7 @@ export class World {
     this.creatures.forEach((creature) => this.group.remove(creature.object))
     const { height } = this.site
     if (this.zone === 'zone_fjord') {
-      this.creatures = await createCreatures('king_crab', FJORD.king_crab, [{ x: 1.5, z: 9, yaw: 0.6 }], height)
+      this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
       const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
