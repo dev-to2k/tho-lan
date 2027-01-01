@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { loadTexture } from '../engine/assets'
 import { underwater } from '../engine/water'
 import { fbm, noise2 } from './noise'
+import { createWallSite } from './wall/site'
 import type { Quality, ZoneId } from '../game/types'
 
 export const WORLD_SIZE = 180
@@ -23,7 +24,7 @@ interface SiteShape {
   ceiling: number
 }
 
-const SHAPES: Record<ZoneId, SiteShape> = {
+const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
   // Thuyền ở giữa cạnh nông (0,0), đáy dốc đều về phía +Z
   zone_reef: {
     base: (x, z) => -3.5 - smooth(z, 0, 50) * 5.5 - smooth(z, 55, 90) * 9 - smooth(Math.abs(x), 34, 80) * 4 + smooth(-z, 4, 60) * 0.6 + fbm(x * 0.07, z * 0.07, 2) * 0.5,
@@ -60,6 +61,7 @@ function sandAtDens(x: number, z: number) {
 }
 
 export function createSite(zone: ZoneId): Site {
+  if (zone === 'zone_wall') return createWallSite()
   const shape = SHAPES[zone]
   const mask = (x: number, z: number) => {
     const warpX = x + fbm(x * 0.03, z * 0.03, 2) * 16
