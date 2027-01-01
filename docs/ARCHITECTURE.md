@@ -37,3 +37,9 @@ Mỗi phần một người giữ. Chỉ sửa file của phần mình; cần đ
 ## Code
 - Không useMemo, không useCallback; hạn chế tối đa useEffect, đặt logic trong event handler.
 - Không ternary nhiều cấp. KISS, mỗi function một việc.
+
+## Đổi qua lại giữa three.js và engine riêng
+- Engine riêng xuất module cùng tên, cùng cách gọi với phần three.js mà game dùng. Vite đổi `three` bằng alias, code game giữ nguyên.
+- Luật chơi (`src/game`, `src/ui`, `src/input`, `src/audio`, `src/world/prey.ts`) không được import three.
+- Muốn dùng thêm một class hay addon của three chưa có trong `src`: báo CTO trước, vì engine riêng cũng phải làm theo.
+- Vật liệu nào cũng đi qua `underwater()`. Không gọi `onBeforeCompile` ở chỗ khác.

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { ZoneId } from '../game/types'
 
 // Nước tuân theo Beer-Lambert cho từng kênh màu. Mọi vật liệu dùng chung bộ uniform này.
+// Công thức và hệ số theo shader chuẩn của phòng đồ họa (studio/art/lookdev/underwater.js, v1.1).
 
 export const SUN_DIR = new THREE.Vector3(0.38, 0.86, 0.34).normalize() // hướng tới mặt trời, trên không
 
@@ -22,60 +23,74 @@ export const waterUniforms = {
   uSunA: { value: SUN_DIR },
   uExt: { value: new THREE.Vector3(0.24, 0.072, 0.058) },
   uKd: { value: new THREE.Vector3(0.2, 0.048, 0.034) },
-  uWaterCol: { value: new THREE.Color('#1FA3B5') },
+  uWaterCol: { value: new THREE.Color(0.085, 0.33, 0.325) },
+  /** đỏ tắt theo độ sâu: 1 là đúng vật lý, nhỏ hơn thì con mồi ở vùng nông giữ màu */
+  uRed: { value: 0.45 },
+  /** nắng rọi lên vật: vịnh lạnh trời âm u nên yếu hơn */
+  uSunGain: { value: 1 },
+  /** mắt quen dần với bóng tối khi xuống sâu, hậu kỳ nhân vào */
+  uExposure: { value: 1 },
   uCamY: { value: 0 },
   uCausticGain: { value: 1 },
 }
 
+type Rgb = [number, number, number]
 interface DepthKey {
   depth: number
-  ext: [number, number, number]
-  color: string
+  /** tắt dần theo đường nhìn, 1/m */
+  ext: Rgb
+  /** màu nước, linear */
+  color: Rgb
 }
 
-// Nội suy theo độ sâu camera, gốc từ bảng của phòng đồ họa
 const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
   zone_reef: [
-    { depth: 0, ext: [0.23, 0.06, 0.046], color: '#2493bd' },
-    { depth: 10, ext: [0.25, 0.068, 0.052], color: '#1478a8' },
-    { depth: 40, ext: [0.33, 0.11, 0.085], color: '#0a3f63' },
+    { depth: 0, ext: [0.4, 0.2, 0.17], color: [0.085, 0.33, 0.325] },
+    { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.06, 0.27, 0.29] },
+    { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
   zone_wall: [
-    { depth: 0, ext: [0.23, 0.06, 0.046], color: '#1c7fa8' },
-    { depth: 10, ext: [0.25, 0.072, 0.052], color: '#125f8a' },
-    { depth: 40, ext: [0.33, 0.1, 0.07], color: '#08304f' },
+    { depth: 0, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
+    { depth: 8, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
+    { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
-    { depth: 0, ext: [0.34, 0.13, 0.13], color: '#2c6f78' },
-    { depth: 12, ext: [0.36, 0.15, 0.15], color: '#15464f' },
-    { depth: 40, ext: [0.4, 0.17, 0.16], color: '#06202e' },
+    { depth: 0, ext: [0.42, 0.25, 0.27], color: [0.03, 0.125, 0.165] },
+    { depth: 35, ext: [0.42, 0.25, 0.27], color: [0.025, 0.105, 0.15] },
   ],
 }
-const KD: Record<ZoneId, [number, number, number]> = {
-  zone_reef: [0.17, 0.045, 0.032],
-  zone_wall: [0.17, 0.045, 0.032],
-  zone_fjord: [0.3, 0.1, 0.085],
+/** tắt dần của nắng theo độ sâu, 1/m */
+const KD: Record<ZoneId, Rgb> = {
+  zone_reef: [0.24, 0.05, 0.038],
+  zone_wall: [0.24, 0.05, 0.036],
+  zone_fjord: [0.25, 0.08, 0.074],
 }
+/** vân nắng: vách chỉ có nhẹ, vịnh lạnh không có (design/data/zones.json) */
+const CAUSTIC_GAIN: Record<ZoneId, number> = { zone_reef: 1, zone_wall: 0.5, zone_fjord: 0 }
+const SUN_GAIN: Record<ZoneId, number> = { zone_reef: 1, zone_wall: 1, zone_fjord: 0.4 }
 let depthKeys = DEPTH_KEYS.zone_reef
 
 export function setWaterZone(zone: ZoneId) {
   depthKeys = DEPTH_KEYS[zone]
   waterUniforms.uKd.value.set(...KD[zone])
-  waterUniforms.uCausticGain.value = zone === 'zone_reef' ? 1 : 0.35
+  waterUniforms.uCausticGain.value = CAUSTIC_GAIN[zone]
+  waterUniforms.uSunGain.value = SUN_GAIN[zone]
 }
 
-const colorA = new THREE.Color()
-const colorB = new THREE.Color()
+const mixRgb = (a: Rgb, b: Rgb, t: number) => a.map((value, i) => THREE.MathUtils.lerp(value, b[i], t))
 
 export function updateWaterForDepth(cameraY: number) {
-  const depth = THREE.MathUtils.clamp(-cameraY, 0, 39.9)
-  const next = depthKeys.findIndex((key) => key.depth > depth)
+  const depth = Math.max(-cameraY, 0)
+  const found = depthKeys.findIndex((key) => key.depth > depth)
+  const next = found < 0 ? depthKeys.length - 1 : found
   const a = depthKeys[next - 1]
   const b = depthKeys[next]
-  const t = (depth - a.depth) / (b.depth - a.depth)
-  waterUniforms.uExt.value.fromArray(a.ext.map((value, i) => THREE.MathUtils.lerp(value, b.ext[i], t)))
-  waterUniforms.uWaterCol.value.copy(colorA.set(a.color)).lerp(colorB.set(b.color), t)
+  const t = THREE.MathUtils.clamp((depth - a.depth) / (b.depth - a.depth), 0, 1)
+  waterUniforms.uExt.value.fromArray(mixRgb(a.ext, b.ext, t))
+  waterUniforms.uWaterCol.value.fromArray(mixRgb(a.color, b.color, t))
   waterUniforms.uCamY.value = cameraY
+  waterUniforms.uRed.value = 0.45 + 0.45 * THREE.MathUtils.clamp((depth - 8) / 12, 0, 1)
+  waterUniforms.uExposure.value = Math.min(Math.exp(0.6 * waterUniforms.uKd.value.y * depth), 4)
 }
 
 export const WATER_GLSL = /* glsl */ `
@@ -88,6 +103,8 @@ uniform vec3 uKd;
 uniform vec3 uWaterCol;
 uniform float uCamY;
 uniform float uCausticGain;
+uniform float uRed;
+uniform float uSunGain;
 
 // Chiếu caustics dọc theo tia nắng đã khúc xạ
 vec3 causticAt(vec3 p, float bias) {
@@ -103,13 +120,25 @@ vec3 causticAt(vec3 p, float bias) {
   return mix(c, c * c, 0.35);
 }
 
+// Nắng còn lại ở độ sâu depth
+vec3 sunAtDepth(float depth) {
+  return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth) * uSunGain;
+}
+
+// Nghiệm đúng của tích phân tán xạ dọc tia nhìn, trong nước có nắng giảm theo độ sâu.
+// fromY là độ cao nơi tia bắt đầu đi trong nước, d là quãng đường trong nước.
+vec3 scatter(float fromY, vec3 dir, float d) {
+  vec3 k = max(uExt - uKd * dir.y, vec3(0.02));
+  float mu = max(dot(dir, uSunW), 0.0);
+  float mu2 = mu * mu;
+  float phase = 0.78 + 1.1 * mu2 * mu2 * mu + 1.4 * pow(mu, 40.0);
+  return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
+}
+
+// Nước nhìn theo một hướng cho tới mặt nước hoặc tới vô tận
 vec3 inscatter(vec3 dir) {
-  float camDepth = max(-uCamY, 0.0);
-  vec3 down = exp(-uKd * camDepth);
-  float up = smoothstep(-1.0, 1.0, dir.y);
-  float sun = max(dot(dir, uSunW), 0.0);
-  float phase = mix(0.16, 1.25, up * up) + 0.55 * pow(sun, 6.0) + 0.5 * pow(sun, 40.0);
-  return uWaterCol * down * phase * 0.66;
+  float d = dir.y > 0.01 ? min(-min(uCamY, 0.0) / dir.y, 200.0) : 200.0;
+  return scatter(uCamY, dir, d);
 }
 
 // Quãng đường trong nước giữa camera và điểm p
@@ -122,10 +151,15 @@ float waterPath(vec3 cam, vec3 p) {
   return span < 1e-4 ? 0.0 : d * max(a, b) / span;
 }
 
+// Phần ánh sáng còn lại sau d mét nước.
+// Đỏ tắt chậm hơn trong 2-3 m đầu để con vật trước mặt giữ màu (cố ý lệch vật lý)
+vec3 transmit(float d) {
+  return exp(-uExt * vec3(d * d / (d + 2.5), d, d));
+}
+
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
-  vec3 T = exp(-uExt * d);
-  return color * T + inscatter(normalize(p - cam)) * (1.0 - T);
+  return color * transmit(d) + scatter(min(cam.y, 0.0), normalize(p - cam), d);
 }
 `
 
@@ -136,7 +170,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= exp(-uExt * length(geometryPosition) * 0.8);',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition));',
   ],
 ]
 
@@ -176,10 +210,18 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${WATER_GLSL}`)
       .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `#include <lights_physical_fragment>
+        // trong nước chiết suất gần nhau nên bề mặt bớt bóng nhiều lần
+        float uwGloss = vWPos.y < 0.0 ? mix(0.2, 1.0, metalnessFactor) : 1.0;
+        material.specularColor *= uwGloss;
+        material.specularColorBlended *= uwGloss;`,
+      )
+      .replace(
         '#include <lights_fragment_begin>',
         /* glsl */ `
         float uwDepth = max(-vWPos.y, 0.0);
-        vec3 uwDown = exp(-uKd * uwDepth);
+        vec3 uwDown = sunAtDepth(uwDepth);
         float uwWet = step(vWPos.y, 0.0);
         vec3 uwCaustic = mix(vec3(1.0), causticAt(vWPos, 0.0), uwWet * uCausticGain * exp(-uwDepth * 0.05));
         vec3 uwSun = uwDown * uwCaustic;

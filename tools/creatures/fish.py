@@ -133,5 +133,6 @@ pc = (lambda u, v, P, n: mix(H('a8a08a'), H('93a09e'), u)) if NAME == 'fish_a' e
 fin('pect', lambda s: pe + dn * ((s * 2 - 1) * w0)[..., None], tipf, 4, 8 if not gro else 12, pc, mid=False, normal=n_, thick=.0018, rays=14, curve=lambda U, W: V(.02, 0, 0) * (np.sin(np.pi * U) * U)[..., None])
 pl = V(*PL); o2 = V(.22, -.62, -.80) * .115 * (1.1 if gro else 1); n2_ = V(.95, .1, .2); d2 = unit(np.cross(n2_, o2))
 fin('pelv', lambda s: pl + d2 * ((s * 2 - 1) * .011)[..., None], lambda s: pl + o2 * (1 - .5 * s)[..., None] + d2 * ((s * 2 - 1) * .030)[..., None], 3, 6, pale, mid=False, normal=n2_, thick=.003, rays=7)
+LOD = [('body', 6, 4), ('eye', 1, 6), ('caud', 1, 4), ('dors', 1, 5), ('anal', 1, 3), ('pect', 1, 2), ('pelv', None)]
 if __name__ == '__main__':
-    C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.12, aosize=512, aomul=.3, qn=88)
+    C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.12, aosize=512, aomul=.3, qn=88, lod=LOD if '--lod' in sys.argv else None)
