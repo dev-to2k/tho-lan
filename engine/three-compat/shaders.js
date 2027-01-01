@@ -81,6 +81,10 @@ const LIGHT_GLSL = /* glsl */ `
 #ifdef HAS_MAP
 #define USE_MAP
 #endif
+#ifdef MASK
+#define USE_ALPHATEST
+#define alphaTest uAlphaCutoff
+#endif
 #define NUM_DIR_LIGHTS 1
 #define faceDirection (gl_FrontFacing ? 1.0 : -1.0)
 uniform vec3 uEye;
