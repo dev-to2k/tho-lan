@@ -6,7 +6,7 @@ import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
 import { CatchPicture } from './pictures.tsx'
-import { useUi } from './uiState.ts'
+import { setUi, useUi } from './uiState.ts'
 
 const SHIFT_WARNING_SECONDS = 30
 
@@ -75,6 +75,8 @@ function TripScore() {
     </span>
   )
 }
+
+const clearToast = () => setUi({ toast: null })
 
 const BAG_PICTURES = 3
 
@@ -157,9 +159,9 @@ export function Toast() {
   const toast = useUi((state) => state.toast)
   if (!toast) return null
   const { id, item, text } = toast
-  if (!item) return <p className="toast" key={id}>{text}</p>
+  if (!item) return <p className="toast" key={id} onAnimationEnd={clearToast}>{text}</p>
   return (
-    <div className="toast toast-catch" key={id}>
+    <div className="toast toast-catch" key={id} onAnimationEnd={clearToast}>
       <CatchPicture species={item.species} />
       <b>{SPECIES[item.species].name}</b>
       <span>
