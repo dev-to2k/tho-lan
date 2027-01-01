@@ -5,6 +5,7 @@ import { formatKg, formatMoney } from '../../game/actions.ts'
 import { bagWeight } from '../../game/balance.ts'
 import economy from '../../game/data/economy.json' with { type: 'json' }
 import { useGame } from '../../game/store.ts'
+import { CatchPicture } from '../pictures.tsx'
 import { useUi } from '../uiState.ts'
 import { formatCash, formatShortMoney } from './money.ts'
 
@@ -13,6 +14,7 @@ function ReceiptRow({ line }: { line: SaleLine }) {
   const wound = item.species.endsWith('crab') ? 'gãy càng' : 'gãy râu'
   return (
     <li>
+      <CatchPicture species={item.species} />
       <span className="catch">
         <span>{speciesName(item.species)}</span>
         {item.damaged && <em>{wound}</em>}

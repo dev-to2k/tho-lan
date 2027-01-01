@@ -1,0 +1,155 @@
+/* Bộ dùng chung: màu, chữ, ván gỗ sơn, giấy, nút. Các màn chỉ ráp lại, không tự đặt màu. */
+@import '@fontsource-variable/phudu/wght.css';
+@import '@fontsource/be-vietnam-pro/latin-500.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-500.css';
+@import '@fontsource/be-vietnam-pro/latin-700.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-700.css';
+
+.ui {
+  --cream: #f8ecd0;
+  --ink: #2b1c12;
+  --gold: #ffe08a;
+  --red: #b3331c;
+  --orange: #f2622a;
+  --teal: #0e6670;
+  --paper: #f2e0b8;
+  --body: 'Be Vietnam Pro', system-ui, sans-serif;
+  --display: 'Phudu Variable', 'Be Vietnam Pro', sans-serif;
+  --bevel: inset 0 2px 1px rgb(255 255 255 / 0.3), inset 0 -3px 3px rgb(0 0 0 / 0.42);
+  --nail: radial-gradient(circle at 35% 30%, #d9cdb8, #5d5142 70%, transparent 74%);
+  --teal-wood: url('/assets/ui/wood/teal.webp') center / 620px;
+  --navy-wood: url('/assets/ui/wood/navy.webp') center / 512px;
+  --red-wood: url('/assets/ui/wood/red.webp') center / 384px;
+  --brown-wood: url('/assets/ui/wood/brown.webp') center / 480px;
+  --dark-wood: url('/assets/ui/wood/dark.webp') center / 512px;
+  --harbor: url('/assets/ui/harbor.webp') 72% 50% / cover;
+
+  /* tên màu cũ, màn bến và thoại còn dùng */
+  --deep: #10201f;
+  --foam: var(--cream);
+  --dim: #dccba6;
+  --hose: var(--gold);
+  --buoy: #ff7a4d;
+}
+
+/* --- Nút: ván gỗ có hai đầu đinh --- */
+
+.ui button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 12px;
+  min-height: 52px;
+  padding: 8px 28px;
+  border: 0;
+  border-radius: 7px;
+  background:
+    var(--nail) 9px 50% / 10px 10px no-repeat,
+    var(--nail) calc(100% - 9px) 50% / 10px 10px no-repeat,
+    var(--brown-wood);
+  box-shadow: var(--bevel), 0 5px 12px rgb(0 0 0 / 0.4);
+  color: var(--cream);
+  font: 800 20px/1.15 var(--display);
+  text-align: center;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.4);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: translate 0.08s, filter 0.12s;
+}
+
+.ui button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.ui button:active:not(:disabled) {
+  translate: 0 3px;
+  filter: brightness(0.86);
+}
+
+.ui button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ui button small {
+  font: 500 14px/1.25 var(--body);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
+}
+
+.ui button:is(.primary, .sell, .danger) {
+  background:
+    var(--nail) 9px 50% / 10px 10px no-repeat,
+    var(--nail) calc(100% - 9px) 50% / 10px 10px no-repeat,
+    var(--red-wood);
+}
+
+/* Thẻ giá: nút mua, lựa chọn đang bật */
+.ui button:is(.price, .offer),
+.ui .segments button[aria-pressed='true'] {
+  border-radius: 6px 6px 9px 9px;
+  background: linear-gradient(#ffe08a, #f4bd45);
+  box-shadow: 0 4px 0 #a66d14, 0 8px 12px rgb(0 0 0 / 0.4);
+  color: #3a1a04;
+  text-shadow: none;
+}
+
+.ui button:is(.price, .offer) small {
+  text-shadow: none;
+}
+
+.ui button:disabled {
+  cursor: default;
+}
+
+.ui button:is(.price, .offer):disabled {
+  background: linear-gradient(#cbbd9f, #a99a7b);
+  box-shadow: 0 4px 0 #6c6048, 0 8px 12px rgb(0 0 0 / 0.4);
+}
+
+/* Nút tròn khi lặn */
+.ui .round {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, #fff7e0, #ecd9ab 55%, #b2935a);
+  box-shadow: 0 0 0 4px #7d5a2a, inset 0 -4px 6px rgb(70 40 0 / 0.4), 0 7px 14px rgb(0 0 0 / 0.45);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.ui .round[aria-pressed='true'] {
+  background: radial-gradient(circle at 36% 28%, #fff9d8, #ffd84f 55%, #c98e12);
+}
+
+/* --- Mặt phẳng --- */
+
+.board {
+  border-radius: 8px;
+  background: var(--navy-wood);
+  box-shadow: var(--bevel), 0 12px 28px rgb(0 0 0 / 0.5);
+  color: var(--cream);
+}
+
+.sheet {
+  border-radius: 4px;
+  background: linear-gradient(160deg, #f8ebc9, var(--paper));
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.42);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

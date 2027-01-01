@@ -22,7 +22,7 @@ import {
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
-import { Icon } from './icons.tsx'
+import { CatchPicture, GearPicture } from './pictures.tsx'
 import { setUi, useUi } from './uiState.ts'
 
 /** Mọi nút vào game đều là thao tác của người chơi: mở tiếng và khóa chuột tại đây. */
@@ -62,8 +62,8 @@ function Controls() {
   )
   return (
     <>
-      <dl className="controls for-mouse">{KEYS.map(row)}</dl>
-      <dl className="controls for-touch">{GESTURES.map(row)}</dl>
+      <dl className="controls sheet for-mouse">{KEYS.map(row)}</dl>
+      <dl className="controls sheet for-touch">{GESTURES.map(row)}</dl>
     </>
   )
 }
@@ -93,8 +93,10 @@ export function TitleScreen() {
   return (
     <main className="screen title">
       <div className="title-body">
-        <h1>Thợ Lặn</h1>
-        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
+        <header className="sign">
+          <h1>Thợ Lặn</h1>
+          <p className="tagline">Hai bàn tay trắng, một hơi thở, và cả vùng biển trước mặt.</p>
+        </header>
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
@@ -138,6 +140,7 @@ function Receipt() {
       <ul>
         {bag.map((item) => (
           <li key={item.id}>
+            <CatchPicture species={item.species} />
             <span>
               {SPECIES[item.species].name}
               {item.damaged && <em>gãy râu</em>}
@@ -168,9 +171,10 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
         <h3>{upgrade.name}</h3>
         <p>Bơi nhanh hơn {gain}%</p>
       </div>
+      <GearPicture id={upgrade.id} />
       {owned && <span className="owned">Đang dùng</span>}
       {!owned && (
-        <button className="primary" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
+        <button className="price" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
           {missing > 0 && <small>còn thiếu {formatMoney(missing)}</small>}
         </button>
@@ -181,7 +185,6 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
 
 export function MarketScreen() {
   const money = useGame((state) => state.money)
-  const debt = useGame((state) => state.debt)
   const day = useGame((state) => state.day)
   return (
     <main className="screen market">
@@ -190,7 +193,6 @@ export function MarketScreen() {
         <p className="money" key={money}>
           {formatMoney(money)}
         </p>
-        <p>Còn nợ {formatMoney(debt)}</p>
       </header>
       <Receipt />
       <section className="shop">
@@ -221,7 +223,7 @@ export function PauseScreen() {
   const muted = useGame((state) => state.muted)
   return (
     <main className="screen pause">
-      <div className="pause-main">
+      <div className="pause-main board">
         <h2>Tạm dừng</h2>
         <button className="primary" onClick={enter(resume)}>
           Lặn tiếp
@@ -239,10 +241,10 @@ export function PauseScreen() {
         <small>Đồ họa đổi khi mở lại trò chơi.</small>
         <div className="setting">
           <span>Âm thanh</span>
-          <button className="sound" aria-pressed={!muted} onClick={toggleMute}>
-            <Icon name={muted ? 'soundOff' : 'soundOn'} />
-            {muted ? 'Đang tắt' : 'Đang bật'}
-          </button>
+          <div className="segments">
+            <button aria-pressed={muted} onClick={() => !muted && toggleMute()}>Tắt</button>
+            <button aria-pressed={!muted} onClick={() => muted && toggleMute()}>Bật</button>
+          </div>
         </div>
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
