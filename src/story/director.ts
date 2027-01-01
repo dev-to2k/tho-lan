@@ -1,0 +1,241 @@
+import tutorial from './data/tutorial.json' with { type: 'json' }
+import type { GameEvent, GameState } from '../game/types.ts'
+import type { Line, Scene, StoryGame } from './types.ts'
+import { isPlaying, pause, resume } from '../game/actions.ts'
+import { LOW_OXYGEN } from '../game/balance.ts'
+import { getState, onEvent, subscribe } from '../game/store.ts'
+import { requestLook } from '../input/input.ts'
+import { getProgress, loadProgress, resetProgress, setProgress } from './progress.ts'
+import { barkFor, byPriority, chapterNumber, dayScene, findScene, linesFor, MAIN_PRIORITY, sceneFor } from './script.ts'
+import { startTutorial } from './tutorial.ts'
+import { getView, interrupt, say, setView } from './view.ts'
+
+const SCENES_PER_VISIT = 2
+const SPOOKED_COOLDOWN_MS = 25_000
+/** Cảnh chờ tới sáng hôm sau, mọi cảnh khác trong hàng phát ở bờ. */
+const MORNING_TRIGGERS = ['zone_first_enter', 'contract_start', 'ending']
+/** Người chơi lên từ trước khi có cốt truyện thì coi như đã xem. */
+const OPENING_SCENES = ['start', 'zone_reef_intro', 'ch0_enter']
+
+let last: GameState = getState()
+let scenesThisVisit = 0
+let pausedByScene = false
+/** Lần ngất lặp lại, chờ lượt lặn sau mới nhắc */
+let owesBlackoutBark = false
+let spookedAt = -Infinity
+
+const isFjord = () => getState().zone === 'zone_fjord'
+const isAshore = () => getState().phase === 'market'
+const isMorningScene = (scene: Scene) => MORNING_TRIGGERS.includes(scene.trigger)
+
+// --- Cảnh chiếm màn hình ---
+
+function markSeen(id: string) {
+  const { seen, queue } = getProgress()
+  setProgress({ seen: [...new Set([...seen, id])], queue: queue.filter((queued) => queued !== id) })
+}
+
+function openScene(scene: Scene) {
+  markSeen(scene.id)
+  if (isAshore()) scenesThisVisit++
+  pausedByScene = isPlaying()
+  setView({ scene: { ...scene, lines: linesFor(scene, getProgress().chapter) }, lineIndex: 0 })
+  if (pausedByScene) pause()
+}
+
+/** Chờ hết lượt cập nhật hiện tại, để engine kịp thấy phase mới trước khi bị dừng. */
+function openSoon(pick: () => Scene | null) {
+  queueMicrotask(() => {
+    if (getView().scene) return
+    const scene = pick()
+    if (scene) openScene(scene)
+  })
+}
+
+const openAtSea = (scene: Scene | null) => openSoon(() => (isPlaying() ? scene : null))
+
+function queuedScenes() {
+  const scenes = getProgress().queue.flatMap((id) => findScene(id) ?? [])
+  return scenes.sort(byPriority)
+}
+
+/** Hết lượt của chuyến này thì chỉ còn cảnh mua đồ được phát ngay. */
+function nextShoreScene() {
+  if (!isAshore()) return null
+  const waiting = queuedScenes().filter((scene) => !isMorningScene(scene))
+  if (scenesThisVisit < SCENES_PER_VISIT) return waiting[0] ?? null
+  return waiting.find((scene) => scene.trigger === 'first_buy') ?? null
+}
+
+/** Cảnh kết nhường mạch chính, còn lại cảnh đang chờ đi trước cảnh đầu ngày. */
+function morningScene() {
+  const { chapter, seen } = getProgress()
+  const today = dayScene(chapter, seen)
+  const hasMainStory = today !== null && today.priority >= MAIN_PRIORITY
+  const waiting = queuedScenes().filter(isMorningScene)
+  return waiting.find((scene) => scene.trigger !== 'ending' || !hasMainStory) ?? today
+}
+
+export function advanceLine() {
+  const { scene, lineIndex } = getView()
+  if (!scene) return
+  if (lineIndex + 1 < scene.lines.length) setView({ lineIndex: lineIndex + 1 })
+  else skipScene()
+}
+
+export function skipScene() {
+  if (!getView().scene) return
+  setView({ scene: null, lineIndex: 0 })
+  if (pausedByScene) {
+    pausedByScene = false
+    resume()
+    void requestLook()
+  }
+  openSoon(nextShoreScene)
+}
+
+// --- Phụ đề ---
+
+function sayBark(situation: string, target: string | null = null) {
+  const line = barkFor(situation, target, getProgress())
+  if (line) say([line])
+}
+
+function subtitleScene(trigger: string, target: string | null, show: (lines: Line[]) => void) {
+  const scene = sceneFor(trigger, target, getProgress().seen)
+  if (!scene) return
+  markSeen(scene.id)
+  show(scene.lines)
+}
+
+function sayLowAir() {
+  const { phase, oxygen, oxygenMax } = getState()
+  if (phase === 'diving' && oxygen / oxygenMax <= LOW_OXYGEN) subtitleScene('low_air_first', null, interrupt)
+}
+
+function sayReefIntro() {
+  if (isPlaying() && getProgress().tutorialDone.includes('swim')) subtitleScene('zone_first_enter', 'zone_reef', say)
+}
+
+function sayBlackoutBark() {
+  if (!owesBlackoutBark || getState().phase !== 'diving') return
+  owesBlackoutBark = false
+  sayBark('blackout_repeat')
+}
+
+function saySpooked() {
+  const now = Date.now()
+  if (getView().subtitles.length > 0 || now - spookedAt < SPOOKED_COOLDOWN_MS) return
+  spookedAt = now
+  sayBark('spooked_by_speed')
+}
+
+// --- Báo sự kiện ---
+
+function enterChapter(chapter: string) {
+  if (chapterNumber(chapter) > chapterNumber(getProgress().chapter)) setProgress({ chapter })
+}
+
+/** Ghi nhận một sự kiện. Cảnh vào hàng chờ tới lúc được phát, không có cảnh thì nói câu ngắn nếu có. */
+export function signal(trigger: string, target: string | null) {
+  if (isFjord()) return
+  if (trigger === 'low_air_first') return subtitleScene(trigger, target, interrupt)
+  if (trigger === 'zone_first_enter' && target === 'zone_reef') return subtitleScene(trigger, target, say)
+  if (trigger === 'chapter_enter' && target) enterChapter(target)
+  const { seen, queue } = getProgress()
+  const scene = sceneFor(trigger, target, seen)
+  if (!scene) return sayBark(trigger, target)
+  if (!queue.includes(scene.id)) setProgress({ queue: [...queue, scene.id] })
+  openSoon(nextShoreScene)
+}
+
+function onGameEvent(event: GameEvent) {
+  if (isFjord()) return
+  if (event.type === 'caught') signal('first_catch', event.item.species)
+  if (event.type === 'upgraded') signal('first_buy', event.id)
+  if (event.type === 'hurt') signal('crab_pinched', null)
+  // engine chưa có mã lý do, chỉ phân biệt được qua câu báo
+  if (event.type === 'escaped' && event.reason.startsWith('Bơi nhanh')) saySpooked()
+}
+
+// --- Theo dõi phase ---
+
+function clearStage() {
+  pausedByScene = false
+  owesBlackoutBark = false
+  spookedAt = -Infinity
+  setView({ scene: null, lineIndex: 0, subtitles: [], hint: null, coach: null })
+}
+
+function isNewGame() {
+  const { day, totalEarned, bag } = getState()
+  return day === 1 && totalEarned === 0 && bag.length === 0
+}
+
+function skipOpening() {
+  resetProgress()
+  setProgress({ seen: OPENING_SCENES, tutorialDone: tutorial.steps.map((step) => step.id) })
+}
+
+function leaveTitle() {
+  if (isNewGame()) {
+    resetProgress()
+    return openAtSea(sceneFor('game_start', null, []))
+  }
+  if (!loadProgress() && getState().totalEarned > 0) skipOpening()
+}
+
+function comeAshore(afterBlackout: boolean) {
+  scenesThisVisit = 0
+  // câu dặn dưới nước lên bờ thì hết đúng lúc
+  setView({ subtitles: [] })
+  const { seen } = getProgress()
+  if (afterBlackout) {
+    owesBlackoutBark = sceneFor('blackout', null, seen) === null
+    signal('blackout', null)
+  }
+  if (getState().bag.length > 0) signal('chapter_enter', 'ch0')
+  openSoon(nextShoreScene)
+}
+
+function startDay() {
+  const scene = morningScene()
+  if (scene) return openAtSea(scene)
+  if (!owesBlackoutBark) sayBark('day_start_generic')
+}
+
+function payOffDebt() {
+  signal('debt_paid', null)
+  signal('chapter_enter', 'ch1')
+}
+
+function followGame() {
+  const before = last
+  const state = getState()
+  last = state
+  if (state.phase === 'title' && before.phase !== 'title') clearStage()
+  if (isFjord()) return
+  const isMarket = state.phase === 'market'
+  if (before.phase === 'title' && state.phase === 'surface') leaveTitle()
+  if (isMarket && before.phase !== 'market') comeAshore(before.phase === 'blackout')
+  if (isMarket && before.phase === 'market' && before.debt > 0 && state.debt === 0) payOffDebt()
+  if (before.phase === 'market' && state.phase === 'surface' && state.day > before.day) startDay()
+  sayReefIntro()
+  sayLowAir()
+  sayBlackoutBark()
+}
+
+/** Nút ở màn chính xin khóa trỏ ngay sau khi vào ván, trỏ có thể bị khóa khi cảnh đã mở. */
+function freePointer() {
+  if (getView().scene && document.pointerLockElement) document.exitPointerLock()
+}
+
+/** Gọi một lần, sau khi engine đã dựng xong và đăng ký theo dõi store. */
+export function startStory(game: StoryGame) {
+  loadProgress()
+  last = getState()
+  subscribe(followGame)
+  onEvent(onGameEvent)
+  if (typeof document !== 'undefined') document.addEventListener('pointerlockchange', freePointer)
+  startTutorial(game)
+}
