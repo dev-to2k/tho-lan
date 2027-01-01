@@ -6,6 +6,7 @@ import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
+import { startRust } from '../rust/start'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
@@ -59,6 +60,8 @@ export class World {
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
+  /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
+  private rust: ((time: number, dt: number, camera: THREE.Vector3) => void) | null = null
 
   private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
@@ -82,6 +85,7 @@ export class World {
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
+    world.rust = await startRust(scenery.cells, fish.schools, world.site)
     return world
   }
 
@@ -122,11 +126,12 @@ export class World {
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
-    this.scenery?.update(camera)
+    this.rust?.(time, dt, camera)
+    if (!this.rust) this.scenery?.update(camera)
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
     this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
-    this.fish?.update(time, dt, camera)
+    if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)
     this.creatures.forEach((creature) => creature.update(dt, this.site.height, camera))

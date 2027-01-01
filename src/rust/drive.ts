@@ -1,0 +1,110 @@
+// Cho lõi Rust điều khiển đàn cá và rạn của cảnh three.js có sẵn: Rust tính, chỗ này chép danh sách vẽ lên InstancedMesh.
+import * as THREE from 'three'
+import type { School } from '../world/fish'
+import { limitsOf, type Cell } from '../world/scatter'
+import type { Site } from '../world/terrain'
+import { Core, ITEM_FLOATS, type GroundGrid } from './core'
+import wasmUrl from './core.wasm?url&inline'
+
+const GROUND_STEP = 0.5
+/** Cùng số với VIEW_MARGIN trong scatter.ts */
+const VIEW_MARGIN = 1.6
+
+/** Chỗ nhận instance của một mức chi tiết */
+interface Target {
+  meshes: THREE.InstancedMesh[]
+  matrix: THREE.InstancedBufferAttribute
+  extra: THREE.InstancedBufferAttribute | null
+}
+
+const decode = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (char) => char.charCodeAt(0))
+
+const buffer = (count: number, size: number) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage)
+
+/** Các mesh con cùng một mức dùng chung bộ đệm, chỉ gửi lên card một lần */
+function createTarget(meshes: THREE.InstancedMesh[], capacity: number, extraName: 'color' | 'swim' | null): Target {
+  const matrix = buffer(capacity, 16)
+  const extra = extraName && buffer(capacity, 4)
+  for (const mesh of meshes) {
+    mesh.instanceMatrix = matrix
+    mesh.count = 0
+    if (extra && extraName === 'color') mesh.instanceColor = extra
+    if (extra && extraName === 'swim') mesh.geometry.setAttribute('aSwim', extra)
+  }
+  return { meshes, matrix, extra }
+}
+
+/** Ngưỡng đổi mức tính sẵn cho từng vật, cùng công thức với levelAt trong scatter.ts */
+function packItems({ items, detail }: Cell) {
+  const packed = new Float32Array(items.length * ITEM_FLOATS)
+  items.forEach((item, i) => {
+    const at = i * ITEM_FLOATS
+    packed.set(item.matrix.elements, at)
+    packed.set(item.color ? [item.color.r, item.color.g, item.color.b, 1] : [1, 1, 1, 1], at + 16)
+    const { near, middle, reach } = limitsOf(item.radius, detail)
+    packed.set([item.center.x, item.center.y, item.center.z, item.radius, near, middle, reach], at + 20)
+  })
+  return packed
+}
+
+/** Lưới độ cao đáy vừa đủ rộng cho mọi đàn cá */
+function sampleGround(site: Site, schools: School[]): GroundGrid {
+  const box = new THREE.Box2()
+  for (const { flock } of schools) {
+    const { center, roam, spread } = flock.spec
+    const reach = roam * 1.3 + spread + 4
+    box.expandByPoint(new THREE.Vector2(center[0] - reach, center[2] - reach))
+    box.expandByPoint(new THREE.Vector2(center[0] + reach, center[2] + reach))
+  }
+  const columns = Math.ceil((box.max.x - box.min.x) / GROUND_STEP) + 1
+  const rows = Math.ceil((box.max.y - box.min.y) / GROUND_STEP) + 1
+  const heights = Float32Array.from({ length: columns * rows }, (_, i) =>
+    site.height(box.min.x + (i % columns) * GROUND_STEP, box.min.y + Math.floor(i / columns) * GROUND_STEP),
+  )
+  return { x: box.min.x, z: box.min.y, step: GROUND_STEP, columns, rows, heights }
+}
+
+function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras: Float32Array, first: number, count: number) {
+  for (const [target, source] of [[matrix, instances], [extra, extras]] as const) {
+    if (!target) continue
+    const size = target.itemSize
+    target.array.set(source.subarray(first * size, (first + count) * size))
+    target.clearUpdateRanges()
+    target.addUpdateRange(0, count * size)
+    target.needsUpdate = true
+  }
+  for (const mesh of meshes) mesh.count = count
+}
+
+/** Trả về hàm thay cho scenery.update và fish.update */
+export async function driveWithRust(cells: Cell[], schools: School[], site: Site) {
+  const core = await Core.load(decode(wasmUrl))
+  const targets = new Map<number, Target>()
+  // khung đầu chưa biết góc nhìn: thu nhỏ cả thế giới vào giữa màn hình để không bỏ sót vật nào
+  const view = new THREE.Matrix4().makeScale(1e-6, 1e-6, 1e-6)
+  const rememberView = (_renderer: unknown, _scene: unknown, camera: THREE.Camera) => {
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  }
+
+  for (const cell of cells) {
+    const batch = core.addBatch(cell.levels.length, packItems(cell))
+    cell.levels.forEach((meshes, level) => {
+      meshes.forEach((mesh) => (mesh.onBeforeRender = rememberView))
+      targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
+    })
+  }
+  if (schools.length > 0) core.setGround(sampleGround(site, schools))
+  for (const { flock, levels, seed, detailDistance, drawDistance } of schools) {
+    const batch = core.addSchool({ ...flock.spec, seed, levels: levels.length, detail: detailDistance, reach: drawDistance })
+    levels.forEach(({ mesh }, level) => targets.set(batch * 4 + level, createTarget([mesh], flock.spec.count, 'swim')))
+  }
+
+  const all = [...targets.values()].flatMap(({ meshes }) => meshes)
+  return (time: number, dt: number, camera: THREE.Vector3) => {
+    const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], view.elements, VIEW_MARGIN)
+    for (const mesh of all) mesh.count = 0
+    for (let at = 0; at < draws.length; at += 8) {
+      show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
+    }
+  }
+}

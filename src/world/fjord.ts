@@ -449,7 +449,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
 
 function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, density: number, detail: Detail) {

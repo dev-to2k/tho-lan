@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { Core, ITEM_FLOATS } from '../src/rust/core.ts'
+import { Flock, type FlockSpec } from '../src/world/flock.ts'
+import { seeded } from '../src/world/noise.ts'
+
+const wasm = readFileSync(new URL('../src/rust/core.wasm', import.meta.url))
+const spec: FlockSpec = { count: 200, length: 0.24, center: [0, -3, 0], roam: 7, spread: 1.6, speed: 0.8, align: 0.9 }
+const flatGround = { x: -50, z: -50, step: 100, columns: 2, rows: 2, heights: new Float32Array(4).fill(-6) }
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+const diver = { x: 1, y: -3, z: 0 }
+
+const median = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1]
+
+test('đàn cá bản Rust bơi đúng quỹ đạo bản JavaScript trong 10 giây', async () => {
+  const core = await Core.load(wasm)
+  core.setGround(flatGround)
+  core.addSchool({ ...spec, seed: 100, levels: 1, detail: 0, reach: 100 })
+  const flock = new Flock(spec, seeded(100))
+  for (let frame = 0; frame < 600; frame++) {
+    const { instances, extras } = core.frame(frame / 60, 1 / 60, [1, -3, 0], IDENTITY, 0)
+    flock.update(frame / 60, 1 / 60, { ground: () => -6, diver })
+    assert.equal(instances.length, 200 * 16)
+    for (let i = 0; i < 200; i++) {
+      for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(instances[i * 16 + 12 + axis] - flock.position[i * 3 + axis]) < 1e-3)
+      assert.ok(Math.abs(extras[i * 4] - flock.beat[i]) < 1e-3)
+    }
+  }
+})
+
+test('lọc vật: bỏ vật ngoài khung nhìn và quá xa, chọn đúng mức chi tiết', async () => {
+  const core = await Core.load(wasm)
+  const item = (x: number, near: number, middle: number, reach: number) => {
+    const values = new Float32Array(ITEM_FLOATS)
+    values.set(IDENTITY)
+    values.set([x, 0, 0], 12)
+    values.set([0.1, 0.2, 0.3, 1, x, 0, 0, 0.05, near, middle, reach], 16)
+    return values
+  }
+  // khung nhìn là khối [-1, 1]; mắt ở gốc
+  const items = [item(0.2, 1, 2, 3), item(0.5, 0.1, 2, 3), item(0.6, 0.1, 0.2, 3), item(0.7, 0.1, 0.2, 0.3), item(1.5, 1, 2, 3), item(1.04, 9, 9, 9)]
+  const batch = core.addBatch(3, Float32Array.from(items.flatMap((values) => [...values])))
+  const { draws, instances, extras } = core.frame(0, 0, [0, 0, 0], IDENTITY, 0)
+  const rows = Array.from({ length: draws.length / 8 }, (_, i) => [draws[i * 8], draws[i * 8 + 4], draws[i * 8 + 5]])
+  assert.deepEqual(rows, [[batch * 4, 0, 2], [batch * 4 + 1, 2, 1], [batch * 4 + 2, 3, 1]])
+  const shown = Array.from({ length: 4 }, (_, i) => +instances[i * 16 + 12].toFixed(2))
+  assert.deepEqual(shown, [0.2, 1.04, 0.5, 0.6])
+  assert.ok(Math.abs(extras[2] - 0.3) < 1e-6)
+})
+
+test('đo: 200 con, 120 khung, trung vị của 9 lượt', async () => {
+  const core = await Core.load(wasm)
+  core.setGround(flatGround)
+  core.addSchool({ ...spec, seed: 9, levels: 1, detail: 0, reach: 100 })
+  const flock = new Flock(spec, seeded(9))
+  const time = (step: (t: number) => void) =>
+    median(Array.from({ length: 9 }, (_, run) => {
+      const start = performance.now()
+      for (let frame = 0; frame < 120; frame++) step(run * 2 + frame / 60)
+      return (performance.now() - start) / 120
+    }))
+  const js = time((t) => flock.update(t, 1 / 60, { ground: () => -6, diver }))
+  const rust = time((t) => core.frame(t, 1 / 60, [1, -3, 0], IDENTITY, 0))
+  console.log(`mỗi khung: JavaScript ${js.toFixed(4)} ms, Rust ${rust.toFixed(4)} ms (kèm dựng ma trận vẽ)`)
+})
