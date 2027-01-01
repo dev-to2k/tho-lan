@@ -66,10 +66,11 @@ const GESTURES = [
 ]
 
 function Controls() {
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   const row = ([key, text]: string[]) => (
     <div key={key}>
       <dt>{key}</dt>
-      <dd>{text}</dd>
+      <dd>{isWading ? text.replace('lên thuyền', 'lội về bờ') : text}</dd>
     </div>
   )
   return (
@@ -405,6 +406,9 @@ export function PauseScreen() {
 
 export function BlackoutScreen() {
   const isTrial = isTrialBay()
+  // có bến thì ngất là được đưa thẳng về bến
+  const hasShore = useDay((state) => state.active)
+  const leaveText = hasShore ? 'Về bến' : 'Lên thuyền'
   const fee = currentRescueFee()
   const blackoutText = fee > 0 ? ` và mất ${formatMoney(fee)} tiền cứu` : '. Lần này Ông Tư không lấy tiền cứu'
   return (
@@ -417,7 +421,7 @@ export function BlackoutScreen() {
       )}
       {isTrial && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}
       <button className="primary" onClick={finishDive}>
-        {isTrial ? 'Về màn hình chính' : 'Lên thuyền'}
+        {isTrial ? 'Về màn hình chính' : leaveText}
       </button>
     </main>
   )

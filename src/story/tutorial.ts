@@ -224,7 +224,7 @@ function pickStep(moment: Moment, steps: TutorialStep[]) {
 
 /** Lội từ bãi thì không có thuyền để về, và ông Tư không ở cạnh mà gọi. Dựng sẵn để mỗi nhịp không sinh vật mới. */
 const WADE_STEPS = STEPS.flatMap((step) =>
-  (step.hintWade ? [{ ...step, hint: step.hintWade, hintTouch: step.hintWade, voice: undefined }] : []))
+  (step.hintWade ? [{ ...step, hint: step.hintWade, hintTouch: step.hintWade, voice: step.voiceWade }] : []))
 
 function forWading(step: TutorialStep | null) {
   const { active, plan } = getDay()

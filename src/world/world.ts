@@ -15,6 +15,7 @@ import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface } from './surface'
+import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
@@ -57,7 +58,6 @@ function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
 export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
-  private terrain = new THREE.Group()
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
   bubbles = new Bubbles()
@@ -72,6 +72,8 @@ export class World {
   private textures: THREE.Texture[] = []
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  /** bờ nhìn từ bãi cạn, chỉ tải khi lội */
+  private coast: THREE.Mesh | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
@@ -99,7 +101,6 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.terrain = terrain
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
@@ -111,6 +112,7 @@ export class World {
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     const turn = ++this.spawnTurn
+    if (isWading() && !this.coast) void this.addCoast(turn)
     const creatures = await this.createCatch()
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
@@ -121,6 +123,13 @@ export class World {
     })
     this.creatures = creatures
     this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  private async addCoast(turn: number) {
+    const coast = await createCoast()
+    if (!coast || this.coast || turn !== this.spawnTurn) return
+    this.coast = coast
+    this.group.add(coast)
   }
 
   private async createCatch() {
@@ -153,7 +162,7 @@ export class World {
     ])
     if (wading) {
       weighNests(shells)
-      showNests(shells, this.terrain)
+      showNests(shells)
     }
     return [...lobsters, ...shells, ...crabs]
   }
@@ -178,6 +187,7 @@ export class World {
     if (!this.rust) this.scenery?.update(camera)
     this.boat?.update(time)
     this.boatGroup.visible = !isWading()
+    if (this.coast) this.coast.visible = isWading()
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)

@@ -374,6 +374,7 @@ export default {
   "Lên trên lưng nó rồi giữ nút Bắt": "Get above its back, then hold Grab",
   "Rồi, bắt từ trên lưng!": "Now, grab it from above!",
   "Nổi lên và về thuyền theo la bàn": "Surface and follow the compass to the boat",
+  "Được rồi, vô bờ đi con.": "That's enough. Come on in to shore, kid.",
   "Hết ca: bơi vào bờ": "Time's up: swim ashore",
   "Được rồi, về thuyền đi con.": "That's enough. Back to the boat, kid.",
   "Bán hàng cho chị Ngân": "Sell your catch to Ngân",
