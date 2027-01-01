@@ -107,13 +107,16 @@ const THICKETS: Thicket[] = [
   { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
   { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: OLIVES },
   { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: BROWNS },
+  // che mũi đá bên sườn phải
+  { kind: 'staghorn', at: [3.75, 0.4, -0.3], reach: 0.7, count: 16, spacing: 0.17, size: [0.45, 0.8], follow: 0.5, tints: OLIVES },
+  { kind: 'plate_coral', at: [3.5, 0.6, -0.2], reach: 0.9, count: 6, spacing: 0.34, size: [0.4, 0.75], follow: 0.3, tints: ['#b89f80', '#ab9274'] },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
 const SINK: Record<Kind, number> = { staghorn: 0.07, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, soft_mound: 0.04, anemone: 0.06 }
 /** san hô bẹt: bản nhẹ nhất chỉ hợp khi ở xa, tới gần là lộ mảng */
 const FLAT: Kind[] = ['table_coral', 'plate_coral']
 /** đầu nhánh, mép phiến sáng hơn gốc */
-const TIPS: Partial<Record<Kind, number>> = { staghorn: 0.9, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
+const TIPS: Partial<Record<Kind, number>> = { staghorn: 1.7, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
 
 interface CrustRule {
   kind: string
@@ -150,6 +153,8 @@ const LEAF_DETAIL = { light: { near: 10, middle: 22 }, full: { near: 12, middle:
 const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30 } }
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
+/** Tán rộng cả mét, viền là thứ thấy rõ nhất */
+const TABLE_DETAIL = { light: { near: 7, middle: 14 }, full: { near: 4, middle: 14 } }
 const LAYOUT_SEEDS = [7, 41, 89]
 const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 
@@ -157,6 +162,7 @@ const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 function tintOf(tints: string[], random: () => number) {
   const color = new THREE.Color(tints[Math.floor(random() * tints.length)])
   const strongest = Math.max(color.r, color.g, color.b)
+  color.offsetHSL((random() - 0.5) * 0.05, 0, 0)
   return color.multiplyScalar(((0.9 + random() * 0.25) * 1.45) / strongest)
 }
 
@@ -402,8 +408,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     if (colonies.length === 0) return
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), lightShadow: true, shadow: quality === 'high' || !plant })
-    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), ...(kind === 'table_coral' ? TABLE_DETAIL[light ? 'light' : 'full'] : {}), lightShadow: true, shadow: quality === 'high' || !plant })
+    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low' || kind === 'soft_mound', FLAT.includes(kind) ? 1.6 : 0))
     cells.push(...coral)
   })
   const crustSpots = new Map<string, THREE.Matrix4[]>()
