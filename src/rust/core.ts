@@ -19,6 +19,8 @@ interface Exports {
   update_sand(core: number, dt: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
+  set_triangles(core: number, batch: number, a: number, b: number, c: number, d: number): void
+  smooth_batch(core: number, batch: number, margin: number, fades: number): number
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
   set_rocks(core: number, count: number, data: number): void
   set_flow(core: number, depth: number, currentX: number, currentZ: number, eddies: number, count: number, data: number): void
@@ -182,6 +184,19 @@ export class Core {
   /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
   setDetailScale(batch: number, scale: number) {
     this.wasm.set_detail_scale(this.core, batch, scale)
+  }
+
+  /** Số tam giác từng mức: mức xa chỉ còn vài vật thì Rust vẽ luôn bằng bản nét hơn, bớt một lượt vẽ */
+  setTriangles(batch: number, [a, b = 0, c = 0, d = 0]: number[]) {
+    this.wasm.set_triangles(this.core, batch, a, b, c, d)
+  }
+
+  /**
+   * Cho một lô addBatch đổi mức êm. margin: nới cầu bao khi lọc lượt hình, mét.
+   * fades: trả về mã lô vẽ các vật đang tan, cùng số mức, số phụ thứ tư là độ tan (âm là bản cũ)
+   */
+  smoothBatch(batch: number, margin: number, fades: boolean) {
+    return this.wasm.smooth_batch(this.core, batch, margin, Number(fades))
   }
 
   /** Một đàn cá. Trả về mã lô */

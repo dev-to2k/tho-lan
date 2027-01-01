@@ -7,7 +7,7 @@ import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
 import type { Quality, SpeciesId, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
-import { spawnCount } from '../game/spawnCount'
+import { guaranteedKg, spawnCount } from '../game/spawnCount'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
@@ -24,6 +24,7 @@ import { isStale, scatterSpecies, shuffleFresh } from './spawn'
 import { createBackdrop, createSurface, cullSurface } from './surface'
 import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
+import { createTurtle } from './turtle'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
@@ -84,6 +85,7 @@ export class World {
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
+  private turtle: ReturnType<typeof createTurtle> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
   private rust: Awaited<ReturnType<typeof startRust>> = null
 
@@ -128,6 +130,8 @@ export class World {
     }
     if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
+    world.turtle = createTurtle(world.site, zone, quality, world.obstacles)
+    world.seabed.add(world.turtle.group)
     forgetReefModels()
     world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles, { renderer, group: world.group })
     world.bubbles.source = world.rust?.bubbles ?? null
@@ -190,7 +194,7 @@ export class World {
     const { height } = this.ground
     if (this.zone === 'zone_fjord') {
       const spots = this.scatter('king_crab', spawnCount('zone_fjord', 'king_crab'), [])
-      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality)
+      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality, guaranteedKg('zone_fjord', 'king_crab'))
     }
     if (this.zone === 'zone_wall') {
       const facingOut = (spot: Placement) => ({ ...spot, yaw: openYaw(this.site, spot) })
@@ -286,6 +290,7 @@ export class World {
     this.boatGroup.visible = !isWading()
     if (this.coast) this.coast.visible = isWading()
     if (!this.rust) this.fish?.update(time, dt, camera)
+    this.turtle?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)
     this.creatures.forEach((creature) => {

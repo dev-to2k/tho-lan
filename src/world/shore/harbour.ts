@@ -5,9 +5,11 @@ import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
 import { currentSpeaker } from '../../story/view'
+import { loadCat } from './cat'
 import { loadSkies } from './daylight'
 import { createFatherBoat } from './fatherBoat'
 import layout from './layout.json'
+import { mergeStill } from './merge'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
 
@@ -160,6 +162,7 @@ export async function createHarbour(quality: Quality) {
     if (isCutOut) material.roughness = 1
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
+  mergeStill(scene)
   const group = new THREE.Group()
   const surface = createSurface()
   const fatherBoat = createFatherBoat(scene.getObjectByName('thuyen_cha'))
@@ -168,6 +171,7 @@ export async function createHarbour(quality: Quality) {
   const people = layout.people.map(createPerson)
   const villagers = createVillagers(quality)
   group.add(createBackdrop(), scene, surface, fatherBoat.group, villagers.group, ...people.map((person) => person.group))
+  let cat: Awaited<ReturnType<typeof loadCat>> = null
   let hasCalled = false
   let lastTime = 0
   let isGone = false
@@ -179,6 +183,10 @@ export async function createHarbour(quality: Quality) {
       if (isGone) return
       if (npc) person.wear(npc)
     }
+    const loaded = await loadCat(quality)
+    if (isGone || !loaded) return
+    cat = loaded
+    group.add(cat.root)
   }
 
   return {
@@ -187,6 +195,7 @@ export async function createHarbour(quality: Quality) {
       isGone = true
       fatherBoat.dispose()
       villagers.dispose()
+      cat?.dispose()
       people.forEach((person) => person.dispose())
     },
     update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3, part: DayPart) {
@@ -197,6 +206,7 @@ export async function createHarbour(quality: Quality) {
       lastTime = time
       people.forEach((person) => person.update(time, passed, visitor))
       villagers.update(time, dt, visitor, part)
+      cat?.update(dt, visitor)
       fatherBoat.update(time)
       if (morningHills) morningHills.visible = part === 'morning'
       if (eveningHills) eveningHills.visible = part !== 'morning'

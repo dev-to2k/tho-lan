@@ -225,6 +225,8 @@ export interface WaterOptions {
   patch?: ShaderPatch
   /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
   isBody?: boolean
+  /** Người nhìn từ ngoài: vân nắng trùng khít với vân trên cát quanh họ, và bớt sáng nền để thân có khối */
+  matchSand?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
 }
@@ -232,7 +234,10 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
-  const caustic = options.isBody ? 'softCaustic(causticAt(vWPos * 2.4, 0.0))' : 'causticAt(vWPos, 0.0)'
+  const fill = options.matchSand ? 'irradiance *= mix(1.0, 0.67, uwWet * uCausticGain);' : ''
+  let caustic = 'causticAt(vWPos, 0.0)'
+  if (options.isBody) caustic = 'softCaustic(causticAt(vWPos * 2.4, 0.0))'
+  if (options.matchSand) caustic = 'min(causticAt(vWPos, 0.0) * 0.55, 1.8)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
@@ -277,6 +282,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;
         ${options.isBody ? SAND_BOUNCE : ''}
+        ${fill}
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
         #endif
@@ -288,6 +294,6 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
       )
     options.patch?.(shader)
   }
-  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}-${options.isBody ?? false}`
+  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}-${options.isBody ?? false}-${options.matchSand ?? false}`
   return material
 }
