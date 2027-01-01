@@ -15,7 +15,7 @@ export const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
 export const FRAME_SEC = 1 / 30
 
 /** GAME_ENGINE=rust để cả bộ kiểm chạy với lõi Rust */
-const ENGINE = process.env.GAME_ENGINE ? `engine=${process.env.GAME_ENGINE}` : ''
+export const ENGINE = process.env.GAME_ENGINE ? `engine=${process.env.GAME_ENGINE}` : ''
 
 const IS_TEXT = /\.(html|js|css|json)$/
 

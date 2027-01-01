@@ -3,6 +3,7 @@ import { WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import { bubbleRise, bubbleSwell } from './bubble'
 import { seeded } from './noise'
+import { inView } from './scatter'
 
 // Ba loại hạt dùng chung một bộ uniform: nước, ống kính và đèn lặn
 const uniforms = {
@@ -55,6 +56,21 @@ function instanced(base: THREE.BufferGeometry, max: number) {
   return { geometry, place, look }
 }
 
+const bounds = new THREE.Sphere()
+
+/** Dồn các bản nằm trong khung hình lên đầu, trả về số bản còn lại */
+function keepInView({ place, look }: ReturnType<typeof instanced>, live: number) {
+  let kept = 0
+  for (let i = 0; i < live; i++) {
+    bounds.center.fromBufferAttribute(place, i)
+    bounds.radius = place.getW(i) * 2
+    if (!inView(bounds)) continue
+    for (const { array } of [place, look]) array.copyWithin(kept * 4, i * 4, i * 4 + 4)
+    kept++
+  }
+  return kept
+}
+
 /** Chỉ vẽ các bản còn sống, không còn bản nào thì bỏ hẳn lượt vẽ */
 function showLive(mesh: THREE.Mesh, { geometry, place, look }: ReturnType<typeof instanced>, live: number) {
   mesh.visible = live > 0
@@ -70,14 +86,14 @@ export interface ParticleSource {
   update(dt: number, time: number): { place: Float32Array; look: Float32Array }
 }
 
-function showSource(mesh: THREE.Mesh, buffers: ReturnType<typeof instanced>, { place, look }: ReturnType<ParticleSource['update']>) {
+function copySource(buffers: ReturnType<typeof instanced>, { place, look }: ReturnType<ParticleSource['update']>) {
   buffers.place.array.set(place)
   buffers.look.array.set(look)
-  showLive(mesh, buffers, place.length / 4)
+  return place.length / 4
 }
 
 // Chỉ khoảng 5% lọt vào khung hình, mỗi hạt vài điểm ảnh
-const SNOW_COUNT: Record<Quality, number> = { low: 3000, medium: 8000, high: 16000 }
+const SNOW_COUNT: Record<Quality, number> = { low: 8000, medium: 8000, high: 16000 }
 
 /** Hạt lơ lửng, cuộn vòng quanh camera nên không bao giờ hết */
 export function createMarineSnow(quality: Quality) {
@@ -97,8 +113,8 @@ export function createMarineSnow(quality: Quality) {
       ${WATER_GLSL.replaceAll(' texture(', ' textureLod(')}
       ${LAMP_GLSL}
       void main(){
-        // 1% là mảnh vụn trôi sát kính, nằm ngoài vùng nét nên nhòe
-        float flake = step(0.99, aSeed.w);
+        // 1,6% là mảnh vụn trôi sát kính, nằm ngoài vùng nét nên nhòe
+        float flake = step(0.984, aSeed.w);
         float rnd = fract(aSeed.w * 97.0);
         float box = mix(7.0, 2.6, flake);
         vec3 p = aSeed.xyz * box - vec3(0.0, uTime * (0.006 + 0.02 * rnd), 0.0);
@@ -116,13 +132,15 @@ export function createMarineSnow(quality: Quality) {
         p += 0.035 * sin(uTime * (0.25 + 0.3 * rnd) + aSeed.yzx * 40.0);
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = max(length(mv.xyz), 0.05);
-        float size = mix(0.003 + 0.006 * rnd * rnd * rnd, 0.007 + 0.008 * rnd, flake);
+        float size = mix(0.0022 + 0.011 * pow(rnd, 6.0), 0.007 + 0.008 * rnd, flake);
         float px = size * uFocal / d;
         float shown = clamp(px, 4.5, max(uWide * 0.009, 5.0));
         // nhỏ hơn cỡ vẽ tối thiểu thì giảm độ đậm, nhờ vậy hạt xa không lấp lánh như sao
         float cover = pow(min(px / shown, 1.0), 0.75);
         float a = fade * cover * smoothstep(0.02, 0.2, -p.y);
-        a *= mix(smoothstep(0.2, 0.6, d) * (0.12 + 0.55 * fract(aSeed.w * 613.0)), smoothstep(0.22, 0.5, d) * 0.24, flake);
+        a *= mix(smoothstep(0.2, 0.6, d) * (0.1 + 0.8 * pow(fract(aSeed.w * 613.0), 2.5)), smoothstep(0.22, 0.5, d) * 0.3, flake);
+        // chỗ dày chỗ thưa từng đám, không rải đều như sao
+        a *= 0.5 + 1.1 * smoothstep(-0.5, 1.2, sin(p.x * 1.1 + 1.6 * sin(p.z * 0.8)) + sin(p.y * 1.5 - p.z * 0.7));
         float turn = aSeed.x * 40.0 + uTime * (rnd - 0.5) * 0.6;
         vShape = vec4(cos(turn), sin(turn), 1.0 + 1.1 * aSeed.y * smoothstep(4.5, 8.0, shown), flake);
         gl_PointSize = shown;
@@ -160,7 +178,7 @@ export class Bubbles {
   mesh: THREE.Mesh
   /** null: tự tính ở đây */
   source: ParticleSource | null = null
-  private buffers = instanced(new THREE.SphereGeometry(1, 10, 7), MAX_BUBBLES)
+  private buffers: ReturnType<typeof instanced>
   private life = new Float32Array(MAX_BUBBLES)
   private positions = Array.from({ length: MAX_BUBBLES }, () => new THREE.Vector3())
   private sizes = new Float32Array(MAX_BUBBLES)
@@ -168,7 +186,9 @@ export class Bubbles {
   private pressure = new Float32Array(MAX_BUBBLES)
   private next = 0
 
-  constructor() {
+  constructor(quality: Quality) {
+    const [around, along] = quality === 'high' ? [10, 7] : [8, 5]
+    this.buffers = instanced(new THREE.SphereGeometry(1, around, along), MAX_BUBBLES)
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -240,7 +260,7 @@ export class Bubbles {
   }
 
   update(dt: number, time: number) {
-    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
+    if (this.source) return this.show(copySource(this.buffers, this.source.update(dt, time)))
     const { place, look } = this.buffers
     let live = 0
     for (let k = 0; k < MAX_BUBBLES; k++) {
@@ -259,7 +279,11 @@ export class Bubbles {
       look.setXYZW(live, k * 2.4, Math.min(this.life[k], 1), 0, 0)
       live++
     }
-    showLive(this.mesh, this.buffers, live)
+    this.show(live)
+  }
+
+  private show(live: number) {
+    showLive(this.mesh, this.buffers, keepInView(this.buffers, live))
   }
 }
 
@@ -375,7 +399,7 @@ export class SandPuff {
   }
 
   update(dt: number, time: number) {
-    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
+    if (this.source) return showLive(this.mesh, this.buffers, copySource(this.buffers, this.source.update(dt, time)))
     const { place, look } = this.buffers
     const drag = Math.exp(-2.6 * dt)
     let live = 0

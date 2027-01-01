@@ -4,6 +4,7 @@ import { underwater } from '../engine/water'
 import { fbm, noise2 } from './noise'
 import { createWallSite } from './wall/site'
 import type { Quality, ZoneId } from '../game/types'
+import { inView } from './scatter'
 
 export const WORLD_SIZE = 180
 
@@ -122,17 +123,82 @@ function buildChunk(site: Site, cx: number, cz: number, segments: number) {
     rock[i] = THREE.MathUtils.clamp(site.mask(x, z) * 1.15 + (1 - n.y) * 2.2 - 0.18, 0, 1)
   }
   geometry.setAttribute('aRock', new THREE.BufferAttribute(rock, 1))
+  geometry.deleteAttribute('uv') // ảnh chiếu theo mét thật
   geometry.computeBoundingSphere()
   return geometry
 }
 
+/** Tam giác của một mảnh, đã trỏ sẵn vào mẻ đỉnh chung */
+interface Piece {
+  index: Uint32Array
+  bounds: THREE.Sphere
+}
+
 interface Chunk {
   /** mảnh ngoài vùng chơi không có bản dày */
-  near: THREE.Mesh | null
-  far: THREE.Mesh
+  near: Piece | null
+  far: Piece
   /** góc nhỏ nhất của mảnh */
   x: number
   z: number
+}
+
+/** Cả đáy biển là một lưới nên chỉ tốn một lượt vẽ: đỉnh nằm sẵn trên card, mỗi khi mảnh trong khung hình đổi thì chỉ ghép lại danh sách tam giác */
+class Floor {
+  mesh: THREE.Mesh
+  private parts: THREE.BufferGeometry[] = []
+  private vertices = 0
+  private shown: Piece[] = []
+
+  constructor(material: THREE.Material) {
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+    this.mesh.receiveShadow = true
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 3 // vẽ sau đá và san hô, chỗ bị che khỏi tô
+  }
+
+  add(part: THREE.BufferGeometry): Piece {
+    const index = Uint32Array.from(part.index!.array, (vertex) => vertex + this.vertices)
+    this.parts.push(part)
+    this.vertices += part.attributes.position.count
+    return { index, bounds: part.boundingSphere! }
+  }
+
+  /** Ghép mọi mảnh vào một bộ đệm, chạy một lần ở khung hình đầu tiên */
+  private seal() {
+    const { geometry } = this.mesh
+    for (const name of Object.keys(this.parts[0].attributes)) {
+      const { itemSize } = this.parts[0].attributes[name]
+      const values = new Float32Array(this.vertices * itemSize)
+      let offset = 0
+      for (const { attributes } of this.parts) {
+        values.set(attributes[name].array, offset)
+        offset += attributes[name].array.length
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, itemSize))
+    }
+    const room = this.parts.reduce((sum, part) => sum + part.index!.count, 0)
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(room), 1).setUsage(THREE.DynamicDrawUsage))
+    geometry.setDrawRange(0, 0)
+    this.parts = []
+  }
+
+  show(pieces: Piece[]) {
+    if (this.parts.length > 0) this.seal()
+    if (pieces.length === this.shown.length && pieces.every((piece, i) => piece === this.shown[i])) return
+    this.shown = pieces
+    const { geometry } = this.mesh
+    const index = geometry.index!
+    let count = 0
+    for (const piece of pieces) {
+      ;(index.array as Uint32Array).set(piece.index, count)
+      count += piece.index.length
+    }
+    index.clearUpdateRanges()
+    index.addUpdateRange(0, count)
+    index.needsUpdate = true
+    geometry.setDrawRange(0, count)
+  }
 }
 
 /** Khoảng cách ngang tới mép gần nhất của mảnh */
@@ -142,13 +208,13 @@ function distanceToChunk({ x, z }: Chunk, camera: THREE.Vector3) {
   return Math.hypot(dx, dz)
 }
 
-function showChunks(chunks: Chunk[], camera: THREE.Vector3) {
-  for (const chunk of chunks) {
+function visiblePieces(chunks: Chunk[], camera: THREE.Vector3) {
+  return chunks.flatMap((chunk) => {
     const distance = distanceToChunk(chunk, camera)
-    const showNear = chunk.near !== null && distance < DETAIL_DISTANCE
-    if (chunk.near) chunk.near.visible = showNear
-    chunk.far.visible = !showNear && distance < REACH
-  }
+    if (distance >= REACH) return []
+    const piece = chunk.near && distance < DETAIL_DISTANCE ? chunk.near : chunk.far
+    return inView(piece.bounds) ? [piece] : []
+  })
 }
 
 const LAYERS = ['sand', 'reefrock', 'rubble'] as const
@@ -237,13 +303,9 @@ export async function createTerrain(site: Site, quality: Quality) {
     },
   })
   const group = new THREE.Group()
-  const createMesh = (cx: number, cz: number, segments: number) => {
-    const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
-    mesh.receiveShadow = true
-    mesh.renderOrder = 3 // vẽ sau đá và san hô, chỗ bị che khỏi tô
-    group.add(mesh)
-    return mesh
-  }
+  const floor = new Floor(material)
+  group.add(floor.mesh)
+  const addPiece = (cx: number, cz: number, segments: number) => floor.add(buildChunk(site, cx, cz, segments))
   const chunks: Chunk[] = []
   for (let cx = 0; cx < CHUNKS; cx++) {
     for (let cz = 0; cz < CHUNKS; cz++) {
@@ -251,8 +313,14 @@ export async function createTerrain(site: Site, quality: Quality) {
       const z = cz * CHUNK_SIZE - WORLD_SIZE / 2
       // người chơi không tới được vòng ngoài nên chỗ đó chỉ cần lưới thưa
       const inPlay = Math.abs(x + CHUNK_SIZE / 2) < 46 && z > -37 && z < 73
-      chunks.push({ near: inPlay ? createMesh(cx, cz, SEGMENTS[quality]) : null, far: createMesh(cx, cz, FAR_SEGMENTS), x, z })
+      chunks.push({ near: inPlay ? addPiece(cx, cz, SEGMENTS[quality]) : null, far: addPiece(cx, cz, FAR_SEGMENTS), x, z })
     }
   }
-  return { group, material, update: (camera: THREE.Vector3) => showChunks(chunks, camera) }
+  const mounds: Piece[] = []
+  return {
+    group,
+    /** Đụn cát vẽ chung một lượt với đáy biển. Gọi trước khung hình đầu tiên */
+    addMounds: (geometries: THREE.BufferGeometry[]) => mounds.push(...geometries.map((geometry) => floor.add(geometry))),
+    update: (camera: THREE.Vector3) => floor.show([...visiblePieces(chunks, camera), ...mounds.filter(({ bounds }) => inView(bounds))]),
+  }
 }

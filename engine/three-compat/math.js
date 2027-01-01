@@ -68,6 +68,9 @@ export class Vector3 {
   negate() { return this.set(-this.x, -this.y, -this.z); }
   min(v) { return this.set(Math.min(this.x, v.x), Math.min(this.y, v.y), Math.min(this.z, v.z)); }
   max(v) { return this.set(Math.max(this.x, v.x), Math.max(this.y, v.y), Math.max(this.z, v.z)); }
+  floor() { return this.set(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z)); }
+  ceil() { return this.set(Math.ceil(this.x), Math.ceil(this.y), Math.ceil(this.z)); }
+  round() { return this.set(Math.round(this.x), Math.round(this.y), Math.round(this.z)); }
   dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
   cross(v) { return this.crossVectors(this, v); }
   crossVectors(a, b) {
@@ -500,6 +503,8 @@ export class Box3 {
     return out;
   }
   expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
+  expandByScalar(s) { this.min.addScalar(-s); this.max.addScalar(s); return this; }
+  setFromPoints(points) { this.makeEmpty(); for (const p of points) this.expandByPoint(p); return this; }
   union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
   distanceToPoint(p) { return Math.hypot(Math.max(this.min.x - p.x, 0, p.x - this.max.x), Math.max(this.min.y - p.y, 0, p.y - this.max.y), Math.max(this.min.z - p.z, 0, p.z - this.max.z)); }
   containsPoint(p) {

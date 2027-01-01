@@ -12,8 +12,8 @@ import sharp from 'sharp'
 import { packModel } from './pack.ts'
 
 const SOURCE = 'public/assets'
-/** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính */
-const FULL_MESH = /[\\/]diver[\\/]/
+/** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính. Người ở bến đã có lưới xa riêng, bớt thêm là méo mặt */
+const FULL_MESH = /[\\/](diver|npc)[\\/]/
 
 /** Mức nén cho một loại máy */
 interface Profile {

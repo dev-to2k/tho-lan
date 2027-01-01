@@ -7,6 +7,7 @@ import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
 import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
 import { flows, PLANTS, type Plant } from '../world/flow'
+import { cullInstances } from '../world/patches'
 import { bending, buildCells, obstacleFor, solid, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
@@ -56,10 +57,10 @@ const HEAPS: [number, number, number, number][] = [
   [-2.1, -0.75, 1.3, 1.5], [2.7, -0.75, 1.3, 0.4], [1.75, -1.9, 1.1, 1.2], [-1.45, -1.55, 0.9, 2.2], [-2.8, -0.5, 1.3, 2.9],
 ]
 
-const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral', 'anemone'] as const
+const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral', 'soft_mound', 'anemone'] as const
 type Kind = (typeof KINDS)[number]
 /** Loài mềm uốn theo dòng chảy của vùng rạn; xúc tu hải quỳ mềm như san hô mềm */
-const BENDS: Partial<Record<Kind, Plant>> = { sea_fan: PLANTS.sea_fan, tube_sponge: PLANTS.tube_sponge, soft_coral: PLANTS.soft_coral, anemone: PLANTS.soft_coral }
+const BENDS: Partial<Record<Kind, Plant>> = { sea_fan: PLANTS.sea_fan, tube_sponge: PLANTS.tube_sponge, soft_coral: PLANTS.soft_coral, soft_mound: PLANTS.soft_coral, anemone: PLANTS.soft_coral }
 
 /** Khóm san hô cùng loài mọc sát nhau, đủ lớn để phá viền đá */
 interface Thicket {
@@ -101,15 +102,15 @@ const THICKETS: Thicket[] = [
   { kind: 'table_coral', at: [0.95, 1.6, 1.4], reach: 0.9, count: 4, spacing: 0.6, size: [0.8, 1.3], follow: 0.12, tints: ['#b0a078'] },
   { kind: 'table_coral', at: [-2.6, 1.3, 1.5], reach: 1.0, count: 4, spacing: 0.6, size: [0.8, 1.35], follow: 0.12, tints: ['#a8946c'] },
   { kind: 'soft_coral', at: [-1.15, 0.5, -0.1], reach: 0.42, count: 18, spacing: 0.1, size: [0.35, 0.65], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
-  { kind: 'soft_coral', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
+  { kind: 'soft_mound', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
   { kind: 'sea_fan', at: [0.75, 1.25, 0.75], reach: 0.55, count: 7, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#b3483a', '#9c4238'] },
   { kind: 'tube_sponge', at: [-0.95, 0.75, -0.1], reach: 0.45, count: 7, spacing: 0.14, size: [0.3, 0.6], follow: 0.5, tints: ['#b06aa8'] },
   { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
-  { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: OLIVES },
-  { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: BROWNS },
+  { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: OLIVES },
+  { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: BROWNS },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
-const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, anemone: 0.06 }
+const SINK: Record<Kind, number> = { staghorn: 0.07, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, soft_mound: 0.04, anemone: 0.06 }
 /** san hô bẹt: bản nhẹ nhất chỉ hợp khi ở xa, tới gần là lộ mảng */
 const FLAT: Kind[] = ['table_coral', 'plate_coral']
 /** đầu nhánh, mép phiến sáng hơn gốc */
@@ -129,13 +130,11 @@ const CRUSTS: CrustRule[] = [
   { kind: 'mang_reu_a', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
   { kind: 'mang_reu_b', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
   { kind: 'mang_reu_c', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
-  { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.8, 2.2], facing: [-1, 0.15] },
-  { kind: 'hai_mien_cam_b', count: 30, spacing: 0.08, size: [0.7, 1.8], facing: [-1, 0.15] },
+  { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.7, 1.6], facing: [-1, 0.15] },
+  { kind: 'hai_mien_cam_b', count: 30, spacing: 0.08, size: [0.7, 1.4], facing: [-1, 0.15] },
   { kind: 'hai_tieu', count: 30, spacing: 0.05, size: [0.8, 1.7], facing: [-0.6, 0.5] },
   { kind: 'san_ho_coc', count: 46, spacing: 0.06, size: [0.8, 1.7], facing: [-1, 0.1] },
   { kind: 'giun_quat', count: 14, spacing: 0.1, size: [0.8, 1.6], facing: [0, 1] },
-  { kind: 'tao_voi_a', count: 40, spacing: 0.07, size: [0.7, 1.5], facing: [-0.2, 1] },
-  { kind: 'tao_voi_b', count: 40, spacing: 0.06, size: [0.7, 1.5], facing: [-0.2, 1] },
   { kind: 'bo_tao', count: 260, spacing: 0.06, size: [1, 2.6], facing: [-0.1, 1] },
 ]
 
@@ -147,14 +146,21 @@ const DETAIL: Record<Quality, Detail> = {
   medium: { near: 1.5, middle: 4, reach: 60, shadowReach: 8 },
   high: { near: 2, middle: 8, reach: 80 },
 }
+// Khoảng đổi mức tính theo bán kính vật: vật bám bán kính 8 cm muốn nét tới 1 m thì near là 12, mức hai tới 4 m thì middle là 50
+const LEAF_DETAIL = { light: { near: 10, middle: 22 }, full: { near: 12, middle: 50 } }
+const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30 } }
+/** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
+const BRAIN_DETAIL = { near: 7, middle: 30 }
 const LAYOUT_SEEDS = [7, 41, 89]
+/** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
+const TURF_PATCH = 0.5
 const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
   const color = new THREE.Color(tints[Math.floor(random() * tints.length)])
   const strongest = Math.max(color.r, color.g, color.b)
-  return color.multiplyScalar(((0.85 + random() * 0.35) * 1.45) / strongest)
+  return color.multiplyScalar(((0.9 + random() * 0.25) * 1.45) / strongest)
 }
 
 const materialsOf = (cells: Cell[]) =>
@@ -199,7 +205,7 @@ function rubble(random: () => number, count: number) {
     const lane = Math.abs(x) < 0.45 && z < 0.5
     const clump = fbm(x * 1.4 + 5, z * 1.4, 2) + 0.5
     if (random() > Math.exp(-wall * 1.8) * (0.25 + clump) || lane) continue
-    const isBranch = random() < 0.4
+    const isBranch = random() < 0.15
     const size = isBranch ? 0.05 + random() * 0.08 : 0.008 + random() ** 3 * 0.1
     turn.setFromEuler(new THREE.Euler(isBranch ? 1.5 : random(), random() * 6.28, random(), 'YXZ'))
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, -size * 0.12, z), turn, new THREE.Vector3(size, size, size))
@@ -250,14 +256,32 @@ const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
 
 /** Điện thoại: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
-const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a', tao_voi_b: 'tao_voi_a' }
+const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a' }
+
+/** San hô mềm hồng: lưới cũ sần và méo đẹp hơn khi đủ tam giác, lưới mới đẹp hơn ở bản nhẹ */
+const shapeOf = (kind: Kind, light: boolean): Kind => (kind === 'soft_coral' && light ? 'soft_mound' : kind)
 
 const isMatKind = (kind: string) => kind.startsWith('mang_reu')
 const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
 
+/** Bán kính của mảng bám ở cỡ 1, mét */
+const CARPET_REACH = { mat: 0.22, leaf: 0.07 }
+
+/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá thì không trải */
+function layFlat({ point, normal }: Perch, reach: number, dust: Perch[]): Perch | undefined {
+  const under = dust.filter((other) => other.point.distanceTo(point) < reach && other.normal.dot(normal) > 0.2)
+  if (under.length < 3) return { point, normal }
+  const facing = under.reduce((sum, other) => sum.add(other.normal), normal.clone()).normalize()
+  const heights = under.map((other) => other.point.clone().sub(point).dot(facing))
+  const level = heights.reduce((sum, height) => sum + height, 0) / heights.length
+  const rough = Math.max(...heights.map((height) => Math.abs(height - level)))
+  return rough < reach * 0.45 ? { point: point.clone().addScaledVector(facing, level - reach * 0.06), normal: facing } : undefined
+}
+
 function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout {
   const random = seeded(seed)
   const perches = createPerches(pieces, random)
+  const dust = perches(6000, 0.03, isSeen)
   const faces = ({ normal }: Perch, [low, high]: [number, number]) => normal.y >= low && normal.y <= high
   const thickets = THICKETS.map(({ kind, at, reach, count, spacing, size: [small, large], follow }) => {
     const center = new THREE.Vector3(...at)
@@ -268,7 +292,14 @@ function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout
   })
   const crusts = CRUSTS.map(({ kind, count, spacing, size: [small, large], facing }, i) => {
     const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 5 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
-    return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
+    const matrices = spots.flatMap((perch) => {
+      const size = small + random() ** 2 * (large - small)
+      const yaw = random() * 6.28
+      if (!isCarpet(kind) && !kind.startsWith('hai_mien')) return [perchMatrix(perch, size, yaw, 0.9, 0.004)]
+      const laid = layFlat(perch, size * CARPET_REACH[isMatKind(kind) ? 'mat' : 'leaf'], dust)
+      return laid ? [perchMatrix(laid, size, yaw, 1, 0.004)] : []
+    })
+    return { kind, matrices }
   })
   const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)
   return { thickets, crusts, turf, rubble: rubble(random, 420) }
@@ -282,10 +313,20 @@ function settle(site: Site, place: THREE.Matrix4, local: THREE.Matrix4) {
   return matrix
 }
 
+/** Đống vụn rộng cả mét: nghiêng theo mặt cát, không thì một bên hở đáy */
+function settleHeap(site: Site, place: THREE.Matrix4, local: THREE.Matrix4) {
+  const matrix = settle(site, place, local)
+  const at = new THREE.Vector3().setFromMatrixPosition(matrix)
+  const slope = (dx: number, dz: number) => site.height(at.x - dx, at.z - dz) - site.height(at.x + dx, at.z + dz)
+  const normal = new THREE.Vector3(slope(0.35, 0), 0.7, slope(0, 0.35)).normalize()
+  const tilt = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal))
+  return tilt.multiply(matrix.setPosition(0, 0, 0)).setPosition(at)
+}
+
 export interface Dressing {
   cells: Cell[]
   /** rêu và mảnh vụn của từng khối, chỉ hiện khi lại gần */
-  small: { meshes: THREE.Object3D[]; center: THREE.Vector3 }[]
+  small: { meshes: THREE.Object3D[]; center: THREE.Vector3; cull: () => void }[]
   rockMaterials: THREE.Material[]
   obstacles: Obstacle[]
 }
@@ -298,7 +339,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     loadSet('hero/hang.glb'),
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/vat-bam.glb'),
-    loadSet('hero/vun.glb'),
+    // điện thoại đã có cuội rời; bản nhẹ của đống vụn chỉ còn là mảnh đen trên cát
+    light ? undefined : loadSet('hero/vun.glb'),
     loadSet('hero/mang-reu.glb'),
     loadModel('env/reef_far.glb'),
     loadSet('hero/reef-lod.glb'),
@@ -320,7 +362,6 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
     Object.entries(roots).forEach(([name, root]) => dropHeaviest(root, name))
     dropHeaviest(hang, 'hang_tao')
-    dropHeaviest(debris, 'vun')
   }
   const rockMaterials = new Set<THREE.Material>()
   const keepRock = (material: THREE.MeshStandardMaterial) => {
@@ -336,7 +377,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 4 : 2.5, middle: 9, reach: 90 }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 4 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -357,13 +398,14 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     const { max } = new THREE.Box3().setFromObject(root.getObjectByName(kind)!)
     const colonies = places.flatMap((place, p) =>
       THICKETS.flatMap((thicket, k) => {
-        if (thicket.kind !== kind) return []
+        if (shapeOf(thicket.kind, light) !== kind) return []
         return layoutOf(p).thickets[k].map((local) => ({ matrix: place.clone().multiply(local), color: tintOf(thicket.tints, random) }))
       }),
     )
+    if (colonies.length === 0) return
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, lightShadow: true, shadow: quality === 'high' || !plant })
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), lightShadow: true, shadow: quality === 'high' || !plant })
     materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
     cells.push(...coral)
   })
@@ -375,13 +417,13 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: light ? 1 : 5, middle: light ? 5 : 14, reach: 130, shadow: false }))
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { ...(isMat ? MAT_DETAIL : LEAF_DETAIL)[light ? 'light' : 'full'], reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: light ? 5 : 30, reach: 90, shadow: false }))
+  if (debris) cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settleHeap(site, place, local))), solid, undefined, { near: 5, middle: 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
   cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 
@@ -391,7 +433,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     const turf = tufts[k % tufts.length].clone()
     turf.applyMatrix4(place)
     const twigs = createTwigs(layoutOf(k).rubble.branches.map((local) => settle(site, place, local)), twigMaterial, random)
-    return { meshes: [turf, twigs], center: new THREE.Vector3().setFromMatrixPosition(place) }
+    return { meshes: [turf, twigs], center: new THREE.Vector3().setFromMatrixPosition(place), cull: cullInstances(turf, TURF_PATCH) }
   })
   return { cells, small, rockMaterials: [...rockMaterials], obstacles }
 }

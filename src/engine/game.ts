@@ -221,7 +221,7 @@ export class Game {
     if (this.quality !== quality) return
     await this.spawning
     const old = this.world
-    const next = await World.create(old.zone, quality)
+    const next = await World.create(old.zone, quality, this.renderer)
     await this.spawning
     next.adopt(old)
     this.scene.remove(old.group)
@@ -267,7 +267,7 @@ export class Game {
       this.scene.remove(this.world.group)
       this.world.dispose()
     }
-    this.world = await World.create(zone, this.quality)
+    this.world = await World.create(zone, this.quality, this.renderer)
     // vịnh chỉ có vài con cua và vào là thấy ngay, nên chờ cua xong mới cho bơi
     this.isStocked = zone === 'zone_fjord'
     if (this.isStocked) await this.world.respawn()
@@ -362,7 +362,7 @@ export class Game {
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
     this.camera.aspect = width / height
-    this.camera.fov = verticalFov(getState().fov, width > height)
+    this.camera.fov = verticalFov(getState().fov, width / height)
     this.camera.updateProjectionMatrix()
   }
 

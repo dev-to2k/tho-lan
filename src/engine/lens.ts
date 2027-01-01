@@ -7,10 +7,13 @@ const HIT_FADE = 4
 const LOW_AIR = 8 // giây hơi còn lại thì bắt đầu run
 const TREMBLE = 0.007
 
-/** Người chơi chỉnh góc nhìn ngang ở màn 16:9, camera cần góc dọc */
-export function verticalFov(horizontal: number, isLandscape: boolean) {
-  if (!isLandscape) return PORTRAIT
-  return (Math.atan(Math.tan((horizontal * Math.PI) / 360) * (9 / 16)) * 360) / Math.PI
+/**
+ * Người chơi chỉnh góc nhìn ngang, camera cần góc dọc. Màn rộng hơn 16:9 như điện thoại thì vẫn giữ đúng góc ngang đó:
+ * rộng hơn nữa thì vật ở rìa bị kéo giãn và lướt qua nhanh. Màn hẹp hơn thì giữ góc dọc của màn 16:9.
+ */
+export function verticalFov(horizontal: number, aspect: number) {
+  if (aspect <= 1) return PORTRAIT
+  return (Math.atan(Math.tan((horizontal * Math.PI) / 360) / Math.max(16 / 9, aspect)) * 360) / Math.PI
 }
 
 /** Máy quay lắc nhẹ theo nước, giật khi bị kẹp, run khi sắp hết hơi. Tắt được cho người dễ chóng mặt */
