@@ -160,7 +160,7 @@ export class Bubbles {
   mesh: THREE.Mesh
   /** null: tự tính ở đây */
   source: ParticleSource | null = null
-  private buffers = instanced(new THREE.SphereGeometry(1, 10, 7), MAX_BUBBLES)
+  private buffers: ReturnType<typeof instanced>
   private life = new Float32Array(MAX_BUBBLES)
   private positions = Array.from({ length: MAX_BUBBLES }, () => new THREE.Vector3())
   private sizes = new Float32Array(MAX_BUBBLES)
@@ -168,7 +168,9 @@ export class Bubbles {
   private pressure = new Float32Array(MAX_BUBBLES)
   private next = 0
 
-  constructor() {
+  constructor(quality: Quality) {
+    const [around, along] = quality === 'high' ? [10, 7] : [8, 5]
+    this.buffers = instanced(new THREE.SphereGeometry(1, around, along), MAX_BUBBLES)
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
