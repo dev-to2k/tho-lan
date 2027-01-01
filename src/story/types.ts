@@ -1,0 +1,44 @@
+import type { Player } from '../engine/player.ts'
+import type { Creature } from '../world/creatures.ts'
+
+// Hợp đồng chung của phần cốt truyện. Lời thoại nằm ở data/*.json, do phòng thiết kế giữ: chép nguyên, không sửa tay.
+
+export type SpeakerId = 'narrator' | 'npc_tu' | 'npc_ngan' | 'npc_may' | 'npc_hai' | 'npc_erik'
+
+export interface Line {
+  speaker: SpeakerId
+  text: string
+}
+
+export interface Scene {
+  id: string
+  trigger: string
+  target: string | null
+  once: boolean
+  priority: number
+  lines: Line[]
+}
+
+export interface Bark {
+  id: string
+  situation: string
+  target: string | null
+  speaker: SpeakerId
+  lines: string[]
+}
+
+export interface TutorialStep {
+  id: string
+  hint: string
+  hintTouch?: string
+  voice?: string
+}
+
+/** Nút cần làm nổi ở màn bán hàng */
+export type Coach = 'sell' | 'buy' | 'next_day'
+
+/** Phần của Game mà cốt truyện đọc, không bao giờ ghi vào */
+export interface StoryGame {
+  player: Pick<Player, 'position' | 'yaw' | 'pitch' | 'speed' | 'atSurface'>
+  world: { creatures: Pick<Creature, 'species' | 'prey' | 'visible'>[] }
+}
