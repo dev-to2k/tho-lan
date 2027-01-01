@@ -11,7 +11,7 @@ import { growPolyps } from './polyps'
 import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
 
 interface Stone {
-  kind: 'hang' | 'boulder' | 'cliff' | 'rock_3' | 'rock_0'
+  kind: 'hang' | 'tang_a' | 'cliff'
   /** x, y so với mặt cát, z. Nhìn từ người chơi, x dương ở bên trái màn hình */
   at: [number, number, number]
   turn: [number, number, number]
@@ -22,21 +22,21 @@ interface Stone {
 const STONES: Stone[] = [
   { kind: 'hang', at: [0, -0.02, 0], turn: [0, Math.PI, 0], scale: [1, 1, 1] },
   // tầng trên lùi dần ra sau
-  { kind: 'boulder', at: [0.85, 0.72, 1.35], turn: [0.1, 0.7, 0.1], scale: [1.6, 1.9, 1.6] },
-  { kind: 'boulder', at: [-0.95, 0.7, 1.5], turn: [0.1, 2.2, -0.12], scale: [1.8, 2.2, 1.7] },
-  { kind: 'rock_3', at: [0.05, 0.95, 2.1], turn: [0, 1.1, 0], scale: [1.0, 0.95, 1.0] },
+  { kind: 'tang_a', at: [0.85, 0.72, 1.35], turn: [0.1, 0.7, 0.1], scale: [1.18, 0.95, 0.96] },
+  { kind: 'tang_a', at: [-0.95, 0.7, 1.5], turn: [0.1, 2.2, -0.12], scale: [1.33, 1.10, 1.02] },
+  { kind: 'tang_a', at: [0.05, 0.95, 2.1], turn: [0, 1.1, 0], scale: [0.92, 1.00, 1.20] },
   // hai cánh thoải xuống cát
-  { kind: 'boulder', at: [1.95, -0.25, 0.75], turn: [0, 2.7, 0.08], scale: [1.7, 2.6, 1.8] },
-  { kind: 'boulder', at: [-2.0, -0.25, 0.8], turn: [0, 0.5, -0.1], scale: [1.8, 2.8, 1.8] },
-  { kind: 'boulder', at: [1.55, -0.12, -0.3], turn: [0, 5.2, 0.05], scale: [0.85, 1.1, 0.85] },
-  { kind: 'boulder', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.8, 1.0, 0.85] },
-  { kind: 'boulder', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [1.5, 2.4, 1.6] },
-  { kind: 'boulder', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.6, 2.5, 1.5] },
-  { kind: 'rock_0', at: [3.1, 0.5, 1.3], turn: [0, 0.4, 0], scale: [0.8, 0.9, 0.8] },
-  { kind: 'rock_3', at: [-3.1, 0.5, 1.6], turn: [0, 3.4, 0], scale: [0.9, 0.9, 0.9] },
+  { kind: 'tang_a', at: [1.95, -0.25, 0.75], turn: [0, 2.7, 0.08], scale: [1.26, 1.30, 1.08] },
+  { kind: 'tang_a', at: [-2.0, -0.25, 0.8], turn: [0, 0.5, -0.1], scale: [1.33, 1.40, 1.08] },
+  { kind: 'tang_a', at: [1.55, -0.12, -0.3], turn: [0, 5.2, 0.05], scale: [0.63, 0.55, 0.51] },
+  { kind: 'tang_a', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.59, 0.50, 0.51] },
+  { kind: 'tang_a', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [1.11, 1.20, 0.96] },
+  { kind: 'tang_a', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.18, 1.25, 0.90] },
+  { kind: 'tang_a', at: [3.1, 0.5, 1.3], turn: [0, 0.4, 0], scale: [0.56, 0.72, 1.12] },
+  { kind: 'tang_a', at: [-3.1, 0.5, 1.6], turn: [0, 3.4, 0], scale: [0.83, 0.95, 1.08] },
   // tiền cảnh hai bên, đóng khung cho cửa hang
-  { kind: 'boulder', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.95, 1.5, 0.95] },
-  { kind: 'boulder', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.7, 1.0, 0.75] },
+  { kind: 'tang_a', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.70, 0.75, 0.57] },
+  { kind: 'tang_a', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.52, 0.50, 0.45] },
   // vách sau lưng
   { kind: 'cliff', at: [1.9, -0.5, 3.1], turn: [0, 3.35, 0], scale: [0.3, 0.42, 0.36] },
   { kind: 'cliff', at: [-3.2, -0.5, 3.5], turn: [0, 2.85, 0], scale: [0.34, 0.46, 0.4] },
@@ -309,10 +309,10 @@ export interface Dressing {
 /** Dựng khối rạn có hang tôm ở mỗi chỗ trong places */
 export async function createDressing(site: Site, quality: Quality, places: THREE.Matrix4[]): Promise<Dressing> {
   const detail = DETAIL[quality]
-  const [boulder, cliff, hang, crusts, debris, mats, oldRocks, far, lighter, ...corals] = await Promise.all([
-    loadScan('boulder'),
+  const [cliff, hang, stones, crusts, debris, mats, oldRocks, far, lighter, ...corals] = await Promise.all([
     loadScan('cliff'),
     loadSet('hero/hang.glb'),
+    loadSet('hero/tang-ran.glb'),
     loadSet('hero/vat-bam.glb'),
     loadSet('hero/vun.glb'),
     loadSet('hero/mang-reu.glb'),
@@ -321,8 +321,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     loadModel('hero/reef-lod.glb'),
     ...KINDS.map(loadCoral),
   ])
-  const roots = { hang, boulder, cliff, rock_3: oldRocks.scene, rock_0: oldRocks.scene }
-  addLighterLevel(boulder, 'boulder', far.scene, 2)
+  const roots = { hang, tang_a: stones, cliff }
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
     if (REMADE[kind]) return
@@ -334,8 +333,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   if (quality === 'low') {
     KINDS.forEach((kind, i) => dropHeaviest(corals[i], kind))
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
-    Object.entries({ hang, boulder, cliff }).forEach(([name, root]) => dropHeaviest(root, name))
-    ;['rock_3', 'rock_0', 'rock_5'].forEach((name) => dropHeaviest(oldRocks.scene, name))
+    Object.entries(roots).forEach(([name, root]) => dropHeaviest(root, name))
+    dropHeaviest(oldRocks.scene, 'rock_5')
     dropHeaviest(hang, 'hang_tao')
     dropHeaviest(debris, 'vun')
   }
