@@ -205,7 +205,7 @@ export function createSurface() {
 
 /** Mặt nước phủ kín bốn phía mà khung hình chỉ thấy một góc: bỏ các ô ngoài tầm nhìn. Gọi hàm trả về mỗi khung hình */
 export function cullSurface(mesh: THREE.Mesh) {
-  const { widthSegments } = (mesh.geometry as THREE.PlaneGeometry).parameters
+  const widthSegments = Math.sqrt(mesh.geometry.attributes.position.count) - 1 // lưới vuông
   const blockOf = (triangle: number) => {
     const square = triangle >> 1
     return `${(square % widthSegments) >> 3},${Math.floor(square / widthSegments) >> 3}`

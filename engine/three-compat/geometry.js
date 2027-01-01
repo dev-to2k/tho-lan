@@ -38,6 +38,11 @@ export class BufferAttribute extends EventDispatcher {
     return this;
   }
 
+  /** Chép nguyên phần tử thứ `from` của bộ khác sang chỗ `to`. */
+  copyAt(to, source, from) {
+    for (let k = 0; k < this.itemSize; k++) this.array[to * this.itemSize + k] = source.array[from * source.itemSize + k];
+    return this;
+  }
   getComponent(i, k) {
     const value = this.array[i * this.itemSize + k];
     return this.normalized ? Math.max(value / this._max, -1) : value;
@@ -233,6 +238,7 @@ export class PlaneGeometry extends BufferGeometry {
   constructor(width = 1, height = 1, cols = 1, rows = 1) {
     super();
     this.type = 'PlaneGeometry';
+    this.parameters = { width, height, widthSegments: cols, heightSegments: rows };
     fillGrid(this, cols, rows, (ix, iy) => [
       [ix * (width / cols) - width / 2, -(iy * (height / rows) - height / 2), 0], [0, 0, 1], [ix / cols, 1 - iy / rows],
     ], (iy, a, b, c, d) => [a, b, d, b, c, d]);

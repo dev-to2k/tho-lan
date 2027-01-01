@@ -64,6 +64,19 @@ function standOnFeet(ground: Site, x: number, z: number, target: THREE.Vector3) 
   return THREE.MathUtils.clamp(shift, -STANCE_SHIFT, STANCE_SHIFT)
 }
 
+/** Phần hình mà lõi Rust tính xương và vẽ thay */
+export interface Rig {
+  object: THREE.Object3D
+  /** Các nhánh có xương và lưới, đã rời khỏi object */
+  body: THREE.Object3D[]
+  clips: THREE.AnimationClip[]
+  /** Giờ của clip đang phát, giây */
+  time: number
+  feetBones: THREE.Object3D[]
+  /** Số thứ tự clip và nhịp phát lúc này */
+  pace: () => { clip: number; speed: number }
+}
+
 /** Một con vật: luật ở prey, cử động ở motion, lớp này chỉ dựng hình */
 export class Creature {
   species: SpeciesId
@@ -84,6 +97,8 @@ export class Creature {
   private outlines: THREE.Object3D[]
   private casters: THREE.Object3D[] = []
   private feet: FootShadows | undefined
+  /** Các nhánh đã giao cho lõi Rust */
+  private given: THREE.Object3D[] = []
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[], roomM?: number) {
     this.species = species
@@ -114,11 +129,37 @@ export class Creature {
     this.motion = replace(this.motion)
   }
 
+  /** Giao hình cho lõi Rust ở thế gốc. null: con không có xương, three.js vẽ như cũ */
+  giveRig(): Rig | null {
+    const { object, mixer, actions } = this
+    if (!mixer) return null
+    const { time } = actions.get(this.current)!
+    mixer.stopAllAction()
+    // vệt bóng dưới bụng và dưới chân ở lại
+    this.given = object.children.filter((child) => child !== this.shadow && child !== this.feet?.mesh)
+    object.remove(...this.given)
+    const names = [...actions.keys()]
+    const clips = [...actions.values()].map((action) => action.getClip())
+    const pace = () => ({ clip: names.indexOf(this.current), speed: mixer.timeScale })
+    return { object, body: this.given, clips, time, feetBones: this.feet?.bones ?? [], pace }
+  }
+
+  takeRigBack() {
+    if (this.given.length === 0) return
+    this.object.add(...this.given)
+    this.given = []
+    this.actions.get(this.current)?.play()
+  }
+
   /** Loài thiếu clip nào thì đứng yên bằng idle */
   private play(name: string) {
     const clip = this.actions.has(name) ? name : 'idle'
     const next = this.actions.get(clip)
     if (!next || this.current === clip) return
+    if (this.given.length > 0) {
+      this.current = clip
+      return
+    }
     this.actions.get(this.current)?.fadeOut(0.2)
     next.reset().fadeIn(this.current === '' ? 0 : 0.2).play()
     this.current = clip
@@ -141,7 +182,7 @@ export class Creature {
     this.play(pose.clip)
     if (this.mixer) {
       this.mixer.timeScale = pose.timeScale
-      this.mixer.update(dt)
+      if (this.given.length === 0) this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
     // chỉ con còn bắt được mới có viền; ghẹ vùi cát thì viền phần còn ló ra
@@ -257,6 +298,8 @@ export async function createCreatures(
   places: Placement[],
   height: (x: number, z: number) => number,
   quality: Quality,
+  /** con đầu tiên nặng ít nhất chừng này, cho hợp đồng đòi con to */
+  firstMinKg = 0,
 ) {
   const gltf = await loadSpecies(species, quality)
   if (!gltf) return []
@@ -272,8 +315,8 @@ export async function createCreatures(
   // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
   const light = gltf.scene.getObjectByName(LIGHT_NAME) as THREE.SkinnedMesh | undefined
   if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh, light))
-  return places.map(({ x, z, yaw, roomM }) => {
-    const weight = rollWeight(params.kgMin, params.kgMax)
+  return places.map(({ x, z, yaw, roomM }, i) => {
+    const weight = rollWeight(i === 0 ? Math.max(params.kgMin, firstMinKg) : params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
     const middle = (params.kgMin + params.kgMax) / 2
     object.scale.setScalar(Math.cbrt(weight / middle))
