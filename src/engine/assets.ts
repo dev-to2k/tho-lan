@@ -68,7 +68,7 @@ function download(path: string) {
 }
 
 /** Lưới đá còn hở đáy hoặc hở lưng: vẽ cả mặt trong để không nhìn xuyên. Vá lưới xong file nào thì bỏ file đó khỏi đây */
-const LEAKY_ROCKS = ['hero/hang.glb', 'hero/tang-ran.glb', 'env/rocks.glb']
+const LEAKY_ROCKS = ['env/rocks.glb']
 
 function showInside(gltf: GLTF) {
   gltf.scene.traverse((node) => {
