@@ -19,6 +19,7 @@ const LABELS = {
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
+  closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
   board: TOUCH ? 'Giữ Bắt để lên thuyền' : 'Giữ E để lên thuyền',
 }
 

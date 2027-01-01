@@ -1,5 +1,5 @@
 import type { InputState } from '../game/types.ts'
-import { isPlaying, pause, toggleLight } from '../game/actions.ts'
+import { isPlaying, pause, toggleLight, toggleView } from '../game/actions.ts'
 import { getState, subscribe } from '../game/store.ts'
 
 /** Engine đọc mỗi frame, tự đặt lại lookDX, lookDY về 0 và poke về false. */
@@ -71,6 +71,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (event.repeat) return
   if (event.code === 'KeyP') return pause()
   if (event.code === 'KeyF') toggleLight()
+  if (event.code === 'KeyV') toggleView()
   if (event.code === 'KeyQ') input.poke = true
   keys.add(event.code)
   sync()
