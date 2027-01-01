@@ -1,6 +1,6 @@
-"""Chuyển động trên bờ mà ai cũng dùng: đứng, đi, chạy, bưng. Việc riêng của dân bến ở tools/npc/src/clips.py.
+"""Chuyển động trên bờ mà ai cũng dùng: đứng, đi, đi nhanh, chạy, bưng. Việc riêng của dân bến ở tools/npc/src/clips.py.
 
-Clip đi, chạy đứng tại chỗ: bàn chân chạm đất lùi đều đúng tốc độ *_SPEED. Muốn đi tốc độ khác thì đổi nhịp phát theo tỉ lệ.
+Clip đi, đi nhanh, chạy đứng tại chỗ: bàn chân chạm đất lùi đều đúng tốc độ *_SPEED. Muốn đi tốc độ khác thì đổi nhịp phát theo tỉ lệ.
 Thúng của clip carry gắn vào xương chest, vì hai tay đứng yên so với ngực.
 """
 from dataclasses import dataclass
@@ -9,7 +9,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from rig import ARM_LENGTH, HIP, LEG_LENGTH, R, SIDES, STYLE, TAU, body, bump, cos, foot, gaze, hang, legs, reach, room, rx, ry, rz, settle, sin, trunk
 
-WALK_SPEED, RUN_SPEED, CARRY_SPEED = 1.3, 3.0, 1.0          # m/s
+WALK_SPEED, STRIDE_SPEED, RUN_SPEED, CARRY_SPEED = 1.3, 2.2, 3.0, 1.0          # m/s
 
 
 def contrapposto(u, side, shift, free, tilt):
@@ -56,6 +56,7 @@ class Gait:
 
 
 WALK = Gait(WALK_SPEED, 1.03, .62, .40, .55, {0: -20, .09: 0, .36: 0, .50: 13, .62: 50, .70: 60, .84: 10, .94: -18}, .035, .997, .023, .03, 7)
+STRIDE = Gait(STRIDE_SPEED, .80, .54, .40, .48, {0: -26, .08: 0, .24: 0, .40: 24, .54: 62, .63: 70, .80: 12, .93: -24}, .045, .998, .024, .05, 5)
 CARRY = Gait(CARRY_SPEED, 1.08, .66, .40, .80, {0: -12, .09: 0, .38: 0, .54: 13, .66: 42, .73: 48, .87: 6, .95: -11}, .025, .99, .014, .04, 11)
 RUN = Gait(RUN_SPEED, .68, .33, .35, .42, {0: -7, .05: 0, .13: 0, .24: 22, .33: 58, .41: 80, .52: 95, .68: 62, .86: 2, .95: -8}, .13, .988, .030, .14, 4)
 
@@ -106,6 +107,17 @@ def walk(u):
     return o
 
 
+def stride(u):
+    t, e, sway = TAU * u, STYLE['energy'], STYLE['sway']
+    o = locomote(STRIDE, u, 4)
+    C = trunk(o, ry(6.5 * cos(t - .1)) * rz(-2 * sway * sin(t - .25)), ry(8.5 * cos(t - .2)) * rz(-2 * sway * sin(t - .3)) * rx(-1 + cos(2 * t)))
+    gaze(o, C, 2 + sin(2 * t), 1.5 * cos(t - .5), .8 * sin(t))
+    for s, k in SIDES:
+        ahead, late = -k * cos(t - .12), -k * cos(t - .5)
+        hang(o, s, C, -3 + 25 * e * ahead, 30 + 14 * e * late, 1, .8 * ahead, 5 + 5 * ahead)
+    return o
+
+
 def run(u):
     t, e, sway = TAU * u, STYLE['energy'], STYLE['sway']
     o = locomote(RUN, u, 4)
@@ -128,4 +140,4 @@ def carry(u):
     return o
 
 
-CLIPS = {'stand': (4.0, 33, stand), 'walk': (WALK.seconds, 41, walk), 'run': (RUN.seconds, 41, run), 'carry': (CARRY.seconds, 41, carry)}
+CLIPS = {'stand': (4.0, 33, stand), 'walk': (WALK.seconds, 41, walk), 'stride': (STRIDE.seconds, 41, stride), 'run': (RUN.seconds, 41, run), 'carry': (CARRY.seconds, 41, carry)}

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "note": "Năm phút đầu. Câu nhắc hiện một lần một câu, ở giữa dưới màn hình. Thời gian targetSec tính từ lúc có điều khiển, chỉ để đo khi kiểm thử, không ép người chơi. Không khóa điều khiển ở bước nào. Người chơi làm trước thì bước đó tự xong.",
   "rules": {
     "repeatAfterSec": 20,
@@ -59,7 +59,7 @@
       "doneWhen": "có green_lobster trong 6 m",
       "hint": "Tìm hang có râu thò ra",
       "voice": "Thấy râu thò ra cửa hang là có tôm.",
-      "targetSec": 75
+      "needs": "tool_lure"
     },
     {
       "id": "sneak",
@@ -68,7 +68,7 @@
       "hint": "Giữ chuột phải để áp sát",
       "hintTouch": "Đẩy cần gạt nhẹ để áp sát",
       "voice": "Nhẹ thôi. Ào ào là nó chạy.",
-      "targetSec": 90
+      "needs": "tool_lure"
     },
     {
       "id": "lure",
@@ -77,7 +77,7 @@
       "hint": "Q: chọc que 2 lần",
       "hintTouch": "Nút Chọc que 2 lần",
       "voice": "Chọc hai cái cho nó bò ra.",
-      "targetSec": 100
+      "needs": "tool_lure"
     },
     {
       "id": "grab",
@@ -86,16 +86,17 @@
       "hint": "Lên trên lưng nó rồi giữ E",
       "hintTouch": "Lên trên lưng nó rồi giữ nút Bắt",
       "voice": "Rồi, bắt từ trên lưng!",
-      "targetSec": 120
+      "needs": "tool_lure"
     },
     {
       "id": "surface",
-      "showWhen": "đã có tôm, hoặc ca còn 60 giây, hoặc túi đầy",
+      "showWhen": "đã có tôm, hoặc ca chỉ còn một phần tư thời gian (tối đa 60 giây), hoặc túi đầy",
       "doneWhen": "giữ E ở thuyền",
       "hint": "Nổi lên và về thuyền theo la bàn",
       "hintTouch": "Nổi lên và về thuyền theo la bàn",
       "voice": "Được rồi, về thuyền đi con.",
-      "targetSec": 240
+      "targetSec": 240,
+      "hintWade": "Hết ca: bơi vào bờ"
     },
     {
       "id": "sell",
@@ -106,10 +107,11 @@
     },
     {
       "id": "buy",
-      "showWhen": "đủ tiền mua fins_basic",
-      "doneWhen": "mua fins_basic hoặc bấm Ngày mới",
-      "hint": "Chân vịt thường: bơi nhanh hơn 36%",
-      "targetSec": 285
+      "showWhen": "đủ tiền mua món kế tiếp trong nấc đồ nghề",
+      "doneWhen": "mua món đó hoặc về nhà",
+      "hint": "Mở kệ đồ nghề",
+      "targetSec": 285,
+      "replacedBy": "shelf khi có bến"
     },
     {
       "id": "next_day",
@@ -130,11 +132,13 @@
     },
     {
       "when": "bắt khi tôm còn trong hang",
-      "hint": "Gãy râu, còn nửa giá. Lần sau dụ nó ra trước"
+      "hint": "Gãy râu, còn nửa giá. Lần sau dụ nó ra trước",
+      "needs": "tool_lure"
     },
     {
       "when": "LURED hết giờ",
-      "hint": "Chậm quá, nó về hang rồi. Chọc lại 2 lần"
+      "hint": "Chậm quá, nó về hang rồi. Chọc lại 2 lần",
+      "needs": "tool_lure"
     },
     {
       "when": "cua kẹp",
@@ -143,6 +147,162 @@
     {
       "when": "ngất",
       "hint": "Ngất: mất nửa tiền hàng. Hơi còn một phần ba thì quay lên"
+    },
+    {
+      "when": "giữ E vào tôm trong hang khi chưa có tool_lure",
+      "hint": "Chưa có gì dụ nó ra khỏi hang"
     }
-  ]
+  ],
+  "zoneSteps": [
+    {
+      "id": "wall_descend",
+      "zone": "zone_wall",
+      "showWhen": "vào zone_wall lần đầu và có điều khiển",
+      "doneWhen": "độ sâu từ 12 m",
+      "hint": "Bám theo vách, xuống quá 12 m",
+      "hintTouch": "Bám theo vách, xuống quá 12 m",
+      "speaker": "npc_tu",
+      "voice": "Bám vách mà xuống con. Đừng ra giữa nước."
+    },
+    {
+      "id": "wall_find_ornate",
+      "zone": "zone_wall",
+      "showWhen": "xong wall_descend",
+      "doneWhen": "có ornate_lobster trong 7 m",
+      "hint": "Tìm râu dài trong hang gần quạt san hô đỏ",
+      "hintTouch": "Tìm râu dài trong hang gần quạt san hô đỏ",
+      "speaker": "npc_tu",
+      "voice": "Râu dài là tôm bông. Coi kỹ mấy hang sâu."
+    },
+    {
+      "id": "wall_sneak",
+      "zone": "zone_wall",
+      "showWhen": "cách ornate_lobster dưới 7 m",
+      "doneWhen": "trong 1,8 m mà tôm chưa chạy",
+      "hint": "Tôm bông nhạy hơn: còn 5 m là bơi nhẹ",
+      "hintTouch": "Tôm bông nhạy hơn: còn 5 m là bơi nhẹ",
+      "speaker": "npc_tu",
+      "voice": "Con này tinh lắm. Nhẹ tay từ xa nghe."
+    },
+    {
+      "id": "wall_turn_back",
+      "zone": "zone_wall",
+      "showWhen": "lần đầu hơi còn một phần ba khi sâu từ 10 m",
+      "doneWhen": "độ sâu dưới 6 m hoặc đã lên thuyền",
+      "hint": "Còn một phần ba hơi: quay lên",
+      "hintTouch": "Còn một phần ba hơi: quay lên",
+      "speaker": "npc_tu",
+      "voice": "Phần hơi đó để dành đi lên. Về thôi con."
+    },
+    {
+      "id": "wall_stop",
+      "zone": "zone_wall",
+      "showWhen": "từng xuống quá 15 m và đang lên qua 8 m",
+      "doneWhen": "dừng đủ 10 giây ở 4-6 m",
+      "hint": "Dừng ngang cờ vàng trên dây neo",
+      "hintTouch": "Dừng ngang cờ vàng trên dây neo",
+      "speaker": "npc_tu",
+      "voice": "Tới cờ vàng thì đứng lại. Đủ mười giây."
+    },
+    {
+      "id": "fjord_descend",
+      "zone": "zone_fjord",
+      "showWhen": "vào zone_fjord lần đầu và có điều khiển",
+      "doneWhen": "độ sâu từ 15 m",
+      "hint": "Xuống theo dây đèn vàng",
+      "hintTouch": "Xuống theo dây đèn vàng",
+      "speaker": "npc_erik",
+      "voice": "Đi theo đèn. Ở đây bạn chỉ thấy mười hai mét."
+    },
+    {
+      "id": "fjord_find_crab",
+      "zone": "zone_fjord",
+      "showWhen": "xong fjord_descend",
+      "doneWhen": "có king_crab trong 10 m",
+      "hint": "Tìm cua trên dốc đá, quanh mỏ neo cũ",
+      "hintTouch": "Tìm cua trên dốc đá, quanh mỏ neo cũ",
+      "speaker": "npc_erik",
+      "voice": "Tìm cái gì to, có chân, và đứng yên."
+    },
+    {
+      "id": "fjord_circle",
+      "zone": "zone_fjord",
+      "showWhen": "cách king_crab dưới 10 m",
+      "doneWhen": "bắt được king_crab hoặc bị cua kẹp",
+      "hint": "Vào gần 4 m nó xoay theo: vòng từ xa trước",
+      "hintTouch": "Vào gần 4 m nó xoay theo: vòng từ xa trước",
+      "speaker": "npc_erik",
+      "voice": "Nó sẽ nhìn bạn. Vòng xa, rồi vào thẳng sau lưng."
+    },
+    {
+      "id": "fjord_turn_back",
+      "zone": "zone_fjord",
+      "showWhen": "lần đầu hơi còn một phần ba",
+      "doneWhen": "độ sâu dưới 6 m hoặc đã lên thuyền",
+      "hint": "Còn một phần ba hơi: theo dây đèn quay lên",
+      "hintTouch": "Còn một phần ba hơi: theo dây đèn quay lên",
+      "speaker": "npc_erik",
+      "voice": "Nổi lên không làm đầy bình. Về tàu đi."
+    }
+  ],
+  "zoneStepsNote": "Hướng dẫn riêng cho vùng sâu, chạy lần đầu vào vùng đó, mỗi bước một lần cả đời ván. Người chơi làm trước thì bước tự xong. Xong hoặc hết lượt thì không hiện lại. Nếu mấy bước cùng đủ điều kiện, ưu tiên turn_back và stop. Khi game đang hiện nhắc thao tác trong tầm với (ví dụ \"Giữ E: ôm mai cua\") thì ẩn câu nhắc này. wall_stop: dòng đếm \"Dừng ở 5 m: 10 giây\" của game vẫn hiện riêng. voice do speaker của bước nói; 13 bước đầu không có speaker thì là npc_tu.",
+  "shoreSteps": [
+    {
+      "id": "walk",
+      "showWhen": "có điều khiển trên bến",
+      "doneWhen": "đi được 3 m",
+      "hint": "W A S D để đi, rê chuột để nhìn",
+      "hintTouch": "Cần gạt bên trái để đi, vuốt bên phải để nhìn"
+    },
+    {
+      "id": "carry",
+      "showWhen": "đang vác giỏ",
+      "doneWhen": "đặt giỏ lên cân",
+      "hint": "Vác giỏ tới cái cân",
+      "hintTouch": "Vác giỏ tới cái cân"
+    },
+    {
+      "id": "board",
+      "showWhen": "xong carry",
+      "doneWhen": "chọn đơn đầu tiên",
+      "hint": "E: xem bảng việc",
+      "hintTouch": "Chạm vào bảng việc"
+    },
+    {
+      "id": "wade",
+      "showWhen": "đã nhận đơn và chưa có tool_lure",
+      "doneWhen": "nước tới ngực",
+      "hint": "Lội xuống bãi cạn",
+      "hintTouch": "Lội xuống bãi cạn"
+    },
+    {
+      "id": "weigh",
+      "showWhen": "về bến với hàng",
+      "doneWhen": "cân xong",
+      "hint": "Đem hàng lên cân",
+      "hintTouch": "Đem hàng lên cân"
+    },
+    {
+      "id": "shelf",
+      "showWhen": "đủ tiền mua món kế tiếp",
+      "doneWhen": "mở kệ đồ nghề",
+      "hint": "Kệ đồ nghề có món mua nổi rồi",
+      "hintTouch": "Kệ đồ nghề có món mua nổi rồi"
+    },
+    {
+      "id": "home",
+      "showWhen": "đã cân xong và không còn gì cần mua",
+      "doneWhen": "về tới nhà",
+      "hint": "Về nhà ăn tối, ngủ sang ngày mới",
+      "hintTouch": "Về nhà ăn tối, ngủ sang ngày mới"
+    },
+    {
+      "id": "ride",
+      "showWhen": "sáng đầu tiên có tool_lure",
+      "doneWhen": "lên thuyền",
+      "hint": "Ra cầu, ông Tư chở đi",
+      "hintTouch": "Ra cầu, ông Tư chở đi"
+    }
+  ],
+  "shoreStepsNote": "Hiện một lần mỗi bước. Trong mở màn không hiện gì ngoài walk, carry, board, wade."
 }
