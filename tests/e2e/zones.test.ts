@@ -20,11 +20,13 @@ async function placeBy({ page }: Session, diver: Diver, index: number, ahead: nu
 }
 
 /** Ván thường chưa có nút ra Vách nên đổi vùng qua cửa kiểm thử, rồi chờ cảnh và con vật mới dựng xong. */
-async function diveIn({ page }: Session, zone: string, day: number) {
+async function diveIn({ page, profile }: Session, zone: string, day: number) {
+  // vào chợ thì game nhả chuột, phải xong việc đó rồi mới xuống nước, không thì game tưởng bấm Esc
+  await page.evaluate(() => (window as any).__qa.setState({ phase: 'market', bag: [] }))
+  await storyDone(page)
   await page.evaluate(([id, next]: [string, number]) => {
     const { game, setState } = (window as any).__qa
     Object.assign(window, { __before: game.world.creatures })
-    setState({ phase: 'market', bag: [] })
     // que để dụ tôm, vì ván mới lặn tay không
     setState({ zone: id, day: next, phase: 'surface', upgrades: ['mask_old', 'bag_net', 'tool_lure'] })
   }, [zone, day])
@@ -34,6 +36,8 @@ async function diveIn({ page }: Session, zone: string, day: number) {
     return world.zone === id && hunt.world === world && creatures.length > 0 && creatures !== (window as any).__before
   }, zone)
   await storyDone(page)
+  // bấm vào biển để game giữ lại chuột
+  if (profile === 'desktop') await page.mouse.click(640, 360)
 }
 
 for (const profile of DEVICES) {
@@ -59,7 +63,8 @@ for (const profile of DEVICES) {
     assert.deepEqual(caught.bag.map((item: any) => item.species), ['king_crab'], 'bắt từ sau lưng thì được cua')
     assert.equal(caught.phase, 'diving', 'còn được ngắm cua một lúc')
 
-    await diver.wait(3.5)
+    // ngắm cua, đọc câu kết rồi mới hết cảnh
+    for (let i = 0; i < 12 && (await diver.read()).phase === 'diving'; i++) await diver.wait(1)
     const ended = await diver.read()
     assert.equal(ended.phase, 'title', 'bắt xong cảnh thử thì về màn hình chính')
     assert.deepEqual([ended.zone, ended.bag.length, ended.money], ['zone_reef', 0, before.money], 'cảnh thử không để lại gì')
