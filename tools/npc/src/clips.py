@@ -5,6 +5,7 @@ anchors(names) cho biết món đồ của từng clip gắn vào đâu (xem PRO
 """
 from dataclasses import replace
 import numpy as np
+import idle
 import land
 from land import RUN, WALK, contrapposto, locomote
 from rig import (ARM_LENGTH, BUTTOCK, GROUND, HIP, J, LEG_LENGTH, MH, R, SIDES, STYLE, TAU, body, bump, cos, flesh, foot, gaze, grab, grip, hang, legs,
@@ -247,4 +248,5 @@ def anchors(names):
 def for_person(c, names):
     """Các clip trong names, theo nét MOTION của người c. STYLE dùng chung nên mỗi lần chạy chỉ dựng một người."""
     STYLE.update(dict(stoop=0., sway=1., energy=1.), **getattr(c, 'MOTION', {}))
-    return {name: CLIPS[name] for name in names}
+    mine = CLIPS | idle.clips(c.__name__.split('.')[-1])
+    return {name: mine[name] for name in names}

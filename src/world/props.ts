@@ -3,6 +3,7 @@ import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
 import type { Solids } from '../engine/solids'
 import { underwater } from '../engine/water'
+import { getState } from '../game/store'
 import { perchMatrix } from '../hero/growth'
 import { createDrifts, type Drift } from './drifts'
 import { loadCoral, loadSet } from './reefModels'
@@ -36,6 +37,11 @@ const WRECK_SOLIDS: [number, number, number, number][] = [
   [0.4, 0.4, 1.2, 0.4], [0.3, 0.4, 2.1, 0.4], [0.2, 0.5, 2.8, 0.4], [0.3, 0.9, -2.1, 0.4], [0.6, 0.9, -1.3, 0.4],
   [0.7, 0.9, -0.4, 0.4], [0.7, 1, 0.4, 0.4], [0.6, 0.9, 1.2, 0.4], [0.3, 1.1, 2.9, 0.4],
 ]
+
+/** Nằm ngay dưới thuyền, phải có từ đầu. Các file còn lại cách chỗ xuống nước khoảng 8 mét trở lên */
+const NEAR_FILES = ['trash', 'flipflop']
+/** Máy quay xuống dưới mức này (mét) thì mới tải các file ở xa. Màn đầu không tính dù máy quay cũng lướt dưới nước */
+const FAR_LOAD_Y = -0.8
 
 const WRECK_DRIFTS: Drift[] = [
   [0.8, -1.9, 0.75, 0.24], [0.9, -0.9, 1.1, 0.32], [0.85, 0.4, 1.1, 0.3], [0.7, 1.8, 1, 0.28], [0.3, 3, 0.9, 0.22],
@@ -189,7 +195,7 @@ async function loadCaughtFish(site: Site) {
   return buildCells(gltf.scene, 'sergeant_major', matrices, solid, undefined, DETAIL)
 }
 
-/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu */
+/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
 export function createProps(site: Site, sand: THREE.Material) {
   const group = new THREE.Group()
   const cells: Cell[] = []
@@ -199,20 +205,34 @@ export function createProps(site: Site, sand: THREE.Material) {
   }
   group.add(createDrifts(site, sand, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] })))))
   const growth = loadGrowth(site)
+  const files = [...new Set(PROPS.map((prop) => prop.file))]
+  let solids: Solids | null = null
+  let farRequested = false
   /** Vật nào hiện ra thì chạm được ngay vật đó */
-  const load = async (solids: Solids) => {
-    for (const file of new Set(PROPS.map((prop) => prop.file))) {
+  const loadFiles = async (names: string[], into: Solids) => {
+    for (const file of names) {
       const loaded = await loadCells(site, file)
       show(loaded)
-      solids.add(loaded.flatMap((cell) => cell.solids))
+      into.add(loaded.flatMap((cell) => cell.solids))
     }
+  }
+  const loadFar = async (into: Solids) => {
+    if (farRequested) return
+    farRequested = true
+    await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)), into)
     show(await growth)
     show(await loadCaughtFish(site))
   }
   return {
     group,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
-    load,
-    update: (camera: THREE.Vector3) => showCells(cells, camera),
+    load(into: Solids) {
+      solids = into
+      return loadFiles(NEAR_FILES, into)
+    },
+    update(camera: THREE.Vector3) {
+      if (solids && camera.y < FAR_LOAD_Y && getState().phase !== 'title') void loadFar(solids)
+      showCells(cells, camera)
+    },
   }
 }

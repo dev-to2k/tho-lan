@@ -71,7 +71,8 @@ def rocks():
         P,_=atlas(names,cell,cols,nm,qc,qn,1.0)
         for n in names:
             for o in(D.objects[n],D.objects[n+'_lod1']): pbr(o,nm,P,double=nm=='rock_atlas')
-    exp(O,'rocks.glb')
+    USED=('den_0','den_1','rock_0','rock_3')                            # tang nao code chua dat thi khong xuat, do nang lan tai dau tren dien thoai
+    exp([o for o in O if o.name.removesuffix('_lod1') in USED],'rocks.glb')
 def exp(O,f):
     sel(*O); bpy.ops.export_scene.gltf(filepath=OUT+f+'.tmp.glb',use_selection=True,export_format='GLB',export_image_format='AUTO',export_yup=True,export_animations=False,export_vertex_color='NONE'); quantize(OUT+f+'.tmp.glb'); os.replace(OUT+f+'.tmp.glb',OUT+f)
 def tyres(o):
