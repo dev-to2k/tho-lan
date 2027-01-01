@@ -2,7 +2,7 @@
 import bpy,bmesh,math
 ENV='/root/w/tho-lan/public/assets/env/'
 JOBS=[('coral/brain_coral','brain_coral_lod1','brain_coral',260),('coral/staghorn','staghorn_lod1','staghorn',520),('coral/table_coral','table_coral_lod1','table_coral',360),
-      ('coral/sea_fan','sea_fan_lod1','sea_fan',360),('coral/tube_sponge','tube_sponge_lod1','tube_sponge',340),('coral/soft_coral','soft_coral_lod1','soft_coral',420),('rock/rock_boulder_05_lod1',None,'boulder',240)]
+      ('coral/plate_coral','plate_coral_lod1','plate_coral',320),('coral/sea_fan','sea_fan_lod1','sea_fan',360),('coral/tube_sponge','tube_sponge_lod1','tube_sponge',340),('coral/soft_coral','soft_coral_lod1','soft_coral',420),('rock/rock_boulder_05_lod1',None,'boulder',240)]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 C=bpy.context; done=[]
 for path,pick,name,n in JOBS:

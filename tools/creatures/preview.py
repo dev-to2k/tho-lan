@@ -6,7 +6,10 @@ A = [a for a in sys.argv[1:] if not a.startswith('--')]
 f, out, views = A[:3]; clip = A[3] if len(A) > 3 else '-'; frac = float(A[4]) if len(A) > 4 else 0
 res = int(A[5]) if len(A) > 5 else 640; tmp = f'/tmp/_pv{os.getpid()}.png'
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f); sc = bpy.context.scene
-ob = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons) > 100]; arm = [o for o in sc.objects if o.type == 'ARMATURE']
+LODV = '--lod1' in sys.argv
+for o in list(sc.objects):
+    if o.type == 'MESH' and (o.name.endswith('_lod1') != LODV) and any(q.name.endswith('_lod1') for q in sc.objects): o.hide_render = True
+ob = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons) > 100 and not o.hide_render]; arm = [o for o in sc.objects if o.type == 'ARMATURE']
 print('CLIPS', [(a.name, round((a.frame_range[1] - a.frame_range[0]) / sc.render.fps, 2)) for a in bpy.data.actions], 'tris', sum(len(o.data.polygons) for o in ob))
 if arm and arm[0].animation_data:
     ad = arm[0].animation_data
