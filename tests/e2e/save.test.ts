@@ -104,14 +104,14 @@ test('bấm dồn Bán hết và Mua, tải lại trang sau mỗi lần: phone',
   const session = await openWithSave('phone', { bag: [lobster(1), lobster(2)] })
   await sellAndBuyFast(session, async () => {
     await reload(session)
-    await enterSea(session, /Chơi tiếp/)
-    const { money, bag } = await read(session)
+    await press(session, /Chơi tiếp/)
+    const { phase, day, money, bag } = await read(session)
+    assert.deepEqual([phase, day], ['market', 1], 'tải lại ở chợ thì vẫn ở chợ ngày đó')
     assert.equal(money, 1_000_000)
     assert.equal(bag.length, 0)
-    await visitMarket(session)
   })
   await reload(session)
-  await enterSea(session, /Chơi tiếp/)
+  await press(session, /Chơi tiếp/)
   const { money, upgrades } = await read(session)
   assert.equal(money, 200_000)
   assert.deepEqual(upgrades, ['fins_basic'])
@@ -206,8 +206,7 @@ test('hai tab: tab cũ không ghi đè tiền của tab mới', async () => {
   await page.goto(old.url)
   await takeClock(page)
   const fresh = { ...old, page }
-  await enterSea(fresh, /Chơi tiếp/)
-  await visitMarket(fresh)
+  await press(fresh, /Chơi tiếp/)
   await press(fresh, /Bán hết/)
   assert.equal((await read(fresh)).money, 500_000)
 

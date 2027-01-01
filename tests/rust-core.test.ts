@@ -84,6 +84,23 @@ test('lọc vật: bỏ vật ngoài khung nhìn và quá xa, chọn đúng mứ
   assert.ok(Math.abs(extras[2] - 0.3) < 1e-6)
 })
 
+test('máy vẽ chậm: co ngưỡng thì đổi sang bản nhẹ và ẩn sớm hơn, lô khác giữ nguyên', async () => {
+  const core = await Core.load(wasm)
+  const values = new Float32Array(ITEM_FLOATS)
+  values.set(IDENTITY)
+  values.set([0.5, 0, 0, 0.05, 0.6, 0.9, 1.2], 20)
+  const [scenery, shadows] = [core.addBatch(3, values), core.addBatch(3, values)]
+  const meshes = () => {
+    const { draws } = core.frame(0, 0, [0, 0, 0], IDENTITY, 0)
+    return Array.from({ length: draws.length / 8 }, (_, i) => draws[i * 8])
+  }
+  assert.deepEqual(meshes(), [scenery * 4, shadows * 4])
+  core.setDetailScale(scenery, 0.7)
+  assert.deepEqual(meshes(), [scenery * 4 + 1, shadows * 4])
+  core.setDetailScale(scenery, 0.4)
+  assert.deepEqual(meshes(), [shadows * 4])
+})
+
 test('ngưỡng gần là số âm thì không bao giờ dùng mức 0', async () => {
   const core = await Core.load(wasm)
   const values = new Float32Array(ITEM_FLOATS)

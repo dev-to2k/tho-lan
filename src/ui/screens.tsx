@@ -8,7 +8,6 @@ import {
   continueGame,
   currentRescueFee,
   finishDive,
-  formatKg,
   formatMoney,
   isMidDive,
   newDay,
@@ -192,7 +191,7 @@ function Receipt() {
     <section className="receipt">
       <header>
         <h2>{t('Phiếu cân')}</h2>
-        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatKg(bagWeight(bag)) })}</span>
+        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatNumber(bagWeight(bag), 2) })}</span>
       </header>
       {isEmpty && lastSale === null && <p className="receipt-empty">{t('Túi đang trống. Xuống nước kiếm vài con đã.')}</p>}
       {isEmpty && lastSale !== null && (
