@@ -4,6 +4,8 @@ const { chromium } = require('playwright')
 const out = process.argv[2]
 const base = process.argv[3] || 'http://localhost:4173'
 const gear = (process.argv[4] || 'snorkel').split(',') // món mang theo: snorkel,fins,tank
+// KHUNG=844x390: khung hình điện thoại
+const [W, H] = (process.env.KHUNG || '1280x720').split('x').map(Number)
 const only = process.argv[5]?.split(',')
 // mỗi góc: vị trí camera so với mắt thợ lặn (phải, lên, ra sau) và tốc độ bơi
 const SHOTS = {
@@ -15,14 +17,19 @@ const SHOTS = {
   lungtran: { from: [0.5, 0.0, 1.35], speed: 0, aim: -0.35 },
   gan: { from: [0.35, 0.05, -0.75], speed: 0, aim: 0.02 },
 }
+// nghiệm thu khuôn mặt: gọi tên mới chụp. mat08 là 0,8 m, mat25 là 2,5 m; truoc, cheo (3/4), nghieng
+for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38], ['nghieng', 90]]) {
+  const a = (deg * Math.PI) / 180
+  Object.defineProperty(SHOTS, `mat${d * 10 < 10 ? '08' : '25'}${name}`, { enumerable: !!only, value: { from: [Math.sin(a) * d, 0.02, -Math.cos(a) * d], speed: 0, aim: 0 } })
+}
 ;(async () => {
   const browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const page = await browser.newPage({ viewport: { width: W, height: H } })
   // GLB=/file/tạm.glb: chụp thử thợ lặn mới mà không đụng file trong public
   if (process.env.GLB) await page.route('**/diver.glb*', (r) => r.fulfill({ path: process.env.GLB, contentType: 'model/gltf-binary' }))
   page.on('pageerror', (e) => console.log('LỖI', e.message))
   await page.goto(`${base}/?qa=1&quality=high`)
-  await page.waitForFunction(() => window.__qa && __qa.getState().phase === 'title', null, { timeout: 120000 })
+  await page.waitForFunction(() => window.__qa && __qa.getState().phase === 'title', null, { timeout: 400000 })
   await page.evaluate(() => __qa.game.renderer.setAnimationLoop(null))
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bắt đầu/.test(b.textContent)).click())
   await page.waitForTimeout(1500)
@@ -64,7 +71,7 @@ const SHOTS = {
       view.update = real
       return __qa.stats()
     }, [shot.from, shot.speed, shot.aim ?? -0.35, gear])
-    await page.screenshot({ path: `${out}/${name}.png`, timeout: 120000 })
+    await page.screenshot({ path: `${out}/${name}.png`, timeout: 400000 })
     console.log(name, JSON.stringify(info))
   }
   await browser.close()

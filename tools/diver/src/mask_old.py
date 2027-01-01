@@ -101,7 +101,7 @@ def frame_rows():
 
 
 def strap_path():
-    p, n = G.head_path(25, .0215)
+    p, n = G.head_path(25, .0080)
     p = p + [0, MID - G.MASK_Y - .012, 0] + n * .0015
     lug = A([.0800, MID + .002, bow(.0765, FRONT) - .006])
     ends = lambda s: G.spline([lug * [s, 1, 1], A([s * .0865, MID + .001, .140]), p[0] * [s, 1, 1]], 5)
