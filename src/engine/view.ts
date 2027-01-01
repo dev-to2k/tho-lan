@@ -81,7 +81,7 @@ export class View {
 
     this.diver.root.visible = this.reach > BODY_FROM
     if (!this.diver.ready || this.reach === 0) return
-    this.diver.dress(world.zone, getState().upgrades.includes('fins_basic'))
+    this.diver.dress(world.zone, getState().upgrades)
     this.diver.update(dt, player, input.sprint, world.site.height)
   }
 

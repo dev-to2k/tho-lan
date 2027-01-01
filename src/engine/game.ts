@@ -264,7 +264,7 @@ export class Game {
 
   /** Nổi cạnh thuyền và giữ E thì lên bờ bán hàng */
   private updateBoarding(dt: number) {
-    const ready = this.hasDived && this.player.atSurface && this.nearBoat() && this.world.zone === 'zone_reef'
+    const ready = this.hasDived && this.player.atSurface && this.nearBoat() && this.world.zone !== 'zone_fjord'
     this.boardHold = ready && input.grab ? this.boardHold + dt : 0
     if (this.boardHold < 0.8) return ready
     this.boardHold = 0
@@ -313,7 +313,7 @@ export class Game {
     if (this.view.blocksCatch) input.poke = false
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0 && !this.view.blocksCatch, (species, weight, damaged) => addCatch(species, weight, damaged))
     this.air = Math.max(0, this.air - hunt.airLost)
-    if (this.shiftLeft < 0 && player.atSurface && world.zone === 'zone_reef') finishDive()
+    if (this.shiftLeft < 0 && player.atSurface && world.zone !== 'zone_fjord') finishDive()
     this.updateBayEnding(dt)
 
     this.hudTimer += dt

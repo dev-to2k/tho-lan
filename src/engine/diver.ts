@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { ZoneId } from '../game/types'
 import { leanAboveGround } from './cameraRig'
 import { loadOptional } from './assets'
+import { PARTS, wornParts } from './outfit'
 import type { Player } from './player'
 import { underwater } from './water'
 
@@ -49,17 +50,13 @@ export class Diver {
     this.ready = true
   }
 
-  /** Đồ mang theo đổi theo vùng lặn và món đã mua */
-  dress(zone: ZoneId, hasFins: boolean) {
-    const scuba = zone === 'zone_fjord'
-    this.show('tank', scuba)
-    this.show('snorkel', !scuba)
-    this.show('fins', scuba || hasFins)
-  }
-
-  private show(part: string, visible: boolean) {
-    const node = this.root.getObjectByName(part)
-    if (node) node.visible = visible
+  /** Đồ trên người đổi theo vùng lặn và các món đang có */
+  dress(zone: ZoneId, owned: readonly string[]) {
+    const worn = wornParts(zone, owned)
+    PARTS.forEach((part) => {
+      const node = this.root.getObjectByName(part)
+      if (node) node.visible = worn.has(part)
+    })
   }
 
   /** Quay người về đúng hướng nhìn ngay, dùng khi vừa đặt lại vị trí */
