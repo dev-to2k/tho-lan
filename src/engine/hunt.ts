@@ -141,6 +141,7 @@ export class Hunt {
       return 0
     }
     prey.state = 'grabbed'
+    this.world.stirSand(prey.position)
     this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }
     return 0
   }
