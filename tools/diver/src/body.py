@@ -138,15 +138,9 @@ def subdivide(m, levels):
     return r
 
 
-def decimate(m, target, keep=None):
-    """keep: 0..1 theo đỉnh, chỗ gần 1 giữ dày hơn"""
+def decimate(m, target):
     o = to_bpy(m)
     mod = o.modifiers.new('d', 'DECIMATE')
-    if keep is not None:
-        g = o.vertex_groups.new(name='keep')
-        for i, k in enumerate(1 - .6 * keep):
-            g.add([i], float(k), 'REPLACE')
-        mod.vertex_group, mod.vertex_group_factor = 'keep', .1
     mod.ratio = min(1, target / len(m.tri()[0]))
     r = from_bpy(o)
     drop(o)
@@ -684,9 +678,9 @@ def finish(name, lows, baked, double=False, flat=()):
     return Part(name, P, N, UV, F, ix, w, img(srgb(color)), img(nm * .5 + .5), orm, double)
 
 
-def lower(hi, target, lip=False, keep=None):
+def lower(hi, target, lip=False):
     """Giảm lưới -> các bộ (P,N,UV,F,W,extra)."""
-    lo = decimate(hi, target, keep)
+    lo = decimate(hi, target)
     W = transfer(lo.P, Mesh(hi.P, hi.Q, hi.T, W=hi.A['W']))['W']
     ix, uv, f = weld_split(lo)
     out = [(lo.P[ix], lo.normals()[ix], uv, f, W[ix], False)]
