@@ -36,7 +36,9 @@ const LONGEST_FRAME = 0.1
 const BACKDROP_FRAME = 1 / 32
 const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
-const BAY_ENDING_SEC = 3
+/** Ngắm cua xong mới hiện dòng kết, dòng kết ở lại đủ để đọc */
+const BAY_TROPHY_SEC = 4
+const BAY_LINE_SEC = 4
 
 export class Game {
   player = new Player()
@@ -389,9 +391,14 @@ export class Game {
 
   private updateBayEnding(dt: number) {
     if (this.world.zone !== 'zone_fjord') return
-    const isOver = getState().bag.length > 0 || this.player.atSurface
-    this.bayEnding = isOver ? this.bayEnding + dt : 0
-    if (this.bayEnding >= BAY_ENDING_SEC) finishDive()
+    const hasCrab = getState().bag.length > 0
+    const lineAt = hasCrab ? BAY_TROPHY_SEC : 0
+    const before = this.bayEnding
+    this.bayEnding = hasCrab || this.player.atSurface ? before + dt : 0
+    if (before <= lineAt && this.bayEnding > lineAt) {
+      showToast(hasCrab ? 'King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.' : 'Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.')
+    }
+    if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
 
   private simulate(dt: number, time: number) {

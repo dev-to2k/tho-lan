@@ -178,6 +178,9 @@ float torchSpot(vec3 dir, vec3 axis) {
   return min((exp(-r * r * 2.8) * 0.7 + exp(-r * r * 1.3) * 0.3 + ring) * (1.0 + 0.09 * smudge), 1.0);
 }
 
+// Mắt co lại khi vật sát đèn: dưới 2 m giảm sáng để không cháy trắng
+float torchNear(float d) { return (d * d + 0.25) / (d * d + 2.0); }
+
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
   // vài mét trước mắt nước gần như trong, xa hơn mới phủ màu; vật ở tầm đó cũng đậm màu hơn chút cho khỏi tiệp vào nhau
@@ -197,7 +200,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchNear(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
   ],
 ]
 

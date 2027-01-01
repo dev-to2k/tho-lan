@@ -131,6 +131,19 @@ test('cua kẹp khi bắt từ trước hoặc ngang, bắt được từ sau l�
   for (const degrees of [111, -111, 180]) assert.equal(at(degrees), 'ok', `lệch ${degrees} độ`)
 })
 
+test('đèn bật mà rình cua từ sau lưng thì an toàn, rọi vào mặt thì cua dè chừng hơn', () => {
+  const sneakWithLamp = (side: 1 | -1, speed: number) => {
+    const prey = crab()
+    for (let away = 4; away > 1; away -= speed * DT) {
+      updatePrey(prey, { position: from(prey, away * side, 0), speed, lampOnPrey: true }, DT)
+    }
+    return prey.alert
+  }
+  assert.ok(sneakWithLamp(-1, PLAYER.sneakSpeed) < 0.5)
+  assert.ok(sneakWithLamp(-1, 0.2) < 0.5, 'bơi thật chậm cũng không bị phạt')
+  assert.ok(sneakWithLamp(1, PLAYER.sneakSpeed) > sneakWithLamp(-1, PLAYER.sneakSpeed))
+})
+
 test('chọc que không tác dụng lên ốc và cua', () => {
   for (const params of [SPECIES.top_shell, CRAB]) {
     const prey = createPrey(params, { ...HOME }, 0)
