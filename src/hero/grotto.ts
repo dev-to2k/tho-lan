@@ -43,6 +43,12 @@ float openness(vec3 p) {
   return 1.0 - 0.8 * side * deep;
 }
 
+// 0 ở mặt tiền quanh cửa hang gần nhất, 1 ở sườn, lưng và các khối khác
+float backOfReef(vec3 p) {
+  vec3 q = inGrotto(p);
+  return smoothstep(1.2, 2.6, max(abs(q.x), abs(q.z)));
+}
+
 // Sáng hắt từ mảng cát nắng nằm ngửa trước cửa hang
 vec3 sandBounce(vec3 p, vec3 n) {
   vec3 q = inGrotto(p);
