@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Flock, type FlockSpec } from '../src/world/flock.ts'
+import { avoidRocks } from '../src/world/rocks.ts'
 
 const spec: FlockSpec = { count: 60, length: 0.24, center: [0, -3, 0], roam: 7, spread: 1.6, speed: 0.8, align: 0.9 }
 const nobody = { x: 0, y: -3, z: 500 }
@@ -55,4 +56,15 @@ test('200 con tính dưới 2 mili giây mỗi khung trên máy thử', () => {
   const start = performance.now()
   swim(flock, 2)
   assert.ok((performance.now() - start) / 120 < 2)
+})
+
+test('đàn lượn qua đá, không con nào chui vào đá', () => {
+  const rocks = [[7, 0], [4, 6], [-6, 2], [0, -8]].map(([x, z]) => ({ center: { x, y: -3, z }, radius: 1 }))
+  const flock = new Flock(spec, seeded(9))
+  let inside = 0
+  swim(flock, 40, nobody, () => -6, () => {
+    avoidRocks(flock, rocks, 1 / 60)
+    eachFish(flock).forEach(([x, y, z]) => rocks.forEach(({ center }) => (inside += Number(Math.hypot(x - center.x, y - center.y, z - center.z) < 1))))
+  })
+  assert.equal(inside, 0)
 })

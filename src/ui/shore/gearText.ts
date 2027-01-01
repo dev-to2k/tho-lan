@@ -1,15 +1,8 @@
 import type { Gear, GearGroup } from '../../game/career/types.ts'
 import { BUSINESSES, ZONE_NAMES } from '../../game/career/rules.ts'
 
-export const GROUPS: [GearGroup, string][] = [
-  ['mask', 'Kính lặn'],
-  ['tank', 'Hơi thở'],
-  ['bag', 'Túi đựng'],
-  ['fins', 'Chân vịt'],
-  ['suit', 'Đồ lặn'],
-  ['boat', 'Thuyền'],
-  ['tool', 'Dụng cụ'],
-]
+/** Các nhóm đồ thay nhau theo cấp, theo thứ tự bày trên kệ. */
+export const LADDERS: GearGroup[] = ['mask', 'tank', 'bag', 'fins', 'suit', 'boat']
 
 const toPercent = (ratio: number) => Math.round(ratio * 100)
 
