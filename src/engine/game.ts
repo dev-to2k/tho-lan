@@ -19,6 +19,8 @@ import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
+/** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
+const LONGEST_FRAME = 0.1
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
 
@@ -350,7 +352,7 @@ export class Game {
   private frame = (now: number) => {
     const elapsed = now / 1000
     const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(elapsed - this.last)
+    this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
     if (this.frameTimes.length > 60) this.frameTimes.shift()
     this.keepSmooth()
     this.last = elapsed
