@@ -163,7 +163,7 @@ test('tạm dừng thì hơi, vị trí và tôm đứng yên', async () => {
   assert.deepEqual(later.position, paused.position)
   assert.deepEqual(later.creatures[lobster.index], paused.creatures[lobster.index])
   await diver.releaseAll()
-  await press(session, 'Lặn tiếp')
+  await press(session, /^Lặn tiếp$/)
   await diver.wait(1)
   const resumed = await diver.read()
   assert.equal(resumed.phase, 'diving')

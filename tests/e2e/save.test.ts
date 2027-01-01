@@ -118,19 +118,18 @@ test('bấm dồn Bán hết và Mua, tải lại trang sau mỗi lần: phone',
   assert.deepEqual(session.errors, [])
 })
 
-test('tải lại trang giữa lượt lặn: mất hàng, trừ 200.000, không âm', async () => {
-  const session = await openWithSave('desktop', { money: 300_000, bag: [lobster(1)], upgrades: ['mask_old'] })
+test('tải lại trang giữa lượt lặn: lặn tiếp đúng chỗ, giữ hàng, không trừ tiền', async () => {
+  const session = await openWithSave('desktop', { money: 300_000, bag: [lobster(1)] })
   await enterSea(session, /Chơi tiếp/)
-  for (const [money, label] of [[100_000, '100.000đ'], [0, '0đ']] as const) {
-    await dive(session)
-    await reload(session)
-    const button = await session.page.getByRole('button', { name: /Chơi tiếp/ }).innerText()
-    assert.ok(button.includes(`, ${label}`), button)
-    await enterSea(session, /Chơi tiếp/)
-    const state = await read(session)
-    assert.equal(state.money, money)
-    assert.equal(state.bag.length, 0)
-  }
+  await dive(session)
+  const before = await read(session)
+  await reload(session)
+  await enterSea(session, /Tiếp tục lặn/)
+  const after = await read(session)
+  assert.equal(after.money, 300_000)
+  assert.equal(after.bag.length, 1)
+  assert.ok(after.oxygen <= before.oxygen + 0.5, `hơi không hồi: ${before.oxygen} rồi ${after.oxygen}`)
+  assert.ok(Math.abs(after.player.y - before.player.y) < 1, `độ sâu: ${before.player.y} rồi ${after.player.y}`)
   assert.deepEqual(session.errors, [])
 })
 
