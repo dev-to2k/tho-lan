@@ -15,5 +15,6 @@ export default defineConfig({
   base: './',
   mode: onCloudflare ? 'site' : undefined,
   plugins: [react(), ownEngine && threeCompat(), { name: 'phone-assets', config: buildPhoneAssets }, { name: 'desktop-assets', apply: 'build', closeBundle: replaceDesktopAssets }],
-  build: { chunkSizeWarningLimit: 1500, assetsDir: 'code', rolldownOptions: { output: { entryFileNames: 'code/game.js', chunkFileNames: 'code/[name].js', assetFileNames: 'code/[name][extname]' } } },
+  // tên file có mã băm: trình duyệt không thể ghép file cũ còn giữ với file mới
+  build: { chunkSizeWarningLimit: 1500, assetsDir: 'code', rolldownOptions: { output: { entryFileNames: 'code/game-[hash].js', chunkFileNames: 'code/[name]-[hash].js', assetFileNames: 'code/[name]-[hash][extname]' } } },
 })

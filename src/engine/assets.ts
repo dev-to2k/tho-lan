@@ -54,13 +54,25 @@ async function unzip(buffer: ArrayBuffer) {
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
+const RETRY_MS = 1000
+
+/** Mạng chập chờn hoặc đúng lúc trang đổi bản: thử thêm một lần trước khi báo hỏng */
+async function fetchModel(url: string) {
+  try {
+    return (await fileLoader.loadAsync(url)) as ArrayBuffer
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    return (await fileLoader.loadAsync(url)) as ArrayBuffer
+  }
+}
+
 const downloads = new Map<string, Promise<ArrayBuffer>>()
 
 /** Mỗi file model chỉ tải một lần: sang ngày mới hay quay lại vùng cũ thì dựng lại từ bản đã tải */
 function download(path: string) {
   const saved = downloads.get(path)
   if (saved) return saved
-  const file = fileLoader.loadAsync(`${ROOT}/${path}`) as Promise<ArrayBuffer>
+  const file = fetchModel(`${ROOT}/${path}`)
   downloads.set(path, file)
   // rớt mạng thì lần sau được tải lại
   file.catch(() => downloads.delete(path))
@@ -77,7 +89,10 @@ function showInside(gltf: GLTF) {
 }
 
 export async function loadModel(path: string): Promise<GLTF> {
-  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(await download(path))), '')
+  const file = await download(path)
+  // file rỗng thì nói rõ tên, không để lỗi mảng khó hiểu
+  if (!file.byteLength) throw new Error(`File rỗng: ${path}`)
+  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(file)), '')
   if (LEAKY_ROCKS.includes(path)) showInside(gltf)
   if (compressor) await compressModel(gltf, compressor)
   return gltf
