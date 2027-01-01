@@ -115,6 +115,7 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    if (rust) world.solids = rust.solids
     world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
     world.solids.add(boat.solids, () => !isWading())
     world.terrain = terrain
@@ -133,7 +134,7 @@ export class World {
     world.seaLife = createSeaLife(world.ground, zone, quality, world.obstacles)
     world.seabed.add(world.seaLife.group)
     forgetReefModels()
-    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles, { renderer, group: world.group })
+    world.rust = await startRust(rust, [scenery.cells, reef?.cells ?? []], fish.schools, world.obstacles, { renderer, group: world.group })
     world.bubbles.source = world.rust?.bubbles ?? null
     world.sandPuff.source = world.rust?.sand ?? null
     return world
