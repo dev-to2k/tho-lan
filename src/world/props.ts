@@ -196,14 +196,14 @@ async function loadCaughtFish(site: Site) {
 }
 
 /** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
-export function createProps(site: Site, sand: THREE.Material) {
+export function createProps(site: Site) {
   const group = new THREE.Group()
   const cells: Cell[] = []
   const show = (loaded: Cell[]) => {
     loaded.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
     cells.push(...loaded)
   }
-  group.add(createDrifts(site, sand, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] })))))
+  const mounds = createDrifts(site, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] }))))
   const growth = loadGrowth(site)
   const files = [...new Set(PROPS.map((prop) => prop.file))]
   let solids: Solids | null = null
@@ -225,6 +225,7 @@ export function createProps(site: Site, sand: THREE.Material) {
   }
   return {
     group,
+    mounds,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
     load(into: Solids) {
       solids = into
