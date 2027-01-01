@@ -185,13 +185,20 @@ function planPebbles(site: Site, random: Random, density: number) {
 // ---------- Đồ vụn trên đáy quanh chỗ cua ----------
 
 interface LitterRule {
-  /** số lượng quanh mỗi chỗ cua */
+  /** số lượng quanh mỗi chỗ */
   count: number
   size: [number, number]
-  /** khoảng cách tới cua, tính bằng mét */
+  /** khoảng cách tới giữa chỗ đó, tính bằng mét */
   ring: [number, number]
   sink: number
 }
+
+/** Khung hình đầu tiên khi vừa xuống nước, kéo tới cọc đèn thứ hai */
+const ENTRY_PATH: Spot[] = [
+  [-0.4, 5.6],
+  [-0.9, 10.2],
+]
+const LITTER_SPOTS: Spot[] = [...FJORD_CRAB_SPOTS.map(({ x, z }): Spot => [x, z]), ...ENTRY_PATH]
 
 const LITTER: Record<string, LitterRule> = {
   boulder_lod1: { count: 26, size: [0.12, 0.42], ring: [1.7, 5.5], sink: 0.2 },
@@ -208,14 +215,14 @@ const LITTER: Record<string, LitterRule> = {
 /** Dạt thành từng đám như bị nước gom lại, chừa chỗ cua đứng. Vật thấp nên không cản người. */
 function planLitter(site: Site, rule: LitterRule, random: Random, density: number) {
   const [near, far] = rule.ring
-  return FJORD_CRAB_SPOTS.flatMap((spot) => {
+  return LITTER_SPOTS.flatMap(([centerX, centerZ]) => {
     const matrices: THREE.Matrix4[] = []
     const wanted = Math.round(rule.count * density)
     for (let tries = 0; matrices.length < wanted && tries < wanted * 12; tries++) {
       const angle = random() * Math.PI * 2
       const away = near + (far - near) * random() ** 0.8
-      const x = spot.x + Math.sin(angle) * away
-      const z = spot.z + Math.cos(angle) * away
+      const x = centerX + Math.sin(angle) * away
+      const z = centerZ + Math.cos(angle) * away
       const isDrift = noise2(x * 0.75 + 12, z * 0.75 + 40) > 0.05 || random() < 0.15
       if (!isDrift) continue
       const size = rule.size[0] + random() ** 2 * (rule.size[1] - rule.size[0])
