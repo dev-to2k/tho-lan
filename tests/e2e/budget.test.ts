@@ -30,22 +30,22 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 1_770_000, drawCalls: 105, textureMB: 460, downloadMB: 27, textures: 152 },
-    over: { triangles: '1,6 triệu', textureMB: '416 MB', downloadMB: '24,7 MB' },
+    ceiling: { triangles: 600_000, drawCalls: 98, textureMB: 165, downloadMB: 8, textures: 190 },
+    over: { triangles: '540 nghìn', textureMB: '150 MB' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,
-    ceiling: { triangles: 860_000, drawCalls: 78, textureMB: 460, downloadMB: 27, textures: 150 },
-    over: { triangles: '780 nghìn', textureMB: '416 MB', downloadMB: '24,7 MB' },
+    ceiling: { triangles: 305_000, drawCalls: 75, textureMB: 135, downloadMB: 8, textures: 175 },
+    over: { triangles: '280 nghìn', textureMB: '122 MB' },
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 2_300_000, drawCalls: 100, textureMB: 460, downloadMB: 27, textures: 152 },
-    over: { triangles: '2,1 triệu', textureMB: '416 MB', downloadMB: '24,6 MB' },
+    ceiling: { triangles: 1_800_000, drawCalls: 98, textureMB: 345, downloadMB: 20, textures: 190 },
+    over: { triangles: '1,6 triệu' },
   },
 ]
 
-const LABELS: Record<Metric, string> = { triangles: 'tam giác', drawCalls: 'lượt vẽ', textureMB: 'MB ảnh trong bộ nhớ hình', downloadMB: 'MB tải trước khi chơi' }
+const LABELS: Record<Metric, string> = { triangles: 'tam giác', drawCalls: 'lượt vẽ', textureMB: 'MB ảnh trong bộ nhớ hình', downloadMB: 'MB tải tới lúc lặn' }
 
 // Cảnh rải ngẫu nhiên mỗi ngày: cố định để lần chạy nào cũng đếm cùng một cảnh.
 const SAME_RANDOM = `{ let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 }`
@@ -133,7 +133,6 @@ async function measure({ profile, quality }: Device) {
     await step(page, 0.1)
     views.push({ name, ...(await page.evaluate(drawAndCount)) })
   }
-  const downloadMB = await readDownloadMB(page)
   // camera màn đầu lướt theo đồng hồ, chỉnh về một giờ cố định
   await page.evaluate(() => ((window as any).__qa.game.last = 10))
   await look('màn đầu')
@@ -141,6 +140,8 @@ async function measure({ profile, quality }: Device) {
   await look('mặt nước')
   await page.evaluate(() => (window as any).__qa.place(0.8, -2, 12, Math.PI / 2, 0, false))
   await look('dưới rạn')
+  // tiếng chỉ tải sau khi bấm Bắt đầu, nên đo khi đã lặn
+  const downloadMB = await readDownloadMB(page)
   await page.evaluate(placeAtDen)
   await look('sát hang tôm')
   await goToBay(page)
@@ -166,7 +167,7 @@ function summarize({ views, downloadMB }: Report): Limits & { textures: number }
 }
 
 function printTable(t: TestContext, { name }: Device, { views, downloadMB }: Report) {
-  t.diagnostic(`${name}: tải ${downloadMB.toFixed(1)} MB trước khi chơi`)
+  t.diagnostic(`${name}: tải ${downloadMB.toFixed(1)} MB tới lúc lặn`)
   for (const view of views) {
     const thousands = (count: number) => `${Math.round(count / 1000)}k`.padStart(5)
     t.diagnostic(`${view.name.padEnd(13)}|${thousands(view.triangles)} tam giác (bóng ${thousands(view.shadowTriangles)}) | ${String(view.drawCalls).padStart(3)} lượt vẽ | ${String(view.textures).padStart(3)} texture, ${view.textureMB.toFixed(0)} MB`)

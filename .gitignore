@@ -26,3 +26,5 @@ __pycache__
 
 # ảnh chụp của bài kiểm
 tests/.shots
+# Sinh tự động từ public/assets
+public/assets-phone
