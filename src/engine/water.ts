@@ -156,7 +156,7 @@ float torchSpot(vec3 dir, vec3 axis) {
   vec2 p = (dir - axis).xy;
   float smudge = sin(p.x * 17.0 + 1.3) * sin(p.y * 14.0 + 0.4) + 0.6 * sin(p.x * 31.0 - p.y * 23.0);
   float ring = exp(-pow((r - 0.78) * 8.0, 2.0)) * 0.1;
-  return (exp(-r * r * 4.2) * 0.8 + exp(-r * r * 1.3) * 0.35 + ring) * (1.0 + 0.09 * smudge);
+  return min((exp(-r * r * 2.8) * 0.7 + exp(-r * r * 1.3) * 0.3 + ring) * (1.0 + 0.09 * smudge), 1.0);
 }
 
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
