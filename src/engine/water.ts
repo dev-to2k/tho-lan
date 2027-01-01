@@ -228,8 +228,6 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         vec3 uwN = inverseTransformDirection(geometryNormal, viewMatrix);
         vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5);
         irradiance *= uwAmb;
-        // trên mặt nước: biển hắt sáng ngược lên mạn thuyền
-        irradiance += (1.0 - uwWet) * vec3(0.115, 0.434, 0.392) * 3.0 * (0.6 - 0.4 * uwN.y);
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
         #endif
