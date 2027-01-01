@@ -172,7 +172,7 @@ export class Hunt {
     // Con trước còn trên tay thì cho vào túi luôn, không để nó treo lơ lửng dưới nước
     if (this.trophy) this.trophy.creature.prey.state = 'caught'
     prey.state = 'grabbed'
-    this.world.stirSand(prey.position)
+    this.world.stirSand(prey.position, species === 'king_crab')
     this.trophy = { creature, left: TROPHY_SEC[species] ?? 2 }
     return 0
   }
@@ -188,15 +188,16 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = this.toPrey.set(0, big ? -0.1 : -0.2, big ? -0.85 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.1 : -0.2, big ? -0.68 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
-    // cua to thì xoay qua xoay lại cho thấy cả mai lẫn càng
-    if (big) creature.object.rotateY(Math.sin(this.trophy.left * 1.6) * 0.5)
+    // hai tay nghiêng nhẹ con cua cho thấy cả mai lẫn càng
+    if (big) creature.object.rotateX(Math.sin(this.trophy.left * 1.6) * 0.2)
   }
 
   private poseHands(target: Creature | null, player: Player, distance: number) {
+    this.hands.carried = this.trophy?.creature.species === 'king_crab' ? this.trophy.creature.object : null
     if (this.trophy) return this.hands.setPose('hold')
     if (this.hands.rodVisible) return this.hands.setPose('hold_rod')
     if (this.held > 0) return this.hands.setPose('grab')

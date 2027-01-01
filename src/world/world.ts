@@ -120,7 +120,7 @@ export class World {
     }
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
     if (zone === 'zone_reef') world.addProps()
     return world
   }
@@ -197,9 +197,11 @@ export class World {
     return [...lobsters, ...shells, ...crabs]
   }
 
-  /** Cát tung lên khi chộp con vật */
-  stirSand({ x, y, z }: Point) {
-    this.sandPuff.emit(new THREE.Vector3(x, y + 0.03, z), this.quality === 'low' ? 6 : 11, 0.3)
+  /** Cát tung lên khi chộp con vật. thin: bụi ít và nằm thấp để không che con đang khoe trên tay */
+  stirSand({ x, y, z }: Point, thin = false) {
+    const origin = new THREE.Vector3(x, y + 0.03, z)
+    if (thin) return this.sandPuff.emit(origin, 5, 0.16)
+    this.sandPuff.emit(origin, this.quality === 'low' ? 6 : 11, 0.3)
   }
 
   get boatGroup() {
@@ -216,7 +218,8 @@ export class World {
     this.terrain?.update(camera)
     this.reef?.update(camera)
     this.rust?.(time, dt, camera)
-    if (!this.rust) this.scenery?.update(camera)
+    // khi Rust lo phần rạn thì cells đã trống, chỗ này chỉ còn báo cho rong biết người lặn ở đâu
+    this.scenery?.update(camera)
     this.props?.update(camera)
     this.boat?.update(time)
     this.boatGroup.visible = !isWading()
