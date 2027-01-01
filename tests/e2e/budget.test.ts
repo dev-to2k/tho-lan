@@ -143,6 +143,7 @@ async function settledDownloadMB(page: any) {
 }
 
 async function measure({ profile, quality }: Device) {
+  // nen=1: nén ảnh như trên máy có card. Máy không đọc được BC7 lẫn ASTC thì vẫn tốn khoảng 250 MB, bài này không đo ca đó
   const session: Session = await openGame(profile, { quality, initScript: SAME_RANDOM, context: FEW_PIXELS, query: `${ENGINE}&nen=1` })
   const { page, context, missing, errors } = session
   const views: View[] = []

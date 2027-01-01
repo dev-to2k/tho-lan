@@ -64,6 +64,18 @@ function showLive(mesh: THREE.Mesh, { geometry, place, look }: ReturnType<typeof
   look.needsUpdate = true
 }
 
+/** Nơi khác tính đường đi của hạt, lõi Rust dùng. Mỗi hạt còn sống bốn số ở mỗi mảng */
+export interface ParticleSource {
+  emit(origin: THREE.Vector3, count: number, spread: number): void
+  update(dt: number, time: number): { place: Float32Array; look: Float32Array }
+}
+
+function showSource(mesh: THREE.Mesh, buffers: ReturnType<typeof instanced>, { place, look }: ReturnType<ParticleSource['update']>) {
+  buffers.place.array.set(place)
+  buffers.look.array.set(look)
+  showLive(mesh, buffers, place.length / 4)
+}
+
 // Chỉ khoảng 5% lọt vào khung hình, mỗi hạt vài điểm ảnh
 const SNOW_COUNT: Record<Quality, number> = { low: 3000, medium: 8000, high: 16000 }
 
@@ -146,6 +158,8 @@ const BUBBLE_LIFE = 14
 /** Bong bóng thở ra: bám camera rồi nổi lên, to dần khi áp suất giảm */
 export class Bubbles {
   mesh: THREE.Mesh
+  /** null: tự tính ở đây */
+  source: ParticleSource | null = null
   private buffers: ReturnType<typeof instanced>
   private life = new Float32Array(MAX_BUBBLES)
   private positions = Array.from({ length: MAX_BUBBLES }, () => new THREE.Vector3())
@@ -212,6 +226,7 @@ export class Bubbles {
   }
 
   emit(origin: THREE.Vector3, count: number, spread: number) {
+    if (this.source) return this.source.emit(origin, count, spread)
     for (let i = 0; i < count; i++) {
       const k = this.next
       this.next = (this.next + 1) % MAX_BUBBLES
@@ -227,6 +242,7 @@ export class Bubbles {
   }
 
   update(dt: number, time: number) {
+    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
     const { place, look } = this.buffers
     let live = 0
     for (let k = 0; k < MAX_BUBBLES; k++) {
@@ -286,6 +302,8 @@ function createCloudTexture() {
 /** Bụi cát cuộn lên khi có thứ quẫy sát đáy. origin nằm ngay trên mặt cát */
 export class SandPuff {
   mesh: THREE.Mesh
+  /** null: tự tính ở đây */
+  source: ParticleSource | null = null
   private buffers = instanced(new THREE.PlaneGeometry(2, 2), MAX_PUFFS)
   private life = new Float32Array(MAX_PUFFS)
   private positions = Array.from({ length: MAX_PUFFS }, () => new THREE.Vector3())
@@ -339,6 +357,7 @@ export class SandPuff {
 
   /** count khoảng 8-14 cho một cú chộp, spread là bề rộng đám bụi tính bằng mét */
   emit(origin: THREE.Vector3, count: number, spread: number) {
+    if (this.source) return this.source.emit(origin, count, spread)
     for (let i = 0; i < count; i++) {
       const k = this.next
       this.next = (this.next + 1) % MAX_PUFFS
@@ -357,7 +376,8 @@ export class SandPuff {
     }
   }
 
-  update(dt: number, _time: number) {
+  update(dt: number, time: number) {
+    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
     const { place, look } = this.buffers
     const drag = Math.exp(-2.6 * dt)
     let live = 0
