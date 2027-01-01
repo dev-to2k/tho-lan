@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getDay, nextStep, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
+import { getDay, nextStep, setFlagSide, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
 import { arrive, interact, spotLabel } from '../game/dayActions'
 import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
@@ -22,7 +22,8 @@ const EYE = 1.6
 const BACK = 3.3
 const SIDE = 0.45
 const REACH = 1.9
-const TURN_REACHED = 1.2 // tới gần chỗ rẽ chừng này thì cờ nhảy sang chặng sau
+const FLAG_SEEN = 0.65 // cờ lệch quá góc này thì nằm ngoài khung hình
+const TURN_REACHED = 0.7 // tới gần chỗ rẽ chừng này thì cờ nhảy sang chặng sau
 const NEAR = 3.8 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
@@ -127,6 +128,15 @@ export class Shore {
     const [x, z] = this.nextTurn(dt)
     this.marker.position.set(x, groundHeight(x, z) + 2.35 + Math.sin(time * 2.4) * 0.08, z)
     this.marker.rotation.y = time * 1.2
+    this.pointToFlag(x, z)
+  }
+
+  /** Cờ ở ngoài khung hình thì báo cho giao diện biết phải quay bên nào. */
+  private pointToFlag(x: number, z: number) {
+    const turn = shortest(Math.atan2(this.position.x - x, this.position.z - z) - this.yaw)
+    const side = turn > 0 ? 'left' : 'right'
+    const flagSide = Math.abs(turn) > FLAG_SEEN ? side : null
+    if (flagSide !== getDay().flagSide) setFlagSide(flagSide)
   }
 
   /** Cờ đứng ở chỗ rẽ kế tiếp, để đi thẳng tới cờ là không vướng. Nửa giây mới tìm đường lại một lần. */

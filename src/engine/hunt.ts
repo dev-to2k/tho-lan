@@ -29,6 +29,8 @@ const LABELS = {
   grabSmall: TOUCH ? t('Giữ Bắt: nắm mai ghẹ từ phía sau') : t('Giữ E: nắm mai ghẹ từ phía sau'),
   grabCrab: TOUCH ? t('Giữ Bắt: ôm mai cua') : t('Giữ E: ôm mai cua'),
   closer: TOUCH ? t('Chạm nút góc nhìn để nhìn gần và bắt') : t('V: nhìn gần để bắt'),
+  homeward: t('Đủ việc rồi, theo mũi tên đỏ về bờ'),
+  homewardBoat: t('Đủ việc rồi, theo mũi tên đỏ về thuyền'),
   dive: TOUCH ? t('Giữ nút mũi tên xuống để lặn') : t('Giữ C: lặn xuống'),
   board: TOUCH ? t('Giữ Bắt để lên thuyền') : t('Giữ E để lên thuyền'),
   ashore: TOUCH ? t('Giữ Bắt để lội về bờ') : t('Giữ E để lội về bờ'),

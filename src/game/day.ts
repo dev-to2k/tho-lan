@@ -46,6 +46,8 @@ interface DayState {
   near: SpotId | null
   /** chỗ vừa bấm đi nhanh, engine lấy bằng takeTravel() */
   travel: SpotId | null
+  /** cờ chỉ đường nằm ngoài khung hình về phía nào */
+  flagSide: 'left' | 'right' | null
   /** tên game đã hiện ở lần chúi xuống đầu tiên */
   titled: boolean
   /** tên món Bảy đang mặc trên thuyền */
@@ -63,7 +65,7 @@ const FRESH = { job: null, isBack: false, settled: false, panel: null, near: nul
 
 const store = createStore<DayState>({
   ...FRESH, active: isDayMode, part: 'morning', plan: FIXED[0], carrying: false, hasCaughtLobster: false, titled: false,
-  travel: null, dressing: null, skip: false, night: null, earnedBefore: 0,
+  travel: null, flagSide: null, dressing: null, skip: false, night: null, earnedBefore: 0,
 })
 
 export const getDay = store.getState
@@ -71,6 +73,7 @@ export const useDay = store.useStore
 export const setNear = (near: SpotId | null) => store.setState({ near })
 export const setPanel = (panel: Panel | null) => store.setState({ panel })
 export const setDressing = (dressing: string | null) => store.setState({ dressing })
+export const setFlagSide = (flagSide: DayState['flagSide']) => store.setState({ flagSide })
 export const setNight = (night: DayState['night']) => store.setState({ night })
 
 // --- Chọn việc ---
@@ -113,7 +116,7 @@ export const hasClearVision = () => !getDay().active || owns('mask_old')
 function setDay(partial: Partial<DayState>) {
   store.setState(partial)
   if (!getDay().active) return
-  const { panel: _panel, near: _near, active: _active, travel: _travel, dressing: _dressing, skip: _skip, night: _night, ...kept } = getDay()
+  const { panel: _panel, near: _near, active: _active, travel: _travel, dressing: _dressing, flagSide: _flagSide, skip: _skip, night: _night, ...kept } = getDay()
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...kept, day: getState().day }))
   } catch {

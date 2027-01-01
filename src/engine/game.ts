@@ -22,7 +22,7 @@ import { Player } from './player'
 import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
-import { endVoyage, getDay } from '../game/day'
+import { endVoyage, getDay, goalOf } from '../game/day'
 import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
@@ -459,6 +459,9 @@ export class Game {
     if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
+    const goal = goalOf()
+    const isDone = goal !== null && goal.done >= goal.need
+    if (isDone && (this.player.atSurface || !huntPrompt)) return this.hunt.label(isWading() ? 'homeward' : 'homewardBoat')
     if (!this.view.blocksCatch) return huntPrompt
     return this.hunt.label(getState().autoView ? 'sneak' : 'closer')
   }

@@ -507,3 +507,31 @@
     filter: blur(10px);
   }
 }
+
+/* --- Cờ chỉ đường ở ngoài khung hình --- */
+
+.flag-arrow {
+  position: absolute;
+  top: 44%;
+  width: 34px;
+  height: 46px;
+  background: var(--gold);
+  clip-path: polygon(0 50%, 100% 0, 68% 50%, 100% 100%);
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.5));
+  animation: flag-arrow 0.9s ease-in-out infinite alternate;
+}
+
+.flag-arrow[data-side='left'] {
+  left: var(--left);
+}
+
+.flag-arrow[data-side='right'] {
+  right: var(--right);
+  scale: -1 1;
+}
+
+@keyframes flag-arrow {
+  to {
+    translate: 8px 0;
+  }
+}
