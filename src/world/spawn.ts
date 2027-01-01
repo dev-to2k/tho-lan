@@ -30,6 +30,10 @@ const ENTRY_CLEAR_M = 3
 /** Chỗ thợ lặn lơ lửng lúc chộp: cao hơn đáy và lệch sang bên ngần này, cộng bề ngang thân */
 const HOVER_M = 0.75
 const BODY_M = 0.55
+/** Nước đẩy người từ 5 m sát rìa (player.ts), cộng chỗ đứng chọc que cạnh con vật */
+const EDGE_CLEAR_M = 6.5
+/** Gần hơn mức này coi như vẫn chỗ của lượt trước, mét */
+const STALE_M = 2
 const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x, z)
 const between = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -43,6 +47,22 @@ export interface SpawnGround {
   height: (x: number, z: number) => number
   rocks: Rock[]
   taken: Placement[]
+  bounds: { halfWidth: number; length: number }
+  /** Chỗ của lượt trước, chỉ dùng lại khi hết chỗ khác */
+  before: Placement[]
+}
+
+const isInside = ({ halfWidth, length }: SpawnGround['bounds'], x: number, z: number) =>
+  Math.abs(x) < halfWidth - EDGE_CLEAR_M && z < length - EDGE_CLEAR_M
+
+export const isStale = (place: { x: number; z: number }, before: Placement[]) => before.some((old) => between(old, place) < STALE_M)
+
+/** Xáo ngẫu nhiên, chỗ vừa dùng ở lượt trước xếp sau cùng */
+export function shuffleFresh<T extends { x: number; z: number }>(places: T[], before: Placement[], random: () => number = Math.random): T[] {
+  return places
+    .map((place) => ({ place, order: random() + Number(isStale(place, before)) }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ place }) => place)
 }
 
 /** Khối va chạm to hơn hình của đá, nên chỗ trông trống vẫn có thể bị đẩy ra */
@@ -53,20 +73,17 @@ const canHover = (rocks: Rock[], x: number, y: number, z: number) =>
 export function scatterPlacements(
   spots: Spot[],
   rule: SpawnRule,
-  { height, rocks, taken }: SpawnGround,
+  { height, rocks, taken, bounds, before }: SpawnGround,
   random: () => number = Math.random,
 ): Placement[] {
   const [minDepth, maxDepth] = rule.depthM
-  const pool = spots
-    .filter(([x, z, clear]) => {
-      const distance = Math.hypot(x, z)
-      const floor = height(x, z)
-      const isReachable = distance > ENTRY_CLEAR_M && distance < rule.reachM && -floor >= minDepth && -floor <= maxDepth
-      return clear >= rule.clearM && isReachable && canHover(rocks, x, floor + HOVER_M, z)
-    })
-    .map((spot) => ({ order: random(), place: toPlacement(spot, random) }))
-    .sort((a, b) => a.order - b.order)
-    .map(({ place }) => place)
+  const usable = spots.filter(([x, z, clear]) => {
+    const distance = Math.hypot(x, z)
+    const floor = height(x, z)
+    const isReachable = isInside(bounds, x, z) && distance > ENTRY_CLEAR_M && distance < rule.reachM && -floor >= minDepth && -floor <= maxDepth
+    return clear >= rule.clearM && isReachable && canHover(rocks, x, floor + HOVER_M, z)
+  })
+  const pool = shuffleFresh(usable.map((spot) => toPlacement(spot, random)), before, random)
   const chosen: Placement[] = []
   const pick = (fits: (place: Placement) => boolean) => {
     const isFree = (place: Placement) => !chosen.includes(place) && fits(place)

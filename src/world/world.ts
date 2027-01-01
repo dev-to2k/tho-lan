@@ -19,7 +19,7 @@ import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
-import { scatterSpecies } from './spawn'
+import { isStale, scatterSpecies, shuffleFresh } from './spawn'
 import { createBackdrop, createSurface, cullSurface } from './surface'
 import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
@@ -44,9 +44,8 @@ const DEN_SHARE = 0.4
 /** Con đầu tiên ở trong hang gần thuyền, để lượt nào cũng có tôm bắt được sớm */
 const NEAR_DEN_M = 14
 
-function pickSome<T>(list: T[], count: number) {
-  return [...list].sort(() => Math.random() - 0.5).slice(0, count)
-}
+/** Chỗ nằm ở lượt trước của từng vùng, để lượt sau rải sang chỗ khác */
+const lastSpots = new Map<ZoneId, Placement[]>()
 
 function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
   if (zone === 'zone_wall') return createWallScenery(site, quality)
@@ -166,6 +165,7 @@ export class World {
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống
     this.clearCatch()
     this.creatures = creatures
+    lastSpots.set(this.zone, creatures.map(({ prey }) => ({ ...prey.home, yaw: prey.yaw })))
     this.creatures.forEach((creature) => this.group.add(creature.object))
   }
 
@@ -222,13 +222,19 @@ export class World {
   }
 
   private scatter(species: SpeciesId, count: number, taken: Placement[]) {
-    return scatterSpecies(this.zone, species, count, { height: this.ground.height, rocks: this.obstacles, taken })
+    return scatterSpecies(this.zone, species, count, { height: this.ground.height, rocks: this.obstacles, taken, bounds: this.bounds, before: this.before })
+  }
+
+  private get before() {
+    return lastSpots.get(this.zone) ?? []
   }
 
   /** Con trong hang đứng đầu danh sách: bài hướng dẫn dẫn tới một con trong hang */
   private placeLobsters(species: SpeciesId, count: number, dens: Placement[], settle: (den: Placement) => Placement, taken: Placement[] = []) {
-    const near = pickSome(dens.filter(({ x, z }) => Math.hypot(x, z) < NEAR_DEN_M), 1)
-    const others = pickSome(dens.filter((den) => !near.includes(den)), Math.ceil(count * DEN_SHARE) - near.length)
+    const shuffled = shuffleFresh(dens, this.before)
+    // vách chỉ có một hang gần: lượt trước đã dùng thì thôi, con rải ngoài vẫn có một con ở gần
+    const near = shuffled.filter((den) => Math.hypot(den.x, den.z) < NEAR_DEN_M && !isStale(den, this.before)).slice(0, 1)
+    const others = shuffled.filter((den) => !near.includes(den)).slice(0, Math.ceil(count * DEN_SHARE) - near.length)
     const inDens = [...near, ...others].map(settle)
     const outside = this.scatter(species, count - inDens.length, [...taken, ...inDens])
     return [...inDens, ...outside]
