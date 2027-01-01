@@ -16,8 +16,8 @@
 }
 
 .ui .legal dialog {
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
+  width: min(640px, calc(100cqw - 32px));
+  max-height: calc(100cqh - 32px);
   margin: auto;
   padding: 0 24px 24px;
   border: 1px solid rgb(230 240 234 / 0.28);

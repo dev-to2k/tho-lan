@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "note": "Số tối thiểu cho demo POC. Đơn vị: m, m/s, giây, kg, đồng. Bản ra mắt dùng economy.json, species.json, zones.json. POC: marketMult=1, không uy tín, không con ôm trứng, không luật bán dồn, nợ chỉ hiển thị.",
+  "version": 4,
+  "note": "Số tối thiểu cho demo POC. Đơn vị: m, m/s, giây, kg, đồng. Bản ra mắt dùng economy.json, species.json, zones.json. POC: marketMult=1, không uy tín, không con ôm trứng, không luật bán dồn, không có nợ.",
   "zone": {
     "id": "zone_reef",
     "sizeM": [
@@ -36,11 +36,13 @@
     "sprintMult": 1.6,
     "sneakSpeed": 0.6,
     "reachM": 1.2,
-    "bagKg": 4,
+    "bagKg": 1.2,
     "startCash": 0,
-    "startDebt": 20000000,
-    "startTools": [
-      "tool_lure"
+    "startDebt": 0,
+    "startTools": [],
+    "startGear": [
+      "mask_none",
+      "bag_none"
     ]
   },
   "species": {
@@ -84,6 +86,35 @@
   },
   "upgrades": [
     {
+      "id": "mask_old",
+      "name": "Kính lặn cũ",
+      "price": 200000,
+      "effect": {
+        "clearVision": true
+      }
+    },
+    {
+      "id": "bag_net",
+      "name": "Túi lưới Mây đan 4 kg",
+      "price": 150000,
+      "effect": {
+        "bagKg": 4
+      }
+    },
+    {
+      "id": "tool_lure",
+      "name": "Que tre dụ tôm",
+      "price": 0,
+      "effect": {
+        "canLure": true
+      },
+      "gift": true,
+      "requires": [
+        "mask_old",
+        "bag_net"
+      ]
+    },
+    {
       "id": "fins_basic",
       "name": "Chân vịt thường",
       "price": 800000,
@@ -117,8 +148,19 @@
         "alertSignAt": 0.5,
         "fleeSpeed": 0.8,
         "fleeDurationSec": 4,
-        "pinchAirLossSec": 8
+        "airLoss": {
+          "sec": 8,
+          "ratio": 0.12
+        },
+        "turnToPlayerDegPerSec": 8
       }
     }
+  },
+  "firstDay": {
+    "rule": "Theo data/day.json, mục noMask: giữa màn hình rõ, chỉ rìa nhòe. Hai lượt đầu tối đa 90 giây, chỉ cần 2-3 ổ ốc gần thuyền là mua được kính. Ngất trước khi có kính không trừ tiền.",
+    "shiftTimeSecFirst2Dives": 90,
+    "nearTopShell": 4,
+    "nearWithinM": 8,
+    "nearestTopShellM": 2
   }
 }

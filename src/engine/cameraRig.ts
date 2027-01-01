@@ -28,11 +28,15 @@ const raised = new THREE.Vector3()
 /** Phần đường đi (0..1) từ eye theo offset trước khi chạm quả cầu */
 function reachToBall(eye: THREE.Vector3, offset: THREE.Vector3, { center, radius }: Ball) {
   toCenter.subVectors(center, eye)
-  // đang ép sát đá thì co lề lại, để vẫn lùi được dọc theo mặt đá
-  const gap = Math.max(0, toCenter.length() - radius)
-  const r = radius + Math.min(BALL_MARGIN, gap * 0.8)
   const a = offset.lengthSq()
   const b = toCenter.dot(offset)
+  // đang ép sát đá thì lề mỏng, dày dần về phía camera: lùi dọc theo mặt đá không bị coi là hết chỗ
+  const gap = Math.max(0, toCenter.length() - radius)
+  const passingAt = Math.max(0, b) / Math.sqrt(a)
+  const thin = gap * 0.4
+  const wide = Math.min(BALL_MARGIN, thin + passingAt * 0.15)
+  // mắt đã nằm trong lề dày của tảng đá lớn thì chỉ còn xét lề mỏng
+  const r = radius + (wide < gap ? wide : thin)
   const c = toCenter.lengthSq() - r * r
   // tâm ở phía ngược lại thì lùi ra chỉ càng xa
   if (b <= 0) return 1
@@ -63,20 +67,25 @@ export function cameraReach(eye: THREE.Vector3, offset: THREE.Vector3, around: S
   return reach
 }
 
-/** Vướng phía sau thì thử nhấc camera lên cao dần; trả về độ nâng thoáng nhất */
+/** Vướng phía sau thì nhấc camera lên cao dần, rồi mới lách sang hai bên (radian, thợ lặn vẫn trong khung hình) */
 const LIFTS = [0, 0.8, 1.6, 2.4]
+const SWINGS = [0, -0.5, 0.35]
 const ROOMY = 0.75
+const UP = new THREE.Vector3(0, 1, 0)
 
+/** Độ nâng và góc lách thoáng nhất */
 export function findRoom(eye: THREE.Vector3, offset: THREE.Vector3, around: Surroundings) {
-  let best = { shift: 0, reach: -1 }
-  for (const lift of LIFTS) {
-    raised.copy(offset)
-    raised.y += lift
-    const shift = lift + verticalShift(eye, raised, around)
-    raised.y = offset.y + shift
-    const reach = cameraReach(eye, raised, around)
-    if (reach >= ROOMY) return { shift, reach }
-    if (reach > best.reach) best = { shift, reach }
+  let best = { shift: 0, swing: 0, reach: -1 }
+  for (const swing of SWINGS) {
+    for (const lift of LIFTS) {
+      raised.copy(offset).applyAxisAngle(UP, swing)
+      raised.y += lift
+      const shift = lift + verticalShift(eye, raised, around)
+      raised.y = offset.y + shift
+      const reach = cameraReach(eye, raised, around)
+      if (reach >= ROOMY) return { shift, swing, reach }
+      if (reach > best.reach) best = { shift, swing, reach }
+    }
   }
   return best
 }
