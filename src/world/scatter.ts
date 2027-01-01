@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { loadModel, loadOptional, loadTexture } from '../engine/assets'
+import { loadOptional, loadTexture } from '../engine/assets'
 import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
@@ -712,7 +712,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const far = (await loadOptional('env/reef_far.glb'))?.scene
   const [stoneSet, lighter, cliff, corals, grain] = await Promise.all([
     loadSet('hero/tang-ran.glb'),
-    loadModel('hero/reef-lod.glb'),
+    loadSet('hero/reef-lod.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
     loadCorals(far),
     loadGrain(),
@@ -724,7 +724,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const cells = [
     ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
-    ...buildCells(createPebbles(stoneSet, lighter.scene), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
+    ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))

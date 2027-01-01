@@ -291,16 +291,16 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     loadSet('hero/vun.glb'),
     loadSet('hero/mang-reu.glb'),
     loadModel('env/reef_far.glb'),
-    loadModel('hero/reef-lod.glb'),
+    loadSet('hero/reef-lod.glb'),
     ...KINDS.map(loadCoral),
   ])
   const roots = { hang, tang_a: stones }
-  const pebbleSet = createPebbles(stones, lighter.scene)
-  CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
+  const pebbleSet = createPebbles(stones, lighter)
+  CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter, 2))
   KINDS.forEach((kind, i) => {
     if (hasOwnFar(kind)) return
     addLighterLevel(corals[i], kind, far.scene, 2)
-    addLighterLevel(corals[i], kind, lighter.scene, 3)
+    addLighterLevel(corals[i], kind, lighter, 3)
   })
   // đo mặt đá trước khi bỏ bản nặng, để san hô mọc đúng một chỗ trên mọi máy
   const surfaces = new Map(STONES.map(({ kind }) => [kind, bakedGeometry(roots[kind], kind)]))
