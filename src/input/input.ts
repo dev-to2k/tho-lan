@@ -297,14 +297,12 @@ export function attachInput(target: HTMLElement) {
   document.addEventListener('gesturestart', preventDefault, { signal })
 
   let wasPlaying = isPlaying()
-  let wasOnBoat = getState().phase === 'voyage'
   const unsubscribe = subscribe(() => {
     const playing = isPlaying()
     if (wasPlaying && !playing) releaseLook()
-    // Thuyền tới nơi không có cú bấm nào, nhưng chuột do game tự nhả nên trình duyệt cho khóa lại
-    if (wasOnBoat && playing) void requestLook()
+    // thuyền tới nơi thì không có cú bấm nào để khóa chuột, phải tự xin lại
+    if (!wasPlaying && playing) requestLook()
     wasPlaying = playing
-    wasOnBoat = getState().phase === 'voyage'
   })
   return () => {
     controller.abort()
