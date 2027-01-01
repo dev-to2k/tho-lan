@@ -393,12 +393,19 @@ def make_shorts(body_tree, colliders):
     hi.A['hem'] = hi.distance(b & (hi.P[:, 1] < -.2))
     hi.A['side'] = hi.P[:, 2] - np.interp(hi.P[:, 1], [-.43, 0], [.035, .03])
     gap = ss(.075, .02, np.abs(hi.P[:, 0])) * ss(.03, -.01, hi.P[:, 2]) * ss(SHORTS_TOP - .30, SHORTS_TOP - .20, hi.P[:, 1]) * ss(SHORTS_TOP, SHORTS_TOP - .03, hi.P[:, 1])
-    hi.P = lerp(hi.P, hi.smooth(hi.P, 260, gap < .01, .6), gap[:, None])      # vải căng qua mông, không lún vào khe
+    bins = np.round(hi.P[:, 1] / .012).astype(int)
+    cheek = (np.abs(hi.P[:, 0]) > .05) & (np.abs(hi.P[:, 0]) < .10) & (hi.P[:, 2] < 0)
+    for b in np.unique(bins[gap > .01]):                     # vải căng qua mông, không lún vào khe
+        row = bins == b
+        if (row & cheek).any():
+            back = hi.P[row & cheek, 2].min() + .006
+            hi.P[row, 2] = np.minimum(hi.P[row, 2], hi.P[row, 2] * (1 - gap[row]) + back * gap[row])
+    hi.P = hi.smooth(hi.P, 40, gap < .01, .6)
     start = hi.P.copy()
     rest = hi.P * [1, 1.10, 1]
     for s, sg in (('l', 1), ('r', -1)):
         ctr = J['shin_' + s] * np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1) + J['thigh_' + s] * (1 - np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1))
-        k = .03 + .17 * ss(-.03, -.2, hi.P[:, [1]])
+        k = (.03 + .17 * ss(-.03, -.2, hi.P[:, [1]])) * (1 - gap[:, None])
         rest = np.where(hi.P[:, [0]] * sg > 0, rest + (hi.P - ctr) * [1, 0, 1] * k, rest)
     hi.P = cloth(hi, rest, ss(SHORTS_TOP - .02, SHORTS_TOP, hi.P[:, 1]), colliders, steps=28)
     hi.P = keep_out(hi.smooth(hi.P, 2, None, .4), body_tree, .004)
