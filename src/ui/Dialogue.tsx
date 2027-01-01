@@ -77,7 +77,7 @@ function Subtitle({ line }: { line: Line }) {
 }
 
 /** Các bước này game đã có lời nhắc theo con vật ở giữa màn hình, hiện thêm là thừa. */
-const PROMPTED_STEPS = new Set(['pickup', 'find_lobster', 'sneak', 'lure', 'grab', 'surface'])
+const PROMPTED_STEPS = new Set(['dive', 'pickup', 'find_lobster', 'sneak', 'lure', 'grab', 'surface'])
 
 function Hint() {
   const hint = useStoryView((state) => state.hint)
