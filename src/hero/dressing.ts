@@ -93,7 +93,7 @@ const THICKETS: Thicket[] = [
   { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
   { kind: 'staghorn', at: [-0.8, 0.6, 4.3], reach: 1.0, count: 26, spacing: 0.18, size: [0.45, 0.95], follow: 0.5, tints: ROSES },
   { kind: 'staghorn', at: [3.0, 0.7, 3.1], reach: 0.9, count: 24, spacing: 0.18, size: [0.45, 0.9], follow: 0.5, tints: OLIVES },
-  { kind: 'soft_coral', at: [0.5, 0.75, 4.1], reach: 0.8, count: 14, spacing: 0.15, size: [0.4, 0.8], follow: 0.6, tints: ['#e88fa0', '#dd8494'] },
+  { kind: 'soft_mound', at: [0.5, 0.75, 4.1], reach: 0.8, count: 14, spacing: 0.15, size: [0.4, 0.8], follow: 0.6, tints: ['#e88fa0', '#dd8494'] },
   { kind: 'sea_fan', at: [-2.5, 0.9, 3.6], reach: 0.8, count: 6, spacing: 0.25, size: [0.5, 0.9], follow: 0.4, tints: ['#8d6fb5', '#7f62a8'] },
   { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 7, spacing: 0.4, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
   { kind: 'plate_coral', at: [-2.25, 0.65, 0.2], reach: 0.7, count: 6, spacing: 0.34, size: [0.45, 0.9], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
