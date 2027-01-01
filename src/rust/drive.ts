@@ -1,14 +1,14 @@
 // Cho lõi Rust điều khiển đàn cá và rạn của cảnh three.js có sẵn: Rust tính, chỗ này chép danh sách vẽ lên InstancedMesh.
 import * as THREE from 'three'
 import type { School } from '../world/fish'
-import type { Cell } from '../world/scatter'
+import { shadowLimits, type Cell, type Item } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
 
 const GROUND_STEP = 0.5
-/** Cùng số với VIEW_MARGIN trong scatter.ts */
-const VIEW_MARGIN = 1.2
+/** Rộng hơn VIEW_MARGIN trong scatter.ts vì góc nhìn ở đây trễ một khung */
+const VIEW_MARGIN = 1.6
 
 /** Chỗ nhận instance của một mức chi tiết */
 interface Target {
@@ -35,13 +35,13 @@ function createTarget(meshes: THREE.InstancedMesh[], capacity: number, extraName
 }
 
 /** Ngưỡng đổi mức tính sẵn cho từng vật, cùng công thức với levelAt trong scatter.ts */
-function packItems({ items }: Cell) {
+function packItems(items: Item[], limitsOf = (item: Item) => item.limits) {
   const packed = new Float32Array(items.length * ITEM_FLOATS)
   items.forEach((item, i) => {
     const at = i * ITEM_FLOATS
     packed.set(item.matrix.elements, at)
     packed.set(item.color ? [item.color.r, item.color.g, item.color.b, 1] : [1, 1, 1, 1], at + 16)
-    const { near, middle, reach } = item.limits
+    const { near, middle, reach } = limitsOf(item)
     packed.set([item.center.x, item.center.y, item.center.z, item.radius, near, middle, reach], at + 20)
   })
   return packed
@@ -87,15 +87,14 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
   }
 
   for (const cell of cells) {
-    const batch = core.addBatch(cell.levels.length, packItems(cell))
+    const batch = core.addBatch(cell.levels.length, packItems(cell.items))
     cell.levels.forEach((meshes, level) => {
-      meshes.forEach((mesh) => {
-        mesh.onBeforeRender = rememberView
-        // lõi Rust chưa tính danh sách bóng riêng (cell.shadows), nên lưới chính tự đổ bóng
-        mesh.castShadow = cell.shadows.length > 0
-      })
+      meshes.forEach((mesh) => (mesh.onBeforeRender = rememberView))
       targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
     })
+    if (cell.shadows.length === 0) continue
+    const casters = core.addBatch(cell.shadows.length, packItems(cell.items, shadowLimits))
+    cell.shadows.forEach((meshes, level) => targets.set(casters * 4 + level, createTarget(meshes, cell.items.length, null)))
   }
   if (schools.length > 0) core.setGround(sampleGround(site, schools))
   for (const { flock, levels, seed, detailDistance, drawDistance } of schools) {

@@ -236,6 +236,7 @@ export function PauseScreen() {
   const autoView = useGame((state) => state.autoView)
   const fee = currentRescueFee()
   const rescueText = fee > 0 ? `, trừ ${formatMoney(fee)} tiền cứu` : ''
+  const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
       <div className="pause-main">
@@ -253,7 +254,7 @@ export function PauseScreen() {
             ))}
           </div>
         </div>
-        <small>Đồ họa đổi khi mở lại trò chơi.</small>
+        {frameReport && <small>{frameReport}</small>}
         <div className="setting">
           <span>Âm thanh</span>
           <button className="sound" aria-pressed={!muted} onClick={toggleMute}>

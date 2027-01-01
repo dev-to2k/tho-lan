@@ -5,14 +5,16 @@ import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
 import { screenSize } from '../input/landscape'
+import { setUi } from '../ui/uiState'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
-import { rememberView } from '../world/scatter'
+import { rememberView, setDetailScale } from '../world/scatter'
 import { World } from '../world/world'
-import { loadCaustics, loadTexture } from './assets'
+import { compressTexturesWith, loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
+import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
@@ -22,6 +24,7 @@ import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
+const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
 
@@ -57,10 +60,10 @@ export class Game {
   private constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    compressTexturesWith(this.renderer)
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.renderer.info.autoReset = false
-    this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.post = new PostPipeline(this.renderer, quality)
     this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
@@ -100,15 +103,46 @@ export class Game {
   }
 
   private hasDived = false
+  /** đàn con vật của ngày này đang được đặt vào cảnh */
+  private spawning = Promise.resolve()
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
   private followStore = () => {
-    const { day, zone, phase } = getState()
+    const { day, zone, phase, quality } = getState()
     const before = this.seen
     this.seen = { day, zone, phase }
+    if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
+    if (quality !== this.quality) void this.changeQuality(quality)
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
     if (starts || zone !== before.zone) void this.enterZone(zone)
+  }
+
+  /** Đổi mức đồ họa giữa chừng: dựng lại cảnh, giữ nguyên người chơi, con vật và lượt lặn */
+  private async changeQuality(quality: Quality) {
+    this.quality = quality
+    this.post.dispose()
+    this.post = new PostPipeline(this.renderer, quality)
+    this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+    this.setShadows()
+    this.resize()
+    const old = this.world
+    const next = await World.create(old.zone, quality)
+    await this.spawning
+    // trong lúc tải người chơi đã đổi vùng hoặc chọn mức khác
+    if (this.world !== old || this.quality !== quality) return next.dispose()
+    next.adopt(old)
+    this.scene.remove(old.group)
+    this.scene.add(next.group)
+    this.world = next
+    this.hunt.world = next
+    old.dispose()
+  }
+
+  /** Số đo của đoạn vừa chơi, hiện ở màn tạm dừng */
+  private reportFrames() {
+    const { width, height } = this.renderer.domElement
+    setUi({ frameReport: describeFrames(this.frameTimes, width, height, this.renderer.info.render.triangles) })
   }
 
   async enterZone(zone: ZoneId) {
@@ -123,7 +157,8 @@ export class Game {
     }
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await Promise.all([this.world.respawn(), handsReady])
+    this.spawning = this.world.respawn()
+    await Promise.all([this.spawning, handsReady])
   }
 
   private resetDive() {
@@ -143,10 +178,17 @@ export class Game {
     this.hasDived = false
   }
 
-  private setupLights() {
+  private setShadows() {
     const size = SHADOW_SIZE[this.quality]
+    this.renderer.shadowMap.enabled = size > 0
     this.sun.castShadow = size > 0
     this.sun.shadow.mapSize.set(size, size)
+    this.sun.shadow.map?.dispose()
+    this.sun.shadow.map = null
+  }
+
+  private setupLights() {
+    this.setShadows()
     Object.assign(this.sun.shadow.camera, {
       left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 70,
     })
@@ -162,6 +204,7 @@ export class Game {
   private resize = () => {
     const { width, height } = screenSize()
     this.renderer.setPixelRatio(this.resolution.value)
+    setDetailScale(this.resolution.share)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -347,8 +390,8 @@ export class Game {
   private frame = (now: number) => {
     const elapsed = now / 1000
     const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(elapsed - this.last)
-    if (this.frameTimes.length > 60) this.frameTimes.shift()
+    if (this.isPlaying()) this.frameTimes.push(elapsed - this.last)
+    if (this.frameTimes.length > FRAMES_KEPT) this.frameTimes.shift()
     if (this.resolution.sample(elapsed - this.last)) this.resize()
     this.last = elapsed
     const { phase, lightOn } = getState()
@@ -383,7 +426,8 @@ export class Game {
   }
 
   stats() {
-    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
+    const recent = this.frameTimes.slice(-60)
+    const mean = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length)
     const { render, memory } = this.renderer.info
     return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures, resolution: `${this.renderer.domElement.width}x${this.renderer.domElement.height}` }
   }

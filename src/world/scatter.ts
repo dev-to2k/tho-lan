@@ -63,7 +63,7 @@ export function setDetailScale(scale: number) {
   detailScale = scale
 }
 
-interface Item {
+export interface Item {
   matrix: THREE.Matrix4
   color?: THREE.Color
   center: THREE.Vector3
@@ -191,6 +191,12 @@ function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
     middle: Math.min(middle * radius, MIDDLE_LIMIT + radius),
     reach: Math.min(reach * radius, REACH_LIMIT + radius),
   }
+}
+
+/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá SHADOW_REACH thì thôi */
+export function shadowLimits({ radius, limits }: Item): Limits {
+  const reach = Math.min(SHADOW_REACH + radius, limits.reach)
+  return { near: SHADOW_DETAIL + radius, middle: reach, reach }
 }
 
 function levelAt(distance: number, { near, middle, reach }: Limits) {
