@@ -2,12 +2,10 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { closeAll, openGame, PROFILES, storyDone, type ProfileName, type Session } from './browser.ts'
-import { createDiver, enterSea, type Diver } from './diver.ts'
+import { createDiver, enterSea, placeSameCatch, SAME_RANDOM, type Diver } from './diver.ts'
 
 after(closeAll)
 
-// Con vật rải ngẫu nhiên: cố định để lần nào cũng gặp cùng một cảnh.
-const SAME_RANDOM = `{ let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 }`
 const DEVICES = Object.keys(PROFILES) as ProfileName[]
 
 /** Đặt thẳng tới gần con vật cho nhanh, từ đó trở đi dùng tay người chơi. ahead dương là trước mặt nó. */
@@ -130,6 +128,7 @@ test('đổi vùng, sang ngày nhiều lần thì bộ nhớ ảnh không phình
   let day = 2
   const visit = async (zone: string) => {
     await diveIn(session, zone, day++)
+    await placeSameCatch(session.page)
     return countTextures(session)
   }
   const rounds: number[][] = []
@@ -140,7 +139,7 @@ test('đổi vùng, sang ngày nhiều lần thì bộ nhớ ảnh không phình
   assert.deepEqual(session.errors, [])
   const report = `vịnh, vách, rạn theo từng vòng: ${rounds.join(' | ')}; rồi ba ngày ở rạn: ${days}`
   assert.ok(Math.min(...rounds.flat(), ...days) > 40, `phải vẽ ra cảnh thật. ${report}`)
-  // Con vật nằm chỗ khác nhau nên số ảnh nhích vài cái; quên trả ảnh thì mỗi vòng thêm hơn 30, mỗi ngày thêm 8.
+  // Cá bơi qua khung hình nên số ảnh nhích vài cái; quên trả ảnh thì mỗi vòng thêm hơn 30, mỗi ngày thêm 8.
   const [first, second] = rounds
   second.forEach((count, i) => assert.ok(count <= first[i] + 8, report))
   assert.ok(days[2] <= days[0] + 8, report)
