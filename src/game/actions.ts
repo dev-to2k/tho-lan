@@ -1,7 +1,6 @@
 import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
-import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, UPGRADES } from './balance.ts'
-import { careerSaleAmount, checkContract, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
-import { diveStats } from './career/rules.ts'
+import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, rescueFee, UPGRADES } from './balance.ts'
+import { careerKit, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
 import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
@@ -59,13 +58,13 @@ export function refillAtBoat() {
 }
 
 export function swimSpeed() {
-  if (isCareer()) return diveStats(getCareer().gear).swimSpeed
+  if (isCareer()) return careerKit().swimSpeed
   return demoStats(getState().upgrades).swimSpeed
 }
 
 /** Hơi của lượt này: theo đồ đã mua ở bản đầy đủ, theo vùng ở demo. */
 export function breathingKit() {
-  if (isCareer()) return { ...diveStats(getCareer().gear), restsAtSurface: true }
+  if (isCareer()) return { ...careerKit(), restsAtSurface: true }
   const { zone, day, upgrades } = getState()
   const isCold = zone === 'zone_fjord'
   const airMaxSec = isCold ? FJORD.airMaxSec : DIVE.airMaxSec
@@ -76,6 +75,9 @@ export function breathingKit() {
     clearVision: clearVision || isCold, pinchAirLossSec: pinchLoss(FJORD.king_crab.airLoss, airMaxSec),
   }
 }
+
+/** Tiền cứu nếu ngất lúc này. */
+export const currentRescueFee = () => rescueFee(isCareer() ? getCareer().gear : getState().upgrades)
 
 export function toggleLight() {
   if (!breathingKit().hasLight) return
@@ -98,7 +100,7 @@ export function handleBlackout() {
   if (phase !== 'diving') return
   setState({ phase: 'blackout', oxygen: 0, lightOn: false, ...CLEAR_TARGET })
   const saleMult = bag.length > 0 ? DIVE.blackoutSaleMult : 1
-  if (!isTrialBay()) setState({ saleMult, money: Math.max(0, money - DIVE.blackoutFee) })
+  if (!isTrialBay()) setState({ saleMult, money: Math.max(0, money - currentRescueFee()) })
   if (isCareer()) setCareer({ blackedOut: true })
   save()
   emit({ type: 'blackout' })
@@ -112,8 +114,12 @@ export function finishDive() {
   if (!isPlaying() && phase !== 'blackout') return
   if (isTrialBay()) return backToTitle()
   setState({ phase: getDay().active ? phaseAfterDive(phase === 'blackout') : 'market', lightOn: false, ...CLEAR_TARGET })
+  const { oxygen, oxygenMax } = getState()
   refillAtBoat()
-  if (isCareer()) checkContract()
+  if (isCareer()) {
+    checkOrder(oxygen / oxygenMax)
+    checkContract()
+  }
   save()
 }
 

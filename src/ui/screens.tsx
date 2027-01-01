@@ -1,10 +1,11 @@
 import type { Quality } from '../game/types.ts'
-import { bagWeight, DIVE, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
+import { bagWeight, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
 import {
   backToTitle,
   buyUpgrade,
   canSave,
   continueGame,
+  currentRescueFee,
   finishDive,
   formatKg,
   formatMoney,
@@ -228,6 +229,8 @@ export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
   const autoView = useGame((state) => state.autoView)
+  const fee = currentRescueFee()
+  const rescueText = fee > 0 ? `, trừ ${formatMoney(fee)} tiền cứu` : ''
   return (
     <main className="screen pause">
       <div className="pause-main">
@@ -261,7 +264,7 @@ export function PauseScreen() {
         </div>
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
-          {isMidDive() && <small>Mất hàng trong túi, trừ {formatMoney(DIVE.blackoutFee)} tiền cứu</small>}
+          {isMidDive() && <small>Mất hàng trong túi{rescueText}</small>}
         </button>
       </div>
       <Controls />
@@ -271,12 +274,14 @@ export function PauseScreen() {
 
 export function BlackoutScreen() {
   const inReef = useGame((state) => state.zone === 'zone_reef')
+  const fee = currentRescueFee()
+  const blackoutText = fee > 0 ? ` và mất ${formatMoney(fee)} tiền cứu` : '. Lần này Ông Tư không lấy tiền cứu'
   return (
     <main className="screen blackout">
       <h2>Bạn ngất vì hết hơi</h2>
       {inReef && (
         <p>
-          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá và mất {formatMoney(DIVE.blackoutFee)} tiền cứu.
+          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá{blackoutText}.
         </p>
       )}
       {!inReef && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}

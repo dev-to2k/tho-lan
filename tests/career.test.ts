@@ -6,13 +6,14 @@ import {
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
 import {
-  bizOffer, buyBiz, buyGear, depart, departOffer, endDay, gearOffer, getCareer, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
+  bizOffer, buyBiz, buyGear, depart, departOffer, endDay, gearOffer, getCareer, takeOrder, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
 } from '../src/game/career/career.ts'
 import {
   bizPrice, bizProfit, brandMult, BUSINESSES, canEnterZone, CHAPTERS, companyValue, CONTRACTS, dailyProfit, diveStats, GEAR,
   initialCareer, meetsContract, netWorth, openContract, quoteBag, reachedChapter, rollMarket, sameZoneDives, tripCost,
 } from '../src/game/career/rules.ts'
-import type { CareerCatch, CareerSpecies, CareerZone, ChapterId, GearId } from '../src/game/career/types.ts'
+import { judgeOrder } from '../src/game/career/orders.ts'
+import type { CareerCatch, CareerSpecies, CareerZone, ChapterId, GearId, Order } from '../src/game/career/types.ts'
 import economy from '../src/game/data/economy.json' with { type: 'json' }
 import speciesData from '../src/game/data/species.json' with { type: 'json' }
 import { getState, setState } from '../src/game/store.ts'
@@ -254,6 +255,7 @@ test('trả nợ: có mức tối thiểu, phần lẻ cuối trả được, tr
 })
 
 test('ngất: bán nửa giá, điểm thương hiệu tính theo tiền thực nhận', () => {
+  setCareer({ gear: [...initialCareer().gear, 'mask_old'] })
   setState({ money: 1_000_000 })
   dive([fish('green_lobster')], true)
   assert.equal(saleAmount(), 500_000)
@@ -361,6 +363,7 @@ test('lưu rồi mở lại y nguyên, ở bờ thì về bờ', () => {
 })
 
 test('tắt trang giữa lượt: mất hàng, trả phí, về bờ rồi ngày mới cộng đúng một lần', () => {
+  setCareer({ gear: [...initialCareer().gear, 'mask_old'] })
   setState({ money: 500_000 })
   startDive()
   setBag([fish('green_lobster')])
@@ -614,4 +617,83 @@ test('ngủ rồi sáng mai mới ra khơi: cùng kết quả với sail, tiền
   assert.ok(depart('zone_fjord'))
   assert.deepEqual([getState().phase, getState().day, getState().money], ['surface', 2, 0])
   assert.deepEqual(getCareer().pastZones, ['zone_reef'])
+})
+
+const shellOrder: Order = {
+  zone: 'zone_reef', main: { species: 'top_shell', count: 2, cash: 50_000 },
+  bonus: { kind: 'count', species: 'top_shell', count: 3, cash: 30_000 }, shiftTimeSec: 90, marketMult: 1,
+}
+
+test('đơn ngày đầu: hai ổ ốc 0,3 kg cộng thưởng vừa đủ mua kính, ca lặn 90 giây', () => {
+  takeOrder(shellOrder)
+  assert.equal(breathingKit().shiftTimeSec, 90)
+  dive(many(2, 'top_shell', 0.3))
+  assert.deepEqual(getCareer().orderResult, { main: true, bonus: false })
+  assert.equal(sellAll(), 150_000)
+  assert.equal(getState().money, 200_000)
+  assert.equal(getCareer().diveRevenue, 150_000)
+  assert.ok(buyGear('mask_old'))
+  assert.equal(breathingKit().shiftTimeSec, 90)
+  endDay()
+  assert.deepEqual([getState().money, getCareer().order, breathingKit().shiftTimeSec], [0, null, 180])
+})
+
+test('đơn: xong thì lên mức và cộng hệ số thương hiệu, trượt thì xuống mức, thưởng trả một lần', () => {
+  const base = brandMult(getCareer())
+  takeOrder(shellOrder)
+  dive(many(3, 'top_shell', 0.3))
+  assert.deepEqual([getCareer().orderLevel.zone_reef, getCareer().lastOrderSpecies.zone_reef], [2, 'top_shell'])
+  assert.ok(Math.abs(brandMult({ ...getCareer(), diveRevenue: 0 }) - base - 0.15) < 1e-9)
+  sellAll()
+  const { money } = getState()
+  setBag([fish('top_shell', 0.3)])
+  sellAll()
+  assert.equal(getState().money, money + 75_000)
+  endDay()
+
+  takeOrder(shellOrder)
+  assert.ok(depart('zone_reef'))
+  dive([fish('top_shell', 0.3)])
+  assert.deepEqual([getCareer().orderResult?.main, getCareer().orderLevel.zone_reef], [false, 1])
+  endDay()
+  takeOrder(shellOrder)
+  assert.ok(depart('zone_reef'))
+  dive(many(3, 'top_shell', 0.3), true)
+  assert.deepEqual(getCareer().orderResult, { main: false, bonus: false })
+  assert.equal(getCareer().orderLevel.zone_reef, 1)
+})
+
+test('mục tiêu thêm: gãy râu, còn hơi, thêm một con; chưa xong mục tiêu chính thì không tính', () => {
+  const main = { species: 'green_lobster' as const, count: 1, cash: 100 }
+  const judge = (kind: 'no_damage' | 'air_left' | 'extra', bag: CareerCatch[], airLeft = 1) =>
+    judgeOrder({ zone: 'zone_reef', main, bonus: { kind, cash: 50 } }, { bag, airLeft }).bonus
+  assert.equal(judge('no_damage', [fish('green_lobster')]), true)
+  assert.equal(judge('no_damage', [fish('green_lobster', 1, true)]), false)
+  assert.equal(judge('no_damage', []), false)
+  assert.equal(judge('air_left', [fish('green_lobster')], 0.2), true)
+  assert.equal(judge('air_left', [fish('green_lobster')], 0.19), false)
+  assert.equal(judge('extra', many(1, 'green_lobster')), false)
+  assert.equal(judge('extra', many(2, 'green_lobster')), true)
+})
+
+test('đơn đang làm còn nguyên khi mở lại; bản lưu trước khi có đơn vẫn mở được', () => {
+  takeOrder(shellOrder)
+  dive(many(2, 'top_shell', 0.3))
+  const old = saved()
+  continueGame()
+  assert.deepEqual(getCareer().order, shellOrder)
+  for (const key of ['order', 'orderResult', 'orderPaid', 'orderLevel', 'lastOrderSpecies']) delete old.career[key]
+  memory.set(FULL_KEY, JSON.stringify(old))
+  continueGame()
+  assert.deepEqual([getCareer().order, getCareer().orderLevel.zone_wall, getState().bag.length], [null, 1, 2])
+})
+
+test('chưa có kính thì ngất không mất tiền cứu', () => {
+  setState({ money: 500_000 })
+  dive([], true)
+  assert.equal(getState().money, 500_000)
+  setCareer({ gear: [...initialCareer().gear, 'mask_old'] })
+  assert.ok(sail('zone_reef'))
+  dive([], true)
+  assert.equal(getState().money, 300_000)
 })

@@ -39,6 +39,9 @@ export function demoStats(upgrades: UpgradeId[]) {
 /** Ca lặn nín thở của demo: hai ngày đầu ngắn để học nhanh. */
 export const demoShiftSec = (day: number) => (day <= 2 ? data.firstDay.shiftTimeSecFirst2Dives : DIVE.shiftTimeSec)
 
+/** Tiền cứu khi ngất. Chưa mua nổi kính thì ông Tư không lấy. */
+export const rescueFee = (owned: string[]) => (owned.includes('mask_old') ? DIVE.blackoutFee : 0)
+
 /** Cua kẹp: mất số giây cố định, hoặc một phần bình nếu bình lớn. */
 export const pinchLoss = ({ sec, ratio }: { sec: number; ratio: number }, airMaxSec: number) => Math.max(sec, ratio * airMaxSec)
 

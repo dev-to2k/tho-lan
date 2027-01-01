@@ -80,6 +80,26 @@ export interface Chapter {
   debtPaid: boolean
 }
 
+export type OrderBonus =
+  | { kind: 'no_damage' | 'air_left' | 'extra'; cash: number }
+  | { kind: 'count'; species: CareerSpecies; count: number; cash: number }
+
+/** Đơn đã nhận ở bảng, cùng hình với day.json. */
+export interface Order {
+  zone: CareerZone
+  main: { species: CareerSpecies; count: number; cash: number }
+  bonus: OrderBonus | null
+  /** ngày tập: ca lặn ngắn hơn đồ đang mặc */
+  shiftTimeSec?: number
+  /** ngày tập: giá chợ giữ mức thường để chắc chắn đủ tiền */
+  marketMult?: number
+}
+
+export interface OrderResult {
+  main: boolean
+  bonus: boolean
+}
+
 /** Phần riêng của bản đầy đủ. Tiền, nợ, ngày, túi hàng vẫn ở GameState. */
 export interface CareerState {
   /** bản đầy đủ đang bật (mở trang với ?full=1) */
@@ -101,6 +121,15 @@ export interface CareerState {
   blackedOut: boolean
   /** hợp đồng đã xong, ghi theo chặng nó mở */
   contractsDone: ChapterId[]
+  /** đơn đang làm, null khi chưa nhận */
+  order: Order | null
+  /** chấm lúc lên thuyền, null khi chưa lặn xong */
+  orderResult: OrderResult | null
+  /** tiền thưởng đã trả, mỗi đơn một lần */
+  orderPaid: boolean
+  /** đơn khó hay dễ theo từng vùng, từ 1 tới 4 */
+  orderLevel: Record<CareerZone, number>
+  lastOrderSpecies: Partial<Record<CareerZone, CareerSpecies>>
   /** báo cáo của ngày vừa qua, null khi chưa qua ngày nào */
   lastPayout: { amount: number; brand: number } | null
 }

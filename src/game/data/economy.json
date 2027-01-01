@@ -516,7 +516,8 @@
   "rescue": {
     "fee": 200000,
     "saleMult": 0.5,
-    "floorCashAtZero": true
+    "floorCashAtZero": true,
+    "freeUntilGear": "mask_old"
   },
   "chapters": [
     {
