@@ -77,11 +77,15 @@ def wood(name,col=None,wear=.5,plank=.16,strip=None,wet=False,bare=((.20,.13,.07
     ao=n.ao(.18); dirt=n.ss(.75,.30,n.add(ao,n.mul(n.sub(md,.5),.5))); c=n.mix(c,(.055,.042,.028),n.mul(dirt,.55)); c=n.mix(c,(.016,.011,.008),n.mul(seam,.88))
     bar=0.
     if wet:
-        j=n.add(z,n.mul(n.sub(md,.5),.14)); un=n.ss(.03,-.02,j); af=n.mix((.23,.045,.028),(.11,.045,.028),n.ss(.4,.75,big)); af=n.mix(af,(.10,.12,.04),n.mul(n.ss(.50,.68,n.noise(4.5,co,6,.7,8)),.75)); c=n.mix(c,af,un)
-        sc=n.mul(n.ss(.16,.03,j),n.ss(-.14,-.02,j)); c=n.mix(c,(.05,.062,.018),n.mul(sc,.85)); salt=n.mul(n.ss(.34,.18,j),n.ss(.12,.2,j)); c=n.mix(c,(.55,.54,.48),n.mul(salt,.22))
-        vo=n.n('TexVoronoi',{'Vector':co,'Scale':48.}).outputs[0]; bar=n.mul(n.ss(.42,.18,vo),n.mul(n.ss(.50,.60,n.noise(3.,co,4,.6,9)),n.ss(-.02,-.09,j))); c=n.mix(c,(.46,.42,.34),n.mul(bar,.85))
+        j=n.add(z,n.mul(n.sub(md,.5),.14)); un=n.ss(.03,-.02,j); sl=n.noise(1,n.mp(co,(5,1.1,5)),6,.72,8); af=n.mix((.36,.085,.05),(.17,.065,.04),n.ss(.4,.7,big)); af=n.mix(af,n.grey(n.add(.62,n.mul(tone,.75))),1.,'MULTIPLY'); af=n.mix(af,b0,n.ss(.60,.66,n.add(n.mul(grain,.5),n.mul(md,.5))))
+        af=n.mix(af,(.075,.10,.028),n.mul(n.ss(.47,.62,sl),.9)); af=n.mix(af,(.40,.42,.27),n.mul(n.ss(.62,.74,n.noise(2.6,co,6,.75,18)),.7)); af=n.mix(af,(.012,.010,.008),n.mul(seam,.95)); c=n.mix(c,af,un)
+        sc=n.mul(n.ss(.20,.05,j),n.ss(-.14,-.02,j)); c=n.mix(c,(.035,.045,.012),n.mul(sc,.90)); wetb=n.mul(n.ss(.27,.16,j),n.ss(-.02,.02,j)); c=n.mix(c,n.grey(.42),n.mul(wetb,.85),'MULTIPLY')
+        st=n.noise(1,n.mp(co,(16,16,1.2)),4,.7,12); salt=n.mul(n.mul(n.ss(.62,.27,j),n.ss(.22,.29,j)),n.ss(.40,.66,st)); c=n.mix(c,(.70,.69,.63),n.mul(salt,.40)); line=n.mul(n.ss(.245,.262,j),n.ss(.300,.272,j)); c=n.mix(c,(.66,.65,.58),n.mul(line,.45))
+        nu=n.mul(n.sub(n.m('FRACT',n.m('DIVIDE',gs[0],.34)),.5),.34); nv=n.mul(n.sub(n.m('FRACT',n.m('DIVIDE',gs[1],plank)),.20),plank); dn=n.m('SQRT',n.add(n.mul(nu,nu),n.mul(nv,nv))); run=n.mul(n.mul(n.ss(.011,.003,n.m('ABSOLUTE',nu)),n.ss(.004,-.002,nv)),n.ss(.45,.6,n.noise(6,co,3,.6,15))); ab=n.sub(1,un); c=n.mix(c,(.24,.095,.035),n.mul(n.mul(run,.55),ab)); c=n.mix(c,(.10,.042,.02),n.mul(n.mul(n.ss(.0095,.0065,dn),.9),ab))
+        vo=n.n('TexVoronoi',{'Vector':co,'Scale':44.}).outputs[0]; bar=n.mul(n.ss(.42,.16,vo),n.mul(n.ss(.47,.55,n.noise(2.4,co,4,.65,9)),n.ss(.04,-.04,j))); c=n.mix(c,(.62,.58,.48),n.mul(bar,.95))
     c=n.mix(c,n.grey(n.add(.84,n.mul(fi,.32))),1.,'MULTIPLY')
     r=n.add(rough-.12 if col is not None or strip else rough+.15,n.add(n.mul(peel,.25 if col is not None or strip else .0),n.add(n.mul(md,.2),n.mul(dirt,.2))))
+    if wet: r=n.sub(n.add(r,n.mul(salt,.25)),n.mul(n.m('MAXIMUM',wetb,sc),.34))
     h=n.add(n.add(n.mul(peel,-.18),n.add(n.mul(grain,.30),n.mul(fineg,.10))),n.add(n.mul(seam,-1.1),n.mul(bar,1.6)))
     nr=n.n('Bevel',{'Radius':.006},samples=4).outputs[0]; n.fin(c,n.m('MINIMUM',r,.95),0.,n.bump(h,.006,nr)); n.set(n.b.inputs['Coat Weight'],coat); return m
 def steel(name,col,wear=.3,rough=.38,strip=None,wet=False,weld=0.,af=(.20,.035,.025),streak=1.,plate=2.4,dent=.006):
@@ -113,14 +117,19 @@ def plain(name,col,rough=.5,var=.25,sc=6,bump=.0,bs=40,dirt=.5,dc=(.07,.055,.04)
     n.fin(c,n.add(rough-.08,n.mul(md,.18)),metal_,nr); n.set(n.b.inputs['Coat Weight'],coat)
     if emit: n.set(n.b.inputs['Emission Color'],ec or col); n.set(n.b.inputs['Emission Strength'],emit)
     return m
-def rope(name,col=(.36,.28,.16),tw=34,dark=.35):
+def tyre(name):
+    '''cao su: bui muoi, vet co sang o mat ngoai, ganh'''
+    m,n=new(name); co=n.co(); md=n.noise(7,co,6,.7,3); fi=n.noise(50,co,3,.6,4); g=n.sep(n.uv()); nx=n.m('ABSOLUTE',n.sep(n.n('NewGeometry').outputs['Normal'])[0]); gr=n.m('ABSOLUTE',n.sub(n.m('FRACT',n.mul(g[0],16)),.5)); groove=n.mul(n.ss(.40,.46,gr),n.ss(.85,.4,nx)); ring=n.ss(.03,.0,n.m('ABSOLUTE',n.sub(n.m('FRACT',n.mul(g[1],6)),.5)))
+    c=n.mix((.022,.021,.020),(.045,.043,.040),n.ss(.35,.7,md)); sc=n.mul(n.ss(.80,.97,nx),n.ss(.45,.58,n.noise(1,n.mp(co,(1,5,38)),4,.7,7))); c=n.mix(c,(.20,.19,.175),n.mul(sc,.45)); z=n.sep(co)[2]; salt=n.mul(n.ss(.50,.68,n.noise(4,co,6,.7,9)),n.ss(.12,.3,z)); c=n.mix(c,(.34,.33,.31),n.mul(salt,.35)); gw=n.ss(.14,.0,z); c=n.mix(c,(.05,.065,.02),n.mul(gw,.7))
+    n.fin(c,n.sub(n.add(.72,n.mul(salt,.15)),n.mul(gw,.35)),0.,n.bump(n.add(n.add(n.mul(groove,-1.),n.mul(ring,.5)),n.mul(fi,.15)),.006)); return m
+def rope(name,col=(.36,.28,.16),tw=34,dark=.35,wet=False):
     m,n=new(name); g=n.sep(n.uv()); x=n.m('SINE',n.add(n.mul(g[0],tw*6.28),n.mul(g[1],6.28*3))); h=n.add(n.mul(x,.5),.5); md=n.noise(14,n.co(),5,.6,3)
-    c=n.mix(tuple(a*dark for a in col),col,n.add(n.mul(h,.7),n.mul(md,.4))); n.fin(c,.85,0.,n.bump(h,.003)); return m
+    c=n.mix(tuple(a*dark for a in col),col,n.add(n.mul(h,.7),n.mul(md,.4))); z=n.sep(n.co())[2]; w=n.ss(.25,-.05,n.add(z,n.mul(md,.15))); c=n.mix(c,n.mix((.05,.055,.025),(.13,.14,.06),n.noise(3,n.co(),5,.7,5)),n.mul(w,.85)) if wet else c; n.fin(c,n.sub(.85,n.mul(w,.45)) if wet else .85,0.,n.bump(h,.003)); return m
 def weave(name,a,b,sz=.035,rough=.7,fade=.3):
     """phen tre dan: nan cheo nhau"""
     m,n=new(name); g=n.sep(n.uv()); u=n.m('DIVIDE',g[0],sz); v=n.m('DIVIDE',g[1],sz); ck=n.m('MODULO',n.add(n.m('FLOOR',u),n.m('FLOOR',v)),2.); ck=n.m('ABSOLUTE',ck)
     pu=n.m('ABSOLUTE',n.sub(n.m('FRACT',u),.5)); pv=n.m('ABSOLUTE',n.sub(n.m('FRACT',v),.5)); h=n.n('Mix',{0:ck,2:n.sub(1,n.mul(n.mul(pu,pu),3.2)),3:n.sub(1,n.mul(n.mul(pv,pv),3.2))}).outputs[0]
-    pid=n.n('CombineXYZ',{0:n.m('FLOOR',u),1:n.m('FLOOR',v)}).outputs[0]; wn=n.n('TexWhiteNoise',{0:pid}).outputs[0]; md=n.noise(3,n.co(),6,.7,2); c=n.mix(a,b,n.add(n.mul(wn,.55),n.mul(md,.45))); c=n.mix(c,(.34,.33,.30),n.mul(n.ss(.4,.75,md),fade)); c=n.mix(c,(.03,.02,.012),n.ss(.62,.30,h))
+    pid=n.n('CombineXYZ',{0:n.m('FLOOR',u),1:n.m('FLOOR',v)}).outputs[0]; wn=n.n('TexWhiteNoise',{0:pid}).outputs[0]; md=n.noise(3,n.co(),6,.7,2); c=n.mix(a,b,n.add(n.mul(wn,.55),n.mul(md,.45))); pan=n.n('TexWhiteNoise',{1:n.m('FLOOR',n.m('DIVIDE',g[1],.62))},noise_dimensions='1D').outputs[0]; c=n.mix(c,n.grey(n.add(.72,n.mul(pan,.5))),1.,'MULTIPLY'); c=n.mix(c,(.34,.33,.30),n.mul(n.ss(.4,.75,md),fade)); c=n.mix(c,(.03,.02,.012),n.ss(.62,.30,h))
     fb=n.noise(1,n.mp(n.uv(),(90,90,1)),3,.6,5); n.fin(n.mix(c,n.grey(n.add(.8,n.mul(fb,.4))),1.,'MULTIPLY'),rough,0.,n.bump(h,.006)); return m
 # ------------------------------------------------ hinh khoi
 PARTS=[]; STRIP={}      # ten vat -> (m,n,wrap,u[m],v[n+1]) de trai thang thanh dai UV
