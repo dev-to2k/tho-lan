@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 from fishlib import *
-from lite import build_lod1
+from lite import build_lite
 OUT = Path(__file__).resolve().parents[2] / 'public/assets/creatures'
 flat = lambda value: (lambda z: 0 * z + value)
 tint = lambda a, b: (lambda u, v, P, n: mix(H(a), H(b), u))
@@ -97,7 +97,7 @@ def build(name, size):
     if name == 'cod': barbel(f)
     opts = dict(aomul=.3, qn=84, q=84)
     f.C.build(str(OUT / f'{name}.glb'), size, aod=.12, aosize=256, **opts)
-    build_lod1(f.C, str(OUT / f'{name}_lod1.glb'), tris=700, size=256, drop=('pelv',), keep_every=99, aod=.12, **opts)
+    build_lite(f.C, str(OUT / f'{name}_lod1.glb'), tris=700, size=256, drop=('pelv',), keep_every=99, aod=.12, **opts)
 
 
 if __name__ == '__main__':
