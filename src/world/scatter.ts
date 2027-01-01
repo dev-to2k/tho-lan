@@ -62,6 +62,7 @@ interface Item {
   color?: THREE.Color
   center: THREE.Vector3
   radius: number
+  limits: Limits
 }
 
 /** Một loại vật: mỗi khung hình chia từng cây vào bản gần, bản xa hoặc ẩn đi */
@@ -110,10 +111,11 @@ function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, cas
   return meshes
 }
 
-function createItem(matrix: THREE.Matrix4, box: THREE.Box3, color?: THREE.Color): Item {
+function createItem(matrix: THREE.Matrix4, box: THREE.Box3, detail: Detail, color?: THREE.Color): Item {
   const center = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix)
   const size = box.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrix))
-  return { matrix, color, center, radius: size.length() / 2 }
+  const radius = size.length() / 2
+  return { matrix, color, center, radius, limits: limitsOf(radius, detail) }
 }
 
 const groupOf = (levels: THREE.InstancedMesh[][]) => {
@@ -140,7 +142,7 @@ export function buildCells(
     mesh.geometry.computeBoundingBox()
     box.union(mesh.geometry.boundingBox!)
   })
-  const items = matrices.map((matrix) => createItem(matrix, box, tint && pickTint(tint, detail.palette ?? paletteOf(HARD_CORAL))))
+  const items = matrices.map((matrix) => createItem(matrix, box, detail, tint && pickTint(tint, detail.palette ?? paletteOf(HARD_CORAL))))
   const far = levels.slice(1)
   return [{ near: groupOf([levels[0]]), far: far.length > 0 ? groupOf(far) : null, levels, items, detail }]
 }
@@ -157,7 +159,7 @@ function pickTint(random: Random, palette: THREE.Color[]) {
   return palette[Math.floor(random() * palette.length)].clone().multiplyScalar(0.8 + random() * 0.5)
 }
 
-export function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
+function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
   return {
     near: Math.min(near * radius, NEAR_LIMIT),
     middle: middle * radius,
@@ -190,11 +192,11 @@ function upload(mesh: THREE.InstancedMesh) {
 }
 
 export function showCells(cells: Cell[], camera: THREE.Vector3) {
-  for (const { levels, items, detail } of cells) {
+  for (const { levels, items } of cells) {
     const meshes = levels.flat()
     meshes.forEach((mesh) => (mesh.count = 0))
     for (const item of items) {
-      const level = levelAt(item.center.distanceTo(camera), limitsOf(item.radius, detail))
+      const level = levelAt(item.center.distanceTo(camera), item.limits)
       if (level < 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (viewFrustum.intersectsSphere(viewSphere)) addInstance(levels[Math.min(level, levels.length - 1)], item)
