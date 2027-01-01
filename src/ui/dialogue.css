@@ -39,18 +39,43 @@
   animation: fade-in 0.35s ease-out;
 }
 
-.scene-overlay[data-dark='true'] {
+/* Trên bờ: làm tối màn chợ phía sau để chữ và mặt người nổi lên */
+.ui:has(.market, .shore) .scene-overlay {
+  background: rgb(6 10 12 / 0.72);
+}
+
+.ui .scene-overlay.scene-overlay[data-dark='true'] {
   background-color: #010709;
 }
 
 .scene-box {
+  position: relative;
   display: grid;
   gap: 18px;
   width: min(780px, 100%);
 }
 
+@container (min-width: 1800px) and (min-height: 960px) {
+  .scene-box {
+    zoom: 1.33;
+  }
+}
+
+/* Người nói đứng sau tờ giấy, mép dưới khuất sau giấy */
+.ui .scene-face {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% - 14px);
+  height: min(44cqh, 420px);
+  mask: linear-gradient(#000 84%, transparent), linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+  mask-composite: intersect;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.5));
+  animation: fade-in 0.35s ease-out;
+}
+
 /* Chỗ cho ba dòng chữ, để hai nút không nhảy khi câu dài ngắn khác nhau. */
 .scene-line {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -229,6 +254,11 @@
 
   .scene-actions {
     display: contents;
+  }
+
+  /* Nút Tiếp đứng bên phải giấy, nên người nói lùi vào cho nằm sau giấy */
+  .ui .scene-face {
+    right: 136px;
   }
 
   .scene-line {
