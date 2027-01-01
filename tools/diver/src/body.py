@@ -314,14 +314,14 @@ CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
-HEM, SHORTS_TOP, SHORTS_HEM = -.045, .02, -.345
+HEM, SHORTS_TOP, SHORTS_HEM = -.045, -.012, -.345
 
 
 def region(mask, P=BP):
     return Mesh(P, BF, S.VT[BUV], W=BW, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
 
 
-def make_shirt(body_tree, colliders, shorts_tree):
+def make_shirt(body_tree, colliders, shorts):
     t = np.where(CEN[:, 0] > 0, arm_t(CEN, 'l'), arm_t(CEN, 'r'))
     on_arm = (ON_ARM > .6) & (np.abs(CEN[:, 0]) > .2)
     ok = np.where(on_arm, t < SLEEVE, (CEN[:, 1] > HEM) & ((CEN - COLLAR[0]) @ COLLAR[1] < 0))
@@ -364,9 +364,16 @@ def make_shirt(body_tree, colliders, shorts_tree):
         rest += w[:, [k]] * (along + (hi.P - axis) * 1.20)
     hi.P = cloth(hi, rest, np.maximum(ss(.022, .006, d_collar), ss(1.78, 1.84, t0) * (w.max(1) > .9)), colliders, gravity=-1.5)
     hi.P = keep_out(hi.smooth(hi.P, 2, None, .4), body_tree, .003)
-    hi.P = lerp(hi.P, start, (ss(1.76, 1.83, t0) * (w.max(1) > .9))[:, None])                  # phần tay áo nằm trong cổ găng thì bó lại
+    for s in 'lr':                                                                             # vải dồn không được tràn qua cổ găng
+        over = np.maximum(arm_t(hi.P, s) - 1.74 - .2 * np.maximum(t0 - 1.70, 0), 0) * (w.max(1) > .9) * (hi.P[:, 0] * (1 if s == 'l' else -1) > 0)
+        hi.P = hi.P - over[:, None] * (J['hand_' + s] - J['forearm_' + s])
+    hi.P = lerp(hi.P, start, (ss(1.70, 1.83, t0) * (w.max(1) > .9))[:, None])                  # phần tay áo nằm trong cổ găng thì bó lại
     hi.P = smooth_border(hi)
-    hi.P = push_out(hi, shorts_tree, .004, ss(.018, .0, hi.P[:, 1]))
+    skin = np.array([body_tree.find_nearest(p)[:2] for p in hi.P.tolist()])                    # cổ áo nằm trên vai, không hở
+    hi.P = lerp(hi.P, skin[:, 0] + skin[:, 1] * .003, ss(.035, .008, d_collar)[:, None])
+    hi.P = push_out(hi, bvh(shorts.P, shorts.tri()[0]), .005, ss(-.008, -.03, hi.P[:, 1]))
+    follow = ss(.03, -.01, hi.P[:, 1])[:, None]                                                # gấu áo đi theo quần khi gập hông
+    hi.A['W'] = lerp(hi.A['W'], transfer(hi.P, Mesh(shorts.P, shorts.Q, shorts.T, W=shorts.A['W']))['W'], follow)
     return hi
 
 
@@ -380,7 +387,7 @@ def make_shorts(body_tree, colliders):
     m.P = keep_out(P, body_tree, .003 + .010 * down)
     m.P[border, 1] = edge_y[border]
     c = m.P[m.Q].mean(1)
-    unwrap(m, (c[:, 2] < np.interp(c[:, 1], [-.43, 0], [.035, .03])).astype(int) + 2 * (c[:, 0] > 0))
+    unwrap(m, (c[:, 2] < np.interp(c[:, 1], [-.43, 0], [.010, .005])).astype(int) + 2 * (c[:, 0] > 0))
     hi = subdivide(m, 2)
     b = hi.border()
     hi.A['hem'] = hi.distance(b & (hi.P[:, 1] < -.2))
@@ -391,11 +398,11 @@ def make_shorts(body_tree, colliders):
         ctr = J['shin_' + s] * np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1) + J['thigh_' + s] * (1 - np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1))
         k = .03 + .17 * ss(-.03, -.2, hi.P[:, [1]])
         rest = np.where(hi.P[:, [0]] * sg > 0, rest + (hi.P - ctr) * [1, 0, 1] * k, rest)
-    hi.P = cloth(hi, rest, ss(.0, .02, hi.P[:, 1]), colliders, steps=28)
+    hi.P = cloth(hi, rest, ss(-.035, -.014, hi.P[:, 1]), colliders, steps=28)
     hi.P = keep_out(hi.smooth(hi.P, 2, None, .4), body_tree, .004)
     hi.P = smooth_border(hi, 6)
     n = hi.normals()
-    hi.P = lerp(hi.P, start - n * .0015, ss(-.03, .0, start[:, [1]]))                          # cạp quần bó sát để nằm gọn dưới áo
+    hi.P = lerp(hi.P, start - n * .0015, ss(-.04, -.016, start[:, [1]]))                          # cạp quần bó sát để nằm gọn dưới áo
     return hi
 
 
@@ -758,8 +765,8 @@ def paint_legs(p, n, skin, r, h):
     bony = np.exp(-((y + .42) / .05) ** 2) * ss(0, .8, n[:, 2]) + np.exp(-((y + .86) / .03) ** 2)
     skin = mix(skin, lin('7a4630'), np.clip(bony * .45, 0, 1))
     shin = ss(-.45, -.55, y) * ss(-.84, -.76, y)
-    skin = mix(skin, lin('2a1a12'), ss(.66, .74, noise(p * [700, 90, 700], 51)) * shin * .28)
-    skin = mix(skin, lin('5d3626'), ss(.70, .76, fbm(p * 55, 3, 77)) * ss(-.40, -.50, y) * .35)           # vết trầy cũ
+    skin = mix(skin, lin('2a1a12'), ss(.66, .74, noise(p * [700, 90, 700], 51)) * shin * .14)
+    skin = mix(skin, lin('5d3626'), ss(.70, .76, fbm(p * 55, 3, 77)) * ss(-.40, -.50, y) * .18)           # vết trầy cũ
     sole = ss(-.5, -.85, n[:, 1]) * ss(-.88, -.90, y)
     skin = mix(skin, lin('c99674'), sole * .7)
     return skin, r + .05, h
@@ -814,7 +821,7 @@ def make():
     near = BP, BF[W_HEAD[BF].mean(1) < .9]
     body_tree = bvh(BP, Mesh(BP, BF, S.VT[BUV]).tri()[0])
     shorts = make_shorts(body_tree, [near])
-    shirt = make_shirt(body_tree, [near], bvh(shorts.P, shorts.tri()[0]))
+    shirt = make_shirt(body_tree, [near], shorts)
     gloves = [make_glove(s) for s in 'lr']
     pack([shirt, shorts] + gloves, [1, .9, 1.25, 1.25])
     head, legs, eyes, strips = make_head(), make_legs(), eyeballs(), hair_strips()
