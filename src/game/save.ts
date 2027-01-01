@@ -1,4 +1,4 @@
-import type { CatchItem, UpgradeId, ZoneId } from './types.ts'
+import type { CatchItem, UpgradeId } from './types.ts'
 import type { CareerCatch, CareerState, CareerZone, GearId } from './career/types.ts'
 import { demoStats, FOV, rescueFee, SPECIES, UPGRADES } from './balance.ts'
 import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
@@ -174,8 +174,8 @@ function loadCareer() {
   const hadMask: GearId[] = career.gear.includes('mask_none') ? [] : ['mask_old']
   const gear = [...new Set([...initialCareer().gear, ...career.gear, ...hadMask])]
   careerStore.setState({ ...career, gear })
-  // types.ts chung chưa có zone_wall và hai loài mới
-  setState({ zone: career.diveZone as ZoneId, money, debt, day, totalEarned, saleMult, bag: bag as CatchItem[] })
+  // types.ts chung chưa có ghẹ xanh
+  setState({ zone: career.diveZone, money, debt, day, totalEarned, saleMult, bag: bag as CatchItem[] })
   writeKey(CAREER_KEY, { ...data, career: { ...career, gear } })
   return true
 }

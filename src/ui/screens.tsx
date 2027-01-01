@@ -21,6 +21,7 @@ import {
   toggleMute,
   toggleAutoView,
 } from '../game/actions.ts'
+import { isTrialBay } from '../game/save.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
@@ -275,20 +276,20 @@ export function PauseScreen() {
 }
 
 export function BlackoutScreen() {
-  const inReef = useGame((state) => state.zone === 'zone_reef')
+  const isTrial = isTrialBay()
   const fee = currentRescueFee()
   const blackoutText = fee > 0 ? ` và mất ${formatMoney(fee)} tiền cứu` : '. Lần này Ông Tư không lấy tiền cứu'
   return (
     <main className="screen blackout">
       <h2>Bạn ngất vì hết hơi</h2>
-      {inReef && (
+      {!isTrial && (
         <p>
           Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá{blackoutText}.
         </p>
       )}
-      {!inReef && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}
+      {isTrial && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}
       <button className="primary" onClick={finishDive}>
-        {inReef ? 'Lên thuyền' : 'Về màn hình chính'}
+        {isTrial ? 'Về màn hình chính' : 'Lên thuyền'}
       </button>
     </main>
   )

@@ -1,9 +1,9 @@
 // Hợp đồng dữ liệu của bản đầy đủ: đồ nghề, làm ăn, 8 chặng. Demo không dùng các kiểu này.
 import type { CatchItem, SpeciesId, ZoneId } from '../types.ts'
 
-// Engine chưa dựng hai loài và vùng vách đá, nên chưa thêm vào types.ts chung để không vỡ các bảng Record của engine.
-export type CareerSpecies = SpeciesId | 'ornate_lobster' | 'blue_crab'
-export type CareerZone = ZoneId | 'zone_wall'
+// Engine chưa dựng ghẹ xanh, nên chưa thêm vào types.ts chung để không vỡ các bảng Record của engine.
+export type CareerSpecies = SpeciesId | 'blue_crab'
+export type CareerZone = ZoneId
 export type CareerCatch = Omit<CatchItem, 'species'> & { species: CareerSpecies }
 
 export type GearId =

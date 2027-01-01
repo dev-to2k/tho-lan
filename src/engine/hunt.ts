@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PLAYER } from '../game/balance'
+import { needsLure, PLAYER } from '../game/balance'
 import { emit, getState } from '../game/store'
 import { showToast } from '../ui/uiState'
 import { breathingKit } from '../game/actions'
@@ -207,14 +207,14 @@ export class Hunt {
   }
 
   private actionFor({ prey, species }: Creature, distance: number): GameState['action'] {
-    const canPoke = breathingKit().hasLure && species === 'green_lobster' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
+    const canPoke = breathingKit().hasLure && needsLure(species) && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
     if (canPoke) return 'poke'
     return distance < PLAYER.reachM ? 'grab' : null
   }
 
   /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
   private animateRod(target: Creature | null, player: Player) {
-    const ready = breathingKit().hasLure && !!target && target.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const ready = breathingKit().hasLure && !!target && needsLure(target.species) && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
     const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
     this.hands.showRod(ready, thrust)
   }

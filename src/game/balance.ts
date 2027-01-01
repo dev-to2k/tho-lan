@@ -1,4 +1,5 @@
 import data from './data/poc.json' with { type: 'json' }
+import fullData from './data/species.json' with { type: 'json' }
 import type { CatchItem, GameState, SpeciesId, UpgradeId } from './types.ts'
 
 export const REEF = data.zone
@@ -10,8 +11,12 @@ export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
 export const SPECIES = {
   top_shell: data.species.top_shell,
   green_lobster: data.species.green_lobster,
+  ornate_lobster: { ...fullData.species.ornate_lobster, name: fullData.species.ornate_lobster.nameVi, count: fullData.species.ornate_lobster.countPerDive.zone_wall },
   king_crab: FJORD.king_crab,
 }
+
+/** Loài nằm trong hang, phải dụ ra bằng que */
+export const needsLure = (species: SpeciesId) => SPECIES[species].catchType === 'lure'
 
 interface Upgrade {
   id: UpgradeId
