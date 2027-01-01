@@ -79,10 +79,10 @@ export class World {
     if (this.zone === 'zone_fjord') {
       this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
     } else {
-      // tôm nằm lùi trong cửa hang, râu thò ra ngoài
+      // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
       const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
-        x: x - Math.sin(yaw) * 0.22,
-        z: z - Math.cos(yaw) * 0.22,
+        x: x + Math.sin(yaw) * 0.18,
+        z: z + Math.cos(yaw) * 0.18,
         yaw,
       }))
       const [lobsters, shells] = await Promise.all([
