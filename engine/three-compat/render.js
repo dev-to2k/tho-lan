@@ -157,8 +157,16 @@ class CompatRenderer extends Renderer {
       gl.deleteBuffer(this.uploads.get(attribute).buffer);
       this.uploads.delete(attribute);
     }
-    if (item.jointTex) gl.deleteTexture(item.jointTex);
+    this.disposeJoints(item);
     this.drawItems.delete(mesh);
+  }
+
+  disposeJoints(item) {
+    if (!item.jointTex) return;
+    this.gl.deleteTexture(item.jointTex);
+    item.jointTex = null;
+    this.textureCount--;
+    this.forgetTextures();
   }
 
   // ---------- Program ----------
@@ -623,7 +631,7 @@ class CompatRenderer extends Renderer {
       if (!item.jointTex) {
         item.jointTex = gl.createTexture();
         this.textureCount++;
-        this.watch(skeleton, () => { gl.deleteTexture(item.jointTex); item.jointTex = null; this.textureCount--; this.forgetTextures(); });
+        this.watch(skeleton, () => this.disposeJoints(item));
         this.bind(JOINT_UNIT, gl.TEXTURE_2D, item.jointTex);
         gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, data.length / 4, 1);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -660,7 +668,7 @@ class CompatRenderer extends Renderer {
       const solid = !material.alphaTest && !material.transparent;
       const map = (flag, unit, texture, kind, opaque = true) => flags & flag && this.bind(unit, gl.TEXTURE_2D, this.mapHandle(texture, kind, opaque));
       map(F.MASK | F.HAS_MAP, MAP_UNITS.uMap, material.map, 'color', solid);
-      uniform1f(gl, u.uAlphaCutoff, material.alphaTest);
+      uniform1f(gl, u.uAlphaCutoff, shadow && material.alphaToCoverage ? 0.5 : material.alphaTest); // như three
       if (shadow) uniform1f(gl, u.uUvScale, material.map?.repeat.x ?? 1);
       else {
         map(F.HAS_NORMAL_MAP, MAP_UNITS.uNormalMap, material.normalMap, 'normal');
