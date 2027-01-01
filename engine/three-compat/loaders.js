@@ -3,8 +3,8 @@ import { loadGLB } from '../src/glb.js';
 import { AnimationClip } from './animation.js';
 import { BufferAttribute, BufferGeometry } from './geometry.js';
 import { MeshStandardMaterial } from './materials.js';
-import { Box3, Color, Matrix4, Sphere, Vector3 } from './math.js';
-import { Bone, Group, Mesh, Object3D, Skeleton, SkinnedMesh } from './objects.js';
+import { Box3, Color, Matrix4, Quaternion, Sphere, Vector3 } from './math.js';
+import { Bone, Group, InstancedMesh, Mesh, Object3D, Skeleton, SkinnedMesh } from './objects.js';
 import { Texture } from './textures.js';
 
 /** Đếm file đang nạp để vẽ thanh tiến trình. */
@@ -87,7 +87,9 @@ export class GLTFLoader extends Loader {
   /** Trả { scene, scenes, animations, asset, userData }. */
   async parseAsync(buffer) {
     const model = await loadGLB(buffer); // kiểm tra file, đọc lưới, ảnh, khung xương, clip
-    return new Builder(readJson(buffer), model).build();
+    const builder = new Builder(readJson(buffer), model);
+    await builder.loadOcclusion();
+    return builder.build();
   }
 }
 
@@ -136,6 +138,25 @@ class Builder {
     return { scene, scenes: [scene], animations, cameras: [], asset: json.asset, userData: {} };
   }
 
+  imageOf(info) {
+    const { extensions, source } = this.json.textures[info.index];
+    return extensions?.EXT_texture_webp?.source ?? source;
+  }
+  /** glb.js bỏ ảnh bóng khe (occlusion) khi nó nằm riêng, không chung ảnh với độ nhám: tự đọc lấy. */
+  async loadOcclusion() {
+    const { json, bin } = this;
+    this.occlusion = new Map(); // số thứ tự ảnh -> nguồn ảnh
+    for (const { occlusionTexture: ao, pbrMetallicRoughness: pbr } of json.materials ?? []) {
+      const rough = pbr?.metallicRoughnessTexture;
+      if (ao && (!rough || this.imageOf(rough) !== this.imageOf(ao))) this.occlusion.set(this.imageOf(ao), null);
+    }
+    await Promise.all([...this.occlusion.keys()].map(async (index) => {
+      const { bufferView, mimeType } = json.images[index], { byteOffset = 0, byteLength } = json.bufferViews[bufferView];
+      const blob = new Blob([new Uint8Array(bin, byteOffset, byteLength)], { type: mimeType });
+      this.occlusion.set(index, { source: await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), srgb: false });
+    }));
+  }
+
   uniqueName(name) {
     const clean = cleanName(name), used = this.nameCounts.get(clean);
     this.nameCounts.set(clean, used === undefined ? 0 : used + 1);
@@ -166,8 +187,8 @@ class Builder {
 
   node(i) {
     const def = this.json.nodes[i];
-    if (def.extensions?.EXT_mesh_gpu_instancing) throw new Error('three-compat: GLTFLoader chưa hỗ trợ EXT_mesh_gpu_instancing');
-    const meshes = this.nodeMeshes[i].map((part, k) => this.mesh(part, def, k));
+    const copies = def.extensions?.EXT_mesh_gpu_instancing?.attributes;
+    const meshes = this.nodeMeshes[i].map((part, k) => this.mesh(part, def, k)).map((mesh) => (copies ? this.repeat(mesh, copies) : mesh));
     let node;
     if (this.bones.has(i)) node = new Bone();
     else if (meshes.length === 1) [node] = meshes;
@@ -198,13 +219,33 @@ class Builder {
     return mesh;
   }
 
+  /** Một lưới đặt ở nhiều chỗ (EXT_mesh_gpu_instancing): thành InstancedMesh. */
+  repeat(mesh, attributes) {
+    const extra = Object.keys(attributes).find((name) => !['TRANSLATION', 'ROTATION', 'SCALE'].includes(name));
+    if (extra || mesh.isSkinnedMesh) throw new Error(`three-compat: EXT_mesh_gpu_instancing chưa hỗ trợ ${extra ?? 'lưới có xương'}`);
+    const [move, turn, size] = ['TRANSLATION', 'ROTATION', 'SCALE'].map((name) => attributes[name] !== undefined && this.accessor(attributes[name]));
+    const result = new InstancedMesh(mesh.geometry, mesh.material, (move || turn || size).count);
+    const matrix = new Matrix4(), p = new Vector3(), q = new Quaternion(), s = new Vector3(1, 1, 1);
+    for (let i = 0; i < result.count; i++) {
+      if (move) p.fromBufferAttribute(move, i);
+      if (turn) q.set(turn.getX(i), turn.getY(i), turn.getZ(i), turn.getW(i));
+      if (size) s.fromBufferAttribute(size, i);
+      result.setMatrixAt(i, matrix.compose(p, q, s));
+    }
+    result.name = mesh.name;
+    Object.assign(result.userData, mesh.userData);
+    return result;
+  }
+
   geometry(source, primitive) {
     if (this.geometries.has(source)) return this.geometries.get(source);
     const geometry = new BufferGeometry(), { attributes } = primitive, { accessors } = this.json;
     const put = (name, array, size) => array && geometry.setAttribute(name, new BufferAttribute(array, size));
     put('position', source.positions, 3);
     put('normal', source.normals, 3);
-    put('uv', source.uvs, 2);
+    // có hai bộ uv thì source.uvs là bộ mà ảnh đầu tiên dùng, chưa chắc là bộ số 0
+    const twoSets = attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_1 !== undefined;
+    if (!twoSets) put('uv', source.uvs, 2);
     put('tangent', source.tangents, 4);
     if (source.colors) {
       const size = SIZES[accessors[attributes.COLOR_0].type];
@@ -215,10 +256,10 @@ class Builder {
     if (source.indices) geometry.setIndex(new BufferAttribute(source.indices, 1));
     // Thuộc tính riêng (_SWAY -> _sway) và bộ uv thứ hai trở đi (TEXCOORD_1 -> uv1).
     for (const name in attributes) {
-      if (BUILT_IN.test(name) || (name === 'TEXCOORD_0' && source.uvs)) continue;
+      if (BUILT_IN.test(name) || (name === 'TEXCOORD_0' && source.uvs && !twoSets)) continue;
       const attribute = this.accessor(attributes[name]);
       if (attribute.count !== source.positions.length / 3) throw new Error(`three-compat: GLB có ${name} nhưng thiếu NORMAL`);
-      geometry.setAttribute(name.toLowerCase().replace('texcoord_', 'uv'), attribute);
+      geometry.setAttribute(name.toLowerCase().replace('texcoord_', 'uv').replace('uv0', 'uv'), attribute);
     }
     const { min, max } = accessors[attributes.POSITION];
     if (min && max && !accessors[attributes.POSITION].normalized) {
@@ -271,14 +312,21 @@ class Builder {
     material.normalMap = texture(source.normalMap, def.normalTexture);
     material.emissiveMap = texture(source.emissiveMap, def.emissiveTexture);
     material.roughnessMap = material.metalnessMap = texture(source.ormMap, metallicRoughnessTexture);
-    if (def.occlusionTexture && source.ormMap) {
-      material.aoMap = material.roughnessMap;
+    if (def.occlusionTexture) {
+      const own = this.occlusion.get(this.imageOf(def.occlusionTexture)), shared = metallicRoughnessTexture && this.imageOf(metallicRoughnessTexture) === this.imageOf(def.occlusionTexture);
+      material.aoMap = texture(shared ? source.ormMap : own, def.occlusionTexture);
       material.aoMapIntensity = def.occlusionTexture.strength ?? 1;
     }
     Object.assign(material.userData, def.extras);
     return material;
   }
   texture(source, info, uvScale) {
+    const channel = info.extensions?.KHR_texture_transform?.texCoord ?? info.texCoord ?? 0;
+    if (channel) { // như three: cùng ảnh mà dùng bộ uv khác thì là bản sao
+      const key = `${channel} ${info.index} ${source.srgb}`;
+      if (!this.textures.has(key)) this.textures.set(key, Object.assign(this.texture(source, { index: info.index }, uvScale).clone(), { channel }));
+      return this.textures.get(key);
+    }
     if (this.textures.has(source)) return this.textures.get(source);
     const texture = new Texture(source.source);
     texture.flipY = false;

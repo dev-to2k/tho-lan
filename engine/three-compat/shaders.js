@@ -13,6 +13,10 @@ const PHYSICAL = /* glsl */ `
 
 // Mốc mà game thay bằng mã nước: hai lời gọi get...LightInfo phải giữ đúng từng ký tự.
 const LIGHTS_BEGIN = /* glsl */ `
+  #ifdef HAS_AO_MAP
+  ao = texture(uAoMap, AO_UV).r;
+  #endif
+  ao = 1.0 + (ao - 1.0) * uSurface.z;
   #ifdef NO_AO
   ao = 1.0; // ảnh nhám không kèm ao thì kênh đỏ không có nghĩa
   #endif
@@ -42,7 +46,7 @@ const LIGHTS_BEGIN = /* glsl */ `
     getSpotLightInfo( spotLight, geometryPosition, directLight );
     if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
   }
-  vec3 irradiance = skyLight(N) * 3.14159265;
+  vec3 irradiance = skyLight(N) * 3.14159265 + uFill[0] + uFill[1] * N.x + uFill[2] * N.y + uFill[3] * N.z;
   vec3 radiance = skyLight(reflect(-eyeDir, N));`;
 
 const LIGHTS_END = /* glsl */ `
@@ -59,17 +63,22 @@ export const ShaderChunk = { lights_physical_fragment: PHYSICAL, lights_fragment
 const LIGHT_GLSL = /* glsl */ `
 #define RE_IndirectSpecular
 #define map uMap
-#define vMapUv uv
+#define vMapUv MAP_UV
+#ifdef HAS_MAP
+#define USE_MAP
+#endif
 #define NUM_DIR_LIGHTS 1
 #define faceDirection (gl_FrontFacing ? 1.0 : -1.0)
 uniform vec3 uEye;
 uniform mat4 uView;
 uniform vec3 uSunDir, uSunColor;
 uniform vec3 uSkyLight[9]; // ánh sáng trời theo hướng, hệ số cầu điều hòa bậc 2
+uniform vec3 uFill[4]; // tổng đèn nền (Ambient, Hemisphere): phần đều và phần nghiêng theo x, y, z
 uniform int uSpotCount;
 uniform vec3 uSpotPos[${MAX_SPOTS}], uSpotDir[${MAX_SPOTS}], uSpotColor[${MAX_SPOTS}];
 uniform vec4 uSpotCone[${MAX_SPOTS}]; // cos mép trong, cos mép ngoài, tầm chiếu, độ tắt
 uniform vec2 uNormalScale;
+uniform sampler2D uAoMap;
 in vec3 vWorld;
 #define viewMatrix uView
 #define cameraPosition uEye
@@ -93,6 +102,7 @@ void getSpotLightInfo(SpotLight l, vec3 viewPosition, out IncidentLight o) {
   float power = cone * window * window / max(pow(d, l.cone.w), 0.01);
   o = IncidentLight(l.color * power, v, power > 0.0);
 }
+vec3 BRDF_Lambert(vec3 color) { return color * 0.31830989; }
 vec3 inverseTransformDirection(vec3 dir, mat4 m) { return normalize(dir * mat3(m)); }
 vec3 skyLight(vec3 n) {
   return max(uSkyLight[0] + uSkyLight[1] * n.y + uSkyLight[2] * n.z + uSkyLight[3] * n.x + uSkyLight[4] * (n.x * n.y) + uSkyLight[5] * (n.y * n.z)
@@ -133,9 +143,9 @@ const NORMAL_MAP = /* glsl */ `{
   #ifdef HAS_NORMAL_MAP
   geoN = N = normalize(normal * mat3(uView)); // mã game có thể vừa sửa normal
   vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld);
-  vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+  vec2 du1 = dFdx(NORMAL_UV), du2 = dFdy(NORMAL_UV);
   if (detail > 0.0) {
-    vec3 nm = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+    vec3 nm = texture(uNormalMap, NORMAL_UV).xyz * 2.0 - 1.0;
     #ifdef PACKED_NORMAL
     nm.z = sqrt(max(1.0 - dot(nm.xy, nm.xy), 0.0)); // ảnh nén chỉ giữ x, y
     #endif
@@ -169,7 +179,8 @@ const FRAGMENT_CHUNKS = {
   if (diffuseColor.a < uAlphaCutoff) discard;
   #endif
   #endif`,
-  emissivemap_fragment: '#ifdef HAS_EMISSIVE_MAP\n  totalEmissiveRadiance *= SAMPLE(uEmissiveMap).rgb;\n  #endif',
+  emissivemap_fragment: '#ifdef HAS_EMISSIVE_MAP\n  totalEmissiveRadiance *= texture(uEmissiveMap, EMISSIVE_UV).rgb;\n  #endif',
+  map_fragment: '#ifdef HAS_MAP\n  diffuseColor *= texture(uMap, MAP_UV);\n  #endif',
   opaque_fragment: 'vec4 fragColor = vec4(outgoingLight, diffuseColor.a);',
   fog_fragment: '',
 };
@@ -204,6 +215,8 @@ function swap(src, from, to) {
 const FRAGMENT_SOURCE = [
   ['#include <lighting>', FRAGMENT_CHUNKS.lighting],
   ['in vec3 vWorld;\n', ''],
+  ['vec2 uv = vUv * uMisc.x;', 'vec2 uv = vUv * uMisc.x;\n  #ifdef SECOND_UV\n  vec2 uvB = vUvB * uMisc.x;\n  #endif'],
+  ['SAMPLE(uOrmMap)', 'texture(uOrmMap, ORM_UV)'],
   ['vec3 normal = mat3(uView) * N;', 'vec3 normal = mat3(uView) * N;\n  #include <normal_fragment_begin>'],
   ['#ifdef MASK\n  if (diffuseColor.a < uAlphaCutoff) discard;\n  #endif', '#include <alphatest_fragment>'],
   ['vec3 emissive = uEmissive;\n  #ifdef HAS_EMISSIVE_MAP\n  emissive *= SAMPLE(uEmissiveMap).rgb;\n  #endif', 'vec3 totalEmissiveRadiance = uEmissive;\n  #include <emissivemap_fragment>'],
@@ -224,8 +237,14 @@ function placeAttributes(src) {
 /** Shader của MeshStandardMaterial sau khi game chèn mã. Trả { sources, uniforms }. */
 export function standardShader(material, defines, renderer) {
   const shader = { name: material.type, vertexShader: VERTEX_SOURCE, fragmentShader: FRAGMENT_SOURCE, uniforms: {}, defines: {} };
+  const sets = Object.fromEntries(['MAP', 'NORMAL', 'ORM', 'AO', 'EMISSIVE'].map((map) => [`${map}_UV`, defines[`${map}_UV1`] ? 'uvB' : 'uv']));
+  if (Object.values(sets).includes('uvB')) { // có ảnh dùng bộ uv thứ hai
+    sets.SECOND_UV = 1;
+    shader.vertexShader = swap(insert(shader.vertexShader, '#define varying out\nattribute vec2 uv1;\nvarying vec2 vUvB;\n'), 'vUv = aUv;', 'vUv = aUv;\n  vUvB = uv1;');
+    shader.fragmentShader = insert(shader.fragmentShader, 'precision highp float;\nin vec2 vUvB;\n');
+  }
   material.onBeforeCompile(shader, renderer);
-  const all = { ...defines, PATCHED: 1, ...shader.defines };
+  const all = { ...defines, ...sets, PATCHED: 1, ...shader.defines };
   if (defines.INSTANCED) all.USE_INSTANCING = 1;
   return {
     sources: [placeAttributes(resolveChunks(shader.vertexShader, VERTEX_CHUNKS)), resolveChunks(shader.fragmentShader, FRAGMENT_CHUNKS), all],
