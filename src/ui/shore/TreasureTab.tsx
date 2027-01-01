@@ -21,9 +21,11 @@ const DRAWN = [
   'dm_dong_ho_lan',
   'dm_tau_ca_danh_bat_xa_bo',
   'dm_bo_vest_may_do',
+  'dm_tau_luoi_vo_thep',
   'dm_dong_ho_lan_vang',
   'dm_ho_ca_dai_duong',
   'dm_tuong_tom_hum_vang',
+  'dm_sieu_du_thuyen_110_m',
 ]
 const SHELF = TREASURES.filter(({ id }) => DRAWN.includes(id))
 

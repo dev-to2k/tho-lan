@@ -60,6 +60,8 @@ export class View {
   /** đang áp sát: nhìn gần để bắt */
   private closeUp = false
   private sinceNear = 0
+  private room = { shift: 0, swing: 0, reach: 1 }
+  private isRoomDue = false
   private sinceTight = 0
   private offset = new THREE.Vector3()
   private mouthAt = new THREE.Vector3()
@@ -100,7 +102,10 @@ export class View {
     const waterTop = waveHeight(player.position.x, player.position.z, time)
     const rocks = world.solids.around(player.position, this.offset.length() + CAMERA_ROOM)
     const around = { obstacles: isWading() ? [] : BOAT, clearance: (at: THREE.Vector3, limit: number) => rocks.clearance(at, limit), ground: world.site.height, waterTop }
-    const room = findRoom(player.position, this.offset, around)
+    // tìm chỗ thoáng tốn nhất nên làm cách khung; nâng và lách vốn đã được làm mượt ở dưới
+    this.isRoomDue = wantsThird && !this.isRoomDue
+    if (this.isRoomDue) this.room = findRoom(player.position, this.offset, around)
+    const { room } = this
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
     this.offset.applyAxisAngle(UP, this.swing)
