@@ -95,9 +95,21 @@ export function createWaterline(objects: THREE.Mesh[]): THREE.DataTexture {
   return texture
 }
 
-/** Hàm GLSL đọc bản đồ: trả về (chiều cao vật, bọt, độ sâu) tính bằng mét */
+/** Ngoài lòng bến là thềm cạn, rồi đáy dựng sẵn hết ở mép bản đồ. Từ 10 tới 5 mét trước mép, nước đổi dần sang màu biển sâu để che hai chỗ đó */
+const OPEN_SEA = { from: 10, to: 5 }
+const vec2 = (x: number, y: number) => `vec2(${x.toFixed(1)}, ${y.toFixed(1)})`
+
+/**
+ * Hàm GLSL đọc bản đồ. waterlineAt trả về (chiều cao vật, bọt, độ sâu) tính bằng mét.
+ * openSea: 0 trong bến, 1 từ mép bản đồ trở ra. Ngoài mép ảnh chỉ lặp lại điểm cuối, bọt và bờ cạn sẽ kéo thành vệt thẳng tới chân trời.
+ */
 export const WATERLINE_GLSL = /* glsl */ `
 uniform sampler2D uWaterline;
+float openSea(vec2 p) {
+  // phía bờ (-Z) không có biển
+  float edge = max(abs(p.x - ${(AREA.x + AREA.width / 2).toFixed(1)}) - ${(AREA.width / 2).toFixed(1)}, p.y - ${(AREA.z + AREA.length).toFixed(1)});
+  return smoothstep(-${OPEN_SEA.from.toFixed(1)}, -${OPEN_SEA.to.toFixed(1)}, edge);
+}
 vec3 waterlineAt(vec2 p) {
-  return textureLod(uWaterline, (p - vec2(${AREA.x.toFixed(1)}, ${AREA.z.toFixed(1)})) / vec2(${AREA.width.toFixed(1)}, ${AREA.length.toFixed(1)}), 0.0).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
+  return textureLod(uWaterline, (p - ${vec2(AREA.x, AREA.z)}) / ${vec2(AREA.width, AREA.length)}, 0.0).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
 }`

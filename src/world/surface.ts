@@ -98,7 +98,7 @@ const SHORE_GLSL = /* glsl */ `
     float grain = texture2D(uWavesN, p / 0.9 + drift).x * 0.6 + texture2D(uWavesN, p.yx / 0.37 - drift).y * 0.4;
     float lap = 0.06 + 0.035 * sin(uTime * 0.9 + p.x * 0.35) + 0.02 * sin(p.x * 1.3);
     float edge = smoothstep(0.0, 0.012, line.b) * (1.0 - smoothstep(lap * 0.5, lap, line.b));
-    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5);
+    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5) * (1.0 - openSea(p));
   }
 #endif`
 
@@ -240,6 +240,7 @@ export function createSurface(waterline?: THREE.Texture) {
         #endif
         float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
         #ifdef SHORE
+          deep = max(deep, openSea(vW.xz));
           // sáng sớm và chiều muộn nắng xiên vào nước ít hơn: nước ngả xanh rêu thay vì xanh ngọc rực
           body *= mix(vec3(0.9, 0.5, 0.4), vec3(1.0), smoothstep(0.1, 0.5, uSunA.y));
         #endif
