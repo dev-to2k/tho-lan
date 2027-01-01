@@ -51,8 +51,7 @@ const LIGHTS_END = /* glsl */ `
   float ka = min(kr.x * kr.x, exp2(-9.28 * ndv)) * kr.x + kr.y;
   vec3 skyF = f0 * (kr.z - 1.04 * ka) + (kr.w + 1.04 * ka);
   reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * (1.0 - max(max(skyF.r, skyF.g), skyF.b)) * ao;
-  reflectedLight.indirectSpecular += radiance * skyF * ao;
-  color = reflectedLight.directDiffuse + reflectedLight.directSpecular + reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular;`;
+  reflectedLight.indirectSpecular += radiance * skyF * ao;`;
 
 /** Chỉ có những mốc game đang dùng. */
 export const ShaderChunk = { lights_physical_fragment: PHYSICAL, lights_fragment_begin: LIGHTS_BEGIN, lights_fragment_end: LIGHTS_END };
@@ -158,7 +157,7 @@ const FRAGMENT_CHUNKS = {
   water: LIGHT_GLSL,
   // Xa thì bớt vân nổi, bóng mềm; lớp nước thật do game tính
   clarity: 'float clear = exp(-0.06 * distance(uEye, vWorld));',
-  lighting: '#include <lights_physical_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>',
+  lighting: '#include <lights_physical_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>\n    color = reflectedLight.directDiffuse + reflectedLight.directSpecular + reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular;', // cộng sau mốc cuối vì game còn thêm ánh sáng ở đó
   // ở three, vNormal trong shader điểm ảnh nằm trong hệ tọa độ của mắt
   normal_fragment_begin: 'vec3 viewNormal = mat3(uView) * vNormal;\n#define vNormal viewNormal\n',
   normal_fragment_maps: NORMAL_MAP,

@@ -5,22 +5,22 @@ import { bindTexture } from './gl.js';
 export const MAX_SPOTS = 2;
 export const CAUSTICS_UNIT = 4;
 
-// Số của phòng đồ họa (studio/art/lookdev/underwater.js, v1). Linear, trên mỗi mét.
+// Cùng bảng số với game (src/engine/water.ts, phòng đồ họa v1.1). Linear, trên mỗi mét.
 // c: tắt dần theo đường nhìn. kd: tắt dần theo độ sâu. color: màu nước.
 /** Mỗi vùng là danh sách mốc độ sâu, giữa hai mốc thì nội suy. */
 export const WATER_ZONES = {
   zone_reef: [
-    // c đã trừ 1/4 phần tán xạ hẹp về trước: phần đó vẫn tới mắt, chỉ bị nhòe (xem seaBlur)
-    { depth: 0, c: [0.355, 0.16, 0.135], kd: [0.24, 0.05, 0.038], color: [0.05, 0.33, 0.325] },
-    { depth: 8, c: [0.37, 0.172, 0.143], kd: [0.24, 0.05, 0.038], color: [0.035, 0.27, 0.29] },
+    { depth: 0, c: [0.4, 0.2, 0.17], kd: [0.24, 0.05, 0.038], color: [0.055, 0.345, 0.375] },
+    { depth: 8, c: [0.42, 0.215, 0.18], kd: [0.24, 0.05, 0.038], color: [0.042, 0.272, 0.33] },
+    { depth: 25, c: [0.44, 0.215, 0.165], kd: [0.24, 0.05, 0.038], color: [0.01, 0.14, 0.29] },
   ],
   zone_wall: [
-    { depth: 8, c: [0.37, 0.16, 0.127], kd: [0.24, 0.05, 0.036], color: [0.022, 0.2, 0.29] },
-    { depth: 25, c: [0.39, 0.172, 0.131], kd: [0.24, 0.05, 0.036], color: [0.01, 0.14, 0.29] },
+    { depth: 8, c: [0.34, 0.125, 0.1], kd: [0.24, 0.05, 0.036], color: [0.022, 0.2, 0.29] },
+    { depth: 25, c: [0.36, 0.135, 0.105], kd: [0.24, 0.05, 0.036], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
-    { depth: 0, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.03, 0.125, 0.165] },
-    { depth: 35, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.025, 0.105, 0.15] },
+    { depth: 0, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.028, 0.13, 0.18] },
+    { depth: 35, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.022, 0.108, 0.165] },
   ],
 };
 
@@ -55,17 +55,16 @@ uniform vec3 uSpotCone[${MAX_SPOTS}];  // cos mép trong, cos mép ngoài, tầm
 vec3 waterTransmit(float d) {
   return exp(-uWaterC * vec3(d * d / (d + 2.5), d, d));
 }
-// 0.45 ở kênh đỏ: cân trắng như máy quay lặn
+// Kênh đỏ tắt chậm hơn thật: cân trắng như máy quay lặn, mắt xuống sâu quá 8 m thì bớt dần
 vec3 depthLight(float y) {
-  return exp(-uWaterKd * vec3(0.45, 1.0, 1.0) * max(-y, 0.0));
+  return exp(-uWaterKd * vec3(0.35 + 0.3 * clamp((-uEye.y - 8.0) / 12.0, 0.0, 1.0), 1.0, 1.0) * max(-y, 0.0));
 }
-// Nghiệm đúng của tích phân tán xạ trên d mét theo hướng dir, ánh sáng giảm theo độ sâu
+// Nghiệm đúng của tích phân tán xạ trên d mét theo hướng dir, ánh sáng giảm theo độ sâu. Cùng công thức với game
 vec3 waterInscatter(vec3 dir, float d) {
   vec3 k = max(uWaterC - uWaterKd * dir.y, vec3(0.02));
-  float mu = max(dot(dir, uSunDir), 0.0);
-  // Nước sâu: nhìn xuống tối bằng 1/3 nhìn ngang, nhìn lên sáng hơn. Ở nông cát hắt sáng lên nên phần dưới không tối
-  float deep = clamp(-uEye.y / 15.0, 0.0, 1.0);
-  float phase = 0.78 * exp(dir.y * (dir.y > 0.0 ? 0.6 : deep * 1.15)) + 1.1 * pow(mu, 5.0) + 1.4 * pow(mu, 40.0);
+  float mu = max(dot(dir, uSunDir), 0.0), up = uEye.y < 0.0 ? dir.y : 0.0;
+  // Ánh sáng dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần
+  float phase = (0.78 + 1.1 * pow(mu, 5.0) + 1.4 * pow(mu, 40.0)) * (max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up);
   return uWaterColor * exp(uWaterKd * min(uEye.y, 0.0)) * (uWaterC / k) * (1.0 - exp(-k * d)) * phase;
 }
 // Quãng đường nằm dưới nước trên đoạn mắt -> điểm
@@ -76,9 +75,17 @@ float waterPath(vec3 p) {
   if (low >= 0.0) return 0.0;
   return d * low / (low - top);
 }
+// Phần màu của vật còn tới mắt qua d mét nước: vài mét trước mắt nước gần như trong, xa hơn mới phủ màu
+vec3 objectTransmit(float d) {
+  return exp(-uWaterC * d * d / (d + vec3(9.0, 4.0, 4.0)));
+}
 vec3 applyWater(vec3 color, vec3 p) {
   float d = waterPath(p);
-  return color * waterTransmit(d) + waterInscatter(normalize(p - uEye), d);
+  // Vật ở tầm vài mét đậm màu hơn chút cho khỏi tiệp vào nhau
+  float pop = uEye.y < 0.0 ? 1.0 + 0.28 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 1.0;
+  color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, pop), 0.0);
+  // Sương nước lên sớm hơn phần màu bị nuốt một chút, để khe đá ở xa không đen kịt
+  return color * objectTransmit(d) + waterInscatter(normalize(p - uEye), d * d / (d + 2.6));
 }
 vec3 causticsTex(vec2 uv, float lod) {
   vec3 t = textureLod(uCaustics, uv, lod).rgb;
