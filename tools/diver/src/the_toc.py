@@ -87,7 +87,7 @@ def strands():
         out.append(lock(rng, b, 52, .8, 7, .5, (.55, 1.0), .16, 1.7))
     for i, b in enumerate(O['ngan']):
         out.append(lock(rng, b, [120, 60, 30][i], 1., [22, 20, 16][i], .22, (.35, 1.0), .10, 1.7, .50))
-    for b, n in zip(O['may'], (430, 230)):
+    for b, n in zip(O['may'], (270, 120)):
         out.append(brow_hairs(rng, b, n))
     return out
 

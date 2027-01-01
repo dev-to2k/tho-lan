@@ -142,9 +142,11 @@ def face(p, skin, r, h, at, fine, nguoi):
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
     c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * (.84 + .12 * noise(g3 * [900, 2600, 900], 77)))
+    bo = at['bo_mi'][:, 0]                                               # gờ mi ướt ngửa lên trời: hạ sáng, hồng và nhám, không thì thành viền trắng
+    c = mix(c, lin('a8695a'), bo * .75)
     c = mix(c, lin('2a1a16'), lash * .80)
     c = mix(c, lin('4a201b'), slit * .62)
-    rim = np.maximum(slit, lash * .6)
+    rim = np.maximum.reduce([slit, lash * .6, bo])
     rough, hh = lerp(rough, .72, rim), hh * (1 - rim)
 
     # chân tóc

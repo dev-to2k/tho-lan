@@ -17,6 +17,8 @@ const SHOTS = {
   lungtran: { from: [0.5, 0.0, 1.35], speed: 0, aim: -0.35 },
   gan: { from: [0.35, 0.05, -0.75], speed: 0, aim: 0.02 },
 }
+// gáy lúc bơi, đo từ đầu: nhìn từ sau lưng và từ bên
+for (const [name, from] of [['matgaysau', [0.35, 0.35, 0.8]], ['matgayben', [0.9, 0.15, 0.25]], ['matboi', [0.3, 0, -0.85]]]) if (only?.includes(name)) SHOTS[name] = { from, speed: 1.2, aim: 0 }
 // nghiệm thu khuôn mặt: gọi tên mới chụp. mat08 là 0,8 m, mat25 là 2,5 m; truoc, cheo (3/4), nghieng
 for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38], ['nghieng', 90]]) {
   const a = (deg * Math.PI) / 180
