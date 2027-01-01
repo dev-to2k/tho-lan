@@ -80,16 +80,22 @@ export class Game {
     waterUniforms.uWavesN.value = waves
     waterUniforms.uSky.value = sky
     sky.mapping = THREE.EquirectangularReflectionMapping
-    const pmrem = new THREE.PMREMGenerator(game.renderer)
-    game.scene.environment = pmrem.fromEquirectangular(sky).texture
-    game.scene.environmentIntensity = 0.75
-    pmrem.dispose()
+    game.lightFromSky(sky)
+    // điện thoại hay thu lại card đồ họa khi chuyển ứng dụng: ánh sáng trời là ảnh tự vẽ nên phải vẽ lại
+    canvas.addEventListener('webglcontextrestored', () => game.lightFromSky(sky))
     await Promise.all([game.enterZone(zone), game.hands.load()])
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     subscribe(game.followStore)
     return game
+  }
+
+  private lightFromSky(sky: THREE.Texture) {
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromEquirectangular(sky).texture
+    this.scene.environmentIntensity = 0.75
+    pmrem.dispose()
   }
 
   /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
