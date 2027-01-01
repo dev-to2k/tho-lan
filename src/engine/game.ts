@@ -57,6 +57,9 @@ export class Game {
   private shiftLeft = DIVE.shiftTimeSec
   private graceLeft = DIVE.blackoutGraceSec
   private wetLens = 0
+  /** đã mở mắt dưới nước bao lâu trong lượt này, giây */
+  private underwaterSec = 0
+  private holdsBreath = false
   private wasUnder = false
   private hudTimer = 0
   private breathTimer = 0
@@ -225,6 +228,8 @@ export class Game {
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0
+    this.underwaterSec = 0
+    this.holdsBreath = false
     if (cold) setState({ lightOn: true })
     this.hasDived = false
     this.wasUnder = false
@@ -297,6 +302,18 @@ export class Game {
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
   }
 
+  /** Nín thở: vài bọt nhỏ lúc chúi xuống, rồi nhả một chùm lớn khi sắp lên tới mặt nước */
+  private breathHoldBubbles() {
+    const depth = -this.player.position.y
+    if (depth > 2.5 && !this.holdsBreath) {
+      this.holdsBreath = true
+      this.world.bubbles.emit(this.view.mouth(this.camera), 4, 0.06)
+    }
+    if (!this.holdsBreath || depth > 2 || this.player.velocity.y <= 0) return
+    this.holdsBreath = false
+    this.world.bubbles.emit(this.view.mouth(this.camera), 46, 0.18)
+  }
+
   private breathe(dt: number) {
     const { airMaxSec, hasTank: scuba, restsAtSurface } = breathingKit()
     if (this.player.atSurface && restsAtSurface) {
@@ -313,8 +330,9 @@ export class Game {
     if (this.breathTimer > interval) {
       this.breathTimer = 0
       emit({ type: 'breath', phase: 'out' })
-      this.world.bubbles.emit(this.view.mouth(this.camera), scuba ? 34 : 8, 0.16)
+      if (scuba) this.world.bubbles.emit(this.view.mouth(this.camera), 34, 0.16)
     }
+    if (!scuba) this.breathHoldBubbles()
     if (this.air > 0) return
     this.graceLeft -= dt
     if (this.graceLeft > 0) return
@@ -508,8 +526,18 @@ export class Game {
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1
     this.post.setLens(this.wetLens, faint)
+    this.post.setBareEyes(this.bareEyes(dt))
     this.renderer.info.reset()
     this.post.render(this.scene, this.camera, lightOn ? 1 : 0)
+  }
+
+  /** Chưa có kính: mới xuống nước thì rìa nhòe mạnh, quen mắt dần sau 10 giây */
+  private bareEyes(dt: number) {
+    const isUnder = waterUniforms.uCamY.value < 0
+    if (!isUnder || !this.isPlaying() || !this.view.showsHands) return 0
+    if (breathingKit().clearVision || !getState().bareEyeBlur) return 0
+    this.underwaterSec += dt
+    return THREE.MathUtils.lerp(1, 0.35, THREE.MathUtils.smoothstep(this.underwaterSec, 8, 12))
   }
 
   stats() {
