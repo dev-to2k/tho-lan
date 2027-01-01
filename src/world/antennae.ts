@@ -17,26 +17,13 @@ export function markAntennae(mesh: THREE.SkinnedMesh) {
   mesh.geometry.setAttribute('aAntenna', new THREE.BufferAttribute(marks, 1))
 }
 
-/** Càng xa râu càng dày và nhạt màu, có khoang sẫm để nổi trên cả nền tối lẫn cát sáng, giữ bề ngang chừng ba điểm ảnh */
+/** Ngoài 1 m râu to thêm rất ít cho khỏi mất hút, tối đa 2 mm. Màu giữ nguyên của texture */
 export const antennaPatch: ShaderPatch = (shader) => {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aAntenna;\nvarying float vAntenna;\nvarying float vAlong;')
+    .replace('#include <common>', '#include <common>\nattribute float aAntenna;')
     .replace(
       '#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>
-      float antennaFar = clamp(distance(cameraPosition, modelMatrix[3].xyz) - 1.0, 0.0, 9.0);
-      transformed += normal * aAntenna * antennaFar * 0.0028;
-      vAlong = length(position);
-      vAntenna = aAntenna * smoothstep(0.0, 2.5, antennaFar);`,
+      transformed += normal * aAntenna * clamp(distance(cameraPosition, modelMatrix[3].xyz) - 1.0, 0.0, 3.0) * 0.0007;`,
     )
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vAntenna;\nvarying float vAlong;')
-    .replace(
-      '#include <map_fragment>',
-      /* glsl */ `#include <map_fragment>
-      vec3 antennaColor = mix(vec3(0.16, 0.13, 0.1), vec3(0.95, 0.88, 0.72), smoothstep(0.12, 0.2, fract(vAlong * 9.0)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, antennaColor, vAntenna * 0.9);`,
-    )
-    // râu trong mờ, hứng sáng từ cửa hang nên không chìm hẳn vào bóng
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += antennaColor * vAntenna * 0.28;')
 }
