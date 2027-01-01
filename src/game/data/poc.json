@@ -80,6 +80,43 @@
       "luredCrawlSec": 1,
       "grabMinHeightM": 0.3,
       "alertSignAt": 0.5
+    },
+    "blue_crab": {
+      "name": "Ghẹ xanh",
+      "catchType": "back_grab",
+      "count": 5,
+      "kgMin": 0.2,
+      "kgMax": 0.5,
+      "pricePerKg": 450000,
+      "holdTime": 0.4,
+      "senseRadius": 4,
+      "alertRate": 1.0,
+      "fleeSpeed": 2.8,
+      "fleeDurationSec": 1.8,
+      "hideTimeSec": 12,
+      "backAngleDeg": 110
+    },
+    "ornate_lobster": {
+      "name": "Tôm hùm bông",
+      "catchType": "lure",
+      "count": 11,
+      "kgMin": 0.7,
+      "kgMax": 2.5,
+      "pricePerKg": 1800000,
+      "senseRadius": 5,
+      "alertRate": 1.0,
+      "alertDecay": 0.2,
+      "lurePokes": 2,
+      "luredOutSec": 4,
+      "holdTime": 0.5,
+      "fleeSpeed": 4.0,
+      "fleeDurationSec": 1.2,
+      "hideTimeSec": 15,
+      "lureRangeM": 1.8,
+      "lureAngleDeg": 25,
+      "luredCrawlM": 0.8,
+      "luredCrawlSec": 1,
+      "grabMinHeightM": 0.3
     }
   },
   "upgrades": [

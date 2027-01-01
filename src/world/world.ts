@@ -7,12 +7,13 @@ import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
+import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
-import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
+import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
 const DENS: DenSpot[] = [
@@ -29,6 +30,11 @@ const SHELLS: Placement[] = [
   [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.5, 11], [-8.6, 13.5],
   [5.5, 15.5], [-2.2, 17.4], [9.8, 23], [-10.5, 27], [14, 29], [3.4, 31.5],
 ].map(([x, z], i) => ({ x, z, yaw: i * 1.7 }))
+
+// Ghẹ nằm trên lạch cát trống, đầu quay về phía thuyền
+const CRAB_SPOTS: Placement[] = [
+  [-6, 4], [1, 3], [16, 9], [-20, 16], [14, 32], [-10, 33], [-5, 36], [20, 39],
+].map(([x, z]) => ({ x, z, yaw: Math.atan2(-x, -z) }))
 
 // species.json: countPerDive của tôm hùm xanh ở zone_wall
 const WALL_LOBSTER_COUNT = 6
@@ -54,6 +60,8 @@ export class World {
   sandPuff = new SandPuff()
   site: Site
   zone: ZoneId
+  /** Đáy đúng như lưới đang vẽ, để con vật không chìm hay lơ lửng */
+  private ground: Site
   private quality: Quality
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
@@ -64,6 +72,7 @@ export class World {
     this.zone = zone
     this.quality = quality
     this.site = createSite(zone)
+    this.ground = createGround(this.site, quality)
   }
 
   static async create(zone: ZoneId, quality: Quality) {
@@ -82,18 +91,24 @@ export class World {
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
+    fish?.setRocks(scenery.obstacles)
     return world
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     this.creatures.forEach((creature) => this.group.remove(creature.object))
-    const { height } = this.site
+    const { height } = this.ground
     if (this.zone === 'zone_fjord') {
-      this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
+      this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height, this.quality)
     } else if (this.zone === 'zone_wall') {
       const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0)
-      this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
+      const ornateSpots = pickSome(WALL_ORNATE_SPOTS, SPECIES.ornate_lobster.count, 0)
+      const [greens, ornates] = await Promise.all([
+        createCreatures('green_lobster', SPECIES.green_lobster, spots, height, this.quality),
+        createCreatures('ornate_lobster', SPECIES.ornate_lobster, ornateSpots, height, this.quality),
+      ])
+      this.creatures = [...greens, ...ornates]
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
       const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
@@ -101,11 +116,12 @@ export class World {
         z: z + Math.cos(yaw) * 0.18,
         yaw,
       }))
-      const [lobsters, shells] = await Promise.all([
-        createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
-        createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height),
+      const [lobsters, shells, crabs] = await Promise.all([
+        createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height, this.quality),
+        createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height, this.quality),
+        createCreatures('blue_crab', SPECIES.blue_crab, pickSome(CRAB_SPOTS, SPECIES.blue_crab.count, 2), height, this.quality),
       ])
-      this.creatures = [...lobsters, ...shells]
+      this.creatures = [...lobsters, ...shells, ...crabs]
     }
     this.creatures.forEach((creature) => this.group.add(creature.object))
   }
@@ -129,7 +145,10 @@ export class World {
     this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)
-    this.creatures.forEach((creature) => creature.update(dt, this.site.height, camera))
+    this.creatures.forEach((creature) => {
+      creature.update(dt, this.ground, camera)
+      if (creature.kicksSand) this.stirSand(creature.object.position)
+    })
   }
 
   dispose() {

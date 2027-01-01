@@ -20,6 +20,8 @@ const LABELS = {
   shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
+  behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
+  grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
   closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
   dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
@@ -114,6 +116,10 @@ export class Hunt {
       if (!inReach) return distance < 5 ? LABELS.behind : null
       return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
     }
+    if (species === 'blue_crab') {
+      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
+      return inReach ? LABELS.grabSmall : LABELS.sneak
+    }
     if (prey.state === 'lured') {
       if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
       return inReach ? LABELS.grabLobster : null
@@ -203,15 +209,15 @@ export class Hunt {
     return { prompt: this.promptFor(target, distance, player), progress, alert, airLost, action: this.actionFor(target, distance) }
   }
 
-  private actionFor({ prey, species }: Creature, distance: number): GameState['action'] {
-    const canPoke = species === 'green_lobster' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
+  private actionFor({ prey }: Creature, distance: number): GameState['action'] {
+    const canPoke = prey.params.catchType === 'lure' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
     if (canPoke) return 'poke'
     return distance < PLAYER.reachM ? 'grab' : null
   }
 
   /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
   private animateRod(target: Creature | null, player: Player) {
-    const ready = !!target && target.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const ready = !!target && target.prey.params.catchType === 'lure' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
     const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
     this.hands.showRod(ready, thrust)
   }

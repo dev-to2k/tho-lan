@@ -10,6 +10,8 @@ export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
 export const SPECIES = {
   top_shell: data.species.top_shell,
   green_lobster: data.species.green_lobster,
+  blue_crab: data.species.blue_crab,
+  ornate_lobster: data.species.ornate_lobster,
   king_crab: FJORD.king_crab,
 }
 
