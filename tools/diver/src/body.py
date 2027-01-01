@@ -8,6 +8,7 @@ import numpy as np, bpy
 from mathutils.bvhtree import BVHTree
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
+from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
 import target
@@ -625,7 +626,7 @@ def add_ao(pieces, trees, cap=9000):
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
         w = m.smooth(w, r)
-        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < 1e-4)
+        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < .01)
         if len(lack):                                      # quanh đó không có đỉnh nào được đo: đo thẳng, không thì thành đốm nâu
             ao[lack] = ambient(m.P[lack], n[lack], trees)
         m.A['ao'] = ao

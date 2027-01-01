@@ -122,7 +122,9 @@ def pack(skin, eyes, strips):
         face = np.isin(lab, np.unique(lab[near]))
         d = skin.T[face] - c
         skin.T[face] = c + d * (1 + 1.3 / (1 + (d ** 2).sum(-1, keepdims=True) / R ** 2))
-    B.pack([skin, eyes, strips], [1 + .8 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 4., 1.9], 'CONCAVE')
+    B.pack([skin, eyes, strips], [1 + .8 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 4., 1.], 'CONCAVE')
+    mid = strips.T.reshape(-1, 2).mean(0)
+    strips.T = mid + (strips.T - mid) * .84                             # chừa lề quanh ô lông mi: ở cỡ điện thoại mép tóc từng lem chấm màu da
     mat_cau.set_lids(skin.rims)
 
 

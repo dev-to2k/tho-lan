@@ -131,12 +131,12 @@ def face(p, skin, r, h, at, fine, nguoi):
     rough = lerp(r, rough, .25 + .75 * ss(-.12, -.095, y))
 
     # bề mặt: lỗ chân lông dày ở mũi, má trong; nơi khác chỉ là hạt mịn
-    f1, f2, _ = worley(g3 * 470, 71)
-    zone = np.clip(1.1 * nose + .8 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
+    f1, f2, _ = worley(g3 * 700, 71)
+    zone = np.clip(1.1 * nose + .5 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
-    grain = (fbm(g3 * 520, 2, 72) - .5) * (.085 + .06 * nhan) + (mid - .5) * .08
+    grain = (fbm(g3 * 520, 2, 72) - .5) * (.050 + .07 * nhan) + (mid - .5) * .06
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .085 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .045 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
     c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
 
@@ -152,11 +152,11 @@ def face(p, skin, r, h, at, fine, nguoi):
     dots = noise(p * 1500, 72)
     over, side = toc.margins(p, nguoi['toc'])                                                                            # dm: quá chân tóc, quá mép cắt
     back = ss(.0, -.03, z)
-    fade = .55 + .45 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
+    fade = .50 + .50 * ss(-.055, .010, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
     near = ss(-.26, .0, side + .05 * (mid - .5))                                                                        # tối dần lên mép cắt: 2 cm chuyển từ cạo sang dài
     shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1) * lerp(.35, 1, back)
-    c = mix(c, lin('34383d'), shave * .90)                                                                               # da đầu xám xanh dưới chân tóc ngắn
-    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .30 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
+    c = mix(c, lin('262c35'), np.clip(shave * 1.15, 0, .96))                                                                               # da đầu xám xanh dưới chân tóc ngắn
+    c = mix(c, lin('0c0e12'), shave * ss(.25, .60, dots + .30 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
     c = mix(c, lin('0e0e10'), hair * back * np.clip(near * 1.15 + .35 * (dots - .5) * near, 0, 1) * .94)
     ink = lin(nguoi['toc']['mau']) * 1.6
     sift = ss(.95, .15, s) * .5 + .5 * ss(.75, .25, dots)
