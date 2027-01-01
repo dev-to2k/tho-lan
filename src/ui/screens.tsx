@@ -109,12 +109,9 @@ export function LoadingScreen() {
   )
 }
 
-/** Ở bản chơi nhanh, nút chính là nút dẫn sang ngày đầu */
-const mainButton = isDayMode ? 'primary' : undefined
-
 function NewGameButton({ hasSave }: { hasSave: boolean }) {
   const confirming = useUi((state) => state.confirmingNewGame)
-  if (!hasSave) return <button className={mainButton} onClick={enter(newGame)}>{t('Bắt đầu')}</button>
+  if (!hasSave) return <button className="primary" onClick={enter(newGame)}>{t('Bắt đầu')}</button>
   if (!confirming) return <button onClick={() => setUi({ confirmingNewGame: true })}>{t('Ván mới')}</button>
   // Nút giữ nằm đúng chỗ nút Ván mới, bấm đúp không xóa nhầm ván
   return (
@@ -137,14 +134,8 @@ export function TitleScreen() {
       </Sign>
       <div className="title-menu">
         <nav>
-          {!isDayMode && (
-            <button className="primary" onClick={switchDayMode}>
-              {t('Chơi ngày đầu')}
-              <small>{t('Từ bến cá, hai bàn tay trắng')}</small>
-            </button>
-          )}
           {saved && (
-            <button className={mainButton} onClick={enter(continueGame)}>
+            <button className="primary" onClick={enter(continueGame)}>
               {saved.diving ? t('Tiếp tục lặn') : t('Chơi tiếp')}
               <small>
                 {t('Ngày {day}', { day: saved.day })}, {formatMoney(saved.money)}
@@ -152,12 +143,10 @@ export function TitleScreen() {
             </button>
           )}
           <NewGameButton hasSave={saved !== null} />
-          {isDayMode && (
-            <button onClick={switchDayMode}>
-              {t('Bản chơi nhanh')}
-              <small>{t('Xuống nước ngay')}</small>
-            </button>
-          )}
+          <button onClick={switchDayMode}>
+            {isDayMode ? t('Bản chơi nhanh') : t('Chơi ngày đầu')}
+            <small>{isDayMode ? t('Xuống nước ngay') : t('Từ bến cá, hai bàn tay trắng')}</small>
+          </button>
           <button onClick={enter(startBay)}>
             {t('Thử Vịnh Sương')}
             <small>{t('Nước lạnh, cua hoàng đế')}</small>
