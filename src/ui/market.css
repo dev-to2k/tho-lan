@@ -552,6 +552,11 @@
     display: none;
   }
 
+  .ui .market .sell {
+    min-height: 44px;
+    margin-top: 4px;
+  }
+
   .ui .market :is(.sell, footer button) {
     flex-wrap: nowrap;
     padding-inline: 20px;

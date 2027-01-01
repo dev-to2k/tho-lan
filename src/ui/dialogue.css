@@ -39,18 +39,46 @@
   animation: fade-in 0.35s ease-out;
 }
 
-.scene-overlay[data-dark='true'] {
+/* Trên bờ: làm tối và nhòe màn chợ phía sau để chữ và mặt người nổi lên */
+.ui:has(.scene-overlay) :is(.market, .shore) {
+  filter: blur(6px);
+}
+
+.ui:has(.market, .shore) .scene-overlay {
+  background: rgb(6 10 12 / 0.72);
+}
+
+.ui .scene-overlay.scene-overlay[data-dark='true'] {
   background-color: #010709;
 }
 
 .scene-box {
+  position: relative;
   display: grid;
   gap: 18px;
   width: min(780px, 100%);
 }
 
+@container (min-width: 1800px) and (min-height: 960px) {
+  .scene-box {
+    zoom: 1.33;
+  }
+}
+
+/* Người nói đứng sau tờ giấy, mép dưới khuất sau giấy */
+.ui .scene-face {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% - 14px);
+  height: min(44cqh, 420px);
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.5));
+  animation: fade-in 0.35s ease-out;
+}
+
 /* Chỗ cho ba dòng chữ, để hai nút không nhảy khi câu dài ngắn khác nhau. */
 .scene-line {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -62,10 +90,10 @@
   animation: fade-in 0.25s ease-out;
 }
 
-/* Bảng tên: thẻ gỗ đóng chồm lên mép giấy */
+/* Bảng tên: thẻ gỗ đóng chồm lên mép giấy, ngay dưới mặt người nói */
 .ui .scene-line h2 {
-  align-self: flex-start;
-  margin: -24px 0 0 -18px;
+  align-self: flex-end;
+  margin: -24px -18px 0 0;
   padding: 10px 30px 11px;
   border: 0 solid transparent;
   border-image: var(--brown-plank);
@@ -231,6 +259,11 @@
     display: contents;
   }
 
+  /* Nút Tiếp đứng bên phải giấy, nên người nói lùi vào cho nằm sau giấy */
+  .ui .scene-face {
+    right: 136px;
+  }
+
   .scene-line {
     order: 1;
     gap: 10px;
@@ -248,7 +281,7 @@
   }
 
   .ui .scene-line h2 {
-    margin: -20px 0 0 -10px;
+    margin: -20px -10px 0 0;
     padding: 7px 26px 8px;
     font-size: 19px;
   }

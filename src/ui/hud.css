@@ -535,6 +535,13 @@
   }
 }
 
+/* Điện thoại thấp: bỏ hình trên phiếu để nút Bơi nhanh không đè lên */
+@container (max-height: 380px) {
+  :root[data-input='touch'] .bag-catch {
+    display: none;
+  }
+}
+
 @container (max-width: 700px) {
   :root[data-input='touch'] .dial {
     width: 112px;

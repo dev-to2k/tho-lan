@@ -44,6 +44,7 @@ function SceneOverlay({ scene }: { scene: Scene }) {
     <section className="scene-overlay" data-dark={isOpening && lineIndex <= SCALE_LINE} onClick={advanceLine}>
       {isOpening && lineIndex === SCALE_LINE && <ScaleReading />}
       <div className="scene-box">
+        {NAMES[speaker] && <img className="scene-face" key={speaker} src={`./assets/ui/face/${speaker}.webp`} alt="" />}
         <div className="scene-line" key={lineIndex} data-speaker={speaker} aria-live="polite">
           {NAMES[speaker] && <h2>{NAMES[speaker]}</h2>}
           <p>{text}</p>

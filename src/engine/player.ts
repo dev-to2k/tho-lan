@@ -106,15 +106,8 @@ export class Player {
     this.position.y += (waterTop + SURFACE_Y - this.position.y) * Math.min(1, dt * 5)
   }
 
-  applyTo(camera: THREE.PerspectiveCamera, time: number, bobbing: number) {
+  applyTo(camera: THREE.PerspectiveCamera) {
     camera.position.copy(this.position)
-    camera.position.y += bobbing
-    const sway = 0.006
-    camera.rotation.set(
-      this.pitch + Math.sin(time * 0.9) * sway,
-      this.yaw + Math.sin(time * 0.63) * sway,
-      -this.velocity.dot(this.right) * 0.035 + Math.sin(time * 0.5) * sway,
-      'YXZ',
-    )
+    camera.rotation.set(this.pitch, this.yaw, -this.velocity.dot(this.right) * 0.035, 'YXZ')
   }
 }
