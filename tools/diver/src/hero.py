@@ -77,7 +77,7 @@ def paint_skin(p, n, at):
     # tàn nhang, nốt ruồi trên vai và lưng
     spot = noise(p * 210, 91)
     c = mix(c, lin('b07a5c'), ss(.84, .9, spot) * ss(.4, .9, sun) * .15)
-    c = mix(c, lin('6a4030'), ss(.98, .99, noise(p * 62, 97)) * .6)
+    c = mix(c, lin('6a4030'), ss(.98, .99, noise(p * 62, 97)) * .6 * (1 - at['headw'][:, 0]))          # nốt ruồi trên mặt: da_mat.py
     for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
         for s in 'lr':
             if f'{k}_{s}' in J:
@@ -107,7 +107,19 @@ def paint(name, p, n, at):
 
 def pack(skin, eyes, strips):
     """Mặt và mắt được nhiều điểm ảnh hơn thân: camera tới gần 0,8 m là nhìn mặt."""
-    B.pack([skin, eyes, strips], [1 + .7 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 5.5, 1.9], 'CONCAVE')
+    head, goc = skin.A['headw'] > .5, skin.A['goc']
+    near = head[skin.Q].all(1)
+    if near.any():                                                     # nở phần mặt trước, ép da đầu dưới tóc; vẫn một mảnh UV, không gập
+        uv, at = skin.T[near], goc[skin.Q[near]]
+        k = np.linalg.norm(at - [0, -.022, .035], axis=2).argmin()
+        c = uv.reshape(-1, 2)[k]
+        edge = (np.abs(np.abs(at[..., 0]) - .058) < .006) & (np.abs(at[..., 1] + .02) < .03)
+        R = np.linalg.norm(uv[edge] - c, axis=1).mean()
+        lab = B.islands(skin)
+        face = np.isin(lab, np.unique(lab[near]))
+        d = skin.T[face] - c
+        skin.T[face] = c + d * (1 + 1.3 / (1 + (d ** 2).sum(-1, keepdims=True) / R ** 2))
+    B.pack([skin, eyes, strips], [1 + .8 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 4., 1.9], 'CONCAVE')
     mat_cau.set_lids(skin.rims)
 
 
