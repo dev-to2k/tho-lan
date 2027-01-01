@@ -13,7 +13,7 @@ import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
-import { createBackdrop, createSurface, waveHeight } from './surface'
+import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
@@ -163,8 +163,6 @@ export class World {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.rust?.(time, dt, camera)
     if (!this.rust) this.scenery?.update(camera)
-    // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
-    this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
