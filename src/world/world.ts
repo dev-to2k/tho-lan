@@ -106,7 +106,7 @@ export class World {
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
       createZoneScenery(zone, world.site, quality),
-      createBoat(),
+      createBoat((hull) => world.solids.add(hull, () => !isWading())),
       createFish(world.site, zone, quality),
       zone === 'zone_reef' ? createReefBlocks(world.site, quality, DENS) : null,
     ])
@@ -117,7 +117,7 @@ export class World {
     world.obstacles = scenery.obstacles
     if (rust) world.solids = rust.solids
     world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
-    world.solids.add(boat.solids, () => !isWading())
+    world.solids.add(boat.solids, () => !isWading() && boat.isTu)
     world.terrain = terrain
     world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
