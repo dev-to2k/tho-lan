@@ -55,9 +55,13 @@ const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
-  'env/ghe-tu.glb': { simplifyError: 0.0013, colorSide: 1536, quality: { color: 62, data: 40 } },
+  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 2048, quality: { color: 45, data: 50 } },
 }
 const WEBP = { smartSubsample: true, effort: 6 }
+/** Đồ dưới đáy và khối rạn: lưới dày, làm tròn tới 1 mm vẫn không thấy khác */
+const isSet = (source: string) => /[\\/](seabed|hero|coral)[\\/]/.test(source)
+/** Normal và độ nhám của các món đó đã có vân dày, nén thêm mắt không thấy */
+const SET_DATA_QUALITY = 42
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */
 const COPY_AS_IS = /^water\/|\.(mp3|md)$/
 
@@ -82,7 +86,8 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
   const document = await io.read(source)
   const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
-  const quality = closeUp?.quality ?? profile.quality
+  const isPhoneSet = profile.halveImages && isSet(source)
+  const quality = closeUp?.quality ?? (isPhoneSet ? { ...profile.quality, data: SET_DATA_QUALITY } : profile.quality)
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
     const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, isColor ? closeUp?.colorSide : 0)
@@ -94,14 +99,15 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }
-  roundPositions(document, profile.grid[kind])
+  const grid = isPhoneSet ? profile.grid.scene : profile.grid[kind]
+  roundPositions(document, grid)
   // POSITION giữ float: shader rong và cá đọc position theo mét
   await document.transform(quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD|COLOR|JOINTS|WEIGHTS)/, quantizeNormal: profile.normalBits, quantizeTexcoord: profile.texcoordBits }))
   // đỉnh và tam giác gần nhau đứng cạnh nhau: gzip nén chặt hơn, hình không đổi
   await MeshoptEncoder.ready
   await document.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }))
   // giữ đuôi .glb để máy chủ không tự giải nén; loadModel nhận ra gzip qua hai byte đầu
-  await writeFile(target, gzipSync(packModel(await io.writeBinary(document), profile.grid[kind]), { level: 9 }))
+  await writeFile(target, gzipSync(packModel(await io.writeBinary(document), grid), { level: 9 }))
 }
 
 async function shrinkFile(file: string, profile: Profile) {

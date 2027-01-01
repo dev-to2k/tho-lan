@@ -3,7 +3,7 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
-const LAMP_ALERT: f64 = 0.15;
+const LAMP_ALERT: f64 = 0.05;
 /// Bơi chậm hơn mức này thì con vật không để ý
 const QUIET_SPEED: f64 = 0.15;
 const RETREAT_SEC: f64 = 1.0;
@@ -205,11 +205,13 @@ impl Prey {
             return;
         }
         let near = self.distance_to(hunter.position) < sense_radius;
-        if near && hunter.lamp_on_prey {
+        let in_front = self.angle_from_face(hunter.position) <= 90.0;
+        // đèn chỉ làm nó chói khi rọi vào mặt, rình từ sau lưng thì không sao
+        if near && hunter.lamp_on_prey && in_front {
             self.alert += LAMP_ALERT * dt;
         }
         if near && hunter.speed >= QUIET_SPEED {
-            let facing = if self.angle_from_face(hunter.position) <= 90.0 { facing_front } else { facing_back };
+            let facing = if in_front { facing_front } else { facing_back };
             self.alert += alert_rate * (hunter.speed / 2.0).powi(2) * facing * dt;
         } else {
             self.alert -= alert_decay * dt;
