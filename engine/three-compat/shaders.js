@@ -27,9 +27,10 @@ const LIGHTS_BEGIN = /* glsl */ `
   float ndv = max(dot(N, eyeDir), 1e-3);
   // Mặt cong gắt trong một điểm ảnh thì coi như nhám hơn, khỏi lấp lánh
   vec3 dn = max(abs(dFdx(geoN)), abs(dFdy(geoN)));
-  float rough = min(max(roughnessFactor, 0.0525) + max(max(dn.x, dn.y), dn.z), 1.0);
+  float rough = min(max(roughnessFactor, 0.045) + max(max(dn.x, dn.y), dn.z), 1.0);
   float alphaR = rough * rough;
   vec3 f0 = material.specularColorBlended, diffuse = material.diffuseContribution;
+  vec2 dfg = shineScale(rough, ndv);
   ReflectedLight reflectedLight = ReflectedLight(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
   IncidentLight directLight;
   DirectionalLight directionalLights[NUM_DIR_LIGHTS];
@@ -39,33 +40,35 @@ const LIGHTS_BEGIN = /* glsl */ `
     getDirectionalLightInfo( directionalLight, directLight );
     float ndl = dot(geometryNormal, directLight.direction), shadow = 0.0;
     if (ndl > 0.0) shadow = sunShadow();
-    if (shadow > 0.0) addLight(reflectedLight, directLight, shadow, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
+    if (shadow > 0.0) addLight(reflectedLight, directLight, shadow, geometryNormal, geometryViewDir, ndv, diffuse, material.specularColor, f0, alphaR);
   }
   for (int i = 0; i < uSpotCount; i++) {
     SpotLight spotLight = SpotLight(uSpotPos[i], uSpotDir[i], uSpotColor[i], uSpotCone[i]);
     getSpotLightInfo( spotLight, geometryPosition, directLight );
-    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
+    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, material.specularColor, f0, alphaR);
   }
   #ifdef POINT_LIGHTS
   for (int i = 0; i < uPointCount; i++) {
     PointLight pointLight = PointLight(uPointPos[i].xyz, uPointColor[i].rgb, uPointPos[i].w, uPointColor[i].w);
     getPointLightInfo( pointLight, geometryPosition, directLight );
-    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
+    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, material.specularColor, f0, alphaR);
   }
   #endif
-  vec3 irradiance = skyLight(N) * 3.14159265 + uFill[0] + uFill[1] * N.x + uFill[2] * N.y + uFill[3] * N.z;
-  vec3 radiance = skyLight(reflect(-eyeDir, N));`;
+  reflectedLight.directSpecular *= 1.0 + f0 * (1.0 / (dfg.x + dfg.y) - 1.0); // bù phần sáng dội nhiều lần trên mặt nhám
+  vec3 irradiance = skyLight(N) * 3.14159265 + fillLight(N, 1.0);
+  vec3 R = normalize(mix(reflect(-eyeDir, N), N, alphaR * alphaR));
+  // Đèn nền cũng có ánh phản chiếu; mặt càng bóng thì ranh trời đất trong đó càng gắt (như three)
+  float blur = 2.0 * alphaR / (1.0 + alphaR);
+  vec3 radiance = skyLight(R) + fillLight(R, inversesqrt(max(mix(R.y * R.y, 1.0, blur * blur), 1e-4))) * 0.31830989;`;
 
 const LIGHTS_END = /* glsl */ `
   #ifdef LAMBERT
   reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * ao;
   #else
-  // Phần trời dội lại theo độ nhám: xấp xỉ giải tích của Karis
-  vec4 kr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
-  float ka = min(kr.x * kr.x, exp2(-9.28 * ndv)) * kr.x + kr.y;
-  vec3 skyF = f0 * (kr.z - 1.04 * ka) + (kr.w + 1.04 * ka);
-  reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * (1.0 - max(max(skyF.r, skyF.g), skyF.b)) * ao;
-  reflectedLight.indirectSpecular += radiance * skyF * ao;
+  vec3 shineBare = skyShine(material.specularColor, dfg); // phần không phải kim loại
+  float aoShine = clamp(pow(ndv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
+  reflectedLight.indirectDiffuse += irradiance * 0.31830989 * diffuse * (1.0 - shineBare) * crevice(ao, diffuse);
+  reflectedLight.indirectSpecular += radiance * mix(shineBare, skyShine(diffuseColor.rgb, dfg), metalnessFactor) * crevice(aoShine, f0);
   #endif`;
 
 /** Chỉ có những mốc game đang dùng. */
@@ -130,15 +133,37 @@ vec3 skyLight(vec3 n) {
   return max(uSkyLight[0] + uSkyLight[1] * n.y + uSkyLight[2] * n.z + uSkyLight[3] * n.x + uSkyLight[4] * (n.x * n.y) + uSkyLight[5] * (n.y * n.z)
     + uSkyLight[6] * (3.0 * n.z * n.z - 1.0) + uSkyLight[7] * (n.x * n.z) + uSkyLight[8] * (n.x * n.x - n.y * n.y), vec3(0.0));
 }
+vec3 fillLight(vec3 n, float contrast) { return uFill[0] + (uFill[1] * n.x + uFill[2] * n.y + uFill[3] * n.z) * contrast; }
+// Mặt dội lại bao nhiêu theo độ nhám r và góc nhìn v: x nhân với f0, y cộng thêm.
+// Khớp với bảng DFG 16x16 của three (lệch trung bình dưới 0,02) để khỏi tốn một ảnh tra.
+vec2 shineScale(float r, float v) {
+  float edge = 1.0 - v, grazing = 1.092 * edge * edge * edge * exp2(-(3.313 - 7.208 * r) * v - r * (2.598 + 4.659 * r));
+  float lost = r * r * (0.607 + v * (0.649 - 1.279 * v) + r * (v * (0.747 + 0.574 * v) - 0.55));
+  return vec2(1.0 - lost - grazing, grazing);
+}
+// Phần trời dội lại, gồm cả ánh sáng nảy nhiều lần trên mặt nhám (như three)
+vec3 skyShine(vec3 f0, vec2 dfg) {
+  vec3 once = f0 * dfg.x + dfg.y, average = f0 + (1.0 - f0) * 0.047619;
+  float lost = 1.0 - dfg.x - dfg.y;
+  return once + once * average / (1.0 - lost * average) * lost;
+}
+// Khe của vật sáng màu bớt tối hơn, vì ánh sáng nảy qua lại trong khe (Jimenez 2016, như three)
+vec3 crevice(float open, vec3 albedo) {
+  vec3 a = 2.0404 * albedo - 0.3324, b = -4.7951 * albedo + 0.6417, c = 2.7552 * albedo + 0.6903;
+  return max(vec3(open), ((open * a + b) * open + c) * open);
+}
 float specularGGX(float ndl, float ndv, float ndh, float a);
 float sunShadow();
-void addLight(inout ReflectedLight o, IncidentLight l, float amount, vec3 n, vec3 v, float ndv, vec3 diffuse, vec3 f0, float a) {
+void addLight(inout ReflectedLight o, IncidentLight l, float amount, vec3 n, vec3 v, float ndv, vec3 diffuse, vec3 bare, vec3 f0, float a) {
   float ndl = dot(n, l.direction);
   if (ndl <= 0.0) return;
   vec3 h = normalize(l.direction + v), light = l.color * amount;
+  #ifdef LAMBERT
   o.directDiffuse += light * ndl * diffuse * 0.31830989;
-  #ifndef LAMBERT
-  vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  #else
+  float edge = pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  vec3 f = f0 + (1.0 - f0) * edge;
+  o.directDiffuse += light * ndl * diffuse * 0.31830989 * (1.0 - bare - (1.0 - bare) * edge); // phần đã phản xạ thì không vào lớp màu
   o.directSpecular += light * f * specularGGX(ndl, ndv, max(dot(n, h), 0.0), a);
   #endif
 }
@@ -189,8 +214,8 @@ const FRAGMENT_CHUNKS = {
   ...CHUNKS,
   ...ShaderChunk,
   water: LIGHT_GLSL,
-  // Xa thì bớt vân nổi, bóng mềm; lớp nước thật do game tính
-  clarity: 'float clear = exp(-0.06 * distance(uEye, vWorld));',
+  // Lặn dưới nước thì xa bớt vân nổi; trên bờ không khí trong nên giữ nguyên. Lớp nước thật do game tính
+  clarity: 'float clear = uEye.y < 0.0 ? exp(-0.06 * distance(uEye, vWorld)) : 1.0;',
   lighting: '#include <lights_physical_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>\n    color = reflectedLight.directDiffuse + reflectedLight.directSpecular + reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular;', // cộng sau mốc cuối vì game còn thêm ánh sáng ở đó
   // ở three, vNormal trong shader điểm ảnh nằm trong hệ tọa độ của mắt
   normal_fragment_begin: 'vec3 viewNormal = mat3(uView) * vNormal;\n#define vNormal viewNormal\n',
