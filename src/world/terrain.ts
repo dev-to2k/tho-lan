@@ -42,7 +42,7 @@ const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
 }
 
 // Các hang tôm x, z, yaw: phải khớp DENS trong world.ts. Trước cửa là nền cát thấp để nhìn thấy tôm từ xa
-const DEN_MOUTHS: [number, number, number][] = [
+export const DEN_MOUTHS: [number, number, number][] = [
   [4.6, 8.2, Math.PI + 0.35], [-5.4, 10.4, Math.PI - 0.5], [11.5, 19, Math.PI + 0.7], [-13, 22, Math.PI - 0.8],
   [1.5, 27, Math.PI], [17, 34, Math.PI + 0.9], [-7.5, 38, Math.PI - 0.2],
 ]

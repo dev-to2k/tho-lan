@@ -20,10 +20,12 @@ mod frame;
 mod ground;
 mod math;
 mod models;
+mod noise;
 mod random;
 mod scene;
 mod school;
 mod school_forces;
+mod site;
 mod skeleton;
 
 use cull::{Batch, HIDDEN, Item, ShadowBox};
@@ -36,6 +38,7 @@ use prey_row::PreyRow;
 use scene::{Path, Scene};
 use school::{School, Water};
 use school_forces::Rock;
+use site::{Site, Wall};
 use skeleton::{Channel, ClipData, Interpolation, Skeletons};
 
 pub struct Core {
@@ -53,6 +56,7 @@ pub struct Core {
     models: Models,
     prey_row: PreyRow,
     prey_kinds: Vec<prey::Params>,
+    site: Site,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -74,6 +78,7 @@ pub extern "C" fn create() -> Box<Core> {
         models: Models::default(),
         prey_row: PreyRow::default(),
         prey_kinds: Vec::new(),
+        site: Site::fjord(),
     })
 }
 
@@ -108,6 +113,32 @@ pub extern "C" fn input(core: &mut Core) -> *mut Input {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn set_ground(core: &mut Core, x: f64, z: f64, step: f64, columns: usize, rows: usize, data: *mut f32) {
     core.ground = Ground { x, z, step, columns, rows, heights: unsafe { take(data, columns * rows) } };
+}
+
+/// Chọn vùng lặn. `zone`: 0 rạn, 1 vịnh sâu, 2 vách.
+/// Rạn nhận x, z, góc của từng hang; vách nhận mép, chân, x của khe nứt rồi từng cặp z, độ cao; vịnh không cần số nào.
+/// # Safety
+/// `data` lấy từ `alloc(count * 2)`, chứa `count` số f64
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn set_site(core: &mut Core, zone: u32, count: usize, data: *mut f32) {
+    let numbers = doubles(&unsafe { take(data, count * 2) });
+    core.site = match (zone, numbers.as_slice()) {
+        (0, dens) => Site::reef(dens.as_chunks::<3>().0),
+        (2, &[lip_z, foot_z, crack_x, ref profile @ ..]) => {
+            Site::wall(Wall { lip_z, foot_z, crack_x, profile: profile.as_chunks::<2>().0.to_vec() })
+        }
+        _ => Site::fjord(),
+    };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn site_height(core: &Core, x: f64, z: f64) -> f64 {
+    core.site.height(x, z)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn site_mask(core: &Core, x: f64, z: f64) -> f64 {
+    core.site.mask(x, z)
 }
 
 const ITEM_FLOATS: usize = size_of::<Item>() / 4;
@@ -248,6 +279,16 @@ pub extern "C" fn add_animator(core: &mut Core, rig: usize, root: u32) -> usize 
 #[unsafe(no_mangle)]
 pub extern "C" fn play(core: &mut Core, animator: usize, clip: usize, fade: f64, looping: u32, speed: f64) {
     core.skeletons.play(animator, &core.scene, clip, fade, looping != 0, speed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_speed(core: &mut Core, animator: usize, speed: f64) {
+    core.skeletons.set_speed(animator, speed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_time(core: &mut Core, animator: usize, time: f64) {
+    core.skeletons.set_time(animator, time);
 }
 
 #[unsafe(no_mangle)]

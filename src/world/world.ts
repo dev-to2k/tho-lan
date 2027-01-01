@@ -9,7 +9,7 @@ import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
-import { startRust } from '../rust/start'
+import { openRust, startRust } from '../rust/start'
 import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
@@ -89,15 +89,16 @@ export class World {
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
   private rust: Awaited<ReturnType<typeof startRust>> = null
 
-  private constructor(zone: ZoneId, quality: Quality) {
+  private constructor(zone: ZoneId, quality: Quality, site: Site) {
     this.zone = zone
     this.quality = quality
-    this.site = createSite(zone)
+    this.site = site
     this.ground = createGround(this.site, quality)
   }
 
   static async create(zone: ZoneId, quality: Quality) {
-    const world = new World(zone, quality)
+    const rust = await openRust(zone)
+    const world = new World(zone, quality, rust?.site ?? createSite(zone))
     setWaterZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
@@ -125,7 +126,7 @@ export class World {
     if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
+    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
     return world
   }
 

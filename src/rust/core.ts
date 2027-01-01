@@ -8,6 +8,9 @@ interface Exports {
   input(core: number): number
   frame(core: number): number
   set_ground(core: number, x: number, z: number, step: number, columns: number, rows: number, data: number): void
+  set_site(core: number, zone: number, count: number, data: number): void
+  site_height(core: number, x: number, z: number): number
+  site_mask(core: number, x: number, z: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
@@ -24,6 +27,8 @@ interface Exports {
   add_rig(core: number, floats: number, data: number): number
   add_animator(core: number, rig: number, root: number): number
   play(core: number, animator: number, clip: number, fade: number, looping: number, speed: number): void
+  set_speed(core: number, animator: number, speed: number): void
+  set_time(core: number, animator: number, time: number): void
   stop(core: number, animator: number, fade: number): void
   set_awake(core: number, animator: number, awake: number): void
   ended(core: number, animator: number): number
@@ -161,12 +166,12 @@ export class Core {
     return this.wasm.add_batch(this.core, levels, Number(castsShadow), items.length / ITEM_FLOATS, this.send(items))
   }
 
-  /** Một đàn cá. Trả về mã lô */
   /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
   setDetailScale(batch: number, scale: number) {
     this.wasm.set_detail_scale(this.core, batch, scale)
   }
 
+  /** Một đàn cá. Trả về mã lô */
   addSchool({ seed, levels, castsShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }: SchoolInput) {
     return this.wasm.add_school(this.core, seed, levels, Number(castsShadow), detail, reach, count, length, x, y, z, roam, spread, speed, align, shy)
   }
@@ -178,6 +183,19 @@ export class Core {
 
   private sendDoubles(values: Float64Array) {
     return this.send(new Float32Array(values.buffer, values.byteOffset, values.length * 2))
+  }
+
+  /** zone và numbers: xem set_site trong rust/src/lib.rs */
+  setSite(zone: number, numbers: number[]) {
+    this.wasm.set_site(this.core, zone, numbers.length, this.sendDoubles(Float64Array.from(numbers)))
+  }
+
+  siteHeight(x: number, z: number) {
+    return this.wasm.site_height(this.core, x, z)
+  }
+
+  siteMask(x: number, z: number) {
+    return this.wasm.site_mask(this.core, x, z)
   }
 
   setFlow({ depth, current: [x, z], eddies, modes }: FlowInput) {
@@ -236,6 +254,16 @@ export class Core {
   /** Hòa từ tư thế đang thấy trong fade giây; speed âm là phát ngược */
   play(animator: number, clip: number, { fade = 0.2, loop = true, speed = 1 } = {}) {
     this.wasm.play(this.core, animator, clip, fade, Number(loop), speed)
+  }
+
+  /** Như mixer.timeScale: đổi nhịp cả clip đang phát lẫn clip đang tắt dần, gọi mỗi khung được */
+  setSpeed(animator: number, speed: number) {
+    this.wasm.set_speed(this.core, animator, speed)
+  }
+
+  /** Đặt giờ của clip đang phát, giây */
+  setTime(animator: number, time: number) {
+    this.wasm.set_time(this.core, animator, time)
   }
 
   stop(animator: number, fade = 0.2) {

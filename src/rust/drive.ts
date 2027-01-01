@@ -3,11 +3,13 @@ import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
 import { detailScale, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
+import type { ZoneId } from '../game/types'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
 import { decode } from './decode'
 import { createRustPreyRules } from './prey'
+import { createRustSite } from './site'
 
 const GROUND_STEP = 0.5
 
@@ -78,9 +80,15 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
   }
 }
 
-/** update thay cho scenery.update và fish.update, prey thay cho preyRules */
-export async function driveWithRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
+/** Lõi riêng cho một vùng lặn, site thay cho createSite() */
+export async function openCore(zone: ZoneId) {
   const core = await Core.load(decode(wasmUrl))
+  return { core, site: createRustSite(core, zone) }
+}
+export type RustCore = Awaited<ReturnType<typeof openCore>>
+
+/** update thay cho scenery.update và fish.update, prey thay cho preyRules */
+export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: School[], obstacles: Obstacle[]) {
   const targets = new Map<number, Target>()
 
   const scenery: number[] = []
