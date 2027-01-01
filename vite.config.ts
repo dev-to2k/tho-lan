@@ -6,9 +6,14 @@ import { threeCompat } from './engine/three-compat/vite.js'
 // ENGINE=rieng npm run build: chạy bằng engine riêng. Không đặt thì như cũ: three.js.
 const ownEngine = process.env.ENGINE === 'rieng'
 
+// Cloudflare build: bản cho người chơi, không có cửa kiểm thử, có gửi số liệu kèm tên bản
+const onCloudflare = process.env.WORKERS_CI === '1'
+if (onCloudflare) process.env.VITE_PHIEN_BAN = `${process.env.WORKERS_CI_BRANCH}-${process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7)}`
+
 // base tương đối để chạy được ở bất kỳ đường dẫn nào
 export default defineConfig({
   base: './',
+  mode: onCloudflare ? 'site' : undefined,
   plugins: [react(), ownEngine && threeCompat(), { name: 'phone-assets', config: buildPhoneAssets }, { name: 'desktop-assets', apply: 'build', closeBundle: replaceDesktopAssets }],
   build: { chunkSizeWarningLimit: 1500, assetsDir: 'code', rolldownOptions: { output: { entryFileNames: 'code/game.js', chunkFileNames: 'code/[name].js', assetFileNames: 'code/[name][extname]' } } },
 })
