@@ -46,7 +46,7 @@ const SHOTS = {
       const real = view.update
       view.update = () => {
         view.diver.root.visible = true
-        const on = { snorkel: 1, mask: 1, fins: 1, tank: 1, belt: 1, bag: 1, suit: 1, gloves: 1 }
+        const on = { snorkel: 1, mask: 1, mask_old: 1, fins: 1, tank: 1, belt: 1, bag: 1, suit: 1, gloves: 1 }
         for (const part in on) on[part] = gear.includes(part)
         Object.assign(on, { skin: !on.suit, shorts: !on.suit, hands: !on.suit && !on.gloves, gloves: on.gloves && !on.suit })
         for (const part in on) { const node = view.diver.root.getObjectByName(part); if (node) node.visible = on[part] }
