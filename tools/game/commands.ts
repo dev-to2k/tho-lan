@@ -2,7 +2,7 @@
 import { mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { openGame, ROOT, SHOTS, step, storyDone, type ProfileName, type Session } from '../../tests/e2e/browser.ts'
-import { createDiver, enterSea, holdMouse, press, type Diver } from '../../tests/e2e/diver.ts'
+import { createDiver, enterSea, press, type Diver } from '../../tests/e2e/diver.ts'
 import { comparePictures, type Snapshot } from './compare.ts'
 
 interface Param {
@@ -144,7 +144,6 @@ async function goTo(kind: string, number: string) {
   const [ahead, above] = { den: [1, 1], crab: [-0.8, 0.5], shell: [0.3, 0.7] }[kind]!
   await diver.releaseAll()
   // mở màn bằng ui thì chuột chưa bị khóa, lúc đó rê chuột không xoay được đầu
-  await holdMouse(session)
   await placeAt([x + Math.sin(creature.yaw) * ahead, y + above, z + Math.cos(creature.yaw) * ahead, creature.yaw, -0.75])
   await diver.aimAt({ x, y, z })
   return creature
