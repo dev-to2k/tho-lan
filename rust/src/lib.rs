@@ -30,7 +30,7 @@ mod skeleton;
 mod switch;
 
 use actors::{ActorRow, Actors};
-use cull::{Batch, HIDDEN, Item, ShadowBox};
+use cull::{Batch, Item, ShadowBox};
 use flock::{Flock, Spec};
 use flow::{Flow, Zone};
 use frame::{DrawList, Frame, Input, LAYOUT, Pass};
@@ -552,16 +552,21 @@ impl Core {
         let shadow = ShadowBox { matrix: &self.input.shadow_matrix, half_width: self.input.shadow_half_width };
         for (id, batch) in &mut self.batches {
             batch.mark(&planes, &shadow, eye, self.input.margin, self.input.time);
-            for (pass, marks) in [(Pass::Image, &batch.marks), (Pass::Shadow, &batch.shadow_marks)] {
-                for level in 0..batch.levels {
-                    let first = self.out.begin();
-                    for (item, mark) in batch.items.iter().zip(marks) {
-                        if *mark != HIDDEN && *mark as usize == level {
-                            self.out.push(item.matrix, item.extra);
-                        }
-                    }
-                    self.out.end(pass, *id, level as u32, first);
+            for level in 0..batch.levels {
+                let first = self.out.begin();
+                for &(_, i) in batch.seen.iter().filter(|(_, i)| batch.marks[*i as usize] as usize == level) {
+                    let Item { matrix, extra, .. } = batch.items[i as usize];
+                    self.out.push(matrix, extra);
                 }
+                self.out.end(Pass::Image, *id, level as u32, first);
+            }
+            let shadow_levels = if batch.casts_shadow { batch.levels } else { 0 };
+            for level in 0..shadow_levels {
+                let first = self.out.begin();
+                for (item, _) in batch.items.iter().zip(&batch.shadow_marks).filter(|(_, mark)| **mark as usize == level) {
+                    self.out.push(item.matrix, item.extra);
+                }
+                self.out.end(Pass::Shadow, *id, level as u32, first);
             }
             let Some(Smooth { fade_batch: Some(fade_batch), fading, .. }) = &batch.smooth else { continue };
             for level in 0..batch.levels {

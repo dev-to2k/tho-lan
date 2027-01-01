@@ -133,7 +133,7 @@ export class World {
     world.turtle = createTurtle(world.site, zone, quality, world.obstacles)
     world.seabed.add(world.turtle.group)
     forgetReefModels()
-    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles, { renderer, group: world.group })
+    world.rust = await startRust(rust, [scenery.cells, reef?.cells ?? []], fish.schools, world.obstacles, { renderer, group: world.group })
     world.bubbles.source = world.rust?.bubbles ?? null
     world.sandPuff.source = world.rust?.sand ?? null
     return world
