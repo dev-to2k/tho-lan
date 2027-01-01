@@ -78,10 +78,9 @@ def paint_skin(p, n, at):
     d = np.hypot((x * muscle.KX - .104), (y - .398)) * (1 + .5 * (mid - .5))
     front = ss(.2, .5, n[:, 2])
     c = mix(c, lin('a8655a'), ss(.0125, .0095, d) * front * .8)
-    # tàn nhang, nốt ruồi trên vai và lưng
+    # tàn nhang trên vai và lưng
     spot = noise(p * 210, 91)
     c = mix(c, lin('b07a5c'), ss(.84, .9, spot) * ss(.4, .9, sun) * .15)
-    c = mix(c, lin('6a4030'), ss(.98, .99, noise(p * 62, 97)) * .6 * (1 - at['headw'][:, 0]))          # nốt ruồi trên mặt: da_mat.py
     for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
         for s in 'lr':
             if f'{k}_{s}' in J:

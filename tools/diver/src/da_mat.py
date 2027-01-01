@@ -89,7 +89,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
     ear = ss(.071, .077, x) * ss(-.040, -.055, z)
     flush = .75 + .5 * mid
-    c = mix(c, lin(mau['ma']), np.clip(cheek * .34 + nose * .32 + ear * .42 + .14 * g(0, -.098, .018, .012), 0, .6) * flush)
+    c = mix(c, lin(mau['ma']), np.clip(cheek * .20 + nose * .32 + ear * .42 + .14 * g(0, -.098, .018, .012), 0, .6) * flush)
     socket = np.clip(g(.034, .004, .026, .018) - .2 * g(.034, .022, .018, .006), 0, 1)
     bag = g(.032, -.014, .015, .006)
     c = mix(c, lin(mau['quanh_mat']), np.clip(socket * .30 + bag * (.16 + .25 * nhan), 0, .6))
@@ -149,8 +149,10 @@ def face(p, skin, r, h, at, fine, nguoi):
     # chân tóc
     s = B.strands(np.arctan2(p[:, 0], .10 + 0 * x), p[:, 2], 71)                                                         # vệt chải dọc từ trán ra sau
     dots = noise(p * 1500, 72)
-    shave = np.clip(hair * (.94 + .20 * (dots - .5) + .12 * (fine - .5)), 0, .97)
-    c = mix(c, lin('100e0e') * (.8 + .5 * dots)[:, None], shave)
+    fade = .42 + .58 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
+    shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1)
+    c = mix(c, lin('4b4e52'), shave * .84)                                                                               # da đầu xám xanh dưới chân tóc ngắn
+    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .25 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
     c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8))
     dry = np.maximum(hair * .8, top)
     return c, lerp(rough, .62, dry), lerp(hh, (dots - .5) * .5 * hair + s * 1.6 * top, dry)

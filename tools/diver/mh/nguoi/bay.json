@@ -15,10 +15,10 @@
    ["eyebrows/eyebrows-trans-down", 0.35],
    ["eyebrows/eyebrows-trans-forward", 0.3],
    ["hai:eyes/eye-corner2-up", 0.45],
-   ["mouth/mouth-angles-up", 0.42],
+   ["mouth/mouth-angles-up", 0.6],
    ["head/head-scale-horiz-decr", 0.5],
    ["hai:eyes/eye-scale-incr", 0.8],
-   ["mouth/mouth-scale-vert-decr", 0.35],
+   ["mouth/mouth-scale-vert-decr", 0.2],
    ["hai:eyes/eye-height2-incr", 0.65],
    ["nose/nose-scale-vert-decr", 0.25],
    ["nose/nose-width2-decr", 0.45],
@@ -26,7 +26,6 @@
    ["mouth/mouth-scale-horiz-decr", 0.1],
    ["head/head-square", 0.6],
    ["neck/neck-double-decr", 0.8],
-   ["mouth/mouth-lowerlip-volume-decr", 0.15],
    ["mouth/mouth-trans-backward", 0.7],
    ["hai:eyes/eye-height1-incr", 0.05],
    ["hai:eyes/eye-height3-incr", 0.3],
@@ -35,10 +34,12 @@
    ["nose/nose-flaring-decr", 0.1],
    ["mouth/mouth-cupidsbow-incr", 0.25],
    ["mouth/mouth-philtrum-volume-incr", 0.1],
-   ["hai:expression/units/asian/eye-@-closure", 0.2],
+   ["hai:expression/units/asian/eye-@-closure", 0.1],
    ["hai:eyes/eye-bag-in", 0.3],
    ["nose/nose-point-up", 0.1],
-   ["nose/nose-nostrils-angle-up", 0.15]
+   ["nose/nose-nostrils-angle-up", 0.15],
+   ["mouth/mouth-lowerlip-volume-incr", 0.25],
+   ["mouth/mouth-upperlip-volume-incr", 0.3]
   ],
   "sculpt": [
    [0, -0.02, 0.277, 0.18, 0, 0, 0.045],
@@ -53,7 +54,7 @@
   ],
   "zoom": {
    "eye": {
-    "scale": 1.13,
+    "scale": 1.25,
     "r": [0.24, 0.46]
    },
    "nose": {
@@ -70,10 +71,10 @@
   "mid": 0.11
  },
  "long_may": {
-  "x": [0.16, 0.25, 0.40, 0.515],
-  "cao": [0.196, 0.210, 0.240, 0.222],
-  "rong": [0.021, 0.026, 0.021, 0.010],
-  "so_soi": 150
+  "x": [0.15, 0.25, 0.41, 0.53],
+  "cao": [0.19, 0.205, 0.238, 0.212],
+  "rong": [0.034, 0.042, 0.031, 0.012],
+  "so_soi": 220
  },
  "toc": {
   "chan": [
@@ -86,8 +87,19 @@
   ],
   "mau": "0b0a0b",
   "mau_ngon": "1d1613",
-  "chai": {"sau": 1, "toa": 0, "xuong": 0, "ngang": 0.22, "re": -3},
-  "dai": {"tran": 0.95, "dinh": 0.85, "ben": 0.6, "gay": 0.6},
+  "chai": {
+   "sau": 1,
+   "toa": 0,
+   "xuong": 0,
+   "ngang": 0.22,
+   "re": -3
+  },
+  "dai": {
+   "tran": 0.95,
+   "dinh": 0.85,
+   "ben": 0.6,
+   "gay": 0.6
+  },
   "bong": 1.18,
   "xoan": [1.2, 55],
   "day": 1,
