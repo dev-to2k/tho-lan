@@ -641,6 +641,10 @@ function placeBoulders(site: Site, random: Random, dens: DenSpot[]) {
 
 /** Chung cho mọi mức: điện thoại phải thấy đủ số bụi như máy tính, chỉ dùng lưới nhẹ hơn */
 const CORAL_REACH = 60
+/** Bụi và cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính */
+const CLOSE_NEAR = DETAIL.high.near
+/** Bản xa của bụi lộ mảng phẳng khi nhìn gần hơn chừng 6 m */
+const CORAL_MIDDLE = 9
 
 interface CoralKind {
   name: string
@@ -841,11 +845,11 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
-    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, reach }))
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, near: Math.max(detail.near, CLOSE_NEAR), middle: Math.max(detail.middle, CORAL_MIDDLE), reach }))
   })
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
-  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
+  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, near: Math.max(detail.near, CLOSE_NEAR), shadow: false }))
 
   const crags = CRAGS.flatMap((kind) => {
     const node = rocks?.scene.getObjectByName(kind.name)

@@ -4,11 +4,12 @@
 import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { type Document, NodeIO } from '@gltf-transform/core'
+import { type Document, NodeIO, VertexLayout } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions'
-import { listTextureSlots, quantize, simplify, weld } from '@gltf-transform/functions'
-import { MeshoptSimplifier } from 'meshoptimizer'
+import { listTextureSlots, quantize, reorder, simplifyPrimitive, weld } from '@gltf-transform/functions'
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
+import { packModel } from './pack.ts'
 
 const SOURCE = 'public/assets'
 
@@ -19,7 +20,7 @@ interface Profile {
   quality: { color: number; data: number }
   halveImages: boolean
   /** Mặt lệch tối đa so với bản gốc, tính theo cỡ vật; không ghi thì giữ nguyên lưới */
-  simplifyError?: { creature: number; scene: number }
+  simplifyError?: { creature: number; scene: number; far: number; boat: number }
   /** Làm tròn tọa độ (mét) để gzip nén được */
   grid: { creature: number; scene: number }
   normalBits: number
@@ -30,8 +31,8 @@ const PHONE: Profile = {
   target: 'public/assets-phone',
   quality: { color: 76, data: 62 },
   halveImages: true,
-  // con vật được nhìn sát nên giữ kỹ hơn cảnh
-  simplifyError: { creature: 0.002, scene: 0.006 },
+  // con vật được nhìn sát nên giữ kỹ hơn cảnh; lưới xa chỉ hiện từ vài mét trở ra nên bớt mạnh
+  simplifyError: { creature: 0.002, scene: 0.006, far: 0.06, boat: 0.01 },
   grid: { creature: 1 / 8192, scene: 1 / 1024 },
   normalBits: 8,
   texcoordBits: 12,
@@ -73,8 +74,22 @@ function roundPositions(document: Document, grid: number) {
   positions.forEach((position) => position.setArray(position.getArray()!.map((value) => Math.round(value / grid) * grid)))
 }
 
+async function simplifyMeshes(document: Document, source: string, usual: number, { far, boat }: NonNullable<Profile['simplifyError']>) {
+  await MeshoptSimplifier.ready
+  const errorOf = (name: string) => {
+    if (source.endsWith('reef_far.glb') || name.endsWith('_lod2')) return far
+    return name === 'boat' ? boat : usual
+  }
+  for (const mesh of document.getRoot().listMeshes()) {
+    const error = errorOf(mesh.getName())
+    // ghe nhiều mảnh nhỏ nên cho phép bớt sâu hơn
+    const ratio = error === boat ? 0.2 : 0.4
+    mesh.listPrimitives().forEach((primitive) => simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio, error }))
+  }
+}
+
 async function shrinkModel(source: string, target: string, profile: Profile) {
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
   const document = await io.read(source)
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
@@ -84,13 +99,17 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
   if (profile.simplifyError) {
-    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind] }))
+    await document.transform(weld())
+    await simplifyMeshes(document, source, profile.simplifyError[kind], profile.simplifyError)
   }
   roundPositions(document, profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét
   await document.transform(quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD|COLOR|JOINTS|WEIGHTS)/, quantizeNormal: profile.normalBits, quantizeTexcoord: profile.texcoordBits }))
+  // đỉnh và tam giác gần nhau đứng cạnh nhau: gzip nén chặt hơn, hình không đổi
+  await MeshoptEncoder.ready
+  await document.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }))
   // giữ đuôi .glb để máy chủ không tự giải nén; loadModel nhận ra gzip qua hai byte đầu
-  await writeFile(target, gzipSync(await io.writeBinary(document), { level: 9 }))
+  await writeFile(target, gzipSync(packModel(await io.writeBinary(document), profile.grid[kind]), { level: 9 }))
 }
 
 async function shrinkFile(file: string, profile: Profile) {
