@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { leanAboveGround } from './cameraRig'
 import { loadOptional } from './assets'
-import { PARTS, wornParts } from './outfit'
+import { PARTS, PRO, proParts, wornParts } from './outfit'
 import type { Player } from './player'
 import { underwater } from './water'
 
@@ -18,6 +18,19 @@ const FADE = 0.35
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 const shortestAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
+function meshesOf(model: THREE.Object3D) {
+  const meshes: THREE.SkinnedMesh[] = []
+  model.traverse((node) => (node as THREE.Mesh).isMesh && meshes.push(node as THREE.SkinnedMesh))
+  return meshes
+}
+
+function prepare(mesh: THREE.Mesh) {
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  underwater(mesh.material as THREE.MeshStandardMaterial)
+}
+
 /** Thân thợ lặn nhìn từ ngoài: mắt luôn nằm đúng chỗ của Player, thân ngả theo hướng bơi */
 export class Diver {
   root = new THREE.Group()
@@ -32,6 +45,8 @@ export class Diver {
   private heading = 0
   private lean = UPRIGHT
   private bank = 0
+  private askedPro = false
+  hasLongFins = false
 
   constructor() {
     this.root.visible = false
@@ -41,14 +56,7 @@ export class Diver {
   async load() {
     const gltf = await loadOptional('diver/diver.glb')
     if (!gltf) return
-    gltf.scene.traverse((node) => {
-      const mesh = node as THREE.Mesh
-      if (!mesh.isMesh) return
-      mesh.frustumCulled = false
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      underwater(mesh.material as THREE.MeshStandardMaterial)
-    })
+    meshesOf(gltf.scene).forEach(prepare)
     this.measure(gltf.scene)
     this.root.add(gltf.scene)
     this.mixer = new THREE.AnimationMixer(gltf.scene)
@@ -71,9 +79,31 @@ export class Diver {
   /** Đồ trên người đổi theo các món đang có */
   dress(owned: readonly string[], isTrial: boolean) {
     const worn = wornParts(owned, isTrial)
+    const pro = proParts(owned)
+    if (pro.size && !this.askedPro) this.loadPro()
     PARTS.forEach((part) => {
+      const fancy = pro.has(part) && this.root.getObjectByName(pro.get(part)!)
       const node = this.root.getObjectByName(part)
-      if (node) node.visible = worn.has(part)
+      if (node) node.visible = worn.has(part) && !fancy
+    })
+    const names = [...pro.values()]
+    this.hasLongFins = names.includes('fins_pro')
+    PRO.forEach((id) => {
+      const node = this.root.getObjectByName(id)
+      if (node) node.visible = names.includes(id)
+    })
+  }
+
+  /** Đồ xịn chỉ tải khi đã mua. Chưa tải xong, hoặc tải hỏng, thì vẫn mặc đồ thường */
+  private async loadPro() {
+    this.askedPro = true
+    const gltf = await loadOptional('diver/gear-pro.glb')
+    const body = meshesOf(this.root).find((mesh) => mesh.isSkinnedMesh)
+    if (!gltf || !body) return
+    meshesOf(gltf.scene).forEach((mesh) => {
+      prepare(mesh)
+      mesh.bind(body.skeleton, mesh.bindMatrix)
+      body.parent!.add(mesh)
     })
   }
 

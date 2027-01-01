@@ -11,6 +11,7 @@ import { World } from '../world/world'
 import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
+import { Shake, verticalFov } from './lens'
 import { Player } from './player'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
@@ -36,6 +37,7 @@ export class Game {
   private hunt!: Hunt
   private hands = new Hands()
   private view = new View()
+  private shake = new Shake()
   private safetyStop = new SafetyStop(false)
   private quality: Quality
   private air = DIVE.airMaxSec
@@ -99,13 +101,14 @@ export class Game {
   }
 
   private hasDived = false
-  private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
+  private seen = { day: getState().day, zone: getState().zone, phase: getState().phase, fov: getState().fov }
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
   private followStore = () => {
-    const { day, zone, phase } = getState()
+    const { day, zone, phase, fov } = getState()
     const before = this.seen
-    this.seen = { day, zone, phase }
+    this.seen = { day, zone, phase, fov }
+    if (fov !== before.fov) this.resize()
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
     if (starts || zone !== before.zone) void this.enterZone(zone)
   }
@@ -165,8 +168,7 @@ export class Game {
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
     this.camera.aspect = width / height
-    // màn hình dọc cần góc rộng hơn để không thấy chật
-    this.camera.fov = width > height ? 68 : 82
+    this.camera.fov = verticalFov(getState().fov, width > height)
     this.camera.updateProjectionMatrix()
   }
 
@@ -278,6 +280,7 @@ export class Game {
     if (this.view.blocksCatch) input.poke = false
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0 && !this.view.blocksCatch, (species, weight, damaged) => addCatch(species, weight, damaged))
     this.air = Math.max(0, this.air - hunt.airLost)
+    if (hunt.airLost > 0) this.shake.hit()
     if (this.shiftLeft < 0 && player.atSurface && world.zone !== 'zone_fjord') finishDive()
     this.updateBayEnding(dt)
 
@@ -300,8 +303,9 @@ export class Game {
 
   /** Camera về mắt thợ lặn rồi lùi ra nếu đang ở góc thứ ba */
   private placeCamera(dt: number, time: number) {
-    this.player.applyTo(this.camera, this.freeze ? 0 : time, 0)
+    this.player.applyTo(this.camera)
     this.view.update(dt, time, this.camera, this.player, this.world)
+    if (getState().cameraShake && !this.freeze) this.shake.apply(this.camera, dt, time, this.air)
     this.lamp.position.set(0.18, 0.12, 0).add(this.view.eye)
     this.lamp.target.position.set(0, 0, -6).add(this.view.eye)
   }

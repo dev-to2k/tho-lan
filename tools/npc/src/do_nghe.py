@@ -2,7 +2,7 @@
 
 Ghi ra:
 - do_nghe.glb: mỗi món một node, gốc toạ độ đúng chỗ tay cầm, +Y lên, +Z ra trước. Node con (ca_truoc, ca_sau, ca_trong_ro) bật tắt tuỳ ý.
-- do_nghe.json: {người: {clip: {node: {bone, position, quaternion, from, to, scale?}}}}. Cỡ người khác nhau nên số khác nhau theo người.
+- src/world/npc/do_nghe.json (public/assets chỉ nhận ảnh và .glb, thêm .json vào đó là hỏng bản build): {người: {clip: {node: {bone, position, quaternion, from, to, scale?}}}}. Cỡ người khác nhau nên số khác nhau theo người.
   Gắn node làm con của bone; bone null là đặt trên đất ngay dưới gốc người. Món chỉ hiện khi pha clip nằm trong [from, to]. Clip '*' là luôn mang.
 """
 import json, os, subprocess, sys
@@ -355,15 +355,16 @@ def luoi(d):
     thigh = .188 + .38 * Z
     off = np.abs(X) - thigh
     lap = .18 * Z + np.where(off < 0, -.040 * ss(0, -.15, off), -1.1 * np.clip(off - .035, 0, 1) - 3 * np.clip(off, 0, .1) ** 2)
-    front = np.clip(Z + .05 * x ** 2 * z - .188, 0, 1)            # góc trước rủ dài hơn
+    front = np.clip(Z - .032 * x ** 4 * ss(.2, 1, z) - .188, 0, 1)     # mép võng giữa, hai góc bo lên
+    hang = ss(0, .07, front)                                      # 0 trên đùi, 1 ở phần buông
     folds = .030 * (fbm(np.stack([X * 17, Z * 6, 0 * X], -1), 3, 13) - .5) + .018 * np.sin(X * 46 + 9 * Z + 4 * fbm(np.stack([X * 6, Z * 6, 0 * X + 5], -1), 2, 14))
+    folds = folds * (1 - hang) + .012 * np.cos(X * 19 + .6) * hang  # phần buông chỉ võng mấy nhịp dài
     heap = .050 * np.exp(-((X + .02) / .12) ** 2 - ((Z - .03) / .10) ** 2)
-    P = np.stack([X, lap - 2.2 * front + folds + heap + .022, Z - .28 * front + .022 * np.sin(X * 38 + 1.5) * ss(0, .06, front)], -1)
+    P = np.stack([X, lap - 2.2 * front + folds + heap + .022, Z - .28 * front + .020 * np.sin(X * 19 + 1.5) * hang], -1)
     out = [Patch(P, netting(), NO, outward=(0, 1, 0), key='luoi', density=1.25)]
     # giềng phao ở mép trái và trước: dây, phao xốp, chì kẹp
     edge = np.concatenate([P[:, -1], P[-1, ::-1][1:]]) + [0, .004, 0]
-    keep = edge if d > .7 else edge[::2]
-    out.append(rod(keep, .0036, cord('3a6f8c', 'a9bcc0', 75), 3, caps=False, key='gieng'))
+    out.append(rod(edge, .0036, cord('3a6f8c', 'a9bcc0', 75), 3, caps=False, key='gieng'))
     for i in range(1, len(edge) - 1, 5):
         t = edge[i + 1] - edge[i - 1]
         t /= np.linalg.norm(t)
@@ -558,4 +559,4 @@ if __name__ == '__main__':
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
     write(os.path.join(folder, 'do_nghe.glb'), *build())
-    write_anchors(os.path.join(folder, 'do_nghe.json'))
+    write_anchors(os.path.join(HERE, '../../../src/world/npc/do_nghe.json'))

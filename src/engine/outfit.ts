@@ -16,6 +16,18 @@ const WORN: Record<string, Part> = {
   tank_twin: 'tank',
 }
 
+/** Món có hình riêng trong gear-pro.glb, tên node trùng mã món; món đứng trước là món xịn hơn */
+export const PRO = ['fins_pro', 'suit_dry', 'tank_twin', 'tank_big']
+
+/** Phần nào của người mặc hình xịn nào, mỗi phần chỉ món xịn nhất */
+export function proParts(owned: readonly string[]): Map<Part, string> {
+  const pro = new Map<Part, string>()
+  PRO.filter((id) => owned.includes(id)).forEach((id) => {
+    if (!pro.has(WORN[id])) pro.set(WORN[id], id)
+  })
+  return pro
+}
+
 /** Chuyến lặn thử ở Vịnh Sương: thuyền cho mượn đủ đồ lặn bình */
 const BORROWED: Part[] = ['suit', 'tank', 'mask', 'fins']
 

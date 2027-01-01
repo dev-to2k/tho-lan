@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { wornParts } from '../src/engine/outfit.ts'
+import { proParts, wornParts } from '../src/engine/outfit.ts'
 
 const parts = (...args: Parameters<typeof wornParts>) => [...wornParts(...args)].sort()
 
@@ -26,4 +26,16 @@ test('chuyến thử Vịnh Sương cho mượn đủ đồ lặn bình', () => 
 
 test('món chưa có hình thì bỏ qua', () => {
   assert.deepEqual(parts(['tool_lure', 'suit_none'], false), ['hands', 'shorts', 'skin'])
+})
+
+test('mỗi phần chỉ mặc món xịn nhất', () => {
+  const pro = proParts(['tank_small', 'tank_big', 'tank_twin', 'fins_basic', 'fins_pro'])
+  assert.deepEqual([...pro].sort(), [
+    ['fins', 'fins_pro'],
+    ['tank', 'tank_twin'],
+  ])
+})
+
+test('đồ thường không cần tải hình xịn', () => {
+  assert.equal(proParts(['fins_basic', 'suit_wet', 'tank_small']).size, 0)
 })
