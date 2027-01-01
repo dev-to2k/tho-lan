@@ -8,6 +8,7 @@ import numpy as np, bpy
 from mathutils.bvhtree import BVHTree
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
+from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
 import target
@@ -624,7 +625,12 @@ def add_ao(pieces, trees, cap=9000):
         x, w = np.zeros(len(m.P)), np.zeros(len(m.P))
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
-        m.A['ao'] = m.smooth(x, r) / np.maximum(m.smooth(w, r), 1e-6)
+        x, w = m.smooth(x, r), m.smooth(w, r)
+        ao, thin = x / np.maximum(w, 1e-6), w < .01                        # lưới dày, quanh đó hầu như không đỉnh nào được bắn tia: từng ra đốm đen giữa hai mày
+        if thin.any():
+            ao[thin] = ao[~thin][cKDTree(m.P[~thin]).query(m.P[thin])[1]]
+            print('ao hụt mẫu', _, int(thin.sum()), '/', len(thin))
+        m.A['ao'] = ao
 
 
 def bake(pieces, paint):
