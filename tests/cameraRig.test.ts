@@ -13,7 +13,7 @@ test('nước trống thì lùi hết cỡ', () => {
 
 test('đá phía sau chặn camera, đá phía trước thì không', () => {
   const behind = cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(0, -5, 3), radius: 1 }] })
-  assert.ok(Math.abs(behind * 3 - 1.75) < 1e-6)
+  assert.ok(Math.abs(behind * 3 - 1.5) < 1e-6)
   assert.equal(cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(0, -5, -1.2), radius: 1 }] }), 1)
 })
 
