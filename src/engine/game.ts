@@ -5,7 +5,7 @@ import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { bodySpec } from '../game/physics'
 import { getCareer } from '../game/career/career'
-import { isCareer, isTrialBay } from '../game/save'
+import { isCareer, isTrialBay, session, type DiverPose } from '../game/save'
 import { input } from '../input/input'
 import { screenSize } from '../input/landscape'
 import { loadBody } from '../rust/body'
@@ -101,6 +101,7 @@ export class Game {
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
+    session.readPose = game.readPose
     subscribe(game.followStore)
     return game
   }
@@ -186,6 +187,26 @@ export class Game {
     this.hasDived = false
     this.wasUnder = false
     this.wetLens = 0
+    this.resumeDive()
+  }
+
+  /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
+  private resumeDive() {
+    if (!session.resume) return
+    const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
+    this.player.position.set(x, y, z)
+    this.player.yaw = yaw
+    this.player.pitch = pitch
+    this.view.reset(this.player)
+    this.air = oxygen
+    this.shiftLeft = shiftLeft
+    this.hasDived = true
+  }
+
+  private readPose = (): DiverPose | null => {
+    if (this.world.zone !== getState().zone) return null
+    const { position, yaw, pitch } = this.player
+    return [position.x, position.y, position.z, yaw, pitch]
   }
 
   private setupLights() {

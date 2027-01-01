@@ -133,7 +133,7 @@ export function TitleScreen() {
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
-              Chơi tiếp
+              {saved.diving ? 'Tiếp tục lặn' : 'Chơi tiếp'}
               <small>
                 Ngày {saved.day}, {formatMoney(saved.money)}
               </small>
@@ -329,18 +329,10 @@ function FovSlider() {
 }
 
 function QuitButton() {
-  const hasCatch = useGame((state) => state.bag.length > 0)
-  const fee = currentRescueFee()
-  const loss = hasCatch ? 'Mất hết hàng trong túi' : 'Bỏ dở lượt lặn'
   return (
     <button className="quit" onClick={backToTitle}>
       Về màn hình chính
-      {isMidDive() && (
-        <small>
-          {loss}
-          {fee > 0 && `, trừ ${formatMoney(fee)} tiền cứu`}
-        </small>
-      )}
+      {isMidDive() && <small>Lần sau vào lặn tiếp từ đây</small>}
     </button>
   )
 }
