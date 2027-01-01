@@ -19,7 +19,7 @@ export const DEFAULT_VIEW = {
   depth: [2, 8], // mét: một số, hoặc danh sách thì lấy trường hợp nhìn rõ nhất
   lamp: { intensity: 60, range: 18 }, // null khi tắt đèn
   fov: 70, height: 1080, // camera và số điểm ảnh theo chiều dọc
-  sun: [5.5, 4.97, 4.06], sky: [0.49, 0.6, 0.67], // nắng và trời ngay dưới mặt nước, như renderer
+  sun: [6.5, 5.83, 4.65], sky: [0.43, 0.46, 0.46], // nắng và trời ngay dưới mặt nước, như renderer
   albedo: [0.02, 0.6], // vật tối nhất và sáng nhất có thể gặp
   tolerance: 1, // 1: đặt hai ảnh cạnh nhau hầu như không thấy khác. Máy yếu dùng 3 đến 4: đổi mức sớm hơn, soi kỹ mới thấy
   near: 0.5, far: 60,
@@ -37,8 +37,8 @@ export function contrastAt(d, view = DEFAULT_VIEW) {
     const water = waterAt(v.zone, depth);
     let veil = 0, back = 0, dark = 0, bright = 0;
     for (let k = 0; k < 3; k++) {
-      const c = water.c[k], T = Math.exp(-c * (k ? d : d * d / (d + 2.5))); // như waterTransmit
-      const down = Math.exp(-water.kd[k] * (k ? 1 : 0.45) * depth); // như depthLight
+      const c = water.c[k], T = Math.exp(-c * d * d / (d + (k ? 4 : 9))); // như objectTransmit
+      const down = Math.exp(-water.kd[k] * (k ? 1 : 0.35) * depth); // như depthLight
       const inscatter = 0.78 * water.color[k] * Math.exp(-water.kd[k] * depth); // màu nước khi nhìn ngang
       let light = (v.sun[k] / Math.PI + v.sky[k]) * down;
       if (v.lamp && d < v.lamp.range) {
@@ -46,7 +46,7 @@ export function contrastAt(d, view = DEFAULT_VIEW) {
         light += v.lamp.intensity * LAMP[k] * T * r * r / (d * d + 0.15) / Math.PI;
       }
       back += LUMA[k] * inscatter;
-      veil += LUMA[k] * inscatter * (1 - Math.exp(-c * d));
+      veil += LUMA[k] * inscatter * (1 - Math.exp(-c * d * d / (d + 2.6)));
       dark += LUMA[k] * v.albedo[0] * light * T;
       bright += LUMA[k] * v.albedo[1] * light * T;
     }

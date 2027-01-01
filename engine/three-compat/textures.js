@@ -20,7 +20,8 @@ export class Texture extends EventDispatcher {
     super();
     this.isTexture = true;
     this.name = '';
-    Object.assign(this, { image, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy, colorSpace });
+    this.source = { uuid: crypto.randomUUID(), data: image }; // bản clone dùng chung một ảnh
+    Object.assign(this, { mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy, colorSpace });
     this.repeat = new Vector2(1, 1);
     this.offset = new Vector2(0, 0);
     this.center = new Vector2(0, 0);
@@ -30,6 +31,8 @@ export class Texture extends EventDispatcher {
     this.version = 0;
     this.userData = {};
   }
+  get image() { return this.source.data; }
+  set image(data) { this.source.data = data; }
   set needsUpdate(value) { if (value === true) this.version++; }
   clone() { return new this.constructor().copy(this); }
   copy(source) {
