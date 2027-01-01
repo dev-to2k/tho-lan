@@ -15,6 +15,7 @@ import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import { preyRules, type Point } from './prey'
+import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
@@ -98,6 +99,7 @@ export class World {
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
     setWaterZone(zone)
+    setOutlineZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),

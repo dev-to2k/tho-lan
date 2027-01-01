@@ -1,7 +1,11 @@
 # Creature sources
-- `shark.glb`: derived from "Bronze Shark Statue" by Poly Haven (CC0 1.0), fetched from github.com/zuujis-cc0/polyhaven-models-decor-and-art (`bronze_shark_statue`). Stand removed, body straightened, all colour and roughness repainted (`shark.py`).
-- All other files written by `lobster.py`, `crab.py`, `fish.py` and `reef.py` are original procedural work made for this project: no third-party meshes, textures or photos.
+- Every creature file is original work made for this project, modelled and baked in Blender by the scripts here: no third-party meshes, textures or photos.
 - `top_shell.glb` is not made by these scripts.
 
-Rebuild: `python3 lobster.py blue_lobster 2048`, `python3 lobster.py spiny_lobster 1024`, `python3 crab.py king_crab 1024`, `python3 fish.py fish_a|fish_b 512`, `python3 fish.py grouper 1024`, `python3 shark.py`. Add `--lod` to lobster.py / crab.py for the `_lod1` files.
+Rebuild (each writes the main GLB, the `_lod1` GLB and a .blend):
+- `python3 lobster.py blue_lobster`, `python3 ornate_lobster.py`, `python3 crab.py king_crab`, `python3 blue_crab.py`
+- `python3 reef_fish.py <species|all>`: small reef fish listed in `reef_species.py`
+- `python3 big_fish.py <species|all>`: shark, grouper, cod, saithe and others listed in `big_species.py`
+
+Do not run `more_fish.py all`, `fish.py fish_a` or `fish.py grouper`: they are the older versions and overwrite the Blender ones.
 `reef.py` writes to public/; sea_urchin and starfish are parked in `out/`.

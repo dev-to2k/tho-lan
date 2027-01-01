@@ -6,29 +6,21 @@
 Mét, +Y lên, mặt nhìn +Z, gốc dưới chân. Dựng ở cỡ 0,315 m rồi nhân SC lên 0,35 m lúc xuất.
 Clip walk: WALK_STRIDE mét mỗi sải, WALK_CYCLES sải mỗi vòng (quãng đường mỗi vòng = tích hai số).
 """
-import sys, os, io, json, struct
+import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from critlib import *
-from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
-OUT = os.path.join(ROOT, 'public/assets/creatures')
+OUT = os.path.join(ROOT, 'public/assets/creatures'); BLEND = '/mnt/project-files/studio/creatures/blend'
 NAME = 'ornate_lobster'
 SC = 1.11                                  # cỡ xuất / cỡ dựng
 WALK_STRIDE, WALK_CYCLES, WALK_TIME = .20, 4, 1.0
 TAU = 2 * np.pi; sin, cos = np.sin, np.cos
 X, Y_, Z_ = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
 
-COL = {k: hexc(v) for k, v in dict(
-    dark='0e2227', mid='265457', light='5b8377', moss='4a4f34', cream='d9c79a', belly='b3a684', rim='b8ab83',
-    spB='2a5152', spM='d6a257', spT='b4552a',
-    abd='56533e', abdD='24292a', abdL='7c7854',
-    legP='b5ad88', legG='7d8a73', legD='18222a', legI='2b3e47',
-    ped='5a4a58', flagD='3a2a28', flagL='c0a27c', tailA='6a5334', tailB='a9793f', tailD='1a2b31').items()}
-
 
 class Lobster(Creature):
-    """Creature của critlib, thêm: nhân tỉ lệ lúc xuất, lượng tử hóa đỉnh và khung xương cho nhẹ file."""
+    """Creature của critlib, thêm: râu bảy xương, nhân tỉ lệ lúc xuất, bộ xương rút gọn cho bản nhẹ."""
     def mesh(s):
         """critlib chỉ nhận 4 xương mỗi mặt; râu có 7 xương nên gán trọng số lại theo từng đỉnh."""
         M = super().mesh(); B = s.bidx(); off = 0
@@ -41,114 +33,29 @@ class Lobster(Creature):
                 off += n
         return M
 
-    def bake_ao(s, M, size=512, samples=24, dist=.05):
-        """AO tính ở tư thế duỗi nên phần đốt bụng nằm khuất bị đen; khi gập bụng phần đó lộ ra, phải trả sáng lại."""
-        super().bake_ao(M, size, samples, dist); ao = s.tex['ao'] = .30 + .70 * s.tex['ao']  # không để tắt hẳn ánh sáng môi trường, dưới nước nó tới từ mọi phía
-        for sf in s.surfs:
-            if not sf.name.startswith(('som', 'telson', 'uro')): continue
-            x0, y0, w, h = s.rects[sf.name]; u = (np.arange(h) + .5) / h
-            if sf.name[:3] == 'som': k = sstep(sf.base.uu[6], sf.base.uu[4], u) * .78 + sstep(.95, .98, u) * .6
-            else: k = np.full(h, .6)
-            ao[y0:y0 + h, x0:x0 + w] = np.maximum(ao[y0:y0 + h, x0:x0 + w], k[:, None])
-
-    def write(s, path, ormsize=768, q=88, aomul=.45, qn=82, nsize=1024, rate=None, small=False):
-        M = s.mesh(); M['P'] = M['P'] * SC; t = s.tex
-        im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
-        def enc(img, fmt, **k): b = io.BytesIO(); img.save(b, fmt, **k); return b.getvalue()
-        ao = t['ao']
-        imgs = [(enc(im(t['col'] * (1 - aomul + aomul * ao[..., None])), 'WEBP', quality=q, method=6), 'image/webp'),
-                (enc(im(t['nor'] * .5 + .5).resize((min(nsize, s.size),) * 2, Image.LANCZOS), 'JPEG', quality=qn, subsampling=0, optimize=True), 'image/jpeg'),
-                (enc(im(np.stack([ao, t['rough'], np.zeros_like(ao)], -1)).resize((min(ormsize, s.size),) * 2, Image.BOX), 'JPEG', quality=84, subsampling=0, optimize=True), 'image/jpeg')]
-        if small:  # bản nhẹ: gộp xương phụ vào xương cha, normal nén WebP
-            imgs[1] = (enc(im(t['nor'] * .5 + .5), 'WEBP', quality=qn, method=6), 'image/webp'); B = s.bidx()
-            for n, pa, _ in s.bones:
+    def write(s, path, rate=None):
+        """GLB thô cho Blender nhập: lưới, xương, clip ở cỡ thật. rate: số khung mỗi clip của bản nhẹ, khi đó bỏ xương mắt, chân bụng và nửa ngoài râu con."""
+        M = s.mesh(); M['P'] = M['P'] * SC; B = s.bidx(); bones, clips, size = s.bones, s.clips, s.size
+        if rate:
+            for n, pa, _ in bones:
                 if n.startswith('eye') or n.startswith('anf') and n[4] == 'b': M['J'][M['J'] == B[n]] = B[pa]
-        used = set(M['J'][M['W'] > 0].ravel()); names = [b[0] for b in s.bones]; par = {b[0]: b[1] for b in s.bones}; keep = {'root'}
-        for i in used:
+        names = [b[0] for b in bones]; par = {b[0]: b[1] for b in bones}; keep = {'root'}
+        for i in set(M['J'][M['W'] > 0].ravel()) if rate else range(len(names)):
             n = names[i]
             while n: keep.add(n); n = par[n]
-        bones = [(n, p, h * SC) for n, p, h in s.bones if n in keep]; new = {b[0]: i for i, b in enumerate(bones)}
-        remap = np.array([new.get(n, 0) for n in names])
-        buf = bytearray(); g = dict(asset=dict(version='2.0', generator='tho-lan ornate_lobster'), scene=0, scenes=[dict(nodes=[0])], accessors=[], bufferViews=[],
-            samplers=[dict(magFilter=9729, minFilter=9987)], images=[], extensionsUsed=['EXT_texture_webp', 'KHR_mesh_quantization'], extensionsRequired=['EXT_texture_webp', 'KHR_mesh_quantization'])
-        def view(b, target=None, stride=None):
-            while len(buf) % 4: buf.append(0)
-            d = dict(buffer=0, byteOffset=len(buf), byteLength=len(b))
-            if target: d['target'] = target
-            if stride: d['byteStride'] = stride
-            g['bufferViews'].append(d); buf.extend(b); return len(g['bufferViews']) - 1
-        def acc(a, ct, ty, target=None, mm=False, norm=False, stride=None, count=None):
-            d = dict(bufferView=view(np.ascontiguousarray(a).tobytes(), target, stride), componentType=ct, count=count or len(a), type=ty)
-            if norm: d['normalized'] = True
-            if mm: d['min'] = np.atleast_1d(a.min(0)).tolist(); d['max'] = np.atleast_1d(a.max(0)).tolist()
-            g['accessors'].append(d); return len(g['accessors']) - 1
-        f32 = lambda a: np.asarray(a, np.float32)
-        for b, mt in imgs: g['images'].append(dict(bufferView=view(b), mimeType=mt))
-        g['textures'] = [dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=0))), dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=1))) if small else dict(sampler=0, source=1), dict(sampler=0, source=2)]
-        g['materials'] = [dict(name=s.name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=2), metallicFactor=0.),
-                               normalTexture=dict(index=1), occlusionTexture=dict(index=2))]
-        nb = np.zeros((len(M['N']), 4), np.int8); nb[:, :3] = np.round(unit(M['N']) * 127)
-        w = np.round(M['W'] * 255); w[:, 0] += 255 - w.sum(1)
-        at = dict(POSITION=acc(f32(M['P']), 5126, 'VEC3', 34962, True), NORMAL=acc(nb, 5120, 'VEC3', 34962, norm=True, stride=4),
-                  TEXCOORD_0=acc(np.round(np.clip(M['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', 34962, norm=True),
-                  JOINTS_0=acc(remap[M['J']].astype(np.uint8), 5121, 'VEC4', 34962), WEIGHTS_0=acc(w.astype(np.uint8), 5121, 'VEC4', 34962, norm=True))
-        g['meshes'] = [dict(name=s.name, primitives=[dict(attributes=at, indices=acc(M['F'].ravel().astype(np.uint16), 5123, 'SCALAR', 34963), material=0)])]
-        H = {b[0]: b[2] for b in bones}; local = {n: h - (H[p] if p else 0) for n, p, h in bones}
-        g['nodes'] = [dict(name=s.name, children=[1, 2]), dict(name=s.name + '_mesh', mesh=0, skin=0)]
-        for n, p, h in bones:
-            nd = dict(name=n, translation=np.round(local[n], 6).tolist()); ch = [new[c[0]] + 2 for c in bones if c[1] == n]
-            if ch: nd['children'] = ch
-            g['nodes'].append(nd)
-        ib = np.tile(np.eye(4, dtype=np.float32), (len(bones), 1, 1))
-        for i, b in enumerate(bones): ib[i, 3, :3] = -b[2]
-        g['skins'] = [dict(joints=[i + 2 for i in range(len(bones))], skeleton=2, inverseBindMatrices=acc(ib.reshape(-1, 16), 5126, 'MAT4'))]
-        g['animations'] = []
-        for name, dur, fn, n in s.clips:
-            n = rate[name] if rate else n; ts = np.linspace(0, 1, n + 1); poses = [fn(x % 1.) for x in ts]
-            an = dict(name=name, samplers=[], channels=[]); ti = acc(f32(ts * dur), 5126, 'SCALAR', mm=True); blob = bytearray(); av = len(g['bufferViews'])
-            def chan(b, pth, a, ct, norm):
-                g['accessors'].append(dict(bufferView=av, byteOffset=len(blob), componentType=ct, count=len(a), type='VEC3' if pth == 'translation' else 'VEC4', **(dict(normalized=True) if norm else {})))
-                blob.extend(a.tobytes()); an['samplers'].append(dict(input=ti, output=len(g['accessors']) - 1))
-                an['channels'].append(dict(sampler=len(an['samplers']) - 1, target=dict(node=new[b] + 2, path=pth)))
-            for b in bones:
-                if any(b[0] + '@t' in p for p in poses): chan(b[0], 'translation', f32([p.get(b[0] + '@t', V(0, 0, 0)) * SC + local[b[0]] for p in poses]), 5126, False)
-                # mọi clip đều ghi đủ xương có cử động, để chuyển clip không kẹt tư thế cũ
-                if b[0] in s.moving:
-                    A = np.array([p.get(b[0], V(0, 0, 0, 1)) for p in poses]); A /= np.linalg.norm(A, axis=1, keepdims=True)
-                    for i in range(1, len(A)):
-                        if A[i] @ A[i - 1] < 0: A[i] *= -1
-                    if small and (np.abs(A[:, 3]) > cos(.022)).all(): continue  # lệch dưới 2,5 độ so với tư thế gốc
-                    chan(b[0], 'rotation', np.round(A * 32767).astype(np.int16), 5122, True)
-            view(bytes(blob)); g['animations'].append(an)
-        while len(buf) % 4: buf.append(0)
-        g['buffers'] = [dict(byteLength=len(buf))]; j = json.dumps(g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
-        with open(path, 'wb') as fo:
-            fo.write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(buf)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(buf), b'BIN\0') + buf)
-        P = M['P']; print(f"{path}: {os.path.getsize(path)/1e3:.0f} KB tris {len(M['F'])} verts {len(P)} bones {len(bones)} dims {np.round(P.max(0)-P.min(0),3)} min {np.round(P.min(0),3)} "
-                          f"img {[round(len(x[0])/1e3) for x in imgs]}KB json {len(j)/1e3:.0f}KB", flush=True)
+        s.bones = [(n, p, h * SC) for n, p, h in bones if n in keep]; new = s.bidx(); M['J'] = np.array([new.get(n, 0) for n in names])[M['J']]; s.clips = []
+        for name, dur, fn, n in clips:
+            n = rate[name] if rate else n; poses = [{k: v * SC if '@' in k else v for k, v in fn(i / n).items()} for i in range(n)]
+            # mọi clip đều ghi đủ xương có cử động, để chuyển clip không kẹt tư thế cũ; bản nhẹ bỏ xương lệch dưới 2,5 độ so với tư thế gốc
+            live = [k for k in MOVING if k in keep and not (rate and all(abs(p.get(k, (0, 0, 0, 1))[3]) > cos(.022) for p in poses))]
+            poses = [{**{k: p.get(k, V(0, 0, 0, 1)) for k in live}, 'root@t': p['root@t']} for p in poses]; s.clips.append((name, dur, lambda t, P=poses, n=n: P[int(round(t * n)) % n], n))
+        s.mesh = lambda: M; s.size = 4; s.tex = dict(col=np.ones((4, 4, 3)), nor=np.ones((4, 4, 3)), rough=np.ones((4, 4)))
+        super().write(path); del s.mesh, s.tex; s.bones, s.clips, s.size = bones, clips, size
 
 
 C = Lobster(NAME); rng = np.random.default_rng(5)
 lp = lambda f: dict(ulist=f.uu)
 
-# ---------- sắc tố và bề mặt chung ----------
-def micro(P, k=1.):
-    """Vỏ kitin rỗ li ti: chính lớp này làm vệt sáng vỡ vụn thay vì bóng như nhựa."""
-    return k * ((fbm(P, 1500, 2, 31) - .5) * .00034 + (fbm(P, 420, 3, 33) - .5) * .0006 + (fbm(P, 110, 2, 35) - .5) * .0007)
-def rough_(P, k=0.):
-    return np.clip(.47 + .22 * (fbm(P, 340, 3, 41) - .5) + .12 * sstep(.48, .7, fbm(P, 55, 3, 43)) + k, .36, .85)
-def pigment(P, a=0.):
-    n1 = fbm(P, 42, 4, 1); n2 = fbm(P, 190, 4, 5); n3 = fbm(P, 850, 3, 9)
-    c = mix(COL['dark'], COL['mid'], sstep(.34, .6, n1 + .35 * (n2 - .5) + a)); c = mix(c, COL['light'], sstep(.52, .78, n2 + a * .5) * .5)
-    c = mix(c, COL['moss'], sstep(.52, .68, fbm(P, 58, 4, 21)) * .55); return c * (.62 + .76 * n3)[..., None]
-def squiggle(P, freq=120, w=.027, seed=51):
-    """Vân nhạt ngoằn ngoèo: đường đồng mức của nhiễu đã bẻ cong."""
-    Q = P + .006 * (np.stack([fbm(P, 70, 2, seed + k) for k in (1, 2, 3)], -1) - .5); n = fbm(Q, freq, 2, seed)
-    return 1 - sstep(w * .55, w * 1.25, np.abs(n - .5))
-def dust(P, N, c, ro, k=1.):
-    """Bụi cát mịn đọng ở mặt ngửa lên."""
-    m = sstep(.55, 1., N[..., 1]) * sstep(.48, .66, fbm(P, 75, 4, 61)) * .28 * k
-    return mix(c, hexc('8a8063') * (.7 + .5 * fbm(P, 900, 2, 62))[..., None], m), ro + .22 * m
 
 def podo(p0, p1, r, flat, r1, bend, up, rim=1.14):
     """đốt chân gọn hơn critlib.seg: 7 vòng"""
@@ -168,40 +75,18 @@ def cara_big(u, v, P):
     return m * (-.0026 * gauss(d, .0055) + .0013 * gauss(d - .012, .010) * sstep(0, .5, ph) - .0011 * gauss(ph - .62, .09) * sstep(.080, .070, z))
 body = C.add('carapace', cara, 0, 26, big=cara_big, res=1.25, **lp(cara))
 GR = surf_grid(body); G0, N0 = GR; ph0 = np.arctan2(G0[..., 0], G0[..., 1] - YC)
-T1 = scatter(G0, 360, .0052, 1, lambda P: phi(P) < 1.75); T2 = scatter(G0, 2600, .0019, 2, lambda P: phi(P) < 1.95)
+T1 = scatter(G0, 270, .0060, 1, lambda P: phi(P) < 1.75); T2 = scatter(G0, 2600, .0019, 2, lambda P: phi(P) < 1.95)
 HORN = V(.0145, .088, .136)
-def cara_shade(u, v, P, N):
-    ph, z = phi(P), P[..., 2]; d = z - zg(ph); side = sstep(.7, 1.5, ph); bel = sstep(1.75, 2.15, ph) * (1 - .85 * sstep(.136, .146, z)); up = 1 - bel
-    g = gauss(d, .0018) * up; b1, t1 = bumps(P, T1, .0023, .0014, 1); b2, t2 = bumps(P, T2, .0011, .0006, 2)
-    back = gauss(z - .0250, .0012) * up; seg_ = bel * gauss(np.mod(z, .016) - .008, .0012); fork = gauss(P[..., 0], .0005) * sstep(.08, .07, z) * (ph < 1)
-    disp = up * (b1 + b2 * (1 - .7 * g)) - g * .0013 - back * .0012 - seg_ * .0014 - fork * .0003 + micro(P)
-    c = pigment(P, .05 * side - .03); c = mix(c, COL['light'], side * .22)
-    # vân quanh gốc sừng, nhạt dần về sau và xuống má
-    Pm = np.stack([np.abs(P[..., 0]), P[..., 1], P[..., 2]], -1); dh = np.linalg.norm((Pm - HORN) * V(1, 1, .8), axis=-1)
-    near = sstep(.052, .018, dh) + .55 * sstep(.095, .125, z) * sstep(.5, 1., ph) * sstep(1.9, 1.5, ph)
-    c = mix(c, COL['cream'] * .95, squiggle(P) * np.clip(near, 0, 1) * .88 * up)
-    c = mix(c, COL['cream'] * .8, squiggle(P, 75, .012, 71) * .30 * up * sstep(.02, .05, dh))
-    c = mix(c, c * .42, np.maximum(g, back) * .8); c = mix(c, c * .45, gauss(t1 - .28, .2) * .6 * up)
-    c = mix(c, COL['spM'] * .95, sstep(.5, .95, t1) * .9 * up); c = mix(c, COL['cream'] * .8, sstep(.6, .95, t2) * .38 * up)
-    c = mix(c, COL['belly'] * (.55 + .7 * fbm(P, 200, 3, 3))[..., None], bel * .9); c = mix(c, c * .5, seg_ * .7)
-    c, ro = dust(P, N, c, rough_(P, .12 * g + .1 * bel)); return disp, c, ro
-body.shade = cara_shade
 def on_body(z, ph):
     i = np.unravel_index(((G0[..., 2] - z) ** 2 * 900 + (ph0 - ph) ** 2).argmin(), ph0.shape); return G0[i], N0[i]
 
 # ---------- gai ----------
-def spine_shade(k):
-    def f(u, v, P, N):
-        q = np.stack([cos(TAU * v), sin(TAU * v), u * 5 + k * 9], -1); n = fbm(q, 2.2, 3, k)
-        c = mix(COL['spB'], COL['cream'], sstep(.16, .36, u + .3 * (n - .5))); c = mix(c, COL['spM'], sstep(.38, .62, u + .2 * (n - .5))); c = mix(c, COL['spT'], sstep(.72, .95, u + .1 * (n - .5)))
-        return (n - .5) * .0003, c * (.7 + .5 * n)[..., None], .42 + .2 * (n - .5)
-    return f
 cnt = [0]
 def spine(p, d, L, r, curl=V(0, 0, 0), nv=5, bone='root', mirror=False, small=False):
     d = unit(d); q = lambda t: p - d * .15 * L * (1 - t) + d * L * t + curl * L * t * t
     pr = lambda t: r * (1 - t) ** .8 * (1 + .3 * (t < .1)) + r * .03
     f = loft([(*q(t), pr(t)) for t in ((0, .5, 1) if small else (0, .35, .7, 1))], up=(1, .1, .05)); cnt[0] += 1; k = cnt[0] % 4
-    C.add(('tiny%d' if small else 'spine%d') % cnt[0], f, 0, nv, bone=bone, mirror=mirror, uvkey='sp%d' % k, shade=spine_shade(k), res=2.4, **lp(f))
+    C.add(('tiny%d' if small else 'spine%d') % cnt[0], f, 0, nv, bone=bone, mirror=mirror, uvkey='sp%d' % k, res=2.4, **lp(f))
 rows = [(.1285, .46, 12.5), (.1145, .43, 9.5), (.1015, .44, 7.5), (.134, .9, 9), (.120, .88, 8), (.107, .86, 6.5), (.136, 1.35, 8), (.123, 1.32, 7.5), (.109, 1.28, 6),
         *[(z, p + .05 * (j % 2), L) for j, (z, L) in enumerate(((.079, 6.8), (.067, 6), (.055, 5.4), (.043, 4.8), (.032, 4.2))) for p in (.22, .55, .9, 1.25)]]
 for z, ph, L in rows:
@@ -212,24 +97,14 @@ for z, ph, L in rows:
 # ---------- hai sừng, mắt, tấm gốc râu ----------
 hk = bez(V(.0125, .0745, .129), V(.0172, .0985, .138), V(.0150, .1080, .1715), 9); hr = np.array([1.5, 1.22, 1.02, .88, .74, .57, .39, .2, .02])
 horn = loft([(*p, .0045 * r, .0078 * r, .0066 * r) for p, r in zip(hk, hr)])
-def horn_shade(u, v, P, N):
-    n = fbm(P, 300, 4, 3); c = pigment(P, .05); c = mix(c, COL['cream'], squiggle(P, 170, .03) * sstep(.55, .3, u) * .9)
-    w = np.sin(u * 19 + 2.6 * (fbm(P, 130, 3, 12) - .5) * 2 - 1.2); band = sstep(-.12, .12, w) * sstep(.3, .4, u)
-    c = mix(c, COL['dark'] * 1.1, (1 - band) * sstep(.3, .4, u) * .7); c = mix(c, COL['cream'] * .96, band * .92); c = mix(c, COL['spT'], sstep(.84, .97, u) * .85)
-    b, t = bumps(P, HT, .0012, .0006, 4); k = sstep(.6, .2, u); c = mix(c, COL['spM'], t * .5 * k); return b * k + micro(P), c * (.75 + .5 * n)[..., None], rough_(P, -.03)
-hs = C.add('horn', horn, 0, 10, mirror=True, shade=horn_shade, res=1.7, **lp(horn)); HT = scatter(surf_grid(hs, 120, 60)[0], 160, .0016, 5)
+hs = C.add('horn', horn, 0, 10, mirror=True, res=1.7, **lp(horn)); HT = scatter(surf_grid(hs, 120, 60)[0], 160, .0016, 5)
 e0, e1 = V(.0150, .0710, .140), V(.0285, .0770, .1515); ed = unit(e1 - e0)
 for s_, sd in (('L', 1), ('R', -1)): C.bone(f'eye_{s_}', 'root', (e0 + ed * .004) * V(sd, 1, 1))
 eye = loft([(*(e0 + ed * a), b) for a, b in ((0, .0042), (.006, .0038), (.0098, .0041), (.0110, .0050), (.0137, .0063), (.0167, .0066), (.0192, .0056), (.0209, .0036), (.0215, .0004))])
-def eye_shade(u, v, P, N):
-    s_ = (P - e0) @ ed; ball = sstep(.0106, .0113, s_); n = fbm(P, 500, 3, 8)
-    c = mix(pigment(P, .1), np.array([.030, .022, .018]), ball); c = mix(c, COL['spM'] * .8, gauss(s_ - .0104, .0006) * .8)
-    c = mix(c, hexc('3c2a1c'), ball * sstep(.55, .75, fbm(P, 260, 3, 4)) * .5)
-    return ball * .00005 * sin(u * 420) * sin(v * TAU * 60) + (1 - ball) * micro(P) - .0004 * gauss(s_ - .0106, .0005), c, np.where(ball > .5, .17, .5) + .1 * (n - .5)
-C.add('eye', eye, 0, 11, mirror=True, bone='eye_L', shade=eye_shade, res=1.5, **lp(eye))
+C.add('eye', eye, 0, 11, mirror=True, bone='eye_L', res=1.5, **lp(eye))
 # bốn gai tấm gốc râu, xếp hình vuông, không gai li ti
 plate = loft([(0, .0700, .146, .0135, .0095), (0, .0705, .1535, .0125, .0085), (0, .0700, .1580, .0095, .0062), (0, .0700, .1595, .0030, .0020)], n=2.7)
-C.add('plate', plate, 0, 12, shade=lambda u, v, P, N: (micro(P), mix(pigment(P, .08), COL['cream'], squiggle(P, 190, .03) * .55), rough_(P)), **lp(plate))
+C.add('plate', plate, 0, 12, **lp(plate))
 spine(V(.0062, .0765, .1530), V(.12, .62, .8), .0115, .0023, V(0, .12, .1), 6, mirror=True); spine(V(.0070, .0690, .1570), V(.2, .30, .95), .0090, .0020, mirror=True)
 
 # ---------- hai râu lớn ----------
@@ -240,72 +115,39 @@ LF = .435; CUT = np.array([0, .09, .20, .33, .48, .64, .81]); FB = AB[3] - D0 * 
 for s_, sd in (('L', 1), ('R', -1)):
     m = V(sd, 1, 1)
     for k in range(NA): C.bone(f'whip{k}_{s_}', f'whip{k-1}_{s_}' if k else 'root', (AB[0] if k == 0 else AB[2] if k == 1 else FB + D0 * LF * CUT[k - 2]) * m)
-def ped_shade(u, v, P, N):
-    b, t = bumps(P, PT, .0019, .0012, 6); c = mix(pigment(P, .08), COL['ped'], .38 * sstep(.3, .7, fbm(P, 90, 3, 5)))
-    c = mix(c, COL['cream'] * .9, squiggle(P, 130, .022, 81) * .6); c = mix(c, COL['spM'], sstep(.5, .9, t) * .85)
-    rim = sstep(.86, .91, u); c = mix(c, COL['cream'] * .85, rim * .6); c = mix(c, c * .4, gauss(u - .835, .022) * .8)
-    c, ro = dust(P, N, c, rough_(P)); return b * (1 - rim) - .0006 * gauss(u - .835, .02) + micro(P), c, ro
 pts = []
 for i, r in enumerate((.0148, .0136, .0114)):
     f = podo(AB[i] - (AB[i+1] - AB[i]) * .16, AB[i+1] + (AB[i+1] - AB[i]) * .06, r, .90, r * .93, V(0, 0, 0), Y_); bn = 'whip0_L' if i < 2 else 'whip1_L'
-    sf = C.add(f'ped{i}', f, 0, 14, mirror=True, bone=bn, shade=ped_shade, res=1.3, **lp(f)); pts.append(scatter(surf_grid(sf, 120, 90)[0], 100, .0040, 20 + i))
+    sf = C.add(f'ped{i}', f, 0, 14, mirror=True, bone=bn, res=1.3, **lp(f)); pts.append(scatter(surf_grid(sf, 120, 90)[0], 100, .0040, 20 + i))
     U = np.array([.45, .8, .72, .5, .82, .78]); W = np.array([.38, .36, .5, .6, .64, .22]); pp, nn = sf.pos(U, W), sf.normals(U, W)
     for a, b in zip(pp, nn): spine(a, b * .75 + D0 * .7, rng.uniform(.0060, .0095), .0021, D0 * .2, 5, bn, True)
 PT = np.concatenate(pts)
 fr = lambda t: .0042 * (1 - t) ** .85 + .00045 + .0024 * np.exp(-t * 55)
-ts = np.linspace(0, 1, 37) ** 1.1
+ts = np.linspace(0, 1, 30) ** 1.1
 fl = loft([(*(FB + D0 * LF * t), fr(t)) for t in ts], up=(0, 1, 0))
-def fl_shade(u, v, P, N):
-    s_ = (P - FB) @ D0; r = .5 + .5 * cos(TAU * s_ / .0024); th = TAU * v; n = fbm(np.stack([cos(th), sin(th), s_ * 120], -1), 1.3, 3, 4)
-    sp = np.clip(cos(th * 5 + np.floor(s_ / .0048) * 1.3), 0, 1) ** 4 * gauss(np.mod(s_, .0048) - .0024, .0009)
-    # khoang dài ngắn không đều, mép rõ
-    x = s_ / .030 + .35 * sin(s_ * 61) + .06 * (n - .5); band = sstep(.10, .22, cos(TAU * x))
-    c = mix(COL['flagD'], COL['flagL'], band * .88); c = mix(c * (.80 + .26 * r)[..., None], COL['spM'], sp * .6)
-    return .00014 * r + sp * .0007 * sstep(1, .3, u), c * (.65 + .7 * n)[..., None], .5 + .2 * (n - .5)
 def flag_w(u, P):
     s_ = np.clip((P - FB) @ D0 / LF, 0, 1); mid = (CUT + np.append(CUT[1:], 1.)) / 2; x = np.interp(s_, mid, np.arange(NF))
     return [(f'whip{k+2}_L', np.clip(1 - np.abs(x - k), 0, 1)) for k in range(NF)]
-C.add('flagellum', fl, 0, 8, mirror=True, bone='whip2_L', shade=fl_shade, res=1.25, **lp(fl))
+C.add('flagellum', fl, 0, 10, mirror=True, bone='whip2_L', res=1.25, **lp(fl))
 for k in range(14):
     t = .02 + .42 * (k / 14) ** 1.1; a = k * 2.4; s1 = unit(np.cross(D0, Y_)); n = s1 * cos(a) + np.cross(D0, s1) * sin(a); p = FB + D0 * LF * t
     f = loft([(*(p + n * fr(t) * .8), .0008), (*(p + n * (fr(t) + .0023) + D0 * .0019), .00005)], up=(1, .1, .2)); j = int(np.searchsorted(CUT, t) - 1)
-    C.add(f'tinyf{k}', f, 0, 3, mirror=True, bone=f'whip{j+2}_L', uvkey='spl', res=2.5, shade=lambda u, v, P, N: (0 * u, mix(COL['spB'], COL['spM'], u), .45), **lp(f))
+    C.add(f'tinyf{k}', f, 0, 3, mirror=True, bone=f'whip{j+2}_L', uvkey='spl', res=2.5, **lp(f))
 
 # ---------- râu con ----------
 q = [V(.0052, .0680, .152), V(.0080, .0750, .170), V(.0100, .0850, .186), V(.0115, .0970, .200)]
-def anl_shade(u, v, P, N):
-    n = fbm(P, 400, 3, 2); r = .5 + .5 * cos(P[..., 2] * 5200); b = sstep(-.1, .15, cos(P[..., 2] * TAU / .0125))
-    return .00008 * r, mix(COL['flagD'] * .8, COL['cream'], b * .8) * (.7 + .6 * n)[..., None], .5 + 0 * u
 ANT2 = ((V(.018, .124, .224), V(.040, .140, .262)), (V(.0125, .132, .218), V(.016, .168, .246)))
 bzs = [bez(q[3], m, e, 9) for m, e in ANT2]
 for s_, sd in (('L', 1), ('R', -1)):
     m = V(sd, 1, 1); C.bone(f'anl_{s_}', 'root', q[0] * m)
     for i, b in enumerate(bzs): C.bone(f'anf{i}a_{s_}', f'anl_{s_}', q[3] * m); C.bone(f'anf{i}b_{s_}', f'anf{i}a_{s_}', b[4] * m)
-for i in range(3): f = podo(q[i], q[i+1], .0025 - .0003 * i, .95, .0025 - .0003 * i, V(0, 0, 0), Y_); C.add(f'anp{i}', f, 0, 5, mirror=True, bone='anl_L', shade=anl_shade, uvkey='anp', **lp(f))
+for i in range(3): f = podo(q[i], q[i+1], .0025 - .0003 * i, .95, .0025 - .0003 * i, V(0, 0, 0), Y_); C.add(f'anp{i}', f, 0, 5, mirror=True, bone='anl_L', uvkey='anp', **lp(f))
 for i, b in enumerate(bzs):
     f = loft([(*p, .0014 * (1 - k / 8) ** .8 + .00028) for k, p in enumerate(b)], up=(0, 0, 1))
-    C.add(f'anf{i}', f, 0, 4, mirror=True, weights=(lambda i: lambda u, P: [(f'anf{i}a_L', 1 - sstep(.3, .7, u)), (f'anf{i}b_L', sstep(.3, .7, u))])(i), shade=anl_shade, res=.9, **lp(f))
+    C.add(f'anf{i}', f, 0, 4, mirror=True, weights=(lambda i: lambda u, P: [(f'anf{i}a_L', 1 - sstep(.3, .7, u)), (f'anf{i}b_L', sstep(.3, .7, u))])(i), res=.9, **lp(f))
 
 # ---------- chân ----------
 LEGS = []
-def leg_shade(kind, L, k):
-    """Nền nhạt với mảng xanh sẫm mép rõ, khuyết một phía. kind 0 đốt đùi, 1 đốt gối, 2 đốt cẳng, 3 móng."""
-    fr_ = np.random.default_rng(k * 7 + 3).random(12) * TAU; lam = (.0195, .013, .0165, .02)[kind]
-    def f(u, v, P, N):
-        th = TAU * v; n = fbm(P, 220, 4, 3); x = u * L / lam + .25 + .22 * (fbm(P, 75, 2, 8 + k) - .5); ce = np.floor(x + .5).astype(int) % 12
-        fld = cos(TAU * x) + .85 * cos(th - fr_[ce]) - .22 + 1.1 * (fbm(P, 190, 3, 15) - .5); dk = sstep(-.05, .05, fld)
-        c = mix(COL['legP'], COL['legG'], sstep(.4, .65, n) * .75); c = mix(c, COL['legG'] * .7, sstep(.66, .74, fbm(P, 520, 2, 19)) * .6)
-        ink = mix(COL['legI'], COL['legD'], sstep(.75, .1, fld)); ink = mix(ink, COL['legP'] * .85, sstep(.70, .76, fbm(P, 430, 2, 17)) * .8)
-        c = mix(c, COL['legP'] * 1.08, gauss(fld + .16, .10) * .6); c = mix(c, ink, dk * .97); d = micro(P, .8)
-        if kind < 3:
-            c = mix(c, COL['cream'] * .9, gauss(u - .92, .03) * .5); c = mix(c, c * .35, gauss(u - .84, .018) * .7); d = d - .0003 * gauss(u - .84, .018)
-            c = mix(c, hexc('a88a6c') * .8, sstep(.05, .015, u) * .7)
-        if kind >= 2:
-            hair = .6 * sstep(.55, 1.05, u) if kind == 2 else sstep(1.02, .7, u); st = vnoise(np.stack([cos(th) * 9, sin(th) * 9, u * 14], -1), 1.6, 5)
-            c = mix(c, hexc('5a4226') * (.4 + st)[..., None], hair * .75); d = d + hair * (st - .5) * .0011
-        if kind == 3: c = mix(c, hexc('2a1c12'), sstep(.82, .93, u))
-        return d, c * (.72 + .56 * fbm(P, 700, 2, 6))[..., None], rough_(P, .03 + (.15 if kind == 3 else 0))
-    return f
 for i, (az, zi, kr, ky, reach) in enumerate(((56, .117, .056, .074, .124), (27, .102, .067, .084, .152), (2, .086, .070, .087, .158), (-26, .070, .066, .083, .152), (-52, .055, .056, .074, .134))):
     a = np.radians(az); d = V(cos(a), 0, sin(a)); up = Y_; nn = np.cross(d, up); H = V(.0225, .0395, zi)
     K = H + d * kr + up * (ky - H[1]); cr = K + d * .0175 - up * .005; F = H + d * reach - up * H[1]; D = F - d * .012 + up * .0240; sc = (.95, 1, 1, .95, .86)[i]
@@ -315,9 +157,9 @@ for i, (az, zi, kr, ky, reach) in enumerate(((56, .117, .056, .074, .124), (27, 
     I0 = H + (K - H) * .22; lv = .0066 * sc
     parts = [(podo(H - d * .010 - up * .004, I0 + (K - H) * .05, .0078 * sc, .9, .0066 * sc, up * 0, nn), 0, b[0], 8), (podo(I0, K, lv, .74, lv * .98, up * .0025, nn), 0, b[0], 9),
              (podo(K - unit(cr - K) * .0035, cr, .0055 * sc, .84, .0060 * sc, up * .0016, nn, 1.06), 1, b[1], 8), (podo(cr - unit(D - cr) * .002, D, .0052 * sc, .74, .0038 * sc, d * .004 + up * .002, nn), 2, b[1], 8)]
-    for j, (f, kd, bn, nv) in enumerate(parts): C.add(f'leg{i}_{j}', f, 0, nv, mirror=True, bone=bn, shade=leg_shade(kd, f.length, i * 4 + j), res=.95, **lp(f))
+    for j, (f, kd, bn, nv) in enumerate(parts): C.add(f'leg{i}_{j}', f, 0, nv, mirror=True, bone=bn, res=.95, **lp(f))
     dk = bez(D - (F - D) * .06, D + (F - D) * .5 + d * .0045 + up * .001, F, 6); f = loft([(*p, .0037 * sc * r) for p, r in zip(dk, (.8, .95, .85, .66, .40, .05))], up=nn)
-    C.add(f'leg{i}_4', f, 0, 7, mirror=True, bone=b[2], shade=leg_shade(3, f.length, i), res=1., **lp(f))
+    C.add(f'leg{i}_4', f, 0, 7, mirror=True, bone=b[2], res=1., **lp(f))
     spine(K + up * .0050 * sc - d * .002, d * .8 + up * .6, .0066, .0017, V(0, .1, 0), 4, b[0], True, True); spine(cr + up * .0045 * sc - d * .001, d * .9 + up * .35, .0045, .0013, V(0, 0, 0), 4, b[1], True, True)
 
 # ---------- miệng ----------
@@ -325,29 +167,14 @@ mk = [V(.0110, .0365, .118), V(.0140, .0330, .141), V(.0115, .0420, .158), V(.00
 C.bone('mxp_L', 'root', mk[1]); C.bone('mxp_R', 'root', mk[1] * V(-1, 1, 1))
 for z_, y_, r_ in ((.1470, .0462, .0054), (.139, .0392, .0060)):
     f = loft([(.0125, y_ + .004, z_, .002), (.0115, y_ + .003, z_ + .003, r_ * .8), (.006, y_, z_ + .005, r_), (.0015, y_ - .001, z_ + .006, r_ * .7), (.0005, y_ - .001, z_ + .0062, .0004)], up=(0, 1, 0))
-    C.add(f'mand{z_}', f, 0, 9, mirror=True, shade=lambda u, v, P, N: (micro(P), pigment(P, .0) * (.35 + .5 * sstep(1., .2, u))[..., None], .5 + 0 * u), res=.8, **lp(f))
-for i in range(3): f = podo(mk[i], mk[i+1], .0056 - .0007 * i, .85, .0054 - .0007 * i, V(.001, -.001, .001), Y_); C.add(f'mxp{i}', f, 0, 7, mirror=True, bone='mxp_L' if i else 'root', shade=leg_shade(2, f.length, 30 + i), res=.9, **lp(f))
+    C.add(f'mand{z_}', f, 0, 9, mirror=True, res=.8, **lp(f))
+for i in range(3): f = podo(mk[i], mk[i+1], .0056 - .0007 * i, .85, .0054 - .0007 * i, V(.001, -.001, .001), Y_); C.add(f'mxp{i}', f, 0, 7, mirror=True, bone='mxp_L' if i else 'root', res=.9, **lp(f))
 
 # ---------- bụng: trơn, không rãnh ngang ----------
 ZA = np.array([.0225, .0000, -.0225, -.0445, -.0660, -.0865, -.1060]); YA = np.array([.0585, .0580, .0560, .0525, .0480, .0430, .0385])
 HW = (.0374, .0370, .0354, .0332, .0306, .0282); HT_ = (.0308, .0307, .0294, .0274, .0249, .0223); HB = (.0225, .0215, .0200, .0185, .0170, .0150)
 HINGE = [V(0, YA[i], ZA[i]) for i in range(6)]  # phải nằm trên trục đốt, lệch là lưới gấp nếp
-def som_shade(i):
-    c0 = V(0, YA[i], ZA[i]); ax = V(0, YA[i+1] - YA[i], ZA[i+1] - ZA[i]); L = np.linalg.norm(ax); ax = ax / L
-    def g(u, v, P, N):
-        s_ = ((P - c0) @ ax) / L; ph = np.arctan2(np.abs(P[..., 0]), P[..., 1] - YA[i]); up = sstep(2.0, 1.7, ph); n = fbm(P, 130, 4, 4 + i); f3 = fbm(P, 900, 3, 9)
-        rim = gauss(s_ - .955, .035) * up; facet = sstep(.02, -.06, s_)
-        c = mix(COL['abd'] * .62, COL['abd'], sstep(.35, .6, n)); c = mix(c, COL['abdL'], sstep(.5, .75, fbm(P, 260, 3, 14)) * .55); c = mix(c, COL['mid'], sstep(.5, .7, fbm(P, 48, 3, 24)) * .22)
-        edge = .05 * (fbm(P, 110, 3, 27) - .5); c = mix(c, COL['abdD'], sstep(.22, .42, s_ + edge) * sstep(.92, .74, s_ + edge) * .58 * up)
-        c = mix(c, COL['cream'] * .8, sstep(.66, .74, fbm(P, 620, 2, 29)) * .32 * up)
-        x, y = (ph - 1.18) * HW[i], (s_ - .56) * L; r = (.0036, .0046, .0044, .0040, .0036, .0030)[i]; wob = .0012 * (fbm(P, 380, 2, 3) - .5)
-        dd = np.hypot(x, y * 1.1) + wob; st = np.hypot(np.maximum(np.abs(x - .0115) - .0052, 0), y + .0035 - (x - .0115) * .42) + wob
-        c = mix(c, COL['abdD'] * .6, sstep(r * 2.0, r * 1.25, dd) * .85 * up); c = mix(c, COL['cream'], sstep(r, r * .82, dd) * .95); c = mix(c, COL['cream'] * .92, sstep(.0021, .0013, st) * .88 * up)
-        c = mix(c, COL['rim'] * .8, rim * .26); c = mix(c, hexc('7d6a52') * .8, facet * .45); c = c * (.66 + .68 * f3)[..., None]
-        c = mix(c, COL['belly'] * (.55 + .7 * fbm(P, 200, 3, 3))[..., None], (1 - up) * .9); c, ro = dust(P, N, c, rough_(P, -.02 + .08 * facet), .8)
-        pit = cells(P, PITS)[0]; return .0004 * rim - .0005 * gauss(s_ - .895, .022) * up + micro(P, .75) - .00016 * sstep(.0006, .0002, pit) * up, c, ro
-    return g
-pv = 'root'; base_s = []
+pv = 'root'
 for i in range(6):
     c0, c1 = V(0, YA[i], ZA[i]), V(0, YA[i+1], ZA[i+1]); w, t, b = HW[i], HT_[i], HB[i]; L = np.linalg.norm(c1 - c0); pr_ = pv
     C.bone(f'abd{i}', pv, HINGE[i]); pv = f'abd{i}'; e = HW[min(i+1, 5)] / w - 1
@@ -355,19 +182,15 @@ for i in range(6):
     fac = [(*(HINGE[i] + unit(c0 - c1) * t * .93 * sin(a)), w * .955 * cos(a), t * .965 * cos(a), b * .80 * cos(a)) for a in np.radians((60, 45, 28, 12))]
     sh = [(*(c0 + (c1 - c0) * s_), w * k, t * k, b * k) for s_, k in ((.02, .972), (.14, .982), (.32, .992 + e*.1), (.55, 1.0 + e*.4), (.80, 1.006 + e*.75), (.975, 1.010 + e), (1.015, .992 + e), (1.02, .93 + e))]
     f = loft(fac + sh + ([(*(c0 + (c1 - c0) * 1.06), w * .05, t * .05, b * .05)] if i == 5 else []), n=2.15, nb=2.8, taper=.18, dense=.5)
-    sf = C.add(f'som{i}', f, 0, 20, bone=pv, shade=som_shade(i), res=1.25, **lp(f)); base_s.append(surf_grid(sf, 90, 200)[0].reshape(-1, 3))
+    C.add(f'som{i}', f, 0, 20, bone=pv, res=1.25, **lp(f))
     a = V(w * .90, YA[i] - .006, (ZA[i] + ZA[i+1]) / 2 + .002); tip = V(w * .99, YA[i] - b - .0125, ZA[i+1] - .006); bk = bez(a, V(w * 1.10, YA[i] - b * .55, a[2] - .001), tip, 6)
     f = loft([(*p, .0102 * r, .0026 * np.sqrt(r)) for p, r in zip(bk, (.85, 1.0, 1.0, .8, .45, .04))], up=(1, 0, 0), n=2.3)
-    def pleu_shade(u, v, P, N):
-        c = mix(COL['abd'], COL['mid'], sstep(.4, .7, fbm(P, 120, 3, 2)) * .5); c = mix(c, COL['cream'], sstep(.02, .10, .55 - np.abs(u - .55) - .5 * np.abs(cos(TAU * v))) * .0 + gauss(u - .48, .12) * .6)
-        return micro(P), mix(c, COL['spM'], sstep(.75, .95, u) * .8) * (.7 + .6 * fbm(P, 800, 2, 3))[..., None], rough_(P)
-    C.add(f'pleu{i}', f, 0, 7, bone=pv, mirror=True, shade=pleu_shade, res=.9, **lp(f))
+    C.add(f'pleu{i}', f, 0, 7, bone=pv, mirror=True, res=.9, **lp(f))
     if 0 < i < 5:
         a = V(w * .50, YA[i] - b * .90, (ZA[i] + ZA[i+1]) / 2 + .003); bk = bez(a, a + V(.005, -.011, -.005), a + V(.000, -.015, -.022), 5)
         C.bone(f'plp{i}_L', pv, a); C.bone(f'plp{i}_R', pv, a * V(-1, 1, 1))
         f = loft([(*p, .0085 * r, .0007) for p, r in zip(bk, (.3, .9, 1, .8, .05))], up=(.3, 1, 0))
-        C.add(f'plp{i}', f, 0, 6, bone=f'plp{i}_L', mirror=True, uvkey='swim', res=.8, shade=lambda u, v, P, N: (.0002 * sin(v * 200), mix(COL['belly'], COL['dark'], sstep(.35, .5, u) * sstep(.95, .85, u) * .85), .55 + 0 * u), **lp(f))
-PITS = scatter(np.concatenate(base_s), 5000, .0016, 8)
+        C.add(f'plp{i}', f, 0, 6, bone=f'plp{i}_L', mirror=True, uvkey='swim', res=.8, **lp(f))
 
 # ---------- quạt đuôi ----------
 TB = V(0, .0385, -.1045); C.bone('telson', 'abd5', TB)
@@ -379,22 +202,162 @@ def blade(base, ang, L, hw, drop, roll):
     def f(U, W):
         P = g(U, W); x = (P - base) @ V(cos(ang), 0, sin(ang)); P[..., 1] -= x * x * 7; return P
     f.length, f.circ, f.uu = g.length, 4 * hw, g.uu; return f
-def blade_shade(base, ang, hw):
-    d = V(sin(ang), 0, -cos(ang)); sdv = V(cos(ang), 0, sin(ang))
-    def f(u, v, P, N):
-        l = ((P - base) @ d) / .057; x = (P - base) @ sdv / hw; soft = sstep(.34, .46, l + .10 * x * x); fan = x / np.maximum(.35 + l, .2); n = fbm(P, 160, 4, 3)
-        c = mix(pigment(P, .04), COL['cream'] * .9, sstep(-.03, .03, fbm(P, 125, 3, 19) - .60) * .85)
-        sf_ = mix(COL['tailA'], COL['tailB'], sstep(.35, .65, n)); ed = l + .10 * np.clip(np.abs(x) - .6, 0, 1) + .05 * (fbm(P, 90, 2, 7) - .5)
-        sf_ = mix(sf_, COL['tailD'], sstep(.50, .55, ed) * sstep(.70, .65, ed) * .85); sf_ = mix(sf_, COL['cream'] * .9, sstep(.67, .71, ed) * sstep(.79, .75, ed) * .75)
-        sf_ = mix(sf_, COL['tailD'], sstep(.78, .82, ed) * sstep(.95, .90, ed) * .75); sf_ = mix(sf_, COL['cream'], sstep(.93, .99, ed) * .7); c = mix(c, sf_, soft)
-        r = .5 + .5 * cos(fan * 90 + 2.5 * n); c = c * (1 - .34 * soft * r)[..., None]; rb = gauss(x, .07) * sstep(.95, .5, l); b, t = bumps(P, BT, .0013, .0008, 9)
-        c = mix(c, COL['spM'], sstep(.4, .9, t) * (1 - soft) * .8); c = c * (.72 + .56 * fbm(P, 800, 2, 3))[..., None]
-        return (r - .5) * .00042 * soft + b * (1 - soft) + rb * .0006 * (1 - .4 * soft) + micro(P, .5), c, rough_(P, .03 * soft)
-    return f
 pts = []
 for nme, b0, ang, L, hw, dr, ro, mi in bl:
-    f = blade(b0, ang, L, hw, dr, ro); sf = C.add(nme, f, 0, 12, bone='telson' if not mi else nme + '_L', mirror=mi, shade=blade_shade(b0, ang, hw), **lp(f)); pts.append(surf_grid(sf, 80, 80)[0].reshape(-1, 3))
+    f = blade(b0, ang, L, hw, dr, ro); sf = C.add(nme, f, 0, 12, bone='telson' if not mi else nme + '_L', mirror=mi, **lp(f)); pts.append(surf_grid(sf, 80, 80)[0].reshape(-1, 3))
 BT = scatter(np.concatenate(pts), 400, .0026, 3)
+
+# ================= bản chi tiết và node Blender =================
+# Nước của game hút đỏ cam và ép về lục lam, nên hoa văn đọc được là nhờ cách biệt sáng tối và sắc ấm đậm hơn ngoài không khí.
+FANS = {b_[0]: (b_[1], b_[2], b_[4]) for b_ in bl}
+SPOT = (.0050, .0062, .0060, .0054, .0047, .0038)  # bán kính đốm kem lớn hai bên từng đốt
+def maze(P, lam, seed):
+    """Vân mê cung: chồng nhiều sóng cùng bước, khác hướng. Dương là mảng nhạt, âm là nền, bề ngang đều nhau khắp vỏ."""
+    r = np.random.default_rng(seed); K = unit(r.normal(size=(26, 3))) * TAU / lam
+    return sum(cos(P @ k + a) for k, a in zip(K, r.random(26) * TAU)) / np.sqrt(13)
+def vermis(P, lam, seed): """Sợi mảnh ngoằn ngoèo chạy theo mép các mảng mê cung."""; return .5 - np.abs(maze(P, lam, seed))
+def som_axis(i): c0 = V(0, YA[i], ZA[i]); ax = V(0, YA[i+1] - YA[i], ZA[i+1] - ZA[i]); L = np.linalg.norm(ax); return c0, ax / L, L
+
+def relief(sf, u, v, P, N):
+    """Khắc hình trên lưới dày. Trả độ nhô (m) và mặt nạ cho node: ma mụn lớn, mb vân mê cung hoặc gân, mc rãnh, md riêng từng mảnh."""
+    k = sf.name
+    if k == 'carapace':
+        ph, z = phi(P), P[..., 2]; d = z - zg(ph); up = 1 - sstep(1.75, 2.15, ph) * (1 - .85 * sstep(.136, .146, z)); g = gauss(d, .0020) * up; back = gauss(z - .0250, .0013) * up
+        b1, t1 = bumps(P, T1, .0024, .0019, 1); b2, t2 = bumps(P, T2, .0012, .0007, 2); sg = (1 - up) * gauss(np.mod(z, .016) - .008, .0012); fork = gauss(P[..., 0], .0005) * sstep(.08, .07, z) * (ph < 1)
+        m = vermis(P, .0125, 4); return up * (b1 + b2 * (1 - .7 * g) + .00028 * sstep(.05, .35, m)) - g * .0020 - back * .0016 - sg * .0016 - fork * .0005, dict(ma=t1 * up, mb=m, mc=np.maximum(np.maximum(g, back), sg), md=1 - up)
+    if k == 'horn': h, t = bumps(P, HT, .0013, .0007, 4); w = sstep(.6, .2, u); return h * w, dict(ma=t * w, mb=vermis(P, .0085, 5))
+    if k == 'plate': return 0. * u, dict(mb=vermis(P, .0085, 6))
+    if k.startswith('ped'): h, t = bumps(P, PT, .0021, .0016, 6); w = 1 - sstep(.84, .9, u); g = gauss(u - .825, .02); return h * w - .0009 * g, dict(ma=t * w, mb=maze(P, .0068, 7), mc=g)
+    if k.startswith('som'):
+        i = int(k[3]); c0, ax, L = som_axis(i); s_ = (P - c0) @ ax / L; ph = np.arctan2(np.abs(P[..., 0]), P[..., 1] - YA[i]); up = sstep(2.0, 1.7, ph); g = gauss(s_ - .885, .024) * up
+        x, y = (ph - 1.10) * HW[i], (s_ - .55) * L; dot = SPOT[i] - np.hypot(x, y * 1.1); bar = .0024 - np.hypot(np.maximum(np.abs(x - .0140) - .0056, 0), y + .0035 - (x - .0140) * .42)
+        return .0006 * sstep(.90, .94, s_) * up - .0011 * g + .0004 * sstep(-.001, .001, dot) * up + .0005 * gauss(P[..., 0], .0014) * up * sstep(.45, .7, s_), dict(ma=dot * 1000, mb=bar * 1000, mc=g, md=1 - up)
+    if k in FANS:
+        base, ang, hw = FANS[k]; l = ((P - base) @ V(sin(ang), 0, -cos(ang))) / .057; x = (P - base) @ V(cos(ang), 0, sin(ang)) / hw; soft = sstep(.34, .44, l + .10 * x * x)
+        ray = .5 + .5 * cos(x / np.maximum(.35 + l, .2) * 75 + 2 * fbm(P, 160, 4, 3)); h, t = bumps(P, BT, .0014, .0010, 9)
+        return (ray - .5) * .0006 * soft + h * (1 - soft) + gauss(x, .07) * sstep(.95, .5, l) * .0008 * (1 - .4 * soft), dict(ma=t * (1 - soft), mb=ray * soft, mc=l, md=x)
+    if k == 'flagellum': s_ = (P - FB) @ D0; r = .5 + .5 * cos(TAU * s_ / .0024); return .00016 * r, dict(mb=r, md=s_)
+    if k.startswith(('leg', 'mxp')): g = gauss(u - .845, .020) * (k[3:5] != f'{k[3]}_' or k[-1] != '4'); return -.0007 * g, dict(mc=g, md=u * sf.size[0])
+    return 0. * u, {}
+
+def skins():
+    """Vật liệu Blender cho từng loại mảnh."""
+    import blender_kit as bk
+    K = dict(ink='0a1418', navy='12303c', deep='0b4c56', teal='128a8a', jade='3fc0b0', moss='5c6a34', amber='c0702a', umber='4a2a18', rust='9a4a20', ember='d4501c', orange='ff8a2a', cream='ffeec4', bone='efdcae', tan='b89a68',
+             pink='ee86a8', magenta='b8407c', plum='5a2a58', algae='6d7a30', silt='a89f7c')
+    made = {}
+    class Skin(bk.Tree):
+        def __init__(s, name): super().__init__(name); s.u, s.v, s.ma, s.mb, s.mc, s.md = (s.attr(k) for k in ('u', 'v', 'ma', 'mb', 'mc', 'md'))
+        def grain(s, k=1.):
+            """hạt kitin: lỗ kim, gợn nhỏ, gợn vừa"""
+            pit = s.cells(900, s.warp(.0006, 400, 4))[0]
+            return (s.noise(1300, 2, 31) - .5) * (.00040 * k) + (s.noise(480, 3, 33) - .5) * (.0009 * k) + (s.noise(130, 3, 35) - .5) * (.0011 * k) - s.step(.00034, .00012, pit) * (.00016 * k)
+        def base(s, lit=0.):
+            """xanh ngọc loang sáng tối, lấm tấm mực"""
+            q = s.warp(.014, 55, 3); f = s.noise(210, 4, 5); c = s.mix(K['deep'], K['teal'], s.step(.36, .58, s.noise(48, 4, 1, q) + (f - .5) * .4 + lit)); c = s.mix(c, K['jade'], s.step(.50, .66, s.noise(40, 4, 14, q) + (f - .5) * .3 + lit) * .75)
+            c = s.mix(c, K['moss'], s.step(.54, .66, s.noise(58, 4, 21, q)) * .5); c = s.mix(c, K['ink'], s.step(.57, .67, s.noise(330, 3, 61)) * .7); c = s.mix(c, K['bone'], s.step(.62, .70, s.noise(420, 3, 71)) * .5); return s.scale(c, .40 + 1.2 * s.noise(950, 3, 9))
+        def wet(s, k=0.): return .42 + (s.noise(300, 3, 41) - .5) * .4 + s.step(.48, .62, s.noise(60, 3, 43)) * .2 + k
+        def worn(s, c, ro, h, k=1.):
+            """mép lồi mòn lộ lớp nhạt, khe đọng bẩn, rêu thành mảng, bụi cát ở mặt ngửa"""
+            e = s.edge(); top = s.step(.35, .9, s.facing()) * k; f = s.noise(340, 3, 83) - .5; c = s.mix(c, K['bone'], s.step(.515, .56, e + f * .05) * .5); c = s.mix(c, K['ink'], s.step(.49, .44, e) * .7)
+            m = s.step(.56, .63, s.noise(52, 4, 91, s.warp(.016, 60, 9)) + f * .35) * top; tuft = s.noise(800, 2, 93); c = s.mix(c, s.scale(K['algae'], .2 + 1.6 * tuft), m * .5); d = top * s.step(.50, .68, s.noise(85, 4, 95)) * .3; c = s.mix(c, K['silt'], d)
+            return c, ro + m * .3 + d * .25, h + m * (tuft - .4) * .0010
+        def knobs(s, c, t, lo=.35, hi=.8):
+            """mụn vỏ: quầng tối dưới chân, thân cam, chóp kem"""
+            vary = .5 + s.step(.35, .62, s.noise(150, 2, 77)) * .5; c = s.mix(c, K['ink'], s.gauss(t - .16, .14) * .8); c = s.mix(c, K['orange'], s.step(lo, (lo + hi) / 2, t) * vary); return s.mix(c, K['cream'], s.step((lo + hi) / 2 + .05, hi + .1, t) * vary)
+        def vein(s, c, k, lo=.12):
+            """sợi kem viền cam trên nền sẫm, mép sợi rách"""
+            m = s.mb + (s.noise(260, 3, 52) - .5) * .45; c = s.mix(c, K['ink'], s.gauss(m - lo + .16, .17) * k * .75)
+            return s.mix(c, s.scale(s.mix(K['cream'], K['orange'], s.step(.44, .60, s.noise(75, 3, 53)) * .8), .72 + .5 * s.noise(600, 2, 54)), s.step(lo + .0, lo + .16, m) * k)
+        def belly(s): return s.scale(s.mix(K['tan'], K['cream'], s.noise(90, 3, 7)), .25 + .9 * s.noise(220, 4, 3))
+        def dots(s, freq, r, seed, share):
+            """đốm to nhỏ không đều; share là tỉ lệ ô có đốm"""
+            d, k = s.cells(freq, s.warp(.0008, 300, seed), seed); r = r * (.45 + .75 * k); return s.step(r, r * .55, d) * s.step(-.02, .02, share - k)
+        def phi(s, yc): return s.math('ARCTAN2', s.abs(s.x), s.y - yc)
+        def xyz(s, x, y, z): return bk.E(s, s.node('ShaderNodeCombineXYZ', x, y, z).outputs[0])
+
+    def carapace(t):
+        ph = t.phi(YC); side = t.step(.7, 1.5, ph); ax = t.abs(t.x) - HORN[0]; dh = t.math('SQRT', ax * ax + (t.y - HORN[1]) * (t.y - HORN[1]) + (t.z - HORN[2]) * (t.z - HORN[2]) * .6)
+        c = t.base(side * .04 + .02); near = t.max(t.step(.060, .024, dh), t.max(side * .95, .35 + t.step(.42, .58, t.noise(30, 3, 55)) * .6)); c, ro, h = t.worn(c, t.wet(), t.grain(), 1 - t.ma); c = t.vein(c, near * .96)
+        c = t.mix(c, K['orange'], t.gauss(t.z - .0212, .0018) * .9); c = t.knobs(c, t.ma); c = t.mix(c, t.belly(), t.md * .92); c = t.mix(c, K['ink'], t.mc * .88); return c, ro + t.mc * .14 - t.step(.5, .9, t.ma) * .1, h
+    def thorn(k):
+        def f(t):
+            n = t.noise(260, 3, k + 2); w = t.u + (n - .5) * .25; c = t.mix(K['navy'], K['cream'], t.step(.06, .22, w)); c = t.mix(c, K['orange'], t.step(.34, .50, w)); c = t.mix(c, K['ember'], t.step(.60, .85, w)); return t.scale(c, .6 + .7 * n), .36 + (n - .5) * .3, (n - .5) * .0005 + t.grain(.4)
+        return f
+    def horn(t):  # sừng khoang đen trắng
+        w = t.math('SINE', t.u * 19 - 1.2 + (t.noise(130, 3, 12) - .5) * 2.6); k = t.step(.27, .36, t.u); n = t.noise(300, 4, 3); c = t.vein(t.base(.05), .9); c = t.knobs(c, t.ma)
+        c = t.mix(c, t.mix(K['ink'], K['cream'], t.step(-.10, .10, w)), k); c = t.mix(c, K['ember'], t.step(.86, .96, t.u) * .9); return t.scale(c, .72 + .5 * n), t.wet(-.06), t.grain(.6)
+    def eyes(t):
+        s_ = (t.x - e0[0]) * ed[0] + (t.y - e0[1]) * ed[1] + (t.z - e0[2]) * ed[2]; ball = t.step(.0106, .0113, s_); c = t.mix(t.mix(t.base(.1), K['orange'], .4), '120b08', ball); c = t.mix(c, K['cream'], t.gauss(s_ - .0102, .0008) * .95)
+        return c, .45 - ball * .38, t.grain(.6) * (1 - ball) + t.math('SINE', t.u * 420) * t.math('SINE', t.v * TAU * 60) * ball * .00003
+    def plate_(t): return t.vein(t.base(.05), .9), t.wet(), t.grain(.8)
+    def ped(t):  # gốc râu hồng tím sáng, điểm nhận ra con tôm từ xa
+        n = t.noise(260, 3, 6); f = t.noise(70, 4, 16, t.warp(.010, 80, 4)); c = t.mix(K['magenta'], K['pink'], t.step(.36, .58, f + (n - .5) * .3)); c = t.mix(c, K['plum'], t.step(.56, .68, t.noise(95, 4, 17)) * .55); c = t.scale(c, .55 + .9 * n)
+        c, ro, h = t.worn(c, t.wet(), t.grain(), .35); c = t.mix(c, K['cream'], t.step(.25, .75, t.mb + (n - .5) * .8) * .85); rim = t.step(.865, .905, t.u); c = t.mix(c, K['ink'], t.mc * .9); c = t.mix(c, K['cream'], rim * .95); return t.knobs(c, t.ma), ro, h
+    def whip(t):  # râu khoang dài ngắn không đều, mép rõ
+        n = t.noise(400, 3, 4); x = t.md / .030 + t.math('SINE', t.md * 61) * .35 + (n - .5) * .06; band = t.step(.05, .20, t.cos(x * TAU)); c = t.mix(t.mix(K['ink'], K['umber'], t.step(.4, .6, n)), t.mix(K['cream'], K['pink'], t.step(.12, .0, t.u) * .8), band); return t.scale(c, .45 + t.mb * .25 + n * .55), .5 + (n - .5) * .3, t.grain(.25)
+    def thin(t): n = t.noise(400, 3, 2); b = t.step(-.1, .12, t.cos(t.z * (TAU / .0125))); return t.scale(t.mix(K['ink'], K['cream'], b), .7 + .5 * n), .48 + (n - .5) * .2, t.grain(.15)
+    def spl(t): return t.mix(K['umber'], K['cream'], t.u), t.u * 0. + .4, None
+    def leg(kind):
+        """khoang kem và mực ôm quanh chân, mép rách, thêm chấm trái màu trong mỗi khoang"""
+        lam = (.0185, .013, .0160, .018)[kind]
+        def f(t):
+            n = t.noise(220, 4, 3); th = t.v * TAU; slow = t.noise(28, 2, 15); fld = t.cos((t.md / lam + .25 + (slow - .5) * 1.6) * TAU) + t.cos(th + slow * 14) * .62 + (t.noise(150, 4, 18) - .5) * 2.6 - .05
+            pale = t.mix(K['cream'], K['bone'], t.step(.4, .6, n)); pale = t.mix(pale, K['jade'], t.step(.55, .68, t.noise(120, 3, 19)) * .5); pale = t.mix(pale, K['ink'], t.dots(360, .0007, 17, .30) * .7)
+            dark = t.mix(K['ink'], K['navy'], t.step(.40, .62, n)); dark = t.mix(dark, K['teal'], t.step(.62, .74, t.noise(100, 3, 20)) * .5); dark = t.mix(dark, K['cream'], t.dots(330, .0009, 23, .34) * .9)
+            c = t.mix(pale, dark, t.step(-.08, .08, fld)); c = t.mix(c, K['orange'], t.gauss(fld + .20, .10) * .55); h = t.grain(.75); ro = t.wet(.02)
+            if kind < 3: e = t.u + (n - .5) * .04; c = t.mix(c, K['orange'], t.step(.885, .905, e) * .85); c = t.mix(c, K['cream'], t.step(.93, .95, e) * .9); c = t.mix(c, K['ink'], t.mc * .85); c = t.mix(c, K['rust'], t.step(.06, .03, e) * .7)
+            if kind >= 2:  # lông cứng
+                hair = t.step(.60, 1.05, t.u) * .6 if kind == 2 else t.step(1.02, .70, t.u) * .85; st = t.noise(6, 2, 5, t.xyz(t.cos(th) * 1.5, t.math('SINE', th) * 1.5, t.u * 2.4)); c = t.mix(c, t.scale(K['rust'], .2 + 1.5 * st), hair * .7); h = h + hair * (st - .5) * .0013; ro = ro + hair * .2
+            if kind == 3: c = t.mix(c, K['ink'], t.step(.82, .93, t.u))
+            return t.scale(c, .62 + .76 * t.noise(700, 2, 6)), ro, h
+        return f
+    def mouth(t): return t.mix(t.base(.05), t.scale(K['tan'], .2 + 1.1 * t.noise(260, 3, 8)), .4), t.wet(), t.grain(.7)
+    def tergite(i):
+        c0, ax, L = som_axis(i)
+        def f(t):
+            s_ = ((t.y - c0[1]) * ax[1] + (t.z - c0[2]) * ax[2]) / L; ph = t.phi(YA[i]); up = 1 - t.md; side = t.step(.8, 1.5, ph); n = t.noise(130, 4, 4 + i); f = t.noise(300, 3, 6); e = s_ + (t.noise(110, 3, 27) - .5) * .14
+            c = t.mix(K['rust'], K['amber'], t.step(.36, .6, n)); c = t.mix(c, K['moss'], t.step(.48, .62, t.noise(46, 3, 24)) * .55); c = t.mix(c, K['tan'], t.step(.54, .68, t.noise(240, 3, 14)) * .6); c = t.mix(c, K['orange'], side * .6 * t.step(.35, .6, f)); c = t.scale(c, .45 + 1.1 * t.noise(900, 3, 9))
+            c, ro, h = t.worn(c, t.wet(-.02), t.grain(.85), .7); band = t.step(.24, .36, e) * t.step(.76, .66, e); c = t.mix(c, t.mix(K['ink'], K['navy'], t.step(.45, .62, f)), band * .9)  # khoang sẫm ngang lưng
+            c = t.mix(c, K['cream'], t.dots(400, .0009, 18, .20 + side * .15) * up * .85); wob = (t.noise(300, 3, 3) - .5) * 1.6; dot, bar = t.ma + wob, t.mb + wob
+            c = t.mix(c, K['ink'], t.max(t.step(-2.4, -1.0, dot), t.step(-1.8, -.7, bar)) * up * .9); c = t.mix(c, K['orange'], t.max(t.step(-.8, -.3, dot), t.step(-.7, -.2, bar)) * up * .8); big = t.max(t.step(-.1, .4, dot), t.step(-.1, .4, bar)) * up; c = t.mix(c, t.scale(K['cream'], .8 + .4 * f), big * .97)
+            rim = t.step(.915, .94, s_ + (t.noise(500, 2, 28) - .5) * .04) * up; bead = t.step(-.2, .5, t.cos(ph * HW[i] * TAU / .0032 + n * 4)); c = t.mix(c, t.mix(K['orange'], K['cream'], bead), rim * .88); c = t.mix(c, K['ink'], t.mc * .85); c = t.mix(c, K['rust'], t.step(.02, -.06, s_) * .55)
+            if i == 5: c = t.mix(c, K['umber'], t.step(1.02, 1.05, s_) * .92)
+            return t.mix(c, t.belly(), t.md * .92), ro + t.mc * .2 - big * .05, h
+        return f
+    def pleuron(t): e = t.u + (t.noise(150, 3, 11) - .5) * .25; c = t.mix(t.mix(t.base(), K['amber'], .8), K['ink'], t.gauss(e - .24, .08) * .8); c = t.mix(c, K['cream'], t.step(-.05, .05, .11 - t.abs(e - .46) + (t.noise(260, 3, 9) - .5) * .12) * .95); c = t.mix(c, K['orange'], t.step(.62, .76, e)); return t.scale(c, .5 + 1.0 * t.noise(800, 2, 3)), t.wet(), t.grain(.8)
+    def swim(t): return t.mix(t.scale(K['bone'], .8), K['ink'], t.step(.35, .5, t.u) * t.step(.95, .85, t.u) * .9), t.u * 0. + .5, t.math('SINE', t.v * 200) * .0002
+    def fan_(t):
+        l, x = t.mc, t.md; n = t.noise(160, 4, 3); soft = t.step(.34, .42, l + x * x * .10); e = l + t.max(t.abs(x) - .6, 0.) * .10 + (t.noise(90, 3, 7) - .5) * .07
+        c = t.mix(t.base(.04), K['cream'], t.step(.56, .60, t.noise(125, 3, 19)) * .9); web = t.mix(K['ember'], K['orange'], t.step(.35, .62, n)); band = lambda a, b: t.step(a, a + .03, e) * t.step(b + .03, b, e)
+        web = t.mix(web, K['ink'], band(.50, .60) * .95); web = t.mix(web, K['cream'], band(.63, .70) * .95); web = t.mix(web, K['ink'], band(.84, .90) * .95); web = t.mix(web, K['cream'], t.step(.935, .965, e) * .95); web = t.scale(web, .55 + t.mb * .6)
+        c = t.mix(c, K['cream'], t.gauss(l - .385, .020) * .8); c = t.mix(c, web, soft); c, ro, h = t.worn(c, .40 + soft * .12 + (n - .5) * .3, t.grain(.6), .3); return t.scale(t.knobs(c, t.ma), .62 + .76 * t.noise(800, 3, 9)), ro, h
+
+    def pick(sf):
+        k = sf.name; fixed = dict(carapace=carapace, horn=horn, eye=eyes, plate=plate_, flagellum=whip)
+        if k.startswith('tinyf'): key, fn = 'gai_rau', spl
+        elif k.startswith(('spine', 'tiny')): j = int(sf.uvkey[-1]); key, fn = f'gai_{j}', thorn(j)
+        elif k.startswith('ped'): key, fn = 'goc_rau', ped
+        elif k.startswith('an'): key, fn = 'rau_con', thin
+        elif k.startswith('leg'): j = (0, 0, 1, 2, 3)[int(k[-1])]; key, fn = f'chan_{j}', leg(j)
+        elif k.startswith('mxp'): key, fn = 'chan_2', leg(2)
+        elif k.startswith('som'): key, fn = k, tergite(int(k[3]))
+        elif k.startswith('pleu'): key, fn = 'dien_ben', pleuron
+        elif k.startswith('plp'): key, fn = 'chan_boi', swim
+        elif k in FANS: key, fn = 'quat_duoi', fan_
+        else: key, fn = (k, fixed[k]) if k in fixed else ('mieng', mouth)
+        if key not in made: t = Skin(key); made[key] = t.out(*fn(t))
+        return made[key]
+    return pick
+
+def open_shade(ao):
+    """Bóng kẽ tính ở tư thế duỗi nên phần đốt bụng nằm khuất bị đen; khi gập bụng phần đó lộ ra, phải trả sáng lại."""
+    ao = .25 + .75 * ao
+    for sf in C.surfs:
+        if not sf.name.startswith(('som', 'telson', 'uro')): continue
+        x0, y0, w, h = C.rects[sf.name]; u = (np.arange(h) + .5) / h; uu = sf.base.uu
+        k = sstep(uu[6], uu[4], u) * .78 + sstep(.95, .98, u) * .6 if sf.name[:3] == 'som' else np.full(h, .6); ao[y0:y0 + h, x0:x0 + w] = np.maximum(ao[y0:y0 + h, x0:x0 + w], k[:, None])
+    return ao
 
 # ================= cử động =================
 qid = V(0, 0, 0, 1)
@@ -457,13 +420,14 @@ def leg_to(p, R, inv, leg, foot, curl=0., world=True):
 
 IDLE_T = 5.0
 NUDGE = {(0, 1): (.10, .58, V(.006, 0, .012)), (3, -1): (.27, .80, V(-.004, 0, -.012)), (1, -1): (.43, .90, V(-.006, 0, .011)), (4, 1): (.66, .20, V(.004, 0, -.010))}
+LOW = .022  # tôm nghỉ trong hang: thân sát cát, chân gập xòe ngang
 def idle(t):
-    p = {}; R = qmul(HX(.010 * sin(TAU * t + 1)), quat(Z_, .012 * sin(TAU * t))); inv = bodyp(p, V(.0015 * sin(TAU * t + .5), .0013 * sin(TAU * 2 * t) + .0008 * sin(TAU * t), .0015 * sin(TAU * t)), R)
+    p = {}; R = qmul(HX(.010 * sin(TAU * t + 1)), quat(Z_, .012 * sin(TAU * t))); inv = bodyp(p, V(.0015 * sin(TAU * t + .5), -LOW + .0013 * sin(TAU * 2 * t) + .0008 * sin(TAU * t), .0015 * sin(TAU * t)), R)
     antenna(p, 'L', 1, *sweep(t, .50, .95, .42, .42, .12, .20, 1, .4, 1.5)); antenna(p, 'R', -1, *sweep(t, .62, .80, .36, .36, .30, .22, 1, 2.7, 1.5))
     antennules(p, t, dict(L=(.06, .11, .40, .71, .76), R=(.07, .33, .38, .72, .93))); eyes(p, t, 3); mouth(p, t, 7); env = .25 + .75 * sstep(.0, .2, t) * sstep(.75, .5, t); pleopods(p, t, 8, .30 * env, .05)
     abdomen(p, [(-.05, .0, .01, .01, .01, .0)[k] + .012 * sin(TAU * t - k * .5) for k in range(6)], lambda k: .008 * sin(TAU * t - k * .6)); fan(p, .05 * sin(TAU * t) + .05, .05 * sin(TAU * t - 2))
     for leg in LEGS:
-        i, sd, *_, F = leg; g = F.copy(); c = 0.
+        i, sd, _, H, *_, F = leg; F = F + (F - H) * V(1, 0, 1) * (.13, .17, .14, .16, .12)[i]; g = F.copy(); c = 0.
         if (i, sd) in NUDGE:
             a, b, o = NUDGE[i, sd]; w = .07
             for st, k0, k1 in ((a, 0, 1), (b, 1, 0)):
@@ -529,23 +493,53 @@ def grabbed(t):
     return p
 
 C.clip('idle', IDLE_T, idle, 110); C.clip('walk', WALK_TIME, walk, 56); C.clip('alert', ALERT_T, alert, 84); C.clip('flee', FLEE_T, flee, 20); C.clip('grabbed', GRAB_T, grabbed, 64)
-C.moving = {k for _, _, fn, _ in C.clips for k in fn(.13) if '@' not in k}
+MOVING = {k for _, _, fn, _ in C.clips for k in fn(.13) if '@' not in k}
 
 def thin(us, step, least):
     n = max(least, int(round((len(us) - 1) / step)) + 1); return us if n >= len(us) else us[np.unique(np.round(np.linspace(0, len(us) - 1, n)).astype(int))]
-def lighten(tris=3500):
+def lighten(tris=3100):
     """Bản nhẹ: bỏ gai li ti, chân bụng và phần miệng khuất, thưa lưới; vẫn đủ 10 chân, 2 râu, 2 râu con, sừng."""
-    sp = [s for s in C.surfs if s.name.startswith('spine')]; kept = {id(s) for s in sp[::3]}
-    C.surfs = [s for s in C.surfs if not s.name.startswith(('tiny', 'plp', 'mand', 'mxp', 'plate')) and (s not in sp or id(s) in kept)]
-    full = [(s, s.us, len(s.vs) - 1) for s in C.surfs]; count = lambda: sum(2 * (len(s.us) - 1) * (len(s.vs) - 1) * (1 + s.mirror) for s in C.surfs)
+    C.surfs = [s for s in C.surfs if not s.name.startswith(('tinyf', 'plp', 'mand', 'mxp', 'plate')) and not (s.name.startswith('tiny') and s.bone != 'root')]; thorns = [s for s in C.surfs if s.name.startswith(('spine', 'tiny'))]
+    for s in thorns: s.us, s.vs = s.us[[0, -1]], np.linspace(0, 1, 4)
+    full = [(s, s.us, len(s.vs) - 1) for s in C.surfs if s not in thorns]; count = lambda: sum(2 * (len(s.us) - 1) * (len(s.vs) - 1) * (1 + s.mirror) for s in C.surfs)
     for step in np.arange(1, 4, .05):
         for s, us, nv in full:
-            lo = dict(car=12, som=8, fla=16, leg=4).get(s.name[:3], 4); s.us = thin(us, step, 3 if s.name.startswith('spine') else lo)
-            s.vs = np.linspace(0, 1, max(dict(car=14, som=12, fla=4, uro=8, tel=8).get(s.name[:3], 3 if s.name.startswith(('spine', 'an')) else 4), int(round(nv / step))) + 1)
+            lo = 3 if s.name.endswith('_0') else dict(car=12, som=6, fla=16, leg=4).get(s.name[:3], 4); s.us = thin(us, step, lo)
+            s.vs = np.linspace(0, 1, max(dict(car=14, som=12, fla=4, uro=8, tel=8).get(s.name[:3], 3 if s.name.startswith('an') else 4), int(round(nv / step))) + 1)
             if s.name.startswith(('tel', 'uro')): s.us = us[[0, 2, 4, 6, 7, 8]]  # giữ vành quạt tròn
         if count() <= tris: break
 
-if __name__ == '__main__':
-    size = int(sys.argv[1]) if len(sys.argv) > 1 else 1536; only = sys.argv[2] if len(sys.argv) > 2 else ''
-    if only != 'lite': C.build(f'{OUT}/{NAME}.glb', size, aod=.035, aosize=min(1024, size))
-    if only != 'main': lighten(); C.build(f'{OUT}/{NAME}_lod1.glb', 512, aod=.045, aosize=512, ormsize=128, q=58, qn=58, small=True, rate=dict(idle=27, walk=24, alert=24, flee=10, grabbed=20))
+TIGHT = """
+import { NodeIO } from '@gltf-transform/core'
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS); const path = process.argv[1]; const doc = await io.read(path)
+for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+  const a = prim.getAttribute('POSITION'); if (a.getNormalized()) continue
+  a.setArray(Int16Array.from(a.getArray(), (x) => Math.round(x * 32767))).setNormalized(true)
+}
+for (const node of doc.getRoot().listNodes()) node.setTranslation(node.getTranslation().map((x) => +x.toFixed(6)))
+await io.write(path, doc)
+"""
+def tight(path):
+    """Tọa độ đỉnh về int16 chuẩn hóa không kèm phép co giãn: con tôm nằm gọn trong 1 m nên số đọc ra vẫn đúng bằng mét, sai dưới 0,02 mm."""
+    import subprocess, json, struct; subprocess.run(['node', '--input-type=module', '-e', TIGHT, path], cwd=ROOT, check=True)
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20 + n])
+    for an in g['animations']:
+        for sm in an['samplers']: sm.pop('interpolation') if sm.get('interpolation') == 'LINEAR' else None  # LINEAR là mặc định, bỏ đi nhẹ 8 KB
+    j = json.dumps(g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); rest = b[20 + n:]
+    with open(path, 'wb') as fo: fo.write(struct.pack('<4sII', b'glTF', 2, 20 + len(j) + len(rest)) + struct.pack('<I4s', len(j), b'JSON') + j + rest)
+    print(path, os.path.getsize(path) // 1000, 'KB', flush=True)
+
+def build(size, only=''):
+    """Khắc, vẽ, bake trong Blender rồi xuất bản chính, file .blend và bản nhẹ chung một bộ ảnh."""
+    import tempfile, bpy, blender_kit as bk
+    bk.fresh(); C.pack(size, pad=5); maps = bk.bake_creature(C, relief, skins(), size, reach=.0026); maps['ao'] = open_shade(maps['ao']); raw = tempfile.mkdtemp()
+    for tail, look, rate in (('', dict(size=size, orm=min(size, 768), q=(78, 72, 72)), None), ('_lod1', dict(size=512, orm=160, q=(56, 46, 50)), dict(idle=24, walk=24, alert=20, flee=10, grabbed=18))):
+        if only == ('lite' if not tail else 'main'): continue
+        if tail: lighten()
+        name = NAME + tail; C.write(f'{raw}/{name}.glb', rate); obs = bk.load_glb(f'{raw}/{name}.glb'); bk.dress(obs, bk.game_material(name, maps, **look)); path = f'{OUT}/{name}.glb'; bk.export(path, obs); bk.slim(path); tight(path)
+        if not tail and size > 1000: bk.save_blend(f'{BLEND}/{name}.blend')
+        for o in obs: bpy.data.objects.remove(o)
+        for a in list(bpy.data.actions): bpy.data.actions.remove(a)
+
+if __name__ == '__main__': build(int(sys.argv[1]) if len(sys.argv) > 1 else 1536, sys.argv[2] if len(sys.argv) > 2 else '')
