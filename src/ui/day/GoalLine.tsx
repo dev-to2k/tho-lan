@@ -13,6 +13,13 @@ function bindKey(node: HTMLElement | null) {
   return () => window.removeEventListener('keydown', press)
 }
 
+/** Chỉ để đọc, lúc ngồi thuyền. */
+export function GoalText() {
+  const goal = goalOf()
+  if (!goal) return null
+  return <div className="goal-line"><span>{goal.text} <b>{goal.done}/{goal.need}</b></span></div>
+}
+
 /** Việc đang làm, ở bến và lúc lặn đều thấy: "Ốc hương 1/2". Bấm vào thì mở lại bảng việc. */
 export function GoalLine() {
   useGame((state) => state.bag)

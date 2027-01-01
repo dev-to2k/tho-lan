@@ -29,7 +29,7 @@ class Part:
     orm: Image.Image     # R = AO, G = roughness, B = metallic
     double: bool = False
     parent: str = None   # node cha: con ẩn hiện theo cha
-    blend: bool = False  # trong suốt theo kênh alpha của ảnh màu
+    blend: object = False  # trong suốt theo kênh alpha của ảnh màu: True = BLEND (kính), 'MASK' = cắt ở 0,5 (tóc)
 
 
 def material(g, part, seen):
@@ -39,7 +39,7 @@ def material(g, part, seen):
             seen[id(image)] = g.tex(webp(image, 84))
         return seen[id(image)]
     t = [texture(im) for im in (part.color, part.normal, part.orm)]
-    return dict(name=part.name, doubleSided=part.double, **(dict(alphaMode='BLEND') if part.blend else {}),
+    return dict(name=part.name, doubleSided=part.double, **(dict(alphaMode='MASK', alphaCutoff=.5) if part.blend == 'MASK' else dict(alphaMode='BLEND') if part.blend else {}),
                 pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[0]), metallicRoughnessTexture=dict(index=t[2]), metallicFactor=1, roughnessFactor=1),
                 normalTexture=dict(index=t[1]), occlusionTexture=dict(index=t[2]))
 
