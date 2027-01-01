@@ -118,10 +118,10 @@ export class World {
       world.seabed.add(reef.group)
       lightGrotto(terrain.group)
     }
+    if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
     world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
-    if (zone === 'zone_reef') world.addProps()
     return world
   }
 
@@ -133,7 +133,7 @@ export class World {
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, this.terrain!.material)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
     void this.props.load()
