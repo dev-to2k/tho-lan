@@ -129,8 +129,8 @@ vec3 softCaustic(vec3 c) {
 
 // Vệt nắng trên thân người: lõi mảnh và sáng, quầng mềm bao quanh, khe giữa tối hơn
 vec3 streaks(vec3 p) {
-  vec3 c = causticAt(p * 2.1, -1.5);
-  return min(0.14 + 0.35 * c + 0.3 * c * c, 2.2);
+  vec3 c = causticAt(p * 2.7, -2.5);
+  return min(0.17 + 0.26 * c + 0.34 * c * c, 1.85);
 }
 
 // Nắng còn lại ở độ sâu depth
@@ -228,7 +228,7 @@ const BODY_FILL = /* glsl */ `
         irradiance *= mix(1.0, 0.67, uwWet * uCausticGain);
         #if NUM_DIR_LIGHTS > 0
           float uwFacing = dot(uwN, uSunW);
-          irradiance += directionalLights[0].color * uwDown * uwCaustic * uwWet * uCausticGain * 0.45 * smoothstep(-0.35, 0.15, uwFacing) * smoothstep(0.7, 0.15, uwFacing);
+          irradiance += directionalLights[0].color * uwDown * uwCaustic * uwWet * uCausticGain * 0.6 * smoothstep(-0.45, 0.2, uwFacing) * smoothstep(0.9, 0.2, uwFacing);
         #endif`
 
 export type ShaderPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => void
