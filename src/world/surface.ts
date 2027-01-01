@@ -85,7 +85,7 @@ const SHORE_GLSL = /* glsl */ `
     // xê dịch điểm dò theo từng điểm ảnh để mép bóng không thành bậc
     float t = 0.15 * (1.0 + 0.45 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))));
     for (int i = 0; i < SHORE_STEPS; i++) {
-      float over = waterlineAt(p.xz + dir * t).r - t * r.y / along;
+      float over = waterlineAt(p.xz + dir * t, 0.0).r - t * r.y / along;
       hit = max(hit, smoothstep(0.0, 0.35, over));
       t *= 1.45;
     }
@@ -93,12 +93,12 @@ const SHORE_GLSL = /* glsl */ `
   }
   // Bọt: viền quanh cọc và mạn thuyền, cộng một dải sóng liếm lên bãi
   float shoreFoam(vec2 p) {
-    vec3 line = waterlineAt(p);
+    vec3 line = waterlineAt(p, 0.0);
     vec2 drift = uTime * vec2(0.03, -0.02);
     float grain = texture2D(uWavesN, p / 0.9 + drift).x * 0.6 + texture2D(uWavesN, p.yx / 0.37 - drift).y * 0.4;
     float lap = 0.06 + 0.035 * sin(uTime * 0.9 + p.x * 0.35) + 0.02 * sin(p.x * 1.3);
     float edge = smoothstep(0.0, 0.012, line.b) * (1.0 - smoothstep(lap * 0.5, lap, line.b));
-    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5) * (1.0 - openSea(p));
+    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5);
   }
 #endif`
 
@@ -230,7 +230,8 @@ export function createSurface(waterline?: THREE.Texture) {
         // nhìn xuyên xuống rạn thật; đường trong nước đủ dài hoặc ra rìa địa hình thì nước tự có màu
         vec3 body = scatter(0.0, V, 60.0);
         #ifdef SHORE
-          float path = (waterlineAt(vW.xz).b + 0.05) / max(-V.y, 0.01);
+          // đọc bản mờ: đáy tụt bậc ở đầu kè, đừng để màu nước đổi thành một đường kẻ
+          float path = (waterlineAt(vW.xz, 4.5).b + 0.05) / max(-V.y, 0.01);
         #else
           float path = bedDepth(vW.z) / max(-V.y, 0.01);
         #endif
@@ -240,7 +241,6 @@ export function createSurface(waterline?: THREE.Texture) {
         #endif
         float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
         #ifdef SHORE
-          deep = max(deep, openSea(vW.xz));
           // sáng sớm và chiều muộn nắng xiên vào nước ít hơn: nước ngả xanh rêu thay vì xanh ngọc rực
           body *= mix(vec3(0.9, 0.5, 0.4), vec3(1.0), smoothstep(0.1, 0.5, uSunA.y));
         #endif
