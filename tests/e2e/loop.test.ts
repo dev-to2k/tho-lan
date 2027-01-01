@@ -54,7 +54,7 @@ for (const profile of Object.keys(PROFILES) as ProfileName[]) {
     const next = await diver.read()
     assert.equal(next.day, 3)
     assert.equal(next.bag.length, 0)
-    assert.equal(next.creatures.filter((c: any) => c.state === 'idle').length, 15, 'sinh vật đầy lại')
+    assert.equal(next.creatures.filter((c: any) => c.state === 'idle').length, first.creatures.length, 'sinh vật đầy lại')
     assert.deepEqual(errors, [])
   })
 }
