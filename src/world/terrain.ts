@@ -271,10 +271,11 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec4 ro = triTex(reefrockO, rp, w);
           vec3 bp = vWPos * 0.756;
           vec4 bo = triTex(rubbleO, bp, w);
-          // dưới 2 m thêm một lớp vân mịn lấy từ chính ảnh đó, khỏi tải thêm ảnh
-          float close = smoothstep(2.0, 0.6, length(vViewPosition));
+          // dưới 4,5 m thêm một lớp vân mịn lấy từ chính ảnh đó, khỏi tải thêm ảnh
+          float close = smoothstep(4.5, 0.8, length(vViewPosition));
           // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
-          float rk = smoothstep(0.38, 0.62, vRock + (ro.b - 0.56) * 0.7 + (0.5 - so.b) * 0.3 + (big - 0.5) * 0.35);
+          // dốc đứng thì vụn cũng không nằm lại, chỉ còn đá
+          float rk = smoothstep(0.38, 0.62, vRock + smoothstep(0.93, 0.84, wn.y) * 0.6 + (ro.b - 0.56) * 0.7 + (0.5 - so.b) * 0.3 + (big - 0.5) * 0.35);
           float rb = (1.0 - rk) * max(steep, smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5));
           vec3 sc = mix(texture2D(sandC, su).rgb, texture2D(sandC, su2).rgb, 0.45) * 1.12;
           vec3 rc = triTex(reefrockC, rp, w).rgb * mix(0.75, 1.2, triTex(reefrockC, rp * 0.17, w).g);
