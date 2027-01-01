@@ -14,6 +14,9 @@ export const ROOT = join(import.meta.dirname, '../..')
 export const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
 export const FRAME_SEC = 1 / 30
 
+/** GAME_ENGINE=rust để cả bộ kiểm chạy với lõi Rust */
+const ENGINE = process.env.GAME_ENGINE ? `engine=${process.env.GAME_ENGINE}` : ''
+
 const IS_TEXT = /\.(html|js|css|json)$/
 
 const MIME: Record<string, string> = {
@@ -122,9 +125,15 @@ export async function openGame(profile: ProfileName, options: OpenOptions = {}) 
   page.on('console', (message: any) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(`console: ${message.text()}`)
   })
-  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}&${options.query ?? ''}` }
+  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}&${options.query ?? ENGINE}` }
   await page.goto(session.url)
   await takeClock(page)
+  // lõi Rust nạp hỏng thì game lặng lẽ chạy bản cũ, bài kiểm sẽ đạt nhầm
+  if (session.url.includes('engine=rust')) {
+    await page.waitForFunction(() => (window as any).__qa.game.world.rust).catch(() => {
+      throw new Error('Lõi Rust không chạy, game đã quay về bản cũ')
+    })
+  }
   return session
 }
 export type Session = Awaited<ReturnType<typeof openGame>>
