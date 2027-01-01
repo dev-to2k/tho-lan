@@ -6,15 +6,16 @@ import { useGame } from '../../game/store.ts'
 import { requestLook } from '../../input/input.ts'
 import { setUi, useUi } from '../uiState.ts'
 import { formatShortMoney } from './money.ts'
+import { t } from '../../i18n/i18n.ts'
 
 const ZONES = Object.keys(ZONE_NAMES) as CareerZone[]
 
 /** Ghi chú dưới tên vùng. */
 function zoneNote(offer: Offer, repeat: number) {
   if (offer.kind === 'locked') return offer.reason
-  if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
-  const cost = offer.kind === 'ready' && offer.price > 0 ? `Phí ${formatShortMoney(offer.price)}` : 'Miễn phí'
-  return repeat < 1 ? `Khách ngán, ${cost.toLowerCase()}` : cost
+  if (offer.kind === 'poor') return t('Thiếu {money}', { money: formatShortMoney(offer.missing) })
+  const cost = offer.kind === 'ready' && offer.price > 0 ? t('Phí {money}', { money: formatShortMoney(offer.price) }) : t('Miễn phí')
+  return repeat < 1 ? t('Khách ngán, {cost}', { cost: cost.toLowerCase() }) : cost
 }
 
 /** Phải chạy ngay trong thao tác bấm: trình duyệt chỉ cho mở tiếng và khóa chuột lúc đó. */
@@ -36,22 +37,22 @@ export function SailBar() {
     <footer className="sail">
       {repeat < 1 && (
         <p className="bored">
-          Khách ngán hàng {ZONE_NAMES[zone]}: tiền làm ăn còn {Math.round(repeat * 100)}%
+          {t('Khách ngán hàng {zone}: tiền làm ăn còn {percent}%', { zone: t(ZONE_NAMES[zone]), percent: Math.round(repeat * 100) })}
         </p>
       )}
-      <div className="zones" role="group" aria-label="Chọn vùng lặn">
+      <div className="zones" role="group" aria-label={t('Chọn vùng lặn')}>
         {ZONES.map((id) => {
           const offer = zoneOffer(id)
           return (
             <button key={id} disabled={offer.kind !== 'ready'} aria-pressed={id === zone} onClick={() => setUi({ shoreZone: id })}>
-              {ZONE_NAMES[id]}
+              {t(ZONE_NAMES[id])}
               <small>{zoneNote(offer, nextRepeatMult(id))}</small>
             </button>
           )
         })}
       </div>
       <button className="primary go" onClick={() => setOff(zone)}>
-        Ngày mới, xuống nước
+        {t('Ngày mới, xuống nước')}
       </button>
     </footer>
   )

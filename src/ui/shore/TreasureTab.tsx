@@ -4,6 +4,7 @@ import { CHAPTERS, TREASURES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { TreasurePicture } from '../pictures.tsx'
 import { ShelfItem } from './ShelfItem.tsx'
+import { t } from '../../i18n/i18n.ts'
 
 /** Món đã có hình trong public/assets/ui/treasure. Thêm hình xong thì thêm ID vào đây để món lên kệ. */
 const DRAWN = [
@@ -36,13 +37,13 @@ export function TreasureTab() {
       {[...forSale, ...collected].map(({ id, name, line }) => (
         <ShelfItem
           key={id}
-          name={name}
+          name={t(name)}
           picture={<TreasurePicture key={id} id={id} />}
           offer={treasureOffer(id)}
-          ownedText="Đã có"
+          ownedText={t('Đã có')}
           onBuy={() => buyTreasure(id)}
         >
-          <p>{line}</p>
+          <p>{t(line)}</p>
         </ShelfItem>
       ))}
     </ul>

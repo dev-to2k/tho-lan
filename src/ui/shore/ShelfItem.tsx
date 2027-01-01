@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Offer } from '../../game/career/types.ts'
 import { OfferButton } from './OfferButton.tsx'
+import { t } from '../../i18n/i18n.ts'
 
 interface Props {
   name: string
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** Một món đứng trên kệ, thẻ giá treo dưới mép kệ. */
-export function ShelfItem({ name, picture, offer, ownedText, verb = 'Mua', onBuy, children }: Props) {
+export function ShelfItem({ name, picture, offer, ownedText, verb = t('Mua'), onBuy, children }: Props) {
   return (
     <li>
       <div>

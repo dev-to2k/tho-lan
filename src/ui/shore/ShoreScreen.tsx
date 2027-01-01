@@ -12,13 +12,14 @@ import { SailBar } from './SailBar.tsx'
 import { SellTab } from './SellTab.tsx'
 import { TreasureTab } from './TreasureTab.tsx'
 import './shore.css'
+import { t } from '../../i18n/i18n.ts'
 
 const TABS: { id: ShoreTab; label: string; Content: ComponentType }[] = [
-  { id: 'sell', label: 'Bán hàng', Content: SellTab },
-  { id: 'gear', label: 'Đồ nghề', Content: GearTab },
-  { id: 'treasures', label: 'Sắm sửa', Content: TreasureTab },
-  { id: 'business', label: 'Làm ăn', Content: BusinessTab },
-  { id: 'chapters', label: 'Chặng đường', Content: ChapterTab },
+  { id: 'sell', label: t('Bán hàng'), Content: SellTab },
+  { id: 'gear', label: t('Đồ nghề'), Content: GearTab },
+  { id: 'treasures', label: t('Sắm sửa'), Content: TreasureTab },
+  { id: 'business', label: t('Làm ăn'), Content: BusinessTab },
+  { id: 'chapters', label: t('Chặng đường'), Content: ChapterTab },
 ]
 
 function ShoreHead() {
@@ -32,16 +33,16 @@ function ShoreHead() {
       <p className="money" key={money}>
         {formatCash(money)}
       </p>
-      {debt > 0 && <p className="shore-debt">Còn nợ {formatShortMoney(debt)}</p>}
-      <p className="shore-day">Ngày {day}</p>
-      <p className="shore-chapter">{chapter?.name}</p>
+      {debt > 0 && <p className="shore-debt">{t('Còn nợ {money}', { money: formatShortMoney(debt) })}</p>}
+      <p className="shore-day">{t('Ngày {day}', { day })}</p>
+      <p className="shore-chapter">{chapter && t(chapter.name)}</p>
     </header>
   )
 }
 
 function ShoreTabs({ open }: { open: ShoreTab }) {
   return (
-    <div className="shore-tabs" role="tablist" aria-label="Việc trên bến">
+    <div className="shore-tabs" role="tablist" aria-label={t('Việc trên bến')}>
       {TABS.map(({ id, label }) => (
         <button
           key={id}
