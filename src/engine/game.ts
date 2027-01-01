@@ -12,6 +12,7 @@ import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
 import { PostPipeline } from './post'
+import { SafetyStop } from './ascent'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
@@ -31,6 +32,7 @@ export class Game {
   private hunt!: Hunt
   private hands = new Hands()
   private view = new View()
+  private safetyStop = new SafetyStop(false)
   private quality: Quality
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
@@ -123,6 +125,7 @@ export class Game {
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
     this.view.reset(this.player)
+    this.safetyStop.reset(cold)
     this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
@@ -236,7 +239,10 @@ export class Game {
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
     if (!this.hasDived) return this.hunt.label('dive')
-    return boarding ? this.hunt.label('board') : huntPrompt
+    if (boarding) return this.hunt.label('board')
+    const stop = this.safetyStop.prompt(-this.player.position.y)
+    if (stop) return stop
+    return this.view.blocksCatch ? this.hunt.label('closer') : huntPrompt
   }
 
   private simulate(dt: number, time: number) {
@@ -258,6 +264,7 @@ export class Game {
     }
     if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
+    this.safetyStop.update(dt, -player.position.y)
     this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
     if (this.view.blocksCatch) input.poke = false
@@ -280,11 +287,6 @@ export class Game {
       shiftLeft: Math.max(0, this.shiftLeft),
       boatBearing: this.boatBearing(),
     })
-  }
-
-  private promptFor(boarding: boolean, huntPrompt: string | null) {
-    if (boarding) return this.hunt.label('board')
-    return this.view.blocksCatch ? this.hunt.label('closer') : huntPrompt
   }
 
   /** Camera về mắt thợ lặn rồi lùi ra nếu đang ở góc thứ ba */
