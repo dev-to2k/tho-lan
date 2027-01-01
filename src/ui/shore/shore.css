@@ -13,7 +13,7 @@
   overflow: hidden;
   background:
     linear-gradient(rgb(4 26 32 / 0.76), rgb(4 26 32 / 0.9)),
-    var(--harbor) 60% 50% / cover;
+    url('/assets/ui/harbor.webp') 60% 42% / cover;
 }
 
 .shore h3 {
