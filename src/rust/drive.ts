@@ -2,12 +2,17 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
+import type { Motion } from '../world/motion'
+import type { ParticleSource } from '../world/particles'
 import { detailScale, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
+import type { ZoneId } from '../game/types'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
 import { decode } from './decode'
+import { createRustMotion } from './motion'
 import { createRustPreyRules } from './prey'
+import { createRustSite } from './site'
 
 const GROUND_STEP = 0.5
 
@@ -78,9 +83,15 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
   }
 }
 
-/** update thay cho scenery.update và fish.update, prey thay cho preyRules */
-export async function driveWithRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
+/** Lõi riêng cho một vùng lặn, site thay cho createSite() */
+export async function openCore(zone: ZoneId) {
   const core = await Core.load(decode(wasmUrl))
+  return { core, site: createRustSite(core, zone) }
+}
+export type RustCore = Awaited<ReturnType<typeof openCore>>
+
+/** update thay cho scenery.update và fish.update, prey thay cho preyRules, motion thay cho các lớp cử động */
+export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: School[], obstacles: Obstacle[]) {
   const targets = new Map<number, Target>()
 
   const scenery: number[] = []
@@ -118,5 +129,7 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
   }
-  return { update, prey: createRustPreyRules(core) }
+  const bubbles: ParticleSource = { emit: core.emitBubbles.bind(core), update: core.updateBubbles.bind(core) }
+  const sand: ParticleSource = { emit: core.emitSand.bind(core), update: core.updateSand.bind(core) }
+  return { update, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
 }

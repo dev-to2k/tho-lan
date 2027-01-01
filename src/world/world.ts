@@ -10,7 +10,7 @@ import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
-import { startRust } from '../rust/start'
+import { openRust, startRust } from '../rust/start'
 import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
@@ -66,7 +66,7 @@ export class World {
   obstacles: Obstacle[] = []
   /** lưới nhẹ cho người lặn chạm vào */
   solids = new Solids()
-  bubbles = new Bubbles()
+  bubbles: Bubbles
   sandPuff = new SandPuff()
   site: Site
   zone: ZoneId
@@ -89,15 +89,17 @@ export class World {
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
   private rust: Awaited<ReturnType<typeof startRust>> = null
 
-  private constructor(zone: ZoneId, quality: Quality) {
+  private constructor(zone: ZoneId, quality: Quality, site: Site) {
     this.zone = zone
     this.quality = quality
-    this.site = createSite(zone)
+    this.bubbles = new Bubbles(quality)
+    this.site = site
     this.ground = createGround(this.site, quality)
   }
 
   static async create(zone: ZoneId, quality: Quality) {
-    const world = new World(zone, quality)
+    const rust = await openRust(zone)
+    const world = new World(zone, quality, rust?.site ?? createSite(zone))
     setWaterZone(zone)
     setOutlineZone(zone)
     takeLoadedTextures()
@@ -129,7 +131,9 @@ export class World {
     if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
+    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
+    world.bubbles.source = world.rust?.bubbles ?? null
+    world.sandPuff.source = world.rust?.sand ?? null
     return world
   }
 
@@ -154,6 +158,7 @@ export class World {
     // bãi cạn không có ghẹ, con cũ ở lại thì lời nhắc đầu tiên chỉ nhầm con
     if (isWading()) this.clearCatch()
     const creatures = await this.createCatch()
+    if (this.rust) creatures.forEach((creature) => creature.replaceMotion(this.rust!.motion))
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống

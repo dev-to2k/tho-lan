@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { loadModel } from '../../engine/assets'
-import { underwater } from '../../engine/water'
+import { loadModel, loadOptional } from '../../engine/assets'
+import { underwater, type WaterOptions } from '../../engine/water'
 import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
@@ -14,7 +14,7 @@ const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58',
 const paint = (color: string) => underwater(new THREE.MeshStandardMaterial({ color, roughness: 0.9 }))
 
 /** Người đã có file ở public/assets/npc */
-const MODELLED = ['npc_ngan', 'npc_may', 'npc_tu']
+const MODELLED = ['npc_ngan', 'npc_may', 'npc_tu', 'npc_hai']
 const NOTICE = 4 // Bảy tới gần chừng này mét thì người ta quay lại nhìn
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
@@ -106,19 +106,62 @@ export function createBasket() {
   return group
 }
 
+/** Nắng xuyên vải: mặt khuất nắng vẫn sáng lên theo màu của chính tấm vải. */
+const clothInSun: WaterOptions = {
+  key: 'vai',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      /* glsl */ `#if NUM_DIR_LIGHTS > 0
+        reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * 0.55 * max(0.0, dot(-geometryNormal, directionalLights[0].direction));
+      #endif
+      #include <lights_fragment_end>`,
+    )
+  },
+}
+
+/** Lá cắt theo alpha: ảnh thu nhỏ làm mất nét mảnh, nên nhìn càng xa càng bù lại độ phủ. */
+const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
+  #ifdef USE_MAP
+    vec2 texels = vMapUv * vec2(textureSize(map, 0));
+    vec2 across = dFdx(texels);
+    vec2 down = dFdy(texels);
+    diffuseColor.a *= 1.0 + 0.1 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+  #endif`
+const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
+  key: `${key}-la`,
+  patch: (shader) => {
+    patch?.(shader)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES)
+  },
+})
+
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
-  const [{ scene }] = await Promise.all([loadModel('shore/ben.glb'), loadSkies()])
+  const [{ scene }, tuBoat] = await Promise.all([loadModel('shore/ben.glb'), loadOptional('env/ghe-tu.glb'), loadSkies()])
+  const boat = scene.getObjectByName('thuyen_tu')
+  // cùng chiếc ghe với lúc ra biển
+  const hull = tuBoat?.scene.getObjectByName('boat')
+  if (hull) boat?.add(hull)
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh
     if (!mesh.isMesh) return
-    mesh.castShadow = true
+    mesh.castShadow = !mesh.userData.noShade
     mesh.receiveShadow = true
-    underwater(mesh.material as THREE.MeshStandardMaterial)
+    // điện thoại chỉ cho cảnh đứng yên đổ bóng, người thì không
+    mesh.userData.shadesPhone = true
+    const material = mesh.material as THREE.MeshStandardMaterial
+    const options = material.name.startsWith('vai_') ? clothInSun : {}
+    const isCutOut = material.alphaTest > 0
+    // mép lá mịn nhờ khử răng cưa MSAA, lá khô nhám nên không lóa
+    material.alphaToCoverage = isCutOut
+    if (isCutOut) material.roughness = 1
+    underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
   const group = new THREE.Group()
   const surface = createSurface()
-  const boat = scene.getObjectByName('thuyen_tu')
+  const morningHills = scene.getObjectByName('nui_xa_sang')
+  const eveningHills = scene.getObjectByName('nui_xa_chieu')
   const people = layout.people.map(createPerson)
   const villagers = createVillagers(quality)
   group.add(createBackdrop(), scene, surface, villagers.group, ...people.map((person) => person.group))
@@ -146,6 +189,8 @@ export async function createHarbour(quality: Quality) {
       hasCalled = true
       people.forEach((person) => person.update(time, dt, visitor))
       villagers.update(time, dt, visitor, part)
+      if (morningHills) morningHills.visible = part === 'morning'
+      if (eveningHills) eveningHills.visible = part !== 'morning'
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
       if (!boat) return
       const { x, z } = boat.position
