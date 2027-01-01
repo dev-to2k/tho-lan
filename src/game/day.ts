@@ -1,36 +1,25 @@
 // Một ngày chơi: buổi, việc hôm nay, mục tiêu. Số và việc nằm ở data/day.json (phòng thiết kế giữ), không import three.
 import data from './data/day.json' with { type: 'json' }
 import speciesData from './data/species.json' with { type: 'json' }
-import type { GearId } from './career/types.ts'
-import type { SpeciesId } from './types.ts'
-import { depart, getCareer, gearOffer } from './career/career.ts'
+import type { CareerSpecies, GearId, Order } from './career/types.ts'
+import { depart, gearOffer, getCareer, takeOrder } from './career/career.ts'
+import { judgeOrder } from './career/orders.ts'
 import { isDayMode } from './mode.ts'
 import { createStore, getState, setState } from './store.ts'
 
 const KEY = 'tho-lan.day'
 
 export type DayPart = 'morning' | 'afternoon' | 'evening'
-export type SpotId = 'scale' | 'board' | 'shop' | 'tu' | 'boat' | 'beach' | 'father_boat' | 'home'
+export type SpotId = 'scale' | 'board' | 'shop' | 'tu' | 'boat' | 'beach' | 'father_boat' | 'home' | 'may' | 'hai'
 export type Panel = 'job' | 'weigh' | 'sleep'
 
-interface Order {
-  species: SpeciesId
-  count: number
-  cash: number
-}
-
-/** count: đủ số con này. no_damage: mọi con của đơn chính còn đủ râu. */
-type Bonus = { kind: 'count'; species: SpeciesId; count: number; cash: number } | { kind: 'no_damage'; cash: number }
-
-interface DayPlan {
+interface DayPlan extends Order {
   /** id việc, cũng là target của cảnh thoại job_offer và job_done */
   id: string
   go: 'wade' | 'boat'
-  main: Order
-  bonus: Bonus
-  when?: { missing?: GearId; has?: GearId; notCaught?: SpeciesId }
+  when?: { missing?: GearId; has?: GearId; notCaught?: CareerSpecies }
   partOfDay?: 'morning' | 'afternoon'
-  shiftTimeSec?: number
+  /** ngày tập: mọi ổ nặng như nhau để chắc chắn đủ tiền */
   kgEach?: number
 }
 
@@ -44,7 +33,7 @@ interface DayState {
   job: string | null
   /** đã đi lặn về, việc còn lại là trên bờ */
   isBack: boolean
-  /** đã cân và trả thưởng */
+  /** đã cân, bán và nhận thưởng */
   settled: boolean
   /** mở màn: còn đang vác giỏ cá thuê tới cân */
   carrying: boolean
@@ -80,28 +69,23 @@ function isDue({ when = {} }: DayPlan) {
 
 const pickOne = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 
-/** Đơn thường ngày ở Bãi Rạn, mức 1. Mức 2-4 và vùng khác nối sau. */
+/** Đơn thường ngày ở Bãi Rạn, mức khó do đội kinh tế giữ. Vùng khác nối sau. */
 function rollOrder(): DayPlan {
-  const counts = data.orders.countByLevel.zone_reef
-  const species = pickOne(['top_shell', 'green_lobster'] as const)
-  const [count] = counts[species]
+  const zone = 'zone_reef'
+  const { orderLevel, lastOrderSpecies } = getCareer()
+  const species = pickOne((['top_shell', 'green_lobster'] as const).filter((id) => id !== lastOrderSpecies[zone]))
+  const count = data.orders.countByLevel[zone][species][orderLevel[zone] - 1]
   const { mainPct, bonusPct, roundTo } = data.orders.reward
   const { kgMin, kgMax, pricePerKg } = speciesData.species[species]
   const worth = count * (kgMin + (kgMax - kgMin) / 3) * pricePerKg
   const cash = (share: number) => Math.round((share * worth) / roundTo) * roundTo
-  const bonus: Bonus =
-    species === 'green_lobster'
-      ? { kind: 'no_damage', cash: cash(bonusPct) }
-      : { kind: 'count', species, count: count + data.orders.bonusKinds.extra.add, cash: cash(bonusPct) }
-  return { id: 'order', go: 'boat', main: { species, count, cash: cash(mainPct) }, bonus }
+  const kind = species === 'green_lobster' ? 'no_damage' : 'extra'
+  return { id: 'order', go: 'boat', zone, main: { species, count, cash: cash(mainPct) }, bonus: { kind, cash: cash(bonusPct) } }
 }
 
 const pickPlan = () => FIXED.find(isDue) ?? rollOrder()
 
 export const todayPlan = () => getDay().plan
-
-/** Giờ của một lượt lặn, undefined thì theo luật chung. */
-export const shiftSeconds = () => (getDay().active ? todayPlan().shiftTimeSec : undefined)
 
 /** Chưa có kính thì rìa màn hình nhòe. */
 export const hasClearVision = () => !getDay().active || owns('mask_old')
@@ -140,7 +124,13 @@ export function loadDay() {
 // --- Đi qua một ngày ---
 
 export const putDownBasket = () => setDay({ carrying: false })
-export const takeJob = () => setDay({ job: todayPlan().id, carrying: false })
+
+/** Ghi tên lên bảng. Đơn đưa cho đội kinh tế chấm lúc lên bờ. */
+export function takeJob() {
+  const { id, zone, main, bonus, shiftTimeSec, marketMult } = todayPlan()
+  takeOrder({ zone, main, bonus, shiftTimeSec, marketMult })
+  setDay({ job: id, carrying: false })
+}
 
 /** Ra biển: lội từ bãi cạn, hoặc đi thuyền. */
 export function leaveShore() {
@@ -165,9 +155,10 @@ export function phaseAfterDive(hasFainted: boolean) {
 
 const canBuy = (id: GearId) => gearOffer(id).kind === 'ready'
 
-/** Rời vựa: mua được kính rồi thì chiều nay lặn thêm lượt nữa, không thì hết ngày. */
-export function planAfternoon() {
-  const { part, isBack, settled } = getDay()
+/** Mua được kính rồi thì chiều nay lặn thêm lượt nữa, không thì hết ngày. Sáng vừa sắm đồ thì bảng đổi việc theo. */
+export function replan() {
+  const { part, job, isBack, settled } = getDay()
+  if (!job) return setDay({ plan: pickPlan() })
   if (part !== 'morning' || !isBack || !settled || canBuy('mask_old')) return
   const next = pickPlan()
   if (next.partOfDay === 'afternoon') setDay({ ...FRESH, part: 'afternoon', plan: next })
@@ -187,48 +178,38 @@ export interface JobResult extends Goal {
   isDone: boolean
 }
 
-const caughtOf = (species: SpeciesId) => getState().bag.filter((item) => item.species === species)
-const nameOf = (species: SpeciesId) => speciesData.species[species].nameVi
+const countOf = (species: CareerSpecies) => getState().bag.filter((item) => item.species === species).length
+const nameOf = (species: CareerSpecies) => speciesData.species[species].nameVi
+const capped = (count: number, species: CareerSpecies) => ({ need: count, done: Math.min(count, countOf(species)) })
 
-const withReward = (goal: Goal, reward: number): JobResult => ({ ...goal, reward, isDone: goal.done >= goal.need })
+const mainGoal = ({ main }: DayPlan): Goal => ({ text: nameOf(main.species), ...capped(main.count, main.species) })
 
-function mainResult({ main }: DayPlan) {
-  const done = Math.min(main.count, caughtOf(main.species).length)
-  return withReward({ text: nameOf(main.species), need: main.count, done }, main.cash)
+function bonusGoal({ main, bonus }: DayPlan, isDone: boolean): Goal {
+  const flag = { need: 1, done: isDone ? 1 : 0 }
+  if (bonus?.kind === 'no_damage') return { text: data.orders.bonusKinds.no_damage.text, ...flag }
+  if (bonus?.kind === 'air_left') return { text: data.orders.bonusKinds.air_left.text, ...flag }
+  const species = bonus?.kind === 'count' ? bonus.species : main.species
+  const count = bonus?.kind === 'count' ? bonus.count : main.count + data.orders.bonusKinds.extra.add
+  return { text: `Đủ ${count} ${nameOf(species).toLowerCase()}`, ...capped(count, species) }
 }
 
-function bonusResult({ main, bonus }: DayPlan) {
-  if (bonus.kind === 'count') {
-    const done = Math.min(bonus.count, caughtOf(bonus.species).length)
-    return withReward({ text: `Đủ ${bonus.count} ${nameOf(bonus.species).toLowerCase()}`, need: bonus.count, done }, bonus.cash)
-  }
-  const caught = caughtOf(main.species)
-  const isKept = caught.length >= main.count && caught.every((item) => !item.damaged)
-  return withReward({ text: 'Không con nào gãy râu', need: 1, done: isKept ? 1 : 0 }, bonus.cash)
+/** Việc chính và việc thêm: kết quả đã chấm, hoặc tính theo túi hàng lúc này. */
+export function jobResults(): JobResult[] {
+  const plan = todayPlan()
+  const result = getCareer().orderResult ?? judgeOrder(plan, { bag: getState().bag, airLeft: 1 })
+  const main = { ...mainGoal(plan), reward: plan.main.cash, isDone: result.main }
+  if (!plan.bonus) return [main]
+  return [main, { ...bonusGoal(plan, result.bonus), reward: plan.bonus.cash, isDone: result.bonus }]
 }
-
-/** Việc chính và việc thêm so với túi hàng lúc này. */
-export const jobResults = () => [mainResult(todayPlan()), bonusResult(todayPlan())]
 
 /** Mục tiêu chính của hôm nay, null khi chưa nhận việc hoặc đã cân xong. */
 export function goalOf(): Goal | null {
   const { job, settled } = getDay()
-  return job && !settled ? mainResult(todayPlan()) : null
+  return job && !settled ? mainGoal(todayPlan()) : null
 }
 
-/** Ngất thì không có thưởng. */
-export const rewardTotal = () =>
-  getState().saleMult < 1 ? 0 : jobResults().reduce((sum, { isDone, reward }) => sum + (isDone ? reward : 0), 0)
-
-/** Trả thưởng một lần cho mỗi việc. */
-export function settleJob() {
-  const { job, settled, hasCaughtLobster } = getDay()
-  if (!job || settled) return
-  const reward = rewardTotal()
-  const { money, totalEarned } = getState()
-  setDay({ settled: true, hasCaughtLobster: hasCaughtLobster || caughtOf('green_lobster').length > 0 })
-  setState({ money: money + reward, totalEarned: totalEarned + reward })
-}
+/** Gọi trước khi bán, lúc hàng còn trong túi. */
+export const settleJob = () => setDay({ settled: true, hasCaughtLobster: getDay().hasCaughtLobster || countOf('green_lobster') > 0 })
 
 /** Món đầu đời đang đủ tiền mua. */
 function nextBuy() {
@@ -241,7 +222,7 @@ export function nextStep(): { text: string; spot: SpotId } {
   const { job, isBack, settled, carrying } = getDay()
   if (carrying) return { text: 'Đem giỏ cá tới cân', spot: 'scale' }
   if (isBack && !settled) return { text: 'Đem hàng lên cân', spot: 'scale' }
-  const buy = isBack ? nextBuy() : null
+  const buy = isBack || !job ? nextBuy() : null
   if (buy) return { text: buy, spot: 'shop' }
   if (isBack) return { text: 'Về nhà ăn tối với Mây', spot: 'home' }
   if (!job) return { text: 'Tới bảng nhận việc', spot: 'board' }

@@ -1,10 +1,10 @@
-// Những gì người chơi làm được trên bến. Engine gọi interact, giao diện gọi phần còn lại.
-import { pause, resume, save } from './actions.ts'
-import { endDay, setCareer } from './career/career.ts'
+// Những gì người chơi làm được trên bến. Engine gọi interact và arrive, giao diện gọi phần còn lại.
+import { pause, resume, save, sellAll } from './actions.ts'
+import { endDay } from './career/career.ts'
 import {
-  getDay, leaveShore, planAfternoon, putDownBasket, setPanel, settleJob, startMorning, takeJob, todayPlan, type Panel, type SpotId,
+  getDay, jobResults, leaveShore, putDownBasket, replan, setPanel, settleJob, startMorning, takeJob, todayPlan, type Panel, type SpotId,
 } from './day.ts'
-import { getState, setState } from './store.ts'
+import { setState } from './store.ts'
 import { signal } from '../story/director.ts'
 
 function openPanel(panel: Panel) {
@@ -19,56 +19,52 @@ export function closePanel() {
 
 const openMarket = () => setState({ phase: 'market', prompt: null, action: null })
 
-function readBoard() {
-  const { job, plan } = getDay()
-  if (!job) signal('job_offer', plan.id)
-  openPanel('job')
-}
-
-/** Giao giỏ cá thuê, chị Ngân chỉ lên bảng việc. */
-function deliverBasket() {
-  putDownBasket()
-  signal('opening', 'board')
-  openPanel('job')
-}
-
 function atScale() {
   const { carrying, isBack, settled } = getDay()
-  if (carrying) return deliverBasket()
-  if (!isBack) return readBoard()
-  if (!settled) return openPanel('weigh')
-  openMarket()
+  if (carrying) return putDownBasket()
+  if (isBack && !settled) return openPanel('weigh')
+  signal('talk', 'npc_ngan')
 }
 
 function goToSea() {
-  const isFirst = todayPlan().id === 'job_day1'
+  const isBoat = todayPlan().go === 'boat'
   leaveShore()
-  if (isFirst) signal('opening', 'beach')
-  if (todayPlan().go === 'boat') signal('voyage', 'zone_reef')
+  if (isBoat) signal('voyage', 'zone_reef')
 }
 
 const USE: Record<SpotId, () => void> = {
   scale: atScale,
-  board: readBoard,
+  board: () => openPanel('job'),
   shop: openMarket,
   tu: () => signal('talk', 'npc_tu'),
+  may: () => signal('talk', 'npc_may'),
+  hai: () => signal('talk', 'npc_hai'),
   boat: goToSea,
   beach: goToSea,
-  father_boat: () => signal('opening', 'father_boat'),
-  home: () => {
-    openPanel('sleep')
-    signal('dinner', todayPlan().id)
-  },
+  father_boat: () => {},
+  home: () => openPanel('sleep'),
 }
 
 /** Bấm hành động khi đang đứng ở một chỗ. */
 export const interact = (spot: SpotId) => USE[spot]()
 
+/** Vừa đi tới gần một chỗ: cảnh thoại nào chờ ở đó thì phát, cảnh chỉ phát một lần. */
+export function arrive(spot: SpotId) {
+  const { carrying, job, isBack, settled, part, plan } = getDay()
+  if (carrying) return
+  if (spot === 'board' && !job) {
+    if (plan.id === 'job_day1') signal('opening', 'board')
+    else signal('job_offer', plan.id)
+  }
+  if (spot === 'beach' && job === 'job_day1' && !isBack) signal('opening', 'beach')
+  if (spot === 'father_boat' && part === 'evening') signal('opening', 'father_boat')
+  if (spot === 'home' && isBack && settled) signal('dinner', plan.id)
+}
+
 function scaleLabel() {
   const { carrying, isBack, settled } = getDay()
   if (carrying) return 'đặt giỏ cá lên cân'
-  if (!isBack) return 'nói chuyện với chị Ba Ngân'
-  return settled ? 'vào vựa' : 'cân hàng'
+  return isBack && !settled ? 'cân hàng' : 'nói chuyện với chị Ba Ngân'
 }
 
 /** Lời nhắc ở chỗ đang đứng, null khi lúc này không làm gì được ở đó. */
@@ -81,7 +77,9 @@ export function spotLabel(spot: SpotId): string | null {
   const labels: Record<Exclude<SpotId, 'scale'>, string | null> = {
     board: isBack ? null : 'xem bảng việc',
     shop: 'xem kệ đồ nghề',
-    tu: null,
+    tu: 'nói chuyện với ông Tư',
+    may: 'nói chuyện với Mây',
+    hai: 'nói chuyện với anh Hai',
     boat: canLeave && go === 'boat' ? 'lên thuyền ra khơi' : null,
     beach: canLeave && go === 'wade' ? 'hít hơi, lặn xuống' : null,
     father_boat: null,
@@ -95,20 +93,22 @@ export function acceptJob() {
   closePanel()
 }
 
-/** Trả thưởng rồi mở màn cân bán. */
+/** Cân, bán hết và nhận thưởng một lần, rồi đứng lại trên bến. */
 export function weighIn() {
-  const { plan } = getDay()
-  const isDone = plan.main.count <= getState().bag.filter((item) => item.species === plan.main.species).length
+  const { id } = todayPlan()
+  const [main] = jobResults()
   settleJob()
-  setPanel(null)
-  openMarket()
+  sellAll()
+  closePanel()
+  // hai lượt đầu mới bắt buộc, chưa xong việc 2 cũng nghe được mẹo của ông Tư
+  if (main.isDone || id === 'job_day2') signal('job_done', id)
+  replan()
   save()
-  if (isDone) signal('job_done', plan.id)
 }
 
-/** Rời vựa quay ra bến. */
+/** Rời kệ đồ quay ra bến. */
 export function backToShore() {
-  planAfternoon()
+  replan()
   setState({ phase: 'shore' })
   save()
 }
@@ -118,8 +118,6 @@ export function sleep() {
   setPanel(null)
   endDay()
   startMorning()
-  // bữa đầu giá chợ đứng yên, để hai ổ ốc vừa đủ mua kính
-  if (todayPlan().id === 'job_day1') setCareer({ market: {} })
   setState({ phase: 'shore' })
   save()
 }

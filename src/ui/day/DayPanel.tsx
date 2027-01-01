@@ -1,9 +1,11 @@
 import type { ComponentType } from 'react'
-import { formatMoney } from '../../game/actions.ts'
-import { getDay, jobResults, rewardTotal, todayPlan, useDay, type JobResult, type Panel } from '../../game/day.ts'
+import { formatMoney, saleAmount } from '../../game/actions.ts'
+import { pendingReward } from '../../game/career/career.ts'
+import { getDay, jobResults, todayPlan, useDay, type JobResult, type Panel } from '../../game/day.ts'
 import { acceptJob, closePanel, sleep, weighIn } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { requestLook } from '../../input/input.ts'
+import { useStoryView } from '../../story/view.ts'
 
 /** Nút quay lại bến phải khóa chuột ngay trong thao tác bấm. */
 const thenLook = (action: () => void) => () => {
@@ -14,7 +16,7 @@ const thenLook = (action: () => void) => () => {
 function JobRow({ text, need, reward }: JobResult) {
   return (
     <li>
-      <span>{text}{need > 1 && <b> {need} con</b>}</span>
+      <span>{text}{need > 1 && !text.startsWith('Đủ') && <b> x{need}</b>}</span>
       <strong>+{formatMoney(reward)}</strong>
     </li>
   )
@@ -29,10 +31,12 @@ function JobBoard() {
       <ul className="job">
         <JobRow {...main} />
       </ul>
-      <h3>Làm thêm được thì</h3>
-      <ul className="job">
-        <JobRow {...bonus} />
-      </ul>
+      {bonus && <h3>Làm thêm được thì</h3>}
+      {bonus && (
+        <ul className="job">
+          <JobRow {...bonus} />
+        </ul>
+      )}
       <p>{todayPlan().go === 'wade' ? 'Lội bãi cạn, nhặt bằng tay.' : 'Ông Tư cho đi nhờ thuyền ra Bãi Rạn.'} Không kịp cũng không mất gì.</p>
       {!hasJob && <button className="primary" autoFocus onClick={thenLook(acceptJob)}>Nhận việc</button>}
       {hasJob && <button className="primary" autoFocus onClick={thenLook(closePanel)}>Đi thôi</button>}
@@ -61,9 +65,14 @@ function Weighing() {
         ))}
       </ul>
       <p className="job-total">
-        Tiền thưởng <strong>{formatMoney(rewardTotal())}</strong>
+        Tiền hàng <strong>{formatMoney(saleAmount())}</strong>
       </p>
-      <button className="primary" autoFocus onClick={weighIn}>Nhận thưởng, bán hàng</button>
+      <p className="job-total">
+        Tiền thưởng <strong>{formatMoney(pendingReward())}</strong>
+      </p>
+      <button className="primary" autoFocus onClick={thenLook(weighIn)}>
+        Bán hết, nhận {formatMoney(saleAmount() + pendingReward())}
+      </button>
     </>
   )
 }
@@ -90,7 +99,8 @@ const PANELS: Record<Panel, ComponentType> = { job: JobBoard, weigh: Weighing, s
 /** Bảng mở trên bến. Cảnh 3D đứng yên phía sau. */
 export function DayPanel() {
   const panel = useDay((state) => state.panel)
-  if (!panel) return null
+  const inScene = useStoryView((state) => state.scene !== null)
+  if (!panel || inScene) return null
   const Content = PANELS[panel]
   return (
     <main className="day-panel">

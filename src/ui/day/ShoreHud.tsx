@@ -1,4 +1,4 @@
-import { formatMoney, pause, toggleView } from '../../game/actions.ts'
+import { formatMoney, pause } from '../../game/actions.ts'
 import { nextStep, useDay, type DayPart } from '../../game/day.ts'
 import { skipToSea } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
@@ -42,15 +42,11 @@ function SkipButton() {
 export function ShoreHud() {
   const money = useGame((state) => state.money)
   const ready = useGame((state) => state.action !== null)
-  const view = useGame((state) => state.view)
   return (
     <div className="hud shore-hud">
       <NextStep />
       <p className="shore-money" key={money}>{formatMoney(money)}</p>
       <div className="top-buttons">
-        <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView}>
-          <Icon name="view" />
-        </button>
         <button className="round" aria-label="Tạm dừng" onClick={pause}>
           <Icon name="pause" />
         </button>

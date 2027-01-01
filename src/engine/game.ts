@@ -12,7 +12,7 @@ import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
 import { PostPipeline } from './post'
-import { endVoyage, getDay, shiftSeconds } from '../game/day'
+import { endVoyage, getDay } from '../game/day'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
 import { Voyage } from './voyage'
@@ -159,7 +159,7 @@ export class Game {
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
     this.air = breathingKit().airMaxSec
-    this.shiftLeft = Math.min(breathingKit().shiftTimeSec, shiftSeconds() ?? Infinity)
+    this.shiftLeft = breathingKit().shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0

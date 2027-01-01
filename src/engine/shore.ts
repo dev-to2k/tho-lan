@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { getDay, nextStep, setNear, todayPlan, type SpotId } from '../game/day'
-import { interact, spotLabel } from '../game/dayActions'
-import { getState, setState } from '../game/store'
+import { arrive, interact, spotLabel } from '../game/dayActions'
+import { setState } from '../game/store'
 import type { Quality } from '../game/types'
 import { input } from '../input/input'
-import { createBlockout } from '../world/shore/blockout'
 import { groundHeight, isBlocked, step } from '../world/shore/ground'
+import { createHarbour, facing } from '../world/shore/harbour'
 import layout from '../world/shore/layout.json'
 import { Walker } from '../world/shore/walker'
 import { waterUniforms } from './water'
@@ -18,7 +18,18 @@ const EYE = 1.6
 const BACK = 3.3
 const SIDE = 0.45
 const REACH = 1.9
-const SPOTS = Object.entries(layout.spots) as [SpotId, [number, number]][]
+const NEAR = 3.4 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
+/** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
+const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
+
+/** Đứng trước mặt người nào thì nói chuyện được với người đó */
+const beside = (id: string) => {
+  const { at, look } = layout.people.find((person) => person.id === id)!
+  const turn = facing(at, look)
+  return [at[0] + Math.sin(turn), at[2] + Math.cos(turn)]
+}
+const SPOTS = Object.entries({ ...layout.spots, may: beside('npc_may'), hai: beside('npc_hai') }) as [SpotId, number[]][]
+const spotAt = (wanted: SpotId) => SPOTS.find(([id]) => id === wanted)![1]
 
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 const shortest = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -34,11 +45,17 @@ export class Shore {
   private back = BACK
   private wasUsing = true
   private walker = new Walker()
-  private scene = createBlockout()
+  private scene: Awaited<ReturnType<typeof createHarbour>>
+  /** những chỗ đang đứng gần, để chỉ báo một lần lúc vừa tới */
+  private around = new Set<SpotId>()
   private marker = createMarker()
 
+  private constructor(scene: Awaited<ReturnType<typeof createHarbour>>) {
+    this.scene = scene
+  }
+
   static async create(quality: Quality) {
-    const shore = new Shore()
+    const shore = new Shore(await createHarbour())
     await shore.walker.load()
     shore.group.add(shore.scene.group, shore.walker.root, shore.marker)
     shore.group.traverse((node) => {
@@ -50,16 +67,20 @@ export class Shore {
 
   /** Sáng thì ở nhà. Chiều thì ở chỗ vừa lên bờ. */
   enter() {
-    const { morning, landing, beach } = layout.spawn
-    if (getDay().part === 'morning') this.standAt(morning)
-    else this.standAt(todayPlan().go === 'wade' ? beach : landing)
+    const { morning, landing } = layout.spawn
+    const { carrying, part, isBack } = getDay()
+    if (carrying) return this.standAt(OPENING)
+    if (part === 'morning' && !isBack) return this.standAt(morning)
+    this.standAt(todayPlan().go === 'wade' ? { at: layout.spots.beach, look: [0, -4] } : landing)
   }
 
-  standAt({ at: [x, z], yaw }: { at: number[]; yaw: number }) {
-    this.position.set(x, groundHeight(x, z) ?? 1.2, z)
-    this.yaw = this.heading = yaw
+  standAt({ at, look }: { at: number[]; look: number[] }) {
+    this.position.set(at[0], groundHeight(at[0], at[1]), at[1])
+    this.heading = facing(at, look) + Math.PI
+    this.yaw = this.heading
     this.pitch = -0.12
     this.wasUsing = true
+    this.around.clear()
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera) {
@@ -75,8 +96,8 @@ export class Shore {
     const time = waterUniforms.uTime.value
     this.scene.update(time, camera.position)
     this.walker.update(dt, this.speed)
-    const [x, z] = layout.spots[nextStep().spot]
-    this.marker.position.set(x, (groundHeight(x, z) ?? 1.2) + 2.35 + Math.sin(time * 2.4) * 0.08, z)
+    const [x, z] = spotAt(nextStep().spot)
+    this.marker.position.set(x, groundHeight(x, z) + 2.35 + Math.sin(time * 2.4) * 0.08, z)
     this.marker.rotation.y = time * 1.2
   }
 
@@ -104,17 +125,16 @@ export class Shore {
     const from = { x: this.position.x, z: this.position.z }
     const to = step(from, x * this.speed * dt, z * this.speed * dt)
     if (to === from) this.speed = 0
-    const height = groundHeight(to.x, to.z) ?? this.position.y
+    const height = groundHeight(to.x, to.z)
     this.position.set(to.x, this.position.y + (height - this.position.y) * damp(14, dt), to.z)
     this.heading += shortest(Math.atan2(-x, -z) - this.heading) * damp(11, dt)
   }
 
   private placeCamera(dt: number, camera: THREE.PerspectiveCamera) {
-    const isThird = getState().view === 'third'
     const eye = new THREE.Vector3(this.position.x, this.position.y + EYE, this.position.z)
     const rotation = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')
     const offset = new THREE.Vector3(SIDE, 0.18, BACK).applyEuler(rotation)
-    const room = isThird ? roomBehind(eye, offset) : 0
+    const room = roomBehind(eye, offset)
     this.back = room < this.back ? room : this.back + (room - this.back) * damp(4, dt)
     camera.position.copy(eye).addScaledVector(offset, this.back)
     camera.rotation.copy(rotation)
@@ -125,9 +145,15 @@ export class Shore {
   }
 
   private updateSpot() {
-    const distanceTo = ([x, z]: [number, number]) => Math.hypot(x - this.position.x, z - this.position.z)
+    const distanceTo = ([x, z]: number[]) => Math.hypot(x - this.position.x, z - this.position.z)
     const open = SPOTS.filter(([id, at]) => distanceTo(at) < REACH && spotLabel(id) !== null)
     const spot = open.sort(([, a], [, b]) => distanceTo(a) - distanceTo(b))[0]?.[0] ?? null
+    for (const [id, at] of SPOTS) {
+      const isNear = distanceTo(at) < NEAR
+      if (isNear && !this.around.has(id)) arrive(id)
+      if (isNear) this.around.add(id)
+      else this.around.delete(id)
+    }
     const isPressed = input.grab && !this.wasUsing
     this.wasUsing = input.grab
     setNear(spot)
@@ -155,7 +181,7 @@ function roomBehind(eye: THREE.Vector3, offset: THREE.Vector3) {
   const point = new THREE.Vector3()
   for (let part = 0.1; part <= 1; part += 0.1) {
     point.copy(eye).addScaledVector(offset, part)
-    const floor = Math.max(groundHeight(point.x, point.z) ?? 0, 0.1)
+    const floor = Math.max(groundHeight(point.x, point.z), 0.1)
     if (point.y < floor + 0.2 || isBlocked(point.x, point.y, point.z, 0.15)) return part - 0.1
   }
   return 1
