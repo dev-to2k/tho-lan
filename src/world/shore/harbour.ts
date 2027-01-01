@@ -14,7 +14,7 @@ const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58',
 const paint = (color: string) => underwater(new THREE.MeshStandardMaterial({ color, roughness: 0.9 }))
 
 /** Người đã có file ở public/assets/npc */
-const MODELLED = ['npc_ngan', 'npc_may', 'npc_tu']
+const MODELLED = ['npc_ngan', 'npc_may', 'npc_tu', 'npc_hai']
 const NOTICE = 4 // Bảy tới gần chừng này mét thì người ta quay lại nhìn
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
