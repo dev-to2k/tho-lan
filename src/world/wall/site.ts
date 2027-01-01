@@ -26,17 +26,28 @@ const CRACK_DEPTH = 3.2
 
 export const WALL_BOUNDS = { halfWidth: zone.sizeM[0] / 2, length: PROFILE[PROFILE.length - 1][0] }
 
+const smooth = THREE.MathUtils.smoothstep
+const SHELF_SETBACK = 1.5 // hang ở mép lùi vào thềm cho đứng vững
+const FOOT_SETBACK = 1.2 // hang ở chân vách nhích ra khỏi mặt dốc, không thì cửa bị lấp
+
+/** Dời chỗ tôm theo đường mép lượn để độ sâu vẫn đúng thiết kế */
+function followLip(x: number, z: number) {
+  if (z > FOOT_Z + 3) return z
+  const onShelf = z < LIP_Z + 2
+  const clear = onShelf ? Math.min(z, LIP_Z - SHELF_SETBACK) : Math.max(z, FOOT_Z + FOOT_SETBACK)
+  return clear - lipShift(x)
+}
+
 /** Hang ở chân vách quay cửa ra khơi, vì quay về thuyền là úp mặt vào đá */
 function toPlacement({ x, z, facingDeg }: { x: number; z: number; facingDeg: number }): Placement {
-  const spot = { x: toGameX(x), z: toGameZ(z), yaw: toGameYaw(facingDeg) }
-  const atFoot = spot.z >= FOOT_Z - 0.5 && spot.z < FOOT_Z + 5
+  const designZ = toGameZ(z)
+  const spot = { x: toGameX(x), z: followLip(toGameX(x), designZ), yaw: toGameYaw(facingDeg) }
+  const atFoot = designZ >= FOOT_Z - 0.5 && designZ < FOOT_Z + 5
   return atFoot ? { ...spot, yaw: Math.PI - spot.yaw } : spot
 }
 
 export const WALL_LOBSTER_SPOTS: Placement[] = zone.spawnPoints.green_lobster.map(toPlacement)
 export const WALL_ORNATE_SPOTS: Placement[] = zone.spawnPoints.ornate_lobster.map(toPlacement)
-
-const smooth = THREE.MathUtils.smoothstep
 
 function profileDepth(z: number) {
   const next = PROFILE.findIndex(([at]) => at > z)
