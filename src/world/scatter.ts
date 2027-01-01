@@ -57,6 +57,12 @@ const NEAR_LIMIT = 6
 const MIDDLE_LIMIT = 11
 const REACH_LIMIT = 24
 const SHADOW_REACH = 10
+/** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
+const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
+  low: { near: 1.5, middle: 4 },
+  medium: { near: 2.5, middle: 7 },
+  high: { near: 6, middle: 18 },
+}
 const SHADOW_DETAIL = 4 // xa hơn thì bóng lấy từ bản xa nhất
 const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
@@ -66,14 +72,14 @@ export function setDetailScale(scale: number) {
   detailScale = scale
 }
 
-interface Item {
+export interface Item {
   matrix: THREE.Matrix4
   color?: THREE.Color
   center: THREE.Vector3
   radius: number
-  limits: Limits
   /** tới camera, tính lại mỗi khung hình */
   distance: number
+  limits: Limits
 }
 
 /** Một loại vật: mỗi khung hình chia từng cây vào bản gần, bản xa hoặc ẩn đi */
@@ -194,6 +200,12 @@ function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
     middle: Math.min(middle * radius, MIDDLE_LIMIT + radius),
     reach: Math.min(reach * radius, REACH_LIMIT + radius),
   }
+}
+
+/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá SHADOW_REACH thì thôi */
+export function shadowLimits({ radius, limits }: Item): Limits {
+  const reach = Math.min(SHADOW_REACH + radius, limits.reach)
+  return { near: SHADOW_DETAIL + radius, middle: reach, reach }
 }
 
 function levelAt(distance: number, { near, middle, reach }: Limits) {
@@ -462,16 +474,15 @@ async function loadRock(name: string, file: string, far: THREE.Object3D | undefi
     node.name = level === 0 ? name : `${name}_lod1`
     root.add(node)
   })
-  if (nodes.length > 0) addFarLevel(root, name, far)
+  if (nodes.length > 0) addFarLevel(root, far?.getObjectByName(`${name}_lod2`))
   return root
 }
 
 /** Gắn bản rất xa vào root, mượn vật liệu của bản gần */
-function addFarLevel(root: THREE.Object3D, name: string, far: THREE.Object3D | undefined) {
-  const source = far?.getObjectByName(`${name}_lod2`) as THREE.Mesh | undefined
+function addFarLevel(root: THREE.Object3D, source: THREE.Object3D | undefined) {
   const near = firstMesh(root)
   if (!source || !near) return
-  const mesh = new THREE.Mesh(source.geometry, near.material)
+  const mesh = new THREE.Mesh((source as THREE.Mesh).geometry, near.material)
   mesh.name = source.name
   root.add(mesh)
 }
@@ -699,10 +710,10 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   )
 }
 
-async function loadCorals(far: THREE.Object3D | undefined) {
-  const roots = await Promise.all(CORALS.map(({ name }) => loadCoral(name)))
+async function loadCorals() {
+  const [lighter, ...roots] = await Promise.all([loadSet('hero/reef-lod.glb'), ...CORALS.map(({ name }) => loadCoral(name))])
   // model mới đã có sẵn bản rất xa của nó
-  roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, CORALS[i].name, far))
+  roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, lighter.getObjectByName(`${CORALS[i].name}_lod3`)))
   return roots
 }
 
@@ -714,7 +725,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/reef-lod.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
-    loadCorals(far),
+    loadCorals(),
     loadGrain(),
   ])
   const boulders = placeBoulders(site, random, dens)
@@ -736,7 +747,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const same = planted.filter((coral) => coral.kind === kind)
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, reach, lightShadow: true }))
+    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
   })
   const grass = placeGrass(site, random, dens)
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')

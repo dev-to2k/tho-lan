@@ -296,6 +296,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   ])
   const roots = { hang, tang_a: stones }
   const pebbleSet = createPebbles(stones, lighter)
+  if (quality === 'low') addLighterLevel(stones, 'tang_a', lighter, 3)
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter, 2))
   KINDS.forEach((kind, i) => {
     if (hasOwnFar(kind)) return
@@ -358,13 +359,13 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   CRUSTS.forEach(({ kind }, i) => {
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 3 : 5, middle: quality === 'low' ? 8 : 14, reach: 130, shadow: false }))
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 2 : 5, middle: quality === 'low' ? 7 : 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: quality === 'low' ? 8 : 30, reach: 90, shadow: false }))
+  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: quality === 'low' ? 5 : 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
   cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 

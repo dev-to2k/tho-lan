@@ -23,7 +23,7 @@ function ReceiptRow({ line }: { line: SaleLine }) {
         {item.damaged && <em>{wound}</em>}
         {isBulk && <em>bán dồn</em>}
       </span>
-      <span>{item.weightKg.toFixed(2).replace('.', ',')} kg</span>
+      <span className="weight">{item.weightKg.toFixed(2).replace('.', ',')} kg</span>
       <b>{formatMoney(amount)}</b>
     </li>
   )
