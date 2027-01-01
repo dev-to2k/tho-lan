@@ -1,20 +1,25 @@
-import type { SaleLine } from '../../game/career/types.ts'
+import type { CareerSpecies, SaleLine } from '../../game/career/types.ts'
 import { careerSaleAmount, payDebt, sellCareerBag, useCareer } from '../../game/career/career.ts'
 import { quoteBag, SPECIES_IDS, speciesName } from '../../game/career/rules.ts'
 import { formatKg, formatMoney } from '../../game/actions.ts'
 import { bagWeight } from '../../game/balance.ts'
 import economy from '../../game/data/economy.json' with { type: 'json' }
 import { useGame } from '../../game/store.ts'
+import { CatchPicture } from '../pictures.tsx'
 import { useUi } from '../uiState.ts'
 import { formatCash, formatShortMoney } from './money.ts'
+
+/** Bỏ phần chú trong ngoặc cho vừa một dòng. */
+const shortName = (species: CareerSpecies) => speciesName(species).split(' (')[0]
 
 function ReceiptRow({ line }: { line: SaleLine }) {
   const { item, amount, isBulk } = line
   const wound = item.species.endsWith('crab') ? 'gãy càng' : 'gãy râu'
   return (
     <li>
+      <CatchPicture species={item.species} />
       <span className="catch">
-        <span>{speciesName(item.species)}</span>
+        <span>{shortName(item.species)}</span>
         {item.damaged && <em>{wound}</em>}
         {isBulk && <em>bán dồn</em>}
       </span>
@@ -83,14 +88,16 @@ function priceChange(mult: number) {
 function MarketPrices() {
   const market = useCareer((state) => state.market)
   return (
-    <section>
+    <section className="board-prices">
       <h3>Giá chợ hôm nay</h3>
       <ul className="prices">
         {SPECIES_IDS.map((species) => {
           const { trend, text } = priceChange(market[species] ?? 1)
           return (
             <li key={species}>
-              {speciesName(species)} <b data-trend={trend}>{text}</b>
+              <CatchPicture species={species} />
+              <span>{shortName(species)}</span>
+              <b data-trend={trend}>{text}</b>
             </li>
           )
         })}
@@ -119,7 +126,7 @@ function DebtPanel() {
   if (debt === 0) return null
   const canPay = money >= Math.min(minPayment, debt)
   return (
-    <section>
+    <section className="debt">
       <h3>Trả nợ chị Ba Ngân</h3>
       {!canPay && <p>Mỗi lần trả ít nhất {formatShortMoney(Math.min(minPayment, debt))}. Bán hàng rồi quay lại nhé.</p>}
       {canPay && (
