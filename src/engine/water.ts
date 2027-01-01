@@ -26,6 +26,8 @@ export const waterUniforms = {
   uWaterCol: { value: new THREE.Color(0.085, 0.33, 0.325) },
   /** đỏ tắt theo độ sâu: 1 là đúng vật lý, nhỏ hơn thì con mồi ở vùng nông giữ màu */
   uRed: { value: 0.45 },
+  /** nắng rọi lên vật: vịnh lạnh trời âm u nên yếu hơn */
+  uSunGain: { value: 1 },
   /** mắt quen dần với bóng tối khi xuống sâu, hậu kỳ nhân vào */
   uExposure: { value: 1 },
   uCamY: { value: 0 },
@@ -62,7 +64,9 @@ let depthKeys = DEPTH_KEYS.zone_reef
 export function setWaterZone(zone: ZoneId) {
   depthKeys = DEPTH_KEYS[zone]
   waterUniforms.uKd.value.set(...KD[zone])
-  waterUniforms.uCausticGain.value = zone === 'zone_reef' ? 1 : 0.35
+  // vịnh lạnh không có vân nắng, tia nắng (design/data/zones.json)
+  waterUniforms.uCausticGain.value = zone === 'zone_reef' ? 1 : 0
+  waterUniforms.uSunGain.value = zone === 'zone_reef' ? 1 : 0.4
 }
 
 const mixRgb = (a: Rgb, b: Rgb, t: number) => a.map((value, i) => THREE.MathUtils.lerp(value, b[i], t))
@@ -92,6 +96,7 @@ uniform vec3 uWaterCol;
 uniform float uCamY;
 uniform float uCausticGain;
 uniform float uRed;
+uniform float uSunGain;
 
 // Chiếu caustics dọc theo tia nắng đã khúc xạ
 vec3 causticAt(vec3 p, float bias) {
@@ -109,7 +114,7 @@ vec3 causticAt(vec3 p, float bias) {
 
 // Nắng còn lại ở độ sâu depth
 vec3 sunAtDepth(float depth) {
-  return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth);
+  return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth) * uSunGain;
 }
 
 // Nghiệm đúng của tích phân tán xạ dọc tia nhìn, trong nước có nắng giảm theo độ sâu.
@@ -138,11 +143,15 @@ float waterPath(vec3 cam, vec3 p) {
   return span < 1e-4 ? 0.0 : d * max(a, b) / span;
 }
 
+// Phần ánh sáng còn lại sau d mét nước.
+// Đỏ tắt chậm hơn trong 2-3 m đầu để con vật trước mặt giữ màu (cố ý lệch vật lý)
+vec3 transmit(float d) {
+  return exp(-uExt * vec3(d * d / (d + 2.5), d, d));
+}
+
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
-  // Đỏ tắt chậm hơn trong 2-3 m đầu để con vật trước mặt giữ màu (cố ý lệch vật lý)
-  vec3 path = vec3(d * d / (d + 2.5), d, d);
-  return color * exp(-uExt * path) + scatter(min(cam.y, 0.0), normalize(p - cam), d);
+  return color * transmit(d) + scatter(min(cam.y, 0.0), normalize(p - cam), d);
 }
 `
 
@@ -153,7 +162,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= exp(-uExt * length(geometryPosition));',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition));',
   ],
 ]
 

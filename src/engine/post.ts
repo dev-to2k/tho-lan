@@ -147,19 +147,14 @@ export class PostPipeline {
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
       uniform vec2 uRayTexel; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      // AgX của Troy Sobotka, xấp xỉ đa thức của Benjamin Wrensch
-      vec3 agx(vec3 v){
-        const mat3 m = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
-        v = m * max(v, vec3(1e-6));
-        v = clamp((log2(v) + 12.47393) / 16.5, 0.0, 1.0);
-        vec3 x2 = v * v; vec3 x4 = x2 * x2;
-        v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + 0.4298 * x2 + 0.1191 * v - 0.00232;
-        // look: đậm màu và tương phản hơn
-        float l = dot(v, vec3(0.2126, 0.7152, 0.0722));
-        v = pow(max(v, 0.0), vec3(1.27));
-        v = l + (v - l) * 1.34;
-        const mat3 mi = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
-        return clamp(mi * v, 0.0, 1.0);
+      // ACES (Stephen Hill), cùng phép tông màu với ảnh mẫu của phòng đồ họa, ra thẳng sRGB
+      vec3 filmic(vec3 v){
+        const mat3 m = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+        const mat3 mi = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+        v = m * v;
+        v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+        v = clamp(mi * v, 0.0, 1.0);
+        return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
       }
       void main(){
         vec2 uv = vUv;
@@ -173,9 +168,9 @@ export class PostPipeline {
         c += r / 4.0;
         c += texture2D(tBloom, uv).rgb * 0.055;
         c *= uDim;
-        c = agx(c * 1.55 * uExposure);
+        c = filmic(c * 1.5 * uExposure);
         vec2 q = vUv - 0.5;
-        c *= 1.0 - dot(q, q) * 0.55;
+        c *= 1.0 - dot(q, q) * 0.4;
         c += (hash(vUv + fract(uTime)) - 0.5) * 0.014;
         gl_FragColor = vec4(c, 1.0);
       }`,
