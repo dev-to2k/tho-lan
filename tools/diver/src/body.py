@@ -8,8 +8,10 @@ import numpy as np, bpy
 from mathutils.bvhtree import BVHTree
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
+from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
+import target
 from bakelib import fbm, fill, frames, height_normal, img, interp, lin, mix, noise, raster, srgb, ss, vnormals
 
 SIZE = 1024
@@ -240,7 +242,7 @@ def pack(pieces, importance, shape='CONVEX'):
             a3 = np.linalg.norm(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]), axis=1).sum()
             d, e = t[:, 2] - t[:, 0], t[:, 3] - t[:, 1]
             a2 = np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]).sum()
-            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * imp
+            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * (imp[lab == k].mean() if np.ndim(imp) else imp)
     off = np.cumsum([0] + [len(m.P) for m in pieces])
     o = to_bpy(Mesh(np.concatenate([m.P for m in pieces]), np.concatenate([m.Q + k for m, k in zip(pieces, off)]), np.concatenate([m.T for m in pieces])))
     T = edit(o, lambda: bpy.ops.uv.select_all(action='SELECT'),
@@ -307,18 +309,28 @@ def weight_of(*names):
     return BW[:, [S.NAMES.index(n) for n in names]].sum(1)
 
 
+def raw_head():
+    """Vị trí đỉnh trên base.obj gốc, mét, tính từ giữa hai mắt"""
+    V, eyes = target.base()
+    V = V * .1
+    return V - [0, *np.mean([(V[e].max(0) + V[e].min(0)) / 2 for e in eyes], 0)[1:]]
+
+
 W_ARM = {s: weight_of(*(n + s for n in ('upperarm_', 'forearm_', 'hand_', 'fingers_'))) for s in 'lr'}
 W_HEAD = weight_of('head')
 W_LEG = np.maximum(*(weight_of('thigh_' + s, 'shin_' + s, 'foot_' + s) for s in 'lr'))
 CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
+LIP, GOC = np.zeros(len(BP)), raw_head()
+for _k, _v in np.loadtxt(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh', 'moi.txt')):
+    LIP[int(_k)] = _v
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
 HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
-    return Mesh(P, BF, S.VT[BUV], W=BW, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
+    return Mesh(P, BF, S.VT[BUV], W=BW, lip=LIP, goc=GOC, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
 
 
 def make_shirt(body_tree, colliders, shorts):
@@ -613,7 +625,11 @@ def add_ao(pieces, trees, cap=9000):
         x, w = np.zeros(len(m.P)), np.zeros(len(m.P))
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
-        m.A['ao'] = m.smooth(x, r) / np.maximum(m.smooth(w, r), 1e-6)
+        w = m.smooth(w, r)
+        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < .01)
+        if len(lack):                                      # quanh đó không có đỉnh nào được đo: đo thẳng, không thì thành đốm nâu
+            ao[lack] = ambient(m.P[lack], n[lack], trees)
+        m.A['ao'] = ao
 
 
 def bake(pieces, paint):

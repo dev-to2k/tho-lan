@@ -1,132 +1,167 @@
-// Hậu kỳ: bóng tiếp xúc (AO) + tia nắng ở nửa độ phân giải, bloom, tone mapping.
+// Hậu kỳ: bóng tiếp xúc (AO) ở 1/2, tia nắng ở 1/4 độ phân giải, bloom, tone mapping.
 import { WATER_GLSL } from '../water.js';
 import { IGN } from './common.js';
 
-const DEPTH = `
-uniform highp sampler2D uDepth;
-uniform mat4 uInvViewProjection;
-vec3 worldAt(vec2 uv, float z) {
-  vec4 p = uInvViewProjection * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
-}
-uniform vec2 uNearFar;
-float linearDepth(float z) {
-  return 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - (z * 2.0 - 1.0) * (uNearFar.y - uNearFar.x));
-}`;
-
-// rgb: ánh sáng cộng thêm, a: phần AO nhân vào
-export const ATMOSPHERE_FS = `#version 300 es
-precision highp float;
-precision highp sampler2DShadow;
-${WATER_GLSL}
-${DEPTH}
+const BAYER = `
 // 16 giá trị rải đều trong ô 4x4, nên làm mờ 4x4 là hết sạch hạt
 float bayer(ivec2 p) {
   p &= 3;
   int x = p.x ^ p.y, y = p.y;
   return (float(((x & 1) << 3) | ((y & 1) << 2) | (x & 2) | ((y & 2) >> 1)) + 0.5) / 16.0;
-}
+}`;
+const DEPTH = `
+uniform highp sampler2D uDepth;
+uniform vec2 uNearFar;
+// Khoảng cách theo trục nhìn, mét
+float viewZ(vec2 uv) {
+  return uNearFar.x * uNearFar.y / (uNearFar.y - texture(uDepth, uv).r * (uNearFar.y - uNearFar.x));
+}`;
+
+// Bóng tiếp xúc ở 1/2 độ phân giải. Ra một số: phần ánh sáng còn lại
+export const AO_FS = `#version 300 es
+precision highp float;
+${WATER_GLSL}
+${DEPTH}
+${BAYER}
 in vec2 vUv;
 out vec4 outColor;
-uniform sampler2DShadow uShadow;
-uniform mat4 uShadowMatrix;
-uniform vec3 uShadowInfo;
-uniform vec3 uProjInfo; // tỉ lệ ngang, tỉ lệ dọc của projection, cường độ tia
+uniform vec2 uTan; // nửa bề rộng, nửa bề cao khung nhìn ở cách mắt 1 m
 
-float ambientOcclusion(vec3 p, float viewZ, float noise) {
-  vec2 px = 1.0 / vec2(textureSize(uDepth, 0));
+// Tọa độ theo mắt: phải, lên, ra trước
+vec3 viewAt(vec2 uv) { return vec3((uv * 2.0 - 1.0) * uTan, 1.0) * viewZ(uv); }
+
+void main() {
+  vec3 p = viewAt(vUv);
+  // Nước giữa mắt và vật không bị AO làm tối; chìm gần hết vào màu nước thì khỏi tính
+  float seen = dot(waterTransmit(length(p)), vec3(0.2, 0.5, 0.3));
+  outColor = vec4(1.0);
+  if (seen < 0.02 || p.z > uNearFar.y * 0.99) return;
   // Pháp tuyến dựng từ depth: chọn phía lệch ít hơn để không vẹo ở mép vật
-  float zl = texture(uDepth, vUv - vec2(px.x, 0.0)).r, zr = texture(uDepth, vUv + vec2(px.x, 0.0)).r;
-  float zd = texture(uDepth, vUv - vec2(0.0, px.y)).r, zu = texture(uDepth, vUv + vec2(0.0, px.y)).r;
-  float z = texture(uDepth, vUv).r;
-  vec3 dx = abs(zl - z) < abs(zr - z) ? p - worldAt(vUv - vec2(px.x, 0.0), zl) : worldAt(vUv + vec2(px.x, 0.0), zr) - p;
-  vec3 dy = abs(zd - z) < abs(zu - z) ? p - worldAt(vUv - vec2(0.0, px.y), zd) : worldAt(vUv + vec2(0.0, px.y), zu) - p;
-  vec3 n = normalize(cross(dx, dy));
-  float radius = 0.6, sum = 0.0;
-  vec2 r = min(uProjInfo.xy * 0.5 * radius / viewZ, vec2(0.2));
+  vec2 px = 1.0 / vec2(textureSize(uDepth, 0));
+  vec3 l = viewAt(vUv - vec2(px.x, 0.0)), r = viewAt(vUv + vec2(px.x, 0.0)), d = viewAt(vUv - vec2(0.0, px.y)), u = viewAt(vUv + vec2(0.0, px.y));
+  vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p;
+  vec3 dy = abs(d.z - p.z) < abs(u.z - p.z) ? p - d : u - p;
+  vec3 n = normalize(cross(dy, dx));
+  float noise = bayer(ivec2(gl_FragCoord.xy)), radius = 0.6, sum = 0.0;
+  vec2 reach = min(0.5 * radius / (uTan * p.z), vec2(0.2));
   for (int i = 0; i < AO_TAPS; i++) {
     float t = (float(i) + noise) / float(AO_TAPS);
     float th = (float(i) + noise) * 2.399963 + noise * 6.2831853;
-    vec2 uv = vUv + vec2(cos(th), sin(th)) * r * t;
+    vec2 uv = vUv + vec2(cos(th), sin(th)) * reach * t;
     if (uv != clamp(uv, 0.0, 1.0)) continue;
-    vec3 v = worldAt(uv, texture(uDepth, uv).r) - p;
-    float vv = dot(v, v), vn = dot(v, n) - 0.012 * viewZ * 0.25;
+    vec3 v = viewAt(uv) - p;
+    float vv = dot(v, v), vn = dot(v, n) - 0.003 * p.z;
     float f = max(1.0 - vv / (radius * radius), 0.0);
     sum += f * f * max(vn, 0.0) / (sqrt(vv) + 0.02);
   }
-  return clamp(1.0 - sum * 2.6 / float(AO_TAPS), 0.0, 1.0);
-}
-
-void main() {
-  float z = texture(uDepth, vUv).r;
-  vec3 p = worldAt(vUv, z);
-  vec3 ray = p - uEye;
-  float dist = length(ray);
-  vec3 dir = ray / dist;
-  float noise = bayer(ivec2(gl_FragCoord.xy));
-  float ao = 1.0;
-  if (z < 1.0 && dist < 25.0) {
-    ao = ambientOcclusion(p, linearDepth(z), noise);
-    // Nước giữa mắt và vật không bị AO làm tối
-    ao = mix(1.0, ao, dot(waterTransmit(dist), vec3(0.2, 0.5, 0.3)));
-  }
-  vec3 glow = vec3(0.0);
-  if (uEye.y < 0.0) {
-    float maxD = min(dist, 22.0);
-    if (dir.y > 0.0) maxD = min(maxD, -uEye.y / dir.y);
-    float mu = max(dot(dir, uSunDir), 0.0);
-    float phase = 0.35 + 1.4 * pow(mu, 4.0);
-    float stepLen = maxD / float(RAY_STEPS);
-    vec3 k = uWaterC - uWaterKd * dir.y;
-    for (int i = 0; i < RAY_STEPS; i++) {
-      float t = (float(i) + noise) * stepLen;
-      vec3 q = uEye + dir * t;
-      float depth = -q.y;
-      // Trên đường đi của nắng, chỗ hội tụ sáng hơn trung bình thành tia
-      vec2 uv = q.xz + uSunDir.xz / uSunDir.y * depth;
-      float a = causticsTex(uv * 0.11 + vec2(0.008, 0.005) * uTime, 3.2).g;
-      float b = causticsTex(mat2(0.8, 0.6, -0.6, 0.8) * uv * 0.085 - vec2(0.006, 0.009) * uTime, 3.2).g;
-      float beam = min(a, b) * 1.45 - 1.0;
-      if (uShadowInfo.z > 0.5) {
-        vec3 s = (uShadowMatrix * vec4(q, 1.0)).xyz;
-        if (all(lessThan(abs(s - 0.5), vec3(0.5)))) beam = mix(-0.75, beam, texture(uShadow, s));
-      }
-      vec3 w = uWaterColor * uWaterC * exp(uWaterKd * min(uEye.y, 0.0)) * exp(-k * t);
-      glow += w * beam * phase * uProjInfo.z * smoothstep(0.0, 3.0, t) * exp(-depth / 14.0) * stepLen;
-      for (int s = 0; s < uSpotCount; s++) {
-        vec3 L;
-        glow += spotAt(s, q, L) * waterTransmit(t) * vec3(0.0004, 0.0006, 0.0006) * smoothstep(0.2, 1.6, t) * stepLen;
-      }
-    }
-  }
-  // Tắt dần khi mắt lên gần mặt nước, không bật tắt đột ngột
-  outColor = vec4(glow * smoothstep(0.0, 0.6, -uEye.y), ao);
+  outColor = vec4(mix(1.0, clamp(1.0 - sum * 2.6 / float(AO_TAPS), 0.0, 1.0), seen));
 }`;
 
-// Lấy 4 mẫu quanh điểm, bỏ mẫu lệch độ sâu để không lem viền. Chạy hai lần:
-// OFFSET 1, CENTER 0.5: làm mờ 4x4 ở nửa độ phân giải. OFFSET 0.5, CENTER 0: phóng lên và trộn vào ảnh.
+// Tia nắng ở 1/4 độ phân giải: ánh sáng cộng thêm
+export const RAYS_FS = `#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+${WATER_GLSL}
+${BAYER}
+in vec2 vUv;
+out vec4 outColor;
+uniform highp sampler2D uDepth;
+uniform mat4 uInvViewProjection;
+uniform sampler2DShadow uShadow;
+uniform mat4 uShadowMatrix;
+uniform vec3 uShadowInfo;
+uniform float uRays; // cường độ
+
+void main() {
+  vec4 h = uInvViewProjection * vec4(vec3(vUv, texture(uDepth, vUv).r) * 2.0 - 1.0, 1.0);
+  vec3 dir = h.xyz / h.w - uEye;
+  float maxD = length(dir);
+  dir /= maxD;
+  maxD = min(maxD, 22.0);
+  if (dir.y > 0.0) maxD = min(maxD, -uEye.y / dir.y);
+  float stepLen = maxD / float(RAY_STEPS), t = bayer(ivec2(gl_FragCoord.xy)) * stepLen;
+  float mu = max(dot(dir, uSunDir), 0.0);
+  // Phần tắt dần theo quãng đường là một cấp số nhân: mỗi bước một phép nhân, khỏi gọi exp
+  vec3 rate = uWaterC - uWaterKd * dir.y - dir.y / 14.0;
+  vec3 w = uWaterColor * uWaterC * exp((uWaterKd + 1.0 / 14.0) * uEye.y - rate * t) * ((0.35 + 1.4 * pow(mu, 4.0)) * uRays * stepLen);
+  vec3 fall = exp(-rate * stepLen), glow = vec3(0.0);
+  // Vị trí trên mặt nước và trong bản đồ bóng đều đi đều theo t
+  vec2 tilt = uSunDir.xz / uSunDir.y, uv = uEye.xz - tilt * uEye.y, duv = dir.xz - tilt * dir.y;
+  vec3 s = (uShadowMatrix * vec4(uEye, 1.0)).xyz, ds = mat3(uShadowMatrix) * dir;
+  for (int i = 0; i < RAY_STEPS; i++) {
+    // Trên đường đi của nắng, chỗ hội tụ sáng hơn trung bình thành tia
+    vec2 at = uv + duv * t;
+    float a = causticsTex(at * 0.11 + vec2(0.008, 0.005) * uTime, 3.2).g;
+    float b = causticsTex(mat2(0.8, 0.6, -0.6, 0.8) * at * 0.085 - vec2(0.006, 0.009) * uTime, 3.2).g;
+    float beam = min(a, b) * 1.45 - 1.0;
+    if (uShadowInfo.z > 0.5) {
+      vec3 c = s + ds * t;
+      if (all(lessThan(abs(c - 0.5), vec3(0.5)))) beam = mix(-0.75, beam, texture(uShadow, c));
+    }
+    glow += w * beam * smoothstep(0.0, 3.0, t);
+    for (int k = 0; k < uSpotCount; k++) {
+      vec3 L;
+      glow += spotAt(k, uEye + dir * t, L) * waterTransmit(t) * vec3(0.0004, 0.0006, 0.0006) * smoothstep(0.2, 1.6, t) * stepLen;
+    }
+    w *= fall;
+    t += stepLen;
+  }
+  // Tắt dần khi mắt lên gần mặt nước, không bật tắt đột ngột
+  outColor = vec4(glow * smoothstep(0.0, 0.6, -uEye.y), 1.0);
+}`;
+
+// Lấy 4 mẫu quanh điểm, bỏ mẫu lệch độ sâu để không lem viền
+const SOFT = `
+${DEPTH}
+vec4 soft(sampler2D source, vec2 uv, float d, float offset, float center) {
+  vec2 px = 1.0 / vec2(textureSize(source, 0));
+  vec4 sum = vec4(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 q = uv + (vec2(i & 1, i >> 1) * (2.0 * offset) - offset + center) * px;
+    float w = 1.0 / (0.05 + max(abs(viewZ(q) - d) / d - 0.02, 0.0));
+    sum += texture(source, q) * w;
+    wsum += w;
+  }
+  return sum / wsum;
+}`;
+
+// Làm mờ 4x4 cả hai rồi gộp, 1/2 độ phân giải. rgb: ánh sáng cộng thêm, a: phần AO nhân vào
 export const ATMOSPHERE_BLUR_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 outColor;
+uniform sampler2D uAo, uRayTex;
+${SOFT}
+void main() {
+  float d = viewZ(vUv);
+  // Lấy quanh góc ô gần nhất của ảnh 1/4 để bốn mẫu chia đều đúng 16 ô, không thì còn sọc
+  vec2 size = vec2(textureSize(uRayTex, 0)), corner = floor(vUv * size + 0.5) / size;
+  outColor = vec4(soft(uRayTex, corner, d, 1.0, 0.0).rgb, soft(uAo, vUv, d, 1.0, 0.5).r);
+}`;
+
+// Phóng lên và trộn vào ảnh
+export const ATMOSPHERE_APPLY_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
 uniform sampler2D uSource;
-uniform highp sampler2D uDepth;
-uniform vec2 uNearFar;
-float lin(vec2 uv) {
-  float z = texture(uDepth, uv).r;
-  return uNearFar.x * uNearFar.y / (uNearFar.y - z * (uNearFar.y - uNearFar.x));
+${SOFT}
+void main() { outColor = soft(uSource, vUv, viewZ(vUv), 0.5, 0.0); }`;
+
+// Lấy phần sáng chói, thu còn 1/4: bốn mẫu, mỗi mẫu là trung bình 2x2 nên phủ kín ô 4x4
+export const BLOOM_FIRST_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uSource;
+vec3 tap(vec2 o) {
+  vec3 c = texture(uSource, vUv + o / vec2(textureSize(uSource, 0))).rgb;
+  float l = max(c.r, max(c.g, c.b));
+  return c * (max(l - 0.9, 0.0) / (max(l, 1e-4) * (1.0 + l * 0.1))); // chia thêm để đốm sáng không nhấp nháy
 }
 void main() {
-  vec2 px = 1.0 / vec2(textureSize(uSource, 0));
-  float d = lin(vUv), wsum = 0.0;
-  vec4 sum = vec4(0.0);
-  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
-    vec2 uv = vUv + ((vec2(x, y) * 2.0 - 1.0) * float(OFFSET) + float(CENTER)) * px;
-    float w = 1.0 / (0.05 + max(abs(lin(uv) - d) / d - 0.02, 0.0));
-    sum += texture(uSource, uv) * w;
-    wsum += w;
-  }
-  outColor = sum / wsum;
+  outColor = vec4((tap(vec2(-1.0)) + tap(vec2(1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, -1.0))) / 4.0, 1.0);
 }`;
 
 export const BLOOM_DOWN_FS = `#version 300 es
@@ -134,13 +169,7 @@ precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uSource;
-uniform float uThreshold;
-vec3 tap(vec2 o) {
-  vec3 c = texture(uSource, vUv + o / vec2(textureSize(uSource, 0))).rgb;
-  float l = max(c.r, max(c.g, c.b));
-  c *= max(l - uThreshold, 0.0) / max(l, 1e-4);
-  return c / (1.0 + (uThreshold > 0.0 ? l * 0.1 : 0.0)); // chặn đốm sáng nhấp nháy
-}
+vec3 tap(vec2 o) { return texture(uSource, vUv + o / vec2(textureSize(uSource, 0))).rgb; }
 void main() {
   outColor = vec4((tap(vec2(0.0)) * 4.0 + tap(vec2(-1.0)) + tap(vec2(1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, -1.0))) / 8.0, 1.0);
 }`;
@@ -159,21 +188,66 @@ void main() {
   outColor = vec4(s / 12.0, 1.0);
 }`;
 
+const SEA = `
+uniform vec4 uOptics; // near, far, hệ số nhòe (điểm ảnh cho 100% nhòe), c của nước
+// Nước ở giữa làm nhòe bao nhiêu, 0 tới 1
+float seaHaze(highp sampler2D depth, vec2 uv) {
+  float z = uOptics.x * uOptics.y / (uOptics.y - texture(depth, uv).r * (uOptics.y - uOptics.x));
+  return 1.0 - exp(-uOptics.w * z);
+}`;
+
+// Ảnh 1/2 độ phân giải, nhân sẵn trọng số nhòe (a) để lượt cuối khỏi đọc lại độ sâu của từng mẫu
+export const SEA_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uSource;
+uniform highp sampler2D uDepth;
+${SEA}
+void main() {
+  float w = seaHaze(uDepth, vUv);
+  outColor = vec4(texture(uSource, vUv).rgb, 1.0) * (w * w);
+}`;
+
 export const COMPOSITE_FS = `#version 300 es
 precision highp float;
 ${IGN}
 in vec2 vUv;
 out vec4 outColor;
-uniform sampler2D uSource, uBloom;
+uniform sampler2D uSource, uBloom, uSea;
+uniform highp sampler2D uDepth;
+${SEA}
+const vec2 SEA_TAPS[4] = vec2[4](vec2(0.921, 0.389), vec2(-0.389, 0.921), vec2(-0.921, -0.389), vec2(0.389, -0.921));
 uniform vec4 uGrade; // exposure, bloom, vignette, thời gian
 // ACES của Stephen Hill, cùng đường cong three.js dùng để so sánh công bằng
 vec3 aces(vec3 c) {
   c = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c / 0.6);
   c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.432951) + 0.238081);
-  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+  c = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c;
+  // Xanh ngoài gam màn hình cho kênh đỏ âm. Kéo về phía xám cùng độ sáng thay vì cắt cụt, để còn phân biệt được sắc nước
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), m = min(c.r, min(c.g, c.b)) / max(l, 1e-4);
+  float k = (1.0 - 0.5 * (m + sqrt(m * m + 0.01))) / max(1.0 - m, 1e-3);
+  return clamp(m < 0.9 ? mix(vec3(l), c, k) : c, 0.0, 1.0);
+}
+// Ánh sáng tán xạ hẹp về trước vẫn tới mắt nhưng lệch góc. Bốn mẫu từ ảnh 1/2 của SEA_FS, mẫu nào cũng chỉ góp theo
+// độ nhòe của CHÍNH nó, nên vật gần luôn nét và không lem ra nền
+vec3 seaBlur(vec2 uv) {
+  vec3 c = texture(uSource, uv).rgb;
+  float w0 = seaHaze(uDepth, uv);
+  if (w0 < 0.15) return c;
+  // Ảnh 1/2 tự nó đã nhòe khoảng 1 điểm ảnh: trừ phần đó khỏi bán kính, màn hình nhỏ thì bớt cả trọng số
+  float want = 0.65 * uOptics.z * uOptics.z * w0 * w0, far = max(want - 0.7, 0.0), weight = 1.5 * (want + 0.3) / (far + 1.0);
+  vec2 px = sqrt(far) / vec2(textureSize(uSource, 0));
+  float keep = 1.85 / (w0 * w0);
+  vec4 sum = vec4(c, 1.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 s = texture(uSea, uv + SEA_TAPS[i] * px);
+    sum += s * (weight * clamp(s.a * keep - 0.67, 0.0, 1.0)); // mẫu ít nhòe hơn hẳn điểm đang tô thì bỏ
+  }
+  return sum.rgb / sum.a;
 }
 void main() {
-  vec3 c = texture(uSource, vUv).rgb + texture(uBloom, vUv).rgb * uGrade.y;
+  vec3 c = (uOptics.w > 0.0 ? seaBlur(vUv) : texture(uSource, vUv).rgb) + texture(uBloom, vUv).rgb * uGrade.y;
   vec2 q = vUv - 0.5;
   c *= uGrade.x * (1.0 - uGrade.z * smoothstep(0.1, 0.55, dot(q, q)));
   c = aces(c);

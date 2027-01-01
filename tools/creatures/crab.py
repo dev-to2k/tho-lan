@@ -1,7 +1,10 @@
-"""Red king crab (Paralithodes camtschaticus). python3 crab.py king_crab [tex]"""
+"""Red king crab (Paralithodes camtschaticus). python3 crab.py king_crab [tex]
+Khắc, vẽ, bake, xuất bằng Blender (blender_kit.py), một lệnh ra GLB chính, GLB nhẹ và file .blend."""
 import sys, numpy as np
+from pathlib import Path
 from critlib import *
-NAME = 'king_crab'; SIZE = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
+NAME = 'king_crab'; SIZE = int(sys.argv[2]) if len(sys.argv) > 2 else 1536
+OUT = Path(__file__).resolve().parents[2] / 'public/assets/creatures'; BLEND = '/mnt/project-files/studio/creatures/blend'
 C = Creature(NAME); rng = np.random.default_rng(5); lp = lambda f: dict(ulist=f.uu); H = hexc; TAU = 2 * np.pi; sin = np.sin
 DARK, MID, LIGHT, BROWN, CREAM, TIP, ORG = H('270d13'), H('571a25'), H('7f2f2b'), H('43271f'), H('cdb08a'), H('1f0c0c'), H('b9603a')
 def pigment(P, a=0.):
@@ -104,6 +107,78 @@ b = bez(V(0, .116, -.097), V(0, .070, -.090), V(0, .0835, .004), 12); f = loft([
 def abd_shade(u, v, P, N):
     s_ = np.mod(u * 7 + .25 * np.abs(P[..., 0]) / .05, 1); g = gauss(s_ - .5, .07); b, t = bumps(P, AT, .003, .0015, 3); c = mix(pigment(P, .05), CREAM * .9, .35 + .3 * sstep(.4, .6, fbm(P, 50, 3, 7))); return b - g * .002 + micro(P), mix(mix(c, c * .45, g), ORG, sstep(.4, .9, t) * .5), crough(P)
 a_ = C.add('abdomen', f, 0, 16, shade=abd_shade, **lp(f)); AT = scatter(surf_grid(a_, 100, 100)[0], 260, .006, 3)
+# ---------- bản chi tiết và node Blender ----------
+def relief(sf, u, v, P, N):
+    """Độ nhô (m) và mặt nạ: ma mụn lớn, mb mụn nhỏ hoặc mặt trong càng, mc rãnh, md bụng hoặc răng càng."""
+    k = sf.name; sharp = gauss(u - .84, .018)
+    if k == 'carapace':
+        up = sstep(-.016, .002, P[..., 1] - YC); r = np.sort(lobes(P), -1); g = gauss(r[..., 1] - r[..., 0], .10) * (r[..., 0] < 1.6) * up; b1, t1 = bumps(P, T1, .0046, .0034, 1, 1.3); b2, t2 = bumps(P, T2, .0021, .0011, 2); gr = (1 - up) * gauss(np.mod(P[..., 2], .034) - .017, .0016)
+        return b1 * up + b2 * (.4 + .6 * up) - g * .0020 - gr * .0022, dict(ma=t1 * up, mb=t2, mc=np.maximum(g, gr), md=1 - up)
+    if k == 'abdomen': s_ = np.mod(u * 7 + .25 * np.abs(P[..., 0]) / .05, 1); g = gauss(s_ - .5, .07); h, t = bumps(P, AT, .003, .0015, 3); return h - g * .002, dict(ma=t, mc=g)
+    if k[:3] in ('fix', 'mov'):
+        un = UN[k[3]]; inner = sstep(.3, 1, (-1 if k[0] == 'm' else 1) * (N @ un)); tooth = .5 + .5 * np.cos(u * 62); h, t = bumps(P, LT, .003, .0016, 4); return h * (1 - inner) + inner * tooth * .0026 * (1. if k[3] == 'R' else .7), dict(ma=t * (1 - inner), mb=inner, md=tooth)
+    if k[0] in 'lc' or k.startswith('mxp'):
+        tip = KIND(k) == 3; h, t = bumps(P, LT, .0036, .0023, 4, 1.3); w = sstep(.8, .3, u) * .6 if tip else 1.; return h * w - .0013 * sharp * (not tip), dict(ma=t * w, mc=sharp * (not tip))
+    return 0. * u, {}
+KIND = lambda k: (1, 0, 1, 0, 3)[int(k[2])] if k[0] == 'l' else (0, 1, 1)[int(k[2])] if k[0] == 'c' else 1 if k == 'mxp0' else 3
+UN = {s_: np.cross(unit(V(-.36 * sd, -.20, .90)), d_) * 1. for sd, s_, d_ in CL}
+
+def skins():
+    import blender_kit as bk
+    # Cua chỉ sống ở Vịnh Sương, đèn lặn rọi thẳng rất gắt: nền phải tối và no, chỉ gai với viền khớp được sáng.
+    K = dict(ink='100507', wine='1e080b', red='38120f', fire='4e1a18', orange='95502c', ember='6c2413', brown='2f1812', cream='c8a878', bone='7c5a3c', violet='30141f', silt='4a4234', olive='332f1c')
+    made = {}
+    class Skin(bk.Tree):
+        def __init__(s, name): super().__init__(name); s.u, s.v, s.ma, s.mb, s.mc, s.md = (s.attr(k) for k in ('u', 'v', 'ma', 'mb', 'mc', 'md'))
+        def grain(s, k=1.):
+            pit = s.cells(560, s.warp(.001, 250, 4))[0]; return (s.noise(900, 2, 31) - .5) * (.0006 * k) + (s.noise(300, 3, 33) - .5) * (.0014 * k) + (s.noise(85, 3, 35) - .5) * (.0019 * k) - s.step(.00055, .0002, pit) * (.00025 * k)
+        def base(s, lit=0.):
+            """nâu đỏ ngả tím như cua sống, loang rượu vang, lấm tấm"""
+            q = s.warp(.020, 34, 3); f = s.noise(120, 4, 5); c = s.mix(K['wine'], K['red'], s.step(.36, .56, s.noise(26, 4, 1, q) + (f - .5) * .5 + lit)); c = s.mix(c, K['fire'], s.step(.52, .68, s.noise(42, 4, 21, q) + (f - .5) * .4 + lit) * .7)
+            c = s.mix(c, K['brown'], s.step(.54, .66, s.noise(34, 4, 14, q)) * .6); c = s.mix(c, K['violet'], s.step(.46, .60, s.noise(22, 3, 17, q)) * .75); c = s.mix(c, K['ink'], s.step(.57, .67, s.noise(200, 3, 61)) * .65); c = s.mix(c, K['bone'], s.step(.64, .72, s.noise(260, 3, 71)) * .35)
+            return s.scale(c, .40 + 1.2 * s.noise(560, 3, 9))
+        def wet(s, k=0.): return .58 + (s.noise(180, 3, 41) - .5) * .3 + s.step(.48, .62, s.noise(36, 3, 43)) * .2 + k
+        def worn(s, c, ro, h, k=1.):
+            e = s.edge(); top = s.step(.35, .9, s.facing()) * k; f = s.noise(210, 3, 83) - .5; c = s.mix(c, K['orange'], s.step(.515, .56, e + f * .05) * .35); c = s.mix(c, K['ink'], s.step(.49, .44, e) * .7)
+            w = s.step(.56, .63, s.noise(42, 4, 81, s.warp(.016, 55, 5)) + f * .25) * top; m = s.step(.55, .62, s.noise(32, 4, 91, s.warp(.025, 36, 9)) + f * .35) * top * (1 - w); tuft = s.noise(480, 2, 93)
+            c = s.mix(c, s.scale(K['bone'], .5 + .9 * s.noise(420, 3, 84)), w * .22); c = s.mix(c, s.scale(K['olive'], .2 + 1.5 * tuft), m * .35); d = top * s.step(.48, .66, s.noise(50, 4, 95)) * .12; c = s.mix(c, K['silt'], d); return c, ro + m * .3 + w * .12 + d * .2, h + m * (tuft - .4) * .0013
+        def knobs(s, c, t, k=1.):
+            vary = .25 + s.step(.38, .64, s.noise(90, 2, 77)) * .75; c = s.mix(c, K['ink'], s.gauss(t - .14, .13) * .8); c = s.mix(c, K['orange'], s.step(.50, .85, t) * vary * (.7 * k)); return s.mix(c, K['cream'], s.step(.78, .98, t) * vary * k)
+        def belly(s): return s.scale(s.mix(K['bone'], K['cream'], s.noise(50, 3, 7)), .15 + .60 * s.noise(130, 4, 3))
+    def carapace(t):
+        c, ro, h = t.worn(t.base(), t.wet(), t.grain(), 1 - t.ma); c = t.mix(c, K['orange'], t.step(.5, .9, t.mb) * .6); c = t.mix(c, K['ink'], t.mc * .8); c = t.knobs(c, t.ma)
+        return t.mix(c, t.mix(t.belly(), K['fire'], t.step(.54, .68, t.noise(60, 3, 8)) * .45 + t.mc * .3), t.md), ro + t.mc * .12, h
+    def thorn(k):
+        def f(t):
+            n = t.noise(170, 3, k + 2); w = t.u + (n - .5) * .25; c = t.mix(K['red'], K['ember'], t.step(.02, .22, w)); c = t.mix(c, K['orange'], t.step(.18, .36, w)); c = t.mix(c, K['cream'], t.step(.36, .58, w)); c = t.mix(c, K['brown'], t.step(.90, .98, w) * .7); return t.scale(c, .5 + .85 * n), .34 + (n - .5) * .3, t.grain(.4)
+        return f
+    def limb(kind):
+        def f(t):
+            n = t.noise(110, 4, 3); rag = (t.noise(60, 3, 15) - .5) * .9; low = t.step(-.40, -.90, t.facing() + rag * .4); c = t.base(.03); h = t.grain(.9)
+            if kind < 3: c = t.mix(c, K['ink'], t.gauss(t.u - .62 + (n - .5) * .1, .05) * .35); c = t.mix(c, K['orange'], t.gauss(t.u - .46 + (n - .5) * .12, .07) * .18)
+            c, ro, h = t.worn(c, t.wet(), h, .8); c = t.mix(c, t.belly(), low * (.7 if kind < 3 else .3))
+            if kind < 3: e = t.u + (n - .5) * .05; c = t.mix(c, t.scale('80563a', .45 + .9 * n), t.max(t.step(.90, .925, e), t.step(.07, .04, e)) * .8); c = t.mix(c, K['ember'], t.gauss(e - .880, .018) * .8); c = t.mix(c, K['ink'], t.mc * .85)
+            else: st = t.noise(6, 2, 5, bk.E(t, t.node('ShaderNodeCombineXYZ', t.cos(t.v * TAU) * 1.3, t.math('SINE', t.v * TAU) * 1.3, t.u * 1.8).outputs[0])); c = t.mix(c, t.scale(K['brown'], .3 + 1.5 * st), .45); h = h + (st - .5) * .0016; c = t.mix(c, K['ink'], t.step(.80, .93, t.u)); ro = ro + .1
+            return t.knobs(c, t.ma, .35), ro, h
+        return f
+    def finger(t):
+        n = t.noise(150, 4, 3); c = t.mix(t.base(.03), K['ink'], t.step(.45, .9, t.u) * .7); c = t.mix(c, t.scale(K['cream'], .45 + .5 * n + .25 * t.md), t.mb * t.step(.10, .26, t.u) * .95); c = t.mix(c, K['ink'], t.step(.91, .97, t.u)); return t.knobs(c, t.ma * t.step(.7, .4, t.u)), .34 + (n - .5) * .3, t.grain(.6)
+    def eyes(t):
+        s_ = (t.x - e0[0]) * ed[0] + (t.y - e0[1]) * ed[1] + (t.z - e0[2]) * ed[2]; ball = t.step(.0100, .0108, s_); return t.mix(t.mix(t.base(.1), K['orange'], t.gauss(s_ - .0095, .0009) * .9), '0a0807', ball), .5 - ball * .45, t.grain(.5) * (1 - ball)
+    def feeler(t): n = t.noise(120, 3, 4); b = .5 + .5 * t.cos(t.u * 160 * np.pi); return t.scale(t.mix(t.mix(K['orange'], K['ember'], t.step(.35, .6, n)), K['cream'], t.step(.56, .62, t.noise(40, 2, 6)) * .6), .55 + .3 * b + .35 * n), .48 + (n - .5) * .2, b * .00025
+    def mouth(t): return t.mix(t.base(.05), t.belly(), .55), t.wet(), t.grain(.8)
+    def abdomen(t): c = t.mix(t.belly(), t.base(.06), .25 + t.step(.42, .6, t.noise(50, 3, 7)) * .5); return t.knobs(t.mix(c, K['ink'], t.mc * .7), t.ma * .9), t.wet(.05), t.grain()
+    def pick(sf):
+        k = sf.name
+        if k.startswith('spine'): j = int(sf.uvkey[-1]); key, fn = f'gai_{j}', thorn(j)
+        elif k.startswith('ant'): key, fn = 'rau', feeler
+        elif k in ('carapace', 'eye', 'abdomen'): key, fn = k, dict(carapace=carapace, eye=eyes, abdomen=abdomen)[k]
+        elif k[:3] in ('fix', 'mov'): key, fn = 'ngon_cang', finger
+        elif k.startswith('mnd'): key, fn = 'mieng', mouth
+        else: key, fn = f'chan_{KIND(k)}', limb(KIND(k))
+        if key not in made: t = Skin(key); made[key] = t.out(*fn(t))
+        return made[key]
+    return pick
 # ---------- clips ----------
 X, YY, ZZ = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
 def legs(p, off, fn):
@@ -132,11 +207,13 @@ def grabbed(t):
     p = {}; claws(p, t, .30, .75, .18, 2); p['root'] = qmul(quat(ZZ, .05 * sin(TAU * t)), quat(X, .05 * sin(TAU * t * 2)))
     legs(p, 0, lambda i, sd, h, F: F + V(-sd * (.055 + .050 * sin(2 * TAU * t + i * 1.4 + sd)), .030 + .045 * sin(2 * TAU * t + i * 1.8 + sd * 2), .060 * sin(TAU * t * 2 + i * 2.1 + sd))); return p
 C.clip('idle', 4.0, idle, 30); C.clip('walk', 1.1, walk, 22); C.clip('flee', .5, flee, 14); C.clip('grabbed', .8, grabbed, 20)
-LOD = [('carapace', 10, 16), ('spine', 1, 3), ('l', 3, 6), ('c', 4, 7), ('fix', 4, 6), ('mov', 4, 6), ('eye', 3, 6), ('antennule', 3, 3), ('antenna', 5, 3), ('mxp', 2, 5), ('mnd', 2, 5), ('abdomen', 5, 8)]
-if '--lod' in sys.argv:
-    k_ = [0]
-    def keep(s_):
-        if not (s_.name.startswith('spine') and s_.bone.startswith('leg')): return True
-        k_[0] += 1; return k_[0] % 2 == 0
-    C.surfs = [s_ for s_ in C.surfs if keep(s_)]; C.simplify(LOD); C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}_lod1.glb', 512, aod=.07, aosize=512, qn=85)
-elif __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.07, aosize=1024, qn=85)
+LOD = [('carapace', 11, 18), ('spine', 1, 3), ('l', 5, 7), ('c', 5, 8), ('fix', 4, 6), ('mov', 4, 6), ('eye', 3, 6), ('antennule', 3, 3), ('antenna', 5, 3), ('mxp', 2, 5), ('mnd', 2, 5), ('abdomen', 5, 8)]
+k_ = [0]
+def keep(s_):
+    if not (s_.name.startswith('spine') and s_.bone.startswith('leg')): return True
+    k_[0] += 1; return k_[0] % 2 == 0
+def thin(): C.surfs = [s_ for s_ in C.surfs if keep(s_)]; C.simplify(LOD)
+if __name__ == '__main__':
+    import blender_kit as bk
+    bk.fresh(); C.pack(SIZE, pad=5); maps = bk.bake_creature(C, relief, skins(), SIZE, step=.0011, ao=.07, reach=.003)
+    bk.ship(C, maps, OUT, BLEND, thin, dict(size=SIZE, orm=768, q=(80, 74, 75)), dict(size=640, orm=320, q=(70, 74, 60)))

@@ -238,14 +238,9 @@ function loadCareer() {
 
 // --- Dùng chung ---
 
-/** Đã lên bờ rồi mới tắt trang: chơi tiếp là sang ngày mới. Đang lặn dở thì giữ nguyên để lặn tiếp. */
-function settleDay(data: SaveData): SaveData {
-  return !data.diving && data.dived ? { ...data, dived: false, day: data.day + 1 } : data
-}
-
-function readDemoSave() {
+export function readDemoSave() {
   const data = readNewest(SAVE_KEY, isSave)
-  return data && settleDay(withOldKit(data))
+  return data && withOldKit(data)
 }
 
 export function readSave() {

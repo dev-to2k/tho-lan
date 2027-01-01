@@ -45,7 +45,7 @@ export function Legal() {
 
           <h3>{t('Hình ảnh')}</h3>
           <p>
-            {t('Đá, cát, gỗ, bầu trời và cá mập dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.')}
+            {t('Đá, cát, gỗ và bầu trời dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.')}
           </p>
 
           <h3>{t('Âm thanh')}</h3>
