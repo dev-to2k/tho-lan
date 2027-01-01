@@ -34,6 +34,8 @@ const BODY_M = 0.55
 const EDGE_CLEAR_M = 6.5
 /** Gần hơn mức này coi như vẫn chỗ của lượt trước, mét */
 const STALE_M = 2
+/** Gần hơn mức này là hai con chồng lên nhau, mét */
+const TOUCH_M = 0.8
 const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x, z)
 const between = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -86,14 +88,16 @@ export function scatterPlacements(
   const pool = shuffleFresh(usable.map((spot) => toPlacement(spot, random)), before, random)
   const chosen: Placement[] = []
   const pick = (fits: (place: Placement) => boolean) => {
-    const isFree = (place: Placement) => !chosen.includes(place) && fits(place)
-    const isApart = (place: Placement) => [...taken, ...chosen].every((other) => between(other, place) >= rule.gapM)
-    // hết chỗ thưa thì chịu đứng gần nhau, còn hơn thiếu con cho nhiệm vụ
-    const place = pool.find((option) => isFree(option) && isApart(option)) ?? pool.find(isFree)
-    if (place) chosen.push(place)
+    const isApart = (place: Placement, gapM: number) => [...taken, ...chosen].every((other) => between(other, place) >= gapM)
+    // hết chỗ thưa thì chịu đứng gần hơn, còn hơn thiếu con cho nhiệm vụ, nhưng không bao giờ chồng lên nhau
+    for (const gapM of [rule.gapM, rule.gapM / 2, TOUCH_M]) {
+      const place = pool.find((option) => fits(option) && isApart(option, gapM))
+      if (place) return chosen.push(place)
+    }
   }
-  for (let i = 0; i < Math.min(rule.count, rule.near.count); i++) pick((place) => away(place) < rule.near.withinM)
-  while (chosen.length < rule.count && chosen.length < pool.length) pick(() => true)
+  const nearCount = Math.min(rule.count, rule.near.count)
+  for (let i = 0; i < nearCount; i++) pick((place) => away(place) < rule.near.withinM)
+  for (let i = chosen.length; i < rule.count; i++) pick(() => true)
   return chosen
 }
 

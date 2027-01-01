@@ -72,3 +72,12 @@ test('lượt sau không con nào nằm lại chỗ lượt trước', () => {
     before = places
   }
 })
+
+test('ghẹ không nằm trùng chỗ ốc hay tôm dù quanh thuyền đã chật', () => {
+  for (let i = 0; i < 200; i++) {
+    const shells = scatterSpecies('zone_reef', 'top_shell', 10, flat(5))
+    const crabs = scatterSpecies('zone_reef', 'blue_crab', 5, flat(5, shells))
+    assert.equal(crabs.length, 5)
+    assert.ok(crabs.every((crab) => shells.every((shell) => gap(crab, shell) >= 0.8)))
+  }
+})
