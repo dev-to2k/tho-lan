@@ -4,6 +4,7 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { SolidSource } from '../engine/solids'
 import type { Quality } from '../game/types'
+import { FADE_SEC, FadeLayer } from './crossfade'
 import { noise2, seeded } from './noise'
 import { flows, PLANTS, type Flow, type Plant } from './flow'
 import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from './reefModels'
@@ -88,6 +89,10 @@ export interface Item {
   distance: number
   limits: Limits
   shadowLimits: Limits
+  /** mức đang vẽ, mức vừa bỏ và lúc đổi, để hai bản tan vào nhau */
+  level?: number
+  before?: number
+  changedAt?: number
 }
 
 /** Một loại vật: mỗi khung hình chia từng cây vào bản gần, bản xa hoặc ẩn đi */
@@ -99,6 +104,10 @@ export interface Cell {
   shadows: THREE.InstancedMesh[][]
   items: Item[]
   detail: Detail
+  /** chỗ vẽ các cây đang đổi mức, xếp như levels. Vật nhỏ thì không có */
+  fades?: FadeLayer[][]
+  /** camera đứng đâu ở khung hình trước */
+  seenFrom?: THREE.Vector3
   /** Lưới nhẹ để người lặn chạm vào, chỉ có ở vật cứng. Mọi máy dùng cùng một lưới, trừ vách lớn */
   solids: SolidSource[]
 }
@@ -276,24 +285,82 @@ function upload(mesh: THREE.InstancedMesh) {
   }
 }
 
+/** Bán kính nhỏ hơn chừng này (mét) thì đổi mức ít ai thấy, khỏi tốn thêm shader và lượt vẽ */
+const FADE_RADIUS = 0.5
+/** Vật nhỏ đổi sang bản đẹp nhất lúc đã ở sát mắt nên vẫn choán khung hình; nhỏ hơn mức này mới bỏ qua */
+const CLOSE_FADE_RADIUS = 0.2
+/** ra xa hơn ngưỡng chừng này mới đổi sang bản nhẹ, để đứng ngay ngưỡng không đổi qua đổi lại */
+const SWITCH_SLACK = 1.06
+
+const needsFade = ({ levels, items }: Cell) => levels.length > 1 && items.some(({ radius }) => radius > FADE_RADIUS)
+
+/** Camera nhảy xa hơn chừng này trong một khung hình là sang chỗ khác, không có gì để tan vào nhau */
+const JUMP = 1.5
+
+/** Chọn mức cho cây, và nhớ lúc nó đổi mức */
+function chooseLevel(item: Item, now: number, isJump: boolean) {
+  const distance = item.distance / detailScale
+  const wanted = levelAt(distance, item.limits)
+  if (isJump || item.level === undefined) {
+    item.changedAt = undefined
+    item.level = wanted
+    return wanted
+  }
+  const isGettingCoarser = wanted > item.level && item.level >= 0
+  if (isGettingCoarser && levelAt(distance / SWITCH_SLACK, item.limits) === item.level) return item.level
+  if (wanted === item.level) return wanted
+  item.before = item.level
+  item.changedAt = now
+  item.level = wanted
+  return wanted
+}
+
+const isWorthFading = ({ radius, level, before }: Item) =>
+  radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
+
+/** Vẽ cây đang đổi mức bằng hai bản tan vào nhau. false: cây này vẽ bình thường */
+function addFading(fades: FadeLayer[][], item: Item, now: number) {
+  const progress = (now - (item.changedAt ?? -FADE_SEC)) / FADE_SEC
+  const { level = -1, before = -1 } = item
+  if (progress < 0 || progress >= 1) return false
+  // mức -1 là quá xa nên không vẽ: cây hiện dần ra hoặc tan dần đi một mình
+  const [fresh, old] = [level, before].map((at) => (at < 0 ? [] : atLevel(fades, at)))
+  if (fresh === old || [...fresh, ...old].some((layer) => layer.isFull)) return false
+  fresh.forEach((layer) => layer.add(item.matrix, Math.max(progress, 0.001), item.color))
+  old.forEach((layer) => layer.add(item.matrix, -progress, item.color))
+  return true
+}
+
 const atLevel = <T,>(levels: T[], level: number) => levels[Math.min(level, levels.length - 1)]
 
 export function showCells(cells: Cell[], camera: THREE.Vector3) {
-  for (const { levels, shadows, items } of cells) {
+  const now = waterUniforms.uTime.value
+  for (const cell of cells) {
+    const { levels, shadows, items } = cell
+    if (!cell.fades) cell.fades = needsFade(cell) ? levels.map((meshes) => meshes.map((mesh) => new FadeLayer(mesh))) : []
+    else cell.fades.flat().forEach((layer) => layer.clear())
+    const { fades } = cell
+    const isJump = !cell.seenFrom || cell.seenFrom.distanceTo(camera) > JUMP
+    cell.seenFrom = (cell.seenFrom ?? new THREE.Vector3()).copy(camera)
     const meshes = [...levels, ...shadows].flat()
     meshes.forEach((mesh) => (mesh.count = 0))
     items.forEach((item) => (item.distance = item.center.distanceTo(camera)))
     items.sort((a, b) => a.distance - b.distance)
     for (const item of items) {
       // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
-      const level = levelAt(item.distance / detailScale, item.limits)
+      const level = chooseLevel(item, now, isJump)
+      if (level < 0 && fades.length === 0) continue
+      if (inView(viewSphere.set(item.center, item.radius + SWAY_MARGIN))) {
+        const isFading = fades.length > 0 && isWorthFading(item) && addFading(fades, item, now)
+        if (!isFading && level >= 0) addInstance(atLevel(levels, level), item.matrix, item.color)
+      }
       if (level < 0) continue
-      if (inView(viewSphere.set(item.center, item.radius + SWAY_MARGIN))) addInstance(atLevel(levels, level), item.matrix, item.color)
       if (shadows.length === 0) continue
       const shade = levelAt(item.distance, item.shadowLimits)
       if (shade >= 0 && inView(viewSphere.set(item.center, item.radius + VIEW_MARGIN))) addInstance(atLevel(shadows, shade), item.matrix)
     }
     meshes.forEach(upload)
+    fades.flat().forEach((layer) => layer.flush())
   }
 }
 
