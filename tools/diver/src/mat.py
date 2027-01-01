@@ -63,6 +63,15 @@ def wings(m, k):
     return m.smooth((bump * .0009 - np.exp(-(near / 1.7) ** 2) * .0011) * front * k, 1)
 
 
+def nostrils(m, k):
+    """Lỗ mũi thật: lõm lên trong đáy mũi, hơi chếch ra sau. Trả độ dời (mét)."""
+    g3 = m.A['goc'] * 1e3
+    x, y, z = np.abs(g3[:, 0]), g3[:, 1], g3[:, 2]
+    hole = np.exp(-(((x - 9.2) / 3.1) ** 2 + ((z - 31.5) / 4.2) ** 2) ** 1.5) * ss(-39.5, -41, y) * ss(-50, -47.5, y)
+    m.A['lo_mui'] = hole
+    return hole[:, None] * np.stack([0 * x, 0 * x + .0062, 0 * x - .0015], 1) * k
+
+
 def lower(hi, target):
     """Lưới nhẹ: đầu giữ nguyên các vòng lưới MakeHuman (mí, miệng, tai gọn), chỉ thân giảm tam giác. Cùng một lưới nên cổ không hở."""
     Q, n = hi.cage
