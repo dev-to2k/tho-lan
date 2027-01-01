@@ -528,6 +528,8 @@ function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[], de
     ['pipe', pipes],
     ['lamp', [...hanging, ...grounded].map(at)],
     ['rope', [...ropes, ...stands]],
+    // phao kéo dây đứng thẳng, không có nó thì đầu dây cụt giữa nước
+    ['buoy', grounded.map(({ x, y, z }) => at(new THREE.Vector3(x, y + 0.9, z)))],
   ]
   return plan.flatMap(([name, matrices]) => {
     const node = props.getObjectByName(name)
