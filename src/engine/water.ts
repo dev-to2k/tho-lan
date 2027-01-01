@@ -150,6 +150,15 @@ vec3 transmit(float d) {
   return exp(-uExt * vec3(d * d / (d + 2.5), d, d));
 }
 
+// Vệt đèn lặn: lõi sáng ở giữa, quầng mờ dần ra mép, thêm vành và vết loang của chóa đèn
+float torchSpot(vec3 dir, vec3 axis) {
+  float r = acos(clamp(dot(dir, axis), -1.0, 1.0)) * 2.0;
+  vec2 p = (dir - axis).xy;
+  float smudge = sin(p.x * 17.0 + 1.3) * sin(p.y * 14.0 + 0.4) + 0.6 * sin(p.x * 31.0 - p.y * 23.0);
+  float ring = exp(-pow((r - 0.78) * 8.0, 2.0)) * 0.1;
+  return (exp(-r * r * 4.2) * 0.8 + exp(-r * r * 1.3) * 0.35 + ring) * (1.0 + 0.09 * smudge);
+}
+
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
   return color * transmit(d) + scatter(min(cam.y, 0.0), normalize(p - cam), d);
@@ -163,7 +172,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition));',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
   ],
 ]
 
