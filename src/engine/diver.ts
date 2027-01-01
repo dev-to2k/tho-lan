@@ -26,7 +26,8 @@ function meshesOf(model: THREE.Object3D) {
 
 function prepare(mesh: THREE.Mesh) {
   mesh.frustumCulled = false
-  mesh.castShadow = true
+  // kính lặn trong suốt mà đổ bóng thì mặt tối thui
+  mesh.castShadow = !(mesh.material as THREE.Material).transparent
   mesh.receiveShadow = true
   underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
 }
