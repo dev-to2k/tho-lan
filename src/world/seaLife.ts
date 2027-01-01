@@ -3,31 +3,52 @@ import type { Obstacle } from '../engine/player'
 import { getState } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { loadBottomLife } from './bottomLife'
-import { loadOctopus, pickHideouts } from './octopus'
+import { glidersIn, loadGliders } from './glider'
+import { loadLurkers, LURKERS, pickHideouts } from './lurker'
 import { showCells, type Cell } from './scatter'
-import { tightSpots } from './spawn'
+import { tightSpots, type Spot } from './spawn'
 import type { Site } from './terrain'
-import { loadTurtle } from './turtle'
 
 const LOAD_BELOW_Y = -0.8
+
+/** Chia khe trống cho từng con nấp; rest là các khe còn lại. Khe hẹp quá nên con bắt được không bao giờ nằm ở đây */
+export function shareSpots(zone: ZoneId) {
+  let rest = tightSpots(zone)
+  const homes = LURKERS.filter(({ zones }) => zones.includes(zone)).map((spec) => {
+    const dens: Spot[][] = []
+    for (let i = 0; i < spec.count; i++) {
+      const den = pickHideouts(rest, spec.hideouts)
+      if (den.length === 0) break
+      dens.push(den)
+      rest = rest.filter((spot) => !den.includes(spot))
+    }
+    return { spec, dens }
+  })
+  return { homes, rest }
+}
 
 /** Con vật chỉ để ngắm. Chỉ tải khi người chơi đã lặn xuống, để lần tải đầu không nặng thêm */
 export function createSeaLife(ground: Site, zone: ZoneId, quality: Quality, rocks: Obstacle[]) {
   const group = new THREE.Group()
   const cells: Cell[] = []
-  let turtle: Awaited<ReturnType<typeof loadTurtle>> = null
-  let octopus: Awaited<ReturnType<typeof loadOctopus>> = null
+  const gliders: NonNullable<Awaited<ReturnType<typeof loadGliders>>>[] = []
+  const lurkers: Awaited<ReturnType<typeof loadLurkers>> = []
   let isRequested = false
   const load = async () => {
     isRequested = true
-    turtle = await loadTurtle(zone, quality, rocks)
-    if (turtle) group.add(turtle.object)
-    // khe hẹp quá nên con bắt được không bao giờ nằm ở đây
-    const spots = tightSpots(zone)
-    const hideouts = pickHideouts(spots)
-    octopus = await loadOctopus(ground, hideouts, quality, rocks)
-    if (octopus) group.add(octopus.object)
-    const bottom = await loadBottomLife(ground, zone, spots.filter((spot) => !hideouts.includes(spot)))
+    for (const spec of glidersIn(zone)) {
+      const loaded = await loadGliders(spec, quality, rocks)
+      if (!loaded) continue
+      gliders.push(loaded)
+      group.add(...loaded.bodies.map(({ object }) => object))
+    }
+    const { homes, rest } = shareSpots(zone)
+    for (const { spec, dens } of homes) {
+      const loaded = await loadLurkers(spec, dens, ground, quality, rocks)
+      lurkers.push(...loaded)
+      loaded.forEach(({ object }) => group.add(object))
+    }
+    const bottom = await loadBottomLife(ground, zone, rest)
     bottom.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
     cells.push(...bottom)
   }
@@ -36,8 +57,8 @@ export function createSeaLife(ground: Site, zone: ZoneId, quality: Quality, rock
     update(time: number, dt: number, player: THREE.Vector3) {
       // màn đầu máy quay cũng lướt dưới nước nhưng chưa phải lặn
       if (!isRequested && player.y < LOAD_BELOW_Y && getState().phase !== 'title') void load()
-      turtle?.update(time, dt, ground, player)
-      octopus?.update(dt, player)
+      gliders.forEach((glider) => glider.update(time, dt, ground, player))
+      lurkers.forEach((lurker) => lurker.update(dt, player))
       showCells(cells, player)
     },
   }
