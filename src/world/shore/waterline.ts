@@ -98,9 +98,16 @@ export function createWaterline(objects: THREE.Mesh[]): THREE.DataTexture {
   return texture
 }
 
-/** Hàm GLSL đọc bản đồ: trả về (chiều cao vật, bọt, độ sâu) tính bằng mét */
+/** Ra tới mép bản đồ thì coi như biển trống, nếu không ô ở mép kéo dài thành vệt tới chân trời */
+const EDGE_FADE = 6
+
+/** Hàm GLSL đọc bản đồ: trả về (chiều cao vật, bọt, độ sâu) tính bằng mét. lod lớn thì đọc bản mờ hơn. */
 export const WATERLINE_GLSL = /* glsl */ `
 uniform sampler2D uWaterline;
 vec3 waterlineAt(vec2 p, float lod) {
-  return textureLod(uWaterline, (p - vec2(${AREA.x.toFixed(1)}, ${AREA.z.toFixed(1)})) / vec2(${AREA.width.toFixed(1)}, ${AREA.length.toFixed(1)}), lod).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
+  const vec2 corner = vec2(${AREA.x.toFixed(1)}, ${AREA.z.toFixed(1)}), size = vec2(${AREA.width.toFixed(1)}, ${AREA.length.toFixed(1)});
+  vec3 line = textureLod(uWaterline, (p - corner) / size, lod).rgb * vec3(${MAX_HEIGHT.toFixed(1)}, 1.0, ${MAX_DEPTH.toFixed(1)});
+  vec2 far = corner + size - p;
+  float inside = smoothstep(0.0, ${EDGE_FADE.toFixed(1)}, min(min(p.x - corner.x, far.x), far.y));
+  return mix(vec3(0.0, 0.0, ${MAX_DEPTH.toFixed(1)}), line, inside);
 }`

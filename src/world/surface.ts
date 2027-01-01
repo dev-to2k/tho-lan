@@ -234,7 +234,8 @@ export function createSurface(waterline?: THREE.Texture) {
         // nhìn xuyên xuống rạn thật; đường trong nước đủ dài hoặc ra rìa địa hình thì nước tự có màu
         vec3 body = scatter(0.0, V, 60.0);
         #ifdef SHORE
-          float path = (waterlineAt(vW.xz, 0.0).b + 0.05) / max(-V.y, 0.01);
+          // đọc bản mờ: đáy tụt bậc ở đầu kè, đừng để màu nước đổi thành một đường kẻ
+          float path = (waterlineAt(vW.xz, 4.5).b + 0.05) / max(-V.y, 0.01);
         #else
           float path = bedDepth(vW.z) / max(-V.y, 0.01);
         #endif
