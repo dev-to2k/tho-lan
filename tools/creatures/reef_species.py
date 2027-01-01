@@ -11,7 +11,7 @@ from reef_fish import bell, clamp, curve, gain, hi, inside, lo, mag, mix, ramp, 
 
 SMALL = dict(grid=(12, 7), eyegrid=(2, 8), pectgrid=(2, 3))  # cá đàn: dưới 600 tam giác
 BIG = dict(grid=(22, 10), eyegrid=(4, 12), pectgrid=(3, 5))  # cá lẻ: khoảng 1.500
-DEFAULT = dict(film='d8f0ec', power=1.9, belt=.5, lodgrid=(10, 6), scale=.006, relief=1., rough=.46, lip=.010, gilltall=.8, pelvicdrop=-.55, lateral=lambda z: .55 - .35 * sstep(.15, -.2, z), quality=(92, 90, 86), lodquality=(84, 84, 62))
+DEFAULT = dict(film='d8f0ec', power=1.9, belt=.5, lodgrid=(10, 6), scale=.006, relief=1., rough=.46, lip=.010, gilltall=.8, pelvicdrop=-.55, lateral=lambda z: .55 - .35 * sstep(.15, -.2, z), quality=(92, 90, 86), lodquality=(80, 82, 58))
 flat = lambda value: (lambda z: 0 * z + value)
 tint = lambda a, b: (lambda k: mix(a, b, k.u))
 side = lambda k: lo(k.v, 1. - k.v)  # 0 ở hai mép trước sau của vây
@@ -19,8 +19,8 @@ side = lambda k: lo(k.v, 1. - k.v)  # 0 ở hai mép trước sau của vây
 
 # ---------- Cá mú cờ cam hồng (Pseudanthias squamipinnis) ----------
 def anthias_color(k):
-    rel, z, y = k.rel, k.z, k.y; c = ramp(rel + .6 * (k.n - .5), (-1, 'ffd0c0'), (-.55, 'ff9a80'), (-.05, 'ff6e34'), (.45, 'ff6408'), (1, 'e04400'))
-    c = mix(c, 'ff3f66', bell(rel + .25, .35) * sm(-.25, .15, z) * .40); c = mix(c, 'ffae1e', k.scaly * sm(.35, .8, k.lap) * (1. - k.seam) * sm(-.7, 0., rel) * .35)
+    rel, z, y = k.rel, k.z, k.y; c = ramp(rel + .6 * (k.n - .5), (-1, 'ffe0d4'), (-.55, 'ffa898'), (-.05, 'ff8450'), (.45, 'ff7a10'), (1, 'f25a00'))
+    c = mix(c, 'ff5a90', bell(rel + .30, .35) * sm(-.25, .15, z) * .45); c = mix(c, 'ffae1e', k.scaly * sm(.35, .8, k.lap) * (1. - k.seam) * sm(-.7, 0., rel) * .35)
     # vệt tím viền cam chạy từ mắt tới gốc vây ngực
     d = y - .020 + (.43 - z) * .42; on = sm(.235, .26, z) * sm(.425, .405, z); c = mix(c, 'ffb050', bell(mag(d) - .0105, .0035) * on * .75); c = mix(c, 'a038d8', bell(d, .0066) * on * .9)
     c = mix(c, 'ffc890', sm(0., -.6, rel) * k.head * .35); c = mix(c, 'ff7a10', sm(-.17, -.235, z) * .9); return mix(c, 'ff8408', sm(.455, .49, z) * .5), .18 * sm(.5, -.4, rel)

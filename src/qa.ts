@@ -17,6 +17,8 @@ export function installQa(game: Game) {
     stats: () => game.stats(),
     /** Tua luật chơi mà không vẽ, tính bằng giây trong game */
     advance: (seconds: number) => game.advance(seconds),
+    /** Vẽ khung va chạm màu xanh lá đè lên vùng đang đứng */
+    showSolids: () => void game.world.group.add(game.world.solids.sketch()),
     /** Đặt người chơi cố định để chụp hình */
     place: (x: number, y: number, z: number, yaw: number, pitch: number, freeze = true) => {
       game.freeze = freeze

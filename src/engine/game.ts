@@ -22,7 +22,7 @@ import { Player } from './player'
 import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
-import { endVoyage, getDay } from '../game/day'
+import { endVoyage, getDay, goalOf } from '../game/day'
 import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
@@ -47,6 +47,8 @@ const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 /** Ngắm cua xong mới hiện dòng kết, dòng kết ở lại đủ để đọc */
 const BAY_TROPHY_SEC = 4
+/** Cách bao lâu mới nhắc lại chuyện dòng chảy ở mép vùng lặn */
+const EDGE_LINE_SEC = 10
 const BAY_LINE_SEC = 4
 
 export class Game {
@@ -76,6 +78,7 @@ export class Game {
   private underwaterSec = 0
   private holdsBreath = false
   private wasUnder = false
+  private edgeQuiet = 0
   private hudTimer = 0
   private breathTimer = 0
   private last = 0
@@ -166,7 +169,7 @@ export class Game {
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
     if (starts) this.refillAir()
     if (phase === 'shore' && (before.phase !== 'shore' || day !== before.day)) void this.goAshore(before.phase, day !== before.day)
-    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start(this.world.boatGroup)
     if (before.phase === 'voyage' && phase !== 'voyage') this.voyage.end(this.world.boatGroup)
     if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
@@ -459,6 +462,9 @@ export class Game {
     if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
+    const goal = goalOf()
+    const isDone = goal !== null && goal.done >= goal.need
+    if (isDone && (this.player.atSurface || !huntPrompt)) return this.hunt.label(isWading() ? 'homeward' : 'homewardBoat')
     if (!this.view.blocksCatch) return huntPrompt
     return this.hunt.label(getState().autoView ? 'sneak' : 'closer')
   }
@@ -475,16 +481,24 @@ export class Game {
     if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
 
+  /** Bị dòng chảy giữ lại thì nói ngay vì sao, để không ai tưởng đụng tường vô hình */
+  private remindEdge(isAtEdge: boolean, dt: number) {
+    this.edgeQuiet -= dt
+    if (!isAtEdge || this.edgeQuiet > 0) return
+    this.edgeQuiet = EDGE_LINE_SEC
+    showToast(t('Ra xa nữa dòng chảy mạnh lắm. Quay vào trong nhé.'))
+  }
+
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
     player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
-    player.keepInside(halfWidth, length, dt)
+    this.remindEdge(player.keepInside(halfWidth, length, dt), dt)
     const wave = waveHeight(player.position.x, player.position.z, time)
     player.float(wave, dt)
-    player.collide(world.site.height, world.obstacles, wave)
+    player.collide(world.site.height, world.solids, wave)
 
     const under = player.position.y < wave - 0.02
     if (under !== this.wasUnder) {

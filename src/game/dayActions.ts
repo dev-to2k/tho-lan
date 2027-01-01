@@ -18,6 +18,9 @@ export function closePanel() {
   resume()
 }
 
+/** Mở lại bảng việc ở bất cứ đâu, cả lúc đang lặn. */
+export const openJob = () => openPanel('job')
+
 /** Chưa có túi thì kệ chỉ bày món kế tiếp, mở bảng nhỏ ngay trên bến. */
 function openShop() {
   if (starterGear()) return openPanel('shop')
@@ -39,7 +42,7 @@ function goToSea() {
 
 const USE: Record<SpotId, () => void> = {
   scale: atScale,
-  board: () => openPanel('job'),
+  board: openJob,
   shop: openShop,
   tu: () => signal('talk', 'npc_tu'),
   may: () => signal('talk', 'npc_may'),
@@ -57,6 +60,7 @@ export const interact = (spot: SpotId) => USE[spot]()
 export function arrive(spot: SpotId) {
   const { carrying, job, isBack, settled, part, plan } = getDay()
   if (carrying) return
+  if (spot === 'scale' && isBack && !settled && getState().bag.length > 0) signal('chapter_enter', 'ch0')
   if (spot === 'board' && !job) {
     if (plan.id === 'job_day1' && getState().day > 1) signal('job_repeat', null)
     else if (plan.id === 'job_day1') signal('opening', 'board')

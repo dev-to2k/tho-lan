@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
+import type { Solids } from '../engine/solids'
 import { underwater } from '../engine/water'
 import { getState } from '../game/store'
 import { perchMatrix } from '../hero/growth'
@@ -205,23 +206,32 @@ export function createProps(site: Site, sand: THREE.Material) {
   group.add(createDrifts(site, sand, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] })))))
   const growth = loadGrowth(site)
   const files = [...new Set(PROPS.map((prop) => prop.file))]
+  let solids: Solids | null = null
   let farRequested = false
-  const loadFiles = async (names: string[]) => {
-    for (const file of names) show(await loadCells(site, file))
+  /** Vật nào hiện ra thì chạm được ngay vật đó */
+  const loadFiles = async (names: string[], into: Solids) => {
+    for (const file of names) {
+      const loaded = await loadCells(site, file)
+      show(loaded)
+      into.add(loaded.flatMap((cell) => cell.solids))
+    }
   }
-  const loadFar = async () => {
+  const loadFar = async (into: Solids) => {
     if (farRequested) return
     farRequested = true
-    await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)))
+    await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)), into)
     show(await growth)
     show(await loadCaughtFish(site))
   }
   return {
     group,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
-    load: () => loadFiles(NEAR_FILES),
+    load(into: Solids) {
+      solids = into
+      return loadFiles(NEAR_FILES, into)
+    },
     update(camera: THREE.Vector3) {
-      if (camera.y < FAR_LOAD_Y && getState().phase !== 'title') void loadFar()
+      if (solids && camera.y < FAR_LOAD_Y && getState().phase !== 'title') void loadFar(solids)
       showCells(cells, camera)
     },
   }
