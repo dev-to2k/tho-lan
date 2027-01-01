@@ -19,19 +19,24 @@ export interface Site {
 interface SiteShape {
   base(x: number, z: number): number
   relief: number
+  /** biên độ gồ ghề của dải đá */
+  rough: number
   ceiling: number
 }
 
 const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
   // Thuyền ở giữa cạnh nông (0,0), đáy dốc đều về phía +Z
   zone_reef: {
-    base: (x, z) => -3.4 - smooth(z, 0, 58) * 5.6 - smooth(z, 55, 90) * 9 - smooth(Math.abs(x), 34, 80) * 4 + smooth(-z, 4, 60) * 0.6,
-    relief: 1,
+    base: (x, z) => -3.5 - smooth(z, 0, 50) * 5.5 - smooth(z, 55, 90) * 9 - smooth(Math.abs(x), 34, 80) * 4 + smooth(-z, 4, 60) * 0.6 + fbm(x * 0.07, z * 0.07, 2) * 0.5,
+    // đáy rạn là gò cát thoải, khối đá do scatter đặt lên
+    relief: 0.35,
+    rough: 0.16,
     ceiling: -1.6,
   },
   zone_fjord: {
     base: (x, z) => -17 - smooth(z, 0, 60) * 4 + smooth(Math.hypot(x, z), 30, 90) * 6,
     relief: 0.75,
+    rough: 0.6,
     ceiling: -12,
   },
 }
@@ -48,7 +53,7 @@ export function createSite(zone: ZoneId): Site {
   const height = (x: number, z: number) => {
     const m = mask(x, z)
     const ridge = m * (0.7 + 0.9 * (noise2(x * 0.08, z * 0.08 + 40) * 0.5 + 0.5)) * shape.relief
-    const rough = fbm(x * 0.3, z * 0.3, 4) * (0.1 + m * 0.6)
+    const rough = fbm(x * 0.3, z * 0.3, shape.rough > 0.3 ? 4 : 2) * (0.1 + m * shape.rough)
     const ripples = Math.sin(x * 0.5 + fbm(x * 0.05, z * 0.05, 2) * 9 + z * 0.25) * 0.05 * (1 - m)
     return Math.min(shape.base(x, z) + ridge + rough + ripples, shape.ceiling)
   }
@@ -61,7 +66,7 @@ export function createSite(zone: ZoneId): Site {
   return { height, mask, normal }
 }
 
-const SEGMENTS: Record<Quality, number> = { low: 48, medium: 76, high: 110 }
+const SEGMENTS: Record<Quality, number> = { low: 30, medium: 48, high: 66 }
 const CHUNKS = 5
 
 function buildChunk(site: Site, cx: number, cz: number, segments: number) {
@@ -165,7 +170,7 @@ export async function createTerrain(site: Site, quality: Quality) {
     for (let cz = 0; cz < CHUNKS; cz++) {
       // vùng chơi lưới dày, vòng ngoài chìm trong nước đục nên lưới thưa
       const inPlay = cx >= 1 && cx <= 3 && cz >= 2
-      const segments = inPlay ? SEGMENTS[quality] : Math.round(SEGMENTS[quality] / 3)
+      const segments = inPlay ? SEGMENTS[quality] : Math.round(SEGMENTS[quality] / 6)
       const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
       mesh.receiveShadow = true
       group.add(mesh)
