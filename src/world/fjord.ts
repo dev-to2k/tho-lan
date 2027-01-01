@@ -6,21 +6,21 @@ import { underwater, WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import type { Placement } from './creatures'
 import { noise2, seeded } from './noise'
-import { buildCells, groundMatrix, obstacleFor, showCells, solid, swaying, type Cell } from './scatter'
+import { buildCells, groundMatrix, obstacleFor, solid, swaying, type Cell } from './scatter'
 import type { Site } from './terrain'
 
 // Tọa độ lấy từ zones.json của phòng thiết kế, xoay 180 độ quanh thuyền: x = -xGoc, z = 34 - zGoc.
 
-/** king_crab_01 đến 05. Chỗ đầu tiên ở cạnh mỏ neo, có đèn dẫn tới. */
+/** king_crab_01 đến 05, nhích dưới 4 m tới chỗ đáy phẳng nhất. Chỗ đầu tiên ở gần mỏ neo, có đèn dẫn tới. */
 export const FJORD_CRAB_SPOTS: Placement[] = [
-  { x: -4, z: 18, yaw: 2.6 },
-  { x: 16, z: 4, yaw: -1.9 },
-  { x: -20, z: 8, yaw: 1.4 },
-  { x: 14, z: 26, yaw: -2.5 },
+  { x: -3.5, z: 15, yaw: 2.6 },
+  { x: 19.5, z: 3.5, yaw: -1.9 },
+  { x: -21, z: 11.5, yaw: 1.4 },
+  { x: 12.5, z: 29.5, yaw: -2.5 },
   { x: -20, z: 28, yaw: 2.2 },
 ]
 
-const ANCHOR = { x: -8, z: 21.4, yaw: 0.9 }
+const ANCHOR = { x: -6.5, z: 20, yaw: 0.9 }
 const KELP_CENTER = { x: 20, z: -2 }
 const PIPE_START = { x: 7.5, z: 27 }
 const PIPE_YAW = 0.16
@@ -30,16 +30,16 @@ const DOWN_LINE = { x: -1.4, z: 3.4 }
 const LAMP_GAP = 5
 /** Đèn nằm trên đáy, dẫn từ chân dây tới mỏ neo */
 const GUIDE_LAMPS = [
-  { x: -2.3, z: 8.2 },
-  { x: -3.4, z: 13 },
+  { x: -0.6, z: 8 },
+  { x: -1.2, z: 12.4 },
 ]
 
 const DENSITY: Record<Quality, number> = { low: 0.4, medium: 0.75, high: 1 }
 /** Cua cần chỗ trống để người chơi vòng ra sau lưng từ ngoài 4 m */
 const CRAB_CLEARING = 4.6
 
-const WHITE_ANEMONE = ['#fff8ec', '#f6efe4', '#ffe7cf', '#e8a15c', '#d9782f']
-const CREAM = ['#f4e3c4', '#e9c48e', '#fff3dc']
+const WHITE_ANEMONE = ['#c9c1b2', '#bfb6a6', '#c9b294', '#c07f42', '#b05f24']
+const CREAM = ['#b5a587', '#b08f60', '#beb296']
 const PLAIN = ['#ffffff', '#d8d8d8', '#b8bcb8']
 
 type Random = () => number
@@ -78,10 +78,10 @@ function coldRock(material: THREE.MeshStandardMaterial) {
           vec3 fjN = inverseTransformDirection(normal, viewMatrix);
           float fjGrain = dot(diffuseColor.rgb, vec3(0.33));
           float fjBlotch = fjNoise(vWPos * 2.3) * 0.6 + fjNoise(vWPos * 7.1) * 0.28 + fjNoise(vWPos * 23.0) * 0.12;
-          diffuseColor.rgb = mix(vec3(fjGrain), diffuseColor.rgb, 0.45) * 0.62;
+          diffuseColor.rgb = mix(vec3(fjGrain), diffuseColor.rgb, 0.45) * 0.45;
           // tảo vôi hồng đóng mảng có mép rõ
-          float fjPink = smoothstep(0.52, 0.58, fjBlotch) * smoothstep(0.95, 0.5, fjN.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.17, 0.2) * (0.5 + fjGrain * 1.7), fjPink * 0.72);
+          float fjPink = smoothstep(0.55, 0.62, fjNoise(vWPos * 3.7 + 4.0) * 0.55 + fjNoise(vWPos * 13.0) * 0.3 + fjNoise(vWPos * 41.0) * 0.15) * smoothstep(0.95, 0.5, fjN.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.13, 0.14) * (0.45 + fjGrain * 1.7), fjPink * 0.6);
           // chấm trắng giun ống và hà
           float fjDot = smoothstep(0.83, 0.9, fjNoise(vWPos * 46.0)) * smoothstep(0.35, 0.6, fjNoise(vWPos * 3.1 + 9.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.57, 0.5), fjDot * 0.7);
@@ -177,6 +177,20 @@ function planPebbles(site: Site, random: Random, density: number) {
 }
 
 // ---------- Sinh vật bám ----------
+
+/** Độ lay nằm ở COLOR_0.a. Chuyển ra thuộc tính riêng, nếu để nguyên three coi đó là độ trong suốt và cắt mất gốc cây. */
+function splitSway(root: THREE.Object3D) {
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const color = mesh.isMesh && mesh.geometry.getAttribute('color')
+    if (!color) return
+    const sway = Float32Array.from({ length: color.count }, (_, i) => color.getW(i))
+    mesh.geometry.setAttribute('aSway', new THREE.BufferAttribute(sway, 1))
+    mesh.geometry.deleteAttribute('color')
+    const material = mesh.material as THREE.MeshStandardMaterial
+    material.vertexColors = false
+  })
+}
 
 interface LifeRule {
   count: number
@@ -299,12 +313,32 @@ function planLamps(site: Site) {
 
 // ---------- Ráp cảnh ----------
 
+// Nước vịnh chỉ nhìn xa 12 m, nên đổi bản nhẹ và tắt hẳn sớm hơn ngoài rạn
+const NEAR_DISTANCE = 9
+const FAR_DISTANCE = 30
+
+function showNearby(cells: Cell[], camera: THREE.Vector3) {
+  cells.forEach(({ center, near, far }) => {
+    const distance = Math.hypot(center.x - camera.x, center.z - camera.z)
+    const isNear = distance < NEAR_DISTANCE || !far
+    near.visible = isNear && distance < FAR_DISTANCE
+    if (far) far.visible = !isNear && distance < FAR_DISTANCE
+  })
+}
+
+/** Vật nhỏ không đáng một lượt vẽ bóng */
+function withoutShadow(cells: Cell[]) {
+  cells.forEach(({ near }) => near.children.forEach((mesh) => (mesh.castShadow = false)))
+  return cells
+}
+
 export async function createFjordScenery(site: Site, quality: Quality) {
   const random = seeded(91)
   const density = DENSITY[quality]
   const group = new THREE.Group()
   const cells: Cell[] = []
   const obstacles: Obstacle[] = []
+  let boulders: Boulder[] = []
   const [boulder, cliff, life, weed, props, pebbleColor, pebbleNormal] = await Promise.all([
     loadRock('rock_boulder_05', 'boulder'),
     loadRock('rock_cliff_02', 'cliff'),
@@ -315,11 +349,15 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     loadTexture('textures/darkrock_normal.webp', false),
   ])
 
+  if (life) splitSway(life.scene)
+  if (weed) splitSway(weed.scene)
+
   if (boulder) {
     const node = boulder.getObjectByName('boulder')!
     const reach = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()).x / 2
-    const matrices = planBoulders(random, density).map(({ x, z, size }) =>
-      groundMatrix(site, x, z, size / reach, random() * 6.28, size * 0.1, 0.5),
+    boulders = planBoulders(random, density)
+    const matrices = boulders.map(({ x, z, size }) =>
+      groundMatrix(site, x, z, size / reach, random() * 6.28, size * 0.2, 0.5),
     )
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
     cells.push(...buildCells(boulder, 'boulder', matrices, coldRock))
@@ -331,8 +369,8 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     cells.push(...buildCells(cliff, 'cliff', matrices, coldRock))
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
-  cells.push(...buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial))
-  if (weed) cells.push(...growWeed(site, weed.scene, random, density))
+  cells.push(...withoutShadow(buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial)))
+  if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density))
   if (props) cells.push(...placeProps(site, props.scene, obstacles))
 
   const { hanging, grounded } = planLamps(site)
@@ -341,7 +379,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  return { group, obstacles, update: (camera: THREE.Vector3) => showNearby(cells, camera) }
 }
 
 function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, density: number) {
@@ -362,13 +400,14 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
       const size = rule.size[0] + random() * (rule.size[1] - rule.size[0])
       if (spot) matrices.push(perchMatrix(spot, size, random() * 6.28, rule.sway > 0 ? 0.35 : 0))
     }
-    const prepare = rule.sway > 0 ? swaying(rule.sway, 'vColor.a', name) : solid
-    return paint(buildCells(life, name, matrices, prepare), rule.colors)
+    const prepare = rule.sway > 0 ? swaying(rule.sway, 'aSway', name) : solid
+    return paint(withoutShadow(buildCells(life, name, matrices, prepare)), rule.colors)
   })
 }
 
-function growWeed(site: Site, weed: THREE.Object3D, random: Random, density: number) {
+function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random: Random, density: number) {
   const isInForest = (x: number, z: number) => Math.hypot(x - KELP_CENTER.x, (z - KELP_CENTER.z) * 0.8) < 9
+  const isOffRocks = (x: number, z: number) => boulders.every((rock) => Math.hypot(rock.x - x, rock.z - z) > rock.size * 0.95)
   const plans: [string, number, number, [number, number], (x: number, z: number) => boolean][] = [
     ['tangle', 46, 0.16, [0.8, 1.35], isInForest],
     ['tangle_b', 46, 0.16, [0.8, 1.35], isInForest],
@@ -380,10 +419,11 @@ function growWeed(site: Site, weed: THREE.Object3D, random: Random, density: num
     for (let tries = 0; spots.length < count * density && tries < 6000; tries++) {
       const x = (random() * 2 - 1) * 28
       const z = -10 + random() * 46
-      if (accept(x, z) && isClearOfCrabs(x, z, 2.6) && isOpenGround(x, z, 0.5)) spots.push([x, z])
+      if (accept(x, z) && isClearOfCrabs(x, z, 2.6) && isOpenGround(x, z, 0.5) && isOffRocks(x, z)) spots.push([x, z])
     }
     const matrices = spots.map(([x, z]) => groundMatrix(site, x, z, min + random() * (max - min), random() * 6.28, 0.04, 0.4))
-    return buildCells(weed, name, matrices, swaying(amount, 'vColor.a', name))
+    const grown = buildCells(weed, name, matrices, swaying(amount, 'aSway', name))
+    return name === 'redweed' ? withoutShadow(grown) : grown
   })
 }
 
