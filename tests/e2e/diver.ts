@@ -154,11 +154,11 @@ export function press({ page, profile }: Session, label: string | RegExp) {
   return profile === 'phone' ? button.tap() : button.click()
 }
 
-/** Bấm nút theo chữ trên nút, chờ cảnh dựng lại xong. */
+/** Bấm nút theo chữ trên nút, chờ con vật rải lại xong. */
 export async function enterSea(session: Session, label: string | RegExp) {
   const { page } = session
-  await page.evaluate(() => Object.assign(window, { __hunt: (window as any).__qa.game.hunt }))
+  await page.evaluate(() => Object.assign(window, { __before: (window as any).__qa.game.world.creatures }))
   await press(session, label)
-  await page.waitForFunction(() => (window as any).__qa.game.hunt !== (window as any).__hunt)
+  await page.waitForFunction(() => (window as any).__qa.game.world.creatures !== (window as any).__before)
   await step(page, 0.5)
 }
