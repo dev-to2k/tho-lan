@@ -195,6 +195,8 @@ export class Game {
   private targetZone: ZoneId | null = null
   private entering = Promise.resolve()
   private isBuilding = false
+  /** Con vật đã thả sẵn lúc dựng vịnh, lượt vào này khỏi thả lại */
+  private isStocked = false
 
   /** Đổi mức đồ họa giữa chừng: dựng lại cảnh, giữ nguyên người chơi, con vật và lượt lặn */
   private async changeQuality(quality: Quality) {
@@ -234,6 +236,10 @@ export class Game {
     this.entering = this.entering.then(() => this.openZone(zone))
     await this.entering
     if (this.targetZone !== zone) return
+    if (this.isStocked) {
+      this.isStocked = false
+      return
+    }
     this.spawning = this.world.respawn()
     await this.spawning
   }
@@ -256,6 +262,9 @@ export class Game {
       this.world.dispose()
     }
     this.world = await World.create(zone, this.quality)
+    // vịnh chỉ có vài con cua và vào là thấy ngay, nên chờ cua xong mới cho bơi
+    this.isStocked = zone === 'zone_fjord'
+    if (this.isStocked) await this.world.respawn()
     this.scene.add(this.world.group)
     this.isBuilding = false
   }
