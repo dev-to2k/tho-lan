@@ -624,7 +624,11 @@ def add_ao(pieces, trees, cap=9000):
         x, w = np.zeros(len(m.P)), np.zeros(len(m.P))
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
-        m.A['ao'] = m.smooth(x, r) / np.maximum(m.smooth(w, r), 1e-6)
+        w = m.smooth(w, r)
+        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < 1e-4)
+        if len(lack):                                      # quanh đó không có đỉnh nào được đo: đo thẳng, không thì thành đốm nâu
+            ao[lack] = ambient(m.P[lack], n[lack], trees)
+        m.A['ao'] = ao
 
 
 def bake(pieces, paint):
