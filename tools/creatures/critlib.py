@@ -102,6 +102,22 @@ class Creature:
         sf = Surf(name, base, nu, nv, (base.length, base.circ), **k); s.surfs.append(sf); return sf
     def bidx(s): return {b[0]: i for i, b in enumerate(s.bones)}
 
+    def simplify(s, rules, keep=1.):
+        """LOD: rules = [(name prefix, nu, nv) or (prefix, None)]; first match wins. Rings are kept where the profile bends most."""
+        res = []
+        for sf in s.surfs:
+            r = next((r for r in rules if sf.name.startswith(r[0])), None)
+            if r is None: res.append(sf); continue
+            if r[1] is None: continue
+            U, W = np.meshgrid(sf.us, np.linspace(0, 1, 9), indexing='ij'); P = sf.pos(U, W); k = [0, len(sf.us) - 1]
+            while len(k) < min(r[1] + 1, len(sf.us)):
+                k.sort(); e = np.zeros(len(sf.us))
+                for a, b in zip(k[:-1], k[1:]):
+                    for i in range(a + 1, b): t = (sf.us[i] - sf.us[a]) / (sf.us[b] - sf.us[a]); e[i] = np.linalg.norm(P[i] - P[a] * (1 - t) - P[b] * t, axis=-1).max() + 1e-9
+                k.append(int(e.argmax()))
+            sf.us = sf.us[sorted(k)]; sf.vs = np.linspace(0, 1, r[2] + 1); res.append(sf)
+        s.surfs = res
+
     def mesh(s):
         out = {k: [] for k in ('P', 'N', 'UV', 'J', 'W', 'F', 'uniq')}; off = 0; B = s.bidx(); seen = set()
         for sf in s.surfs:
@@ -201,7 +217,7 @@ class Creature:
 
     def clip(s, name, dur, fn, n=16): s.clips.append((name, dur, fn, n))
 
-    def write(s, path, ormsize=1024, q=88, aomul=.35, double=False, qn=90):
+    def write(s, path, ormsize=1024, q=88, aomul=.35, double=False, qn=90, lod=None):
         M = s.mesh(); t = s.tex; im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
         ao = t.get('ao', np.ones((s.size, s.size)))
         def enc(img, fmt, **k): b = io.BytesIO(); img.save(b, fmt, **k); return b.getvalue()
@@ -233,7 +249,11 @@ class Creature:
         idx = acc(F.astype(np.uint16 if small else np.uint32), 5123 if small else 5125, 'SCALAR', 34963)
         g['meshes'] = [dict(name=s.name, primitives=[dict(attributes=at, indices=idx, material=0)])]
         if s.static: g['nodes'] = [dict(name=s.name, mesh=0)]
-        else:
+        if lod is not None:
+            s.simplify(lod); L = s.mesh(); a2 = dict(POSITION=acc(f32(L['P']), 5126, 'VEC3', 34962, True), NORMAL=acc(f32(unit(L['N'])), 5126, 'VEC3', 34962), TEXCOORD_0=acc(f32(L['UV']), 5126, 'VEC2', 34962))
+            g['meshes'].append(dict(name=s.name + '_lod1', primitives=[dict(attributes=a2, indices=acc(L['F'].ravel().astype(np.uint16), 5123, 'SCALAR', 34963), material=0)]))
+            g['nodes'].append(dict(name=s.name + '_lod1', mesh=1)); g['scenes'][0]['nodes'].append(1); print(s.name, 'lod1 tris', len(L['F']))
+        if not s.static:
             B = s.bidx(); H = {b[0]: b[2] for b in s.bones}
             g['nodes'] = [dict(name=s.name, children=[1, 2]), dict(name=s.name + '_mesh', mesh=0, skin=0)]
             for n, p, h in s.bones:
