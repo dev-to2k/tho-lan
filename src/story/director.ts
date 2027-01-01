@@ -228,7 +228,8 @@ function comeAshore(afterBlackout: boolean) {
     owesBlackoutBark = sceneFor('blackout', null, seen) === null
     signal('blackout', null)
   }
-  if (getState().bag.length > 0) signal('chapter_enter', 'ch0')
+  // ở bến thì chờ đi tới cân, nói ở bãi lúc chị Ngân còn đứng xa thì kỳ
+  if (getState().bag.length > 0 && getState().phase !== 'shore') signal('chapter_enter', 'ch0')
   openSoon(nextShoreScene)
 }
 

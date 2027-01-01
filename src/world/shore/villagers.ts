@@ -580,7 +580,7 @@ function createBubble() {
       left -= dt
       if (owner && left > 0) sprite.position.copy(owner.overhead)
       sprite.visible = left > 0
-      if (left > -2) return
+      if (left > -2 || getDay().carrying) return
       owner = crowd.find(({ hasSpoken, isAsleep, person, position }) => !hasSpoken && !isAsleep && person.line && position.distanceTo(visitor) < TALK_RANGE) ?? null
       if (!owner) return
       owner.hasSpoken = true
