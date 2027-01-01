@@ -2,7 +2,7 @@
 
 /* --- Tấm nhỏ trên HUD: lót cùng màu dưới hình như hud.css --- */
 
-.hud > .goal-line,
+.ui .goal-line,
 .shore-hud .next-step,
 .voyage p {
   padding: 8px 20px;
@@ -22,6 +22,19 @@
 /* đồng hồ hơi chiếm góc trái trên máy cảm ứng */
 :root[data-input='touch'] .hud > .goal-line {
   left: calc(var(--left) + 160px);
+}
+
+.ui .goal-line {
+  justify-self: start;
+  min-height: 44px;
+  font: 500 17px/1.2 var(--body);
+  text-shadow: none;
+}
+
+.ui .goal-line:active:not(:disabled) {
+  border-image: var(--plate);
+  border-image-width: 20px;
+  border-image-outset: 11px;
 }
 
 .goal-line b {
@@ -76,7 +89,8 @@
   white-space: nowrap;
 }
 
-.shore-hud kbd {
+.shore-hud kbd,
+.goal-line kbd {
   padding: 3px 9px;
   border-radius: 5px;
   background: var(--cream);
@@ -85,7 +99,7 @@
   text-shadow: none;
 }
 
-:root[data-input='touch'] .shore-hud kbd {
+:root[data-input='touch'] :is(.shore-hud, .goal-line) kbd {
   display: none;
 }
 
@@ -456,5 +470,68 @@
 @media (prefers-reduced-motion: reduce) {
   .day-panel .stamp {
     animation-duration: 0.01s;
+  }
+}
+
+/* --- Tên game ở lần lặn đầu tiên --- */
+
+.title-card {
+  position: absolute;
+  inset: 24cqh 0 auto;
+  margin: 0;
+  color: var(--cream);
+  font: 800 clamp(56px, 12cqw, 150px)/1 var(--display);
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 4px 24px rgb(0 20 30 / 0.55);
+  opacity: 0;
+  animation: title-card 4s ease-in-out;
+}
+
+@keyframes title-card {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.02em;
+    filter: blur(8px);
+  }
+
+  25%,
+  65% {
+    opacity: 1;
+    filter: blur(0);
+  }
+
+  100% {
+    opacity: 0;
+    letter-spacing: 0.1em;
+    filter: blur(10px);
+  }
+}
+
+/* --- Cờ chỉ đường ở ngoài khung hình --- */
+
+.flag-arrow {
+  position: absolute;
+  top: 44%;
+  width: 34px;
+  height: 46px;
+  background: var(--gold);
+  clip-path: polygon(0 50%, 100% 0, 68% 50%, 100% 100%);
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.5));
+  animation: flag-arrow 0.9s ease-in-out infinite alternate;
+}
+
+.flag-arrow[data-side='left'] {
+  left: var(--left);
+}
+
+.flag-arrow[data-side='right'] {
+  right: var(--right);
+  scale: -1 1;
+}
+
+@keyframes flag-arrow {
+  to {
+    translate: 8px 0;
   }
 }
