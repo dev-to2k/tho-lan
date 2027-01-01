@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { Core, NO_PARENT, type ClipInput, type NodeInput } from '../src/rust/core.ts'
+import { Core, ITEM_FLOATS, NO_PARENT, type ClipInput, type NodeInput } from '../src/rust/core.ts'
 
 const wasm = readFileSync(new URL('../src/rust/core.wasm', import.meta.url))
 const IDENTITY = new THREE.Matrix4().elements
@@ -137,4 +137,51 @@ test('đo: 20 con tôm, 1.080 khớp, mỗi khung', async () => {
   }))
   const rust = median((time) => core.frame(time, 1 / 60, [0, 0, 0], IDENTITY, 50))
   console.log(`three.js ${js.toFixed(3)} ms (chưa tính ma trận khớp), Rust ${rust.toFixed(3)} ms (đủ cả ma trận khớp, lọc, sắp lệnh vẽ)`)
+})
+
+/** Con tôm đứng ở gốc, clip và các lưới do bảng actorRows quyết định */
+async function createActor() {
+  const core = await Core.load(wasm)
+  // một vật đứng yên ngoài tầm nhìn, chỉ để giữ mã lô đầu
+  const batch = core.addBatch(1, new Float32Array(ITEM_FLOATS).fill(100, 20, 21))
+  const add = () => {
+    const { animator } = loadBoth(core, 'spiny_lobster')
+    core.play(animator, 0, { fade: 0 })
+    core.addActor(animator, 0, 0, 1, 0)
+  }
+  const pose = (x: number, clip: number, shown: number) => {
+    core.actorRows(1).set([x, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, clip, shown])
+    return core.frame(0, 1 / 60, [0, 0, 0], IDENTITY, 50)
+  }
+  return { core, batch, add, pose }
+}
+
+test('bảng con vật dời, đổi clip và ẩn cả con trong một lần gọi frame', async () => {
+  const { add, pose } = await createActor()
+  add()
+  const first = pose(0, 0, 1)
+  assert.equal(first.draws.length, 8)
+  const still = Float32Array.from(first.joints)
+  const moved = pose(2, 0, 1)
+  assert.ok(Math.abs(moved.worlds[12] - 2) < 1e-6, 'gốc con vật theo bảng')
+  assert.ok(moved.joints.some((value, i) => Math.abs(value - still[i]) > 1), 'khớp đi theo gốc')
+  const asleep = Float32Array.from(pose(5, 1, 0).joints)
+  assert.equal(pose(5, 1, 0).draws.length, 0, 'không lưới nào hiện thì không có lệnh vẽ')
+  assert.deepEqual(Float32Array.from(pose(5, 1, 0).joints), asleep, 'con đang ẩn không tốn công tính xương')
+  for (let i = 0; i < 30; i++) pose(0, 1, 1)
+  const walking = Float32Array.from(pose(0, 1, 1).joints)
+  assert.ok(walking.some((value, i) => Math.abs(value - still[i]) > 1e-3), 'đã sang clip khác')
+})
+
+test('rải đàn mới nhiều ngày thì bộ nhớ và mã lô không tăng', async () => {
+  const { core, batch, add, pose } = await createActor()
+  const day = () => {
+    core.forgetActors()
+    add()
+    const { draws, worlds, joints } = pose(0, 0, 1)
+    return { mesh: draws[0], nodes: worlds.length, joints: joints.length }
+  }
+  const first = day()
+  assert.equal(first.mesh, (batch + 1) * 4)
+  for (let i = 0; i < 20; i++) assert.deepEqual(day(), first)
 })

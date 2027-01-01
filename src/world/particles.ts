@@ -3,6 +3,7 @@ import { WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import { bubbleRise, bubbleSwell } from './bubble'
 import { seeded } from './noise'
+import { inView } from './scatter'
 
 // Ba loại hạt dùng chung một bộ uniform: nước, ống kính và đèn lặn
 const uniforms = {
@@ -55,6 +56,21 @@ function instanced(base: THREE.BufferGeometry, max: number) {
   return { geometry, place, look }
 }
 
+const bounds = new THREE.Sphere()
+
+/** Dồn các bản nằm trong khung hình lên đầu, trả về số bản còn lại */
+function keepInView({ place, look }: ReturnType<typeof instanced>, live: number) {
+  let kept = 0
+  for (let i = 0; i < live; i++) {
+    bounds.center.fromBufferAttribute(place, i)
+    bounds.radius = place.getW(i) * 2
+    if (!inView(bounds)) continue
+    for (const { array } of [place, look]) array.copyWithin(kept * 4, i * 4, i * 4 + 4)
+    kept++
+  }
+  return kept
+}
+
 /** Chỉ vẽ các bản còn sống, không còn bản nào thì bỏ hẳn lượt vẽ */
 function showLive(mesh: THREE.Mesh, { geometry, place, look }: ReturnType<typeof instanced>, live: number) {
   mesh.visible = live > 0
@@ -70,10 +86,10 @@ export interface ParticleSource {
   update(dt: number, time: number): { place: Float32Array; look: Float32Array }
 }
 
-function showSource(mesh: THREE.Mesh, buffers: ReturnType<typeof instanced>, { place, look }: ReturnType<ParticleSource['update']>) {
+function copySource(buffers: ReturnType<typeof instanced>, { place, look }: ReturnType<ParticleSource['update']>) {
   buffers.place.array.set(place)
   buffers.look.array.set(look)
-  showLive(mesh, buffers, place.length / 4)
+  return place.length / 4
 }
 
 // Chỉ khoảng 5% lọt vào khung hình, mỗi hạt vài điểm ảnh
@@ -244,7 +260,7 @@ export class Bubbles {
   }
 
   update(dt: number, time: number) {
-    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
+    if (this.source) return this.show(copySource(this.buffers, this.source.update(dt, time)))
     const { place, look } = this.buffers
     let live = 0
     for (let k = 0; k < MAX_BUBBLES; k++) {
@@ -263,7 +279,11 @@ export class Bubbles {
       look.setXYZW(live, k * 2.4, Math.min(this.life[k], 1), 0, 0)
       live++
     }
-    showLive(this.mesh, this.buffers, live)
+    this.show(live)
+  }
+
+  private show(live: number) {
+    showLive(this.mesh, this.buffers, keepInView(this.buffers, live))
   }
 }
 
@@ -379,7 +399,7 @@ export class SandPuff {
   }
 
   update(dt: number, time: number) {
-    if (this.source) return showSource(this.mesh, this.buffers, this.source.update(dt, time))
+    if (this.source) return showLive(this.mesh, this.buffers, copySource(this.buffers, this.source.update(dt, time)))
     const { place, look } = this.buffers
     const drag = Math.exp(-2.6 * dt)
     let live = 0

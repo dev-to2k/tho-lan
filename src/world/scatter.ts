@@ -72,6 +72,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
 const SHADOW_RADII = 30 // lon, chai nhỏ cỡ bàn tay thì xa vài mét là bóng nhỏ hơn một điểm của bản đồ bóng
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
+const SWAY_MARGIN = 0.4 // chỗ cho cây ngả theo dòng nước
 
 export let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
@@ -146,6 +147,7 @@ export function rememberView(camera: THREE.Camera) {
 }
 
 export const inView = (bounds: THREE.Sphere) => viewFrustum.intersectsSphere(bounds)
+export const boxInView = (bounds: THREE.Box3) => viewFrustum.intersectsBox(bounds)
 
 /** Mọi mesh con của một node thành InstancedMesh, chỗ trống đủ cho tất cả */
 function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, drawOrder: number) {
@@ -223,11 +225,13 @@ export function buildCells(
   return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail, solids: solidsOf(root, name, levels, items) }]
 }
 
-/** Dồn cây của other sang cell cùng loài, cùng lưới để vẽ chung một lượt. Gọi trước khung hình đầu tiên */
+/** Dồn cây của other sang cell cùng loài, cùng lưới để vẽ chung một lượt. Gọi lúc nào cũng được */
 export function adopt(cell: Cell, other: Cell) {
   cell.items.push(...other.items.splice(0))
   for (const mesh of [...cell.levels, ...cell.shadows].flat()) {
+    mesh.dispose() // bộ đệm cũ hết chỗ, có khi đã nằm trên card
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cell.items.length * 16), 16).setUsage(THREE.DynamicDrawUsage)
+    mesh.instanceColor = null
   }
 }
 
@@ -329,6 +333,26 @@ function addFading(fades: FadeLayer[][], item: Item, now: number) {
   return true
 }
 
+/** Thêm ngần này tam giác để bớt một lượt vẽ thì có lời */
+const CHEAP_MERGE = 2500
+const trianglesOf = (meshes: THREE.InstancedMesh[]) => meshes.reduce((sum, { geometry }) => sum + (geometry.index ?? geometry.attributes.position).count / 3, 0)
+
+/** Bản xa chỉ còn lác đác vài cây thì vẽ luôn bằng bản nét hơn đang có sẵn, khỏi tốn riêng một lượt vẽ */
+function mergeFew(levels: THREE.InstancedMesh[][]) {
+  for (let i = levels.length - 1; i > 0; i--) {
+    const [coarse] = levels[i]
+    const finer = levels[i - 1]
+    if (coarse.count === 0 || finer[0].count === 0) continue
+    if (coarse.count * (trianglesOf(finer) - trianglesOf(levels[i])) > CHEAP_MERGE) continue
+    for (const mesh of finer) {
+      mesh.instanceMatrix.array.set(coarse.instanceMatrix.array.subarray(0, coarse.count * 16), mesh.count * 16)
+      if (mesh.instanceColor && coarse.instanceColor) mesh.instanceColor.array.set(coarse.instanceColor.array.subarray(0, coarse.count * 3), mesh.count * 3)
+      mesh.count += coarse.count
+    }
+    levels[i].forEach((mesh) => (mesh.count = 0))
+  }
+}
+
 const atLevel = <T,>(levels: T[], level: number) => levels[Math.min(level, levels.length - 1)]
 
 export function showCells(cells: Cell[], camera: THREE.Vector3) {
@@ -348,15 +372,17 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
       // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
       const level = chooseLevel(item, now, isJump)
       if (level < 0 && fades.length === 0) continue
-      viewSphere.set(item.center, item.radius + VIEW_MARGIN)
-      if (!viewFrustum.intersectsSphere(viewSphere)) continue
-      const isFading = fades.length > 0 && isWorthFading(item) && addFading(fades, item, now)
+      if (inView(viewSphere.set(item.center, item.radius + SWAY_MARGIN))) {
+        const isFading = fades.length > 0 && isWorthFading(item) && addFading(fades, item, now)
+        if (!isFading && level >= 0) addInstance(atLevel(levels, level), item.matrix, item.color)
+      }
       if (level < 0) continue
-      if (!isFading) addInstance(atLevel(levels, level), item.matrix, item.color)
       if (shadows.length === 0) continue
       const shade = levelAt(item.distance, item.shadowLimits)
-      if (shade >= 0) addInstance(atLevel(shadows, shade), item.matrix)
+      if (shade >= 0 && inView(viewSphere.set(item.center, item.radius + VIEW_MARGIN))) addInstance(atLevel(shadows, shade), item.matrix)
     }
+    // vật lớn đổi mức bằng cách tan vào nhau, gộp thì hình nhảy
+    if (fades.length === 0) mergeFew(levels)
     meshes.forEach(upload)
     fades.flat().forEach((layer) => layer.flush())
   }

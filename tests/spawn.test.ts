@@ -4,7 +4,9 @@ import type { Placement } from '../src/world/creatures.ts'
 import type { Rock } from '../src/world/rocks.ts'
 import { scatterPlacements, scatterSpecies } from '../src/world/spawn.ts'
 
-const flat = (depth: number, taken: Placement[] = [], rocks: Rock[] = []) => ({ height: () => -depth, rocks, taken })
+const flat = (depth: number, taken: Placement[] = [], rocks: Rock[] = [], before: Placement[] = []) => ({
+  height: () => -depth, rocks, taken, before, bounds: { halfWidth: 40, length: 64 },
+})
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 const ZONES = [
   ['zone_reef', 'top_shell', 10, 5],
@@ -52,5 +54,30 @@ test('không rải vào chỗ khối đá đẩy thợ lặn ra', () => {
   for (let i = 0; i < 30; i++) {
     const places = scatterSpecies('zone_reef', 'blue_crab', 5, flat(5, [], [rock]))
     assert.ok(places.every(({ x, z }) => Math.hypot(x, z - 20) > 6))
+  }
+})
+
+test('không rải sát rìa, nơi nước đẩy người về giữa', () => {
+  for (let i = 0; i < 100; i++) {
+    const places = scatterSpecies('zone_wall', 'ornate_lobster', 7, flat(19))
+    assert.ok(places.every(({ x }) => Math.abs(x) < 33.5))
+  }
+})
+
+test('lượt sau không con nào nằm lại chỗ lượt trước', () => {
+  let before: Placement[] = []
+  for (let i = 0; i < 50; i++) {
+    const places = scatterSpecies('zone_wall', 'ornate_lobster', 7, flat(19, [], [], before))
+    assert.ok(places.every((place) => before.every((old) => gap(old, place) >= 2)))
+    before = places
+  }
+})
+
+test('ghẹ không nằm trùng chỗ ốc hay tôm dù quanh thuyền đã chật', () => {
+  for (let i = 0; i < 200; i++) {
+    const shells = scatterSpecies('zone_reef', 'top_shell', 10, flat(5))
+    const crabs = scatterSpecies('zone_reef', 'blue_crab', 5, flat(5, shells))
+    assert.equal(crabs.length, 5)
+    assert.ok(crabs.every((crab) => shells.every((shell) => gap(crab, shell) >= 0.8)))
   }
 })
