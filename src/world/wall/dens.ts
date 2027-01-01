@@ -5,7 +5,7 @@ import type { Obstacle } from '../../engine/player'
 import type { Quality } from '../../game/types'
 import type { Placement } from '../creatures'
 import { seeded } from '../noise'
-import { type Cell, type Detail, DEN_LOOK, buildCells, loadGrain, reefRock, swaying } from '../scatter'
+import { type Cell, type Detail, DEN_LOOK, buildCells, bakedRock, loadGrain, swaying } from '../scatter'
 import type { Site } from '../terrain'
 import type { WallPart } from './part'
 import { WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './site'
@@ -225,7 +225,7 @@ async function buildRocks(dens: Den[], stones: Stone[], quality: Quality): Promi
   if (!rocks) return []
   const build = (model: string, items: Stone[], detail: Detail) => {
     const matrices = items.filter((item) => item.model === model).map(({ matrix }) => matrix)
-    return buildCells(rocks.scene, model, matrices, reefRock(`wall-${model}`, grain, DEN_LOOK), undefined, detail)
+    return buildCells(rocks.scene, model, matrices, bakedRock(`wall-${model}`, grain, DEN_LOOK), undefined, detail)
   }
   return [
     ...DEN_MODELS.flatMap((model) => build(model, dens, DEN_DETAIL[quality])),

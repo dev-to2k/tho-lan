@@ -265,10 +265,16 @@ interface RockLook {
   scan: number
 }
 
+/** Đá rạn dựng trong Blender (tools/env/ran): màu, khe, hải miên đã nướng sẵn, chỉ cần thêm vân sát mắt và ánh cát hắt lên */
+interface BakedLook {
+  sandLine: number
+  footing: number
+}
+
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
 export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
-export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
+export const DEN_LOOK: BakedLook = { sandLine: 0, footing: 0.16 }
 
 export async function loadGrain(): Promise<RockGrain> {
   const [color, normal] = await Promise.all([loadTexture('textures/reefrock_color.webp', true), loadTexture('textures/reefrock_normal.webp', false)])
@@ -343,6 +349,63 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
     })
 }
 
+/** Vật liệu cho đá dựng sẵn. Mặt úp xuống và lòng hang nhận ánh nắng dội từ cát nên khuất mà vẫn đọc được vân */
+export function bakedRock(key: string, grain: RockGrain, { sandLine, footing }: BakedLook) {
+  return (material: THREE.MeshStandardMaterial) =>
+    once(material, key, (copy) =>
+      underwater(copy, {
+        key: `baked-${key}`,
+        patch: (shader) => {
+          shader.uniforms.uGrainC = { value: grain.color }
+          shader.uniforms.uGrainN = { value: grain.normal }
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRockN; varying float vTone; varying float vRise; varying float vFoot;')
+            .replace(
+              '#include <begin_vertex>',
+              /* glsl */ `#include <begin_vertex>
+              mat4 rockMatrix = modelMatrix;
+              #ifdef USE_INSTANCING
+                rockMatrix = modelMatrix * instanceMatrix;
+              #endif
+              vRockN = mat3(rockMatrix) * normal;
+              vTone = fract(sin(dot(rockMatrix[3].xz, vec2(12.99, 78.23))) * 437.5);
+              vRise = max(position.y - ${sandLine.toFixed(3)}, 0.0) * length(rockMatrix[1].xyz);
+              vFoot = smoothstep(${(sandLine - 0.02).toFixed(3)}, ${(sandLine + footing).toFixed(3)}, position.y);`,
+            )
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRockN; varying float vTone; varying float vRise; varying float vFoot;\nuniform sampler2D uGrainC, uGrainN;')
+            .replace(
+              '#include <map_fragment>',
+              /* glsl */ `#include <map_fragment>
+              vec3 rockN = normalize(vRockN);
+              vec3 rockW = pow(abs(rockN), vec3(4.0)); rockW /= rockW.x + rockW.y + rockW.z;
+              vec3 grainAt = vWPos * 2.3;
+              vec3 grain = texture2D(uGrainC, grainAt.zy).rgb * rockW.x + texture2D(uGrainC, grainAt.xz).rgb * rockW.y + texture2D(uGrainC, grainAt.xy).rgb * rockW.z;
+              diffuseColor.rgb *= mix(vec3(1.0), grain * vec3(5.4, 6.8, 9.9), 0.38) * mix(vec3(0.9, 0.93, 0.95), vec3(1.08, 1.02, 0.94), vTone);
+              // bụi cát dồn ở chân đá
+              diffuseColor.rgb = mix(vec3(0.42, 0.36, 0.26) * mix(1.0, grain.g * 6.8, 0.5), diffuseColor.rgb, mix(0.5, 1.0, vFoot));`,
+            )
+            .replace(
+              '#include <normal_fragment_maps>',
+              /* glsl */ `#include <normal_fragment_maps>
+              vec3 gx = texture2D(uGrainN, grainAt.zy).xyz * 2.0 - 1.0;
+              vec3 gy = texture2D(uGrainN, grainAt.xz).xyz * 2.0 - 1.0;
+              vec3 gz = texture2D(uGrainN, grainAt.xy).xyz * 2.0 - 1.0;
+              vec3 bump = vec3(0.0, gx.y, gx.x) * rockW.x + vec3(gy.x, 0.0, -gy.y) * rockW.y + vec3(gz.x, gz.y, 0.0) * rockW.z;
+              normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz * 0.45);`,
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              /* glsl */ `#include <emissivemap_fragment>
+              // nắng dội từ cát: mạnh ở mặt úp xuống và sát đáy, tắt dần lên cao
+              float facing = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+              totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.56, 0.44) * sunAtDepth(max(-vWPos.y, 0.0)) * facing * mix(0.35, 1.0, exp(-vRise * 1.1));`,
+            )
+        },
+      }),
+    )
+}
+
 // Chỗ ốc hương nằm (SHELLS trong world.ts) và lạch cát trước thuyền: không được mọc gì đè lên
 const CLEARINGS: [number, number][] = [
   [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.5, 11], [-8.6, 13.5],
@@ -413,6 +476,15 @@ export function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstac
   })
 }
 
+/** Đá tảng của rạn: ba bản trong một cặp file, mỗi bản giữ vật liệu riêng vì UV khác nhau */
+async function loadReefBoulder() {
+  const [near, far] = await Promise.all([loadOptional('env/rock/ran_boulder_lod0.glb'), loadOptional('env/rock/ran_boulder_lod1.glb')])
+  const root = new THREE.Group()
+  if (near) root.add(...near.scene.children)
+  if (far) root.add(...far.scene.children)
+  return root
+}
+
 /** Các file _lod0, _lod1 và bản xa gom về một root, tên theo lối <name>, <name>_lod1, dùng chung vật liệu bản gần */
 async function loadRock(name: string, file: string, far: THREE.Object3D | undefined) {
   const files = await Promise.all([0, 1].map((level) => loadOptional(`env/rock/${file}_lod${level}.glb`)))
@@ -445,6 +517,7 @@ interface StoneKind {
 }
 
 const PEBBLE: StoneKind = { name: 'boulder', width: 1.37, sink: BOULDER_SINK, shade: 1 }
+const bakedLook = ({ name, sink }: StoneKind, grain: RockGrain) => bakedRock(name, grain, { sandLine: sink, footing: 0.1 })
 // hai tảng góc cạnh, cao, để rạn không chỉ toàn đá tròn dẹt
 const CRAGS: StoneKind[] = [
   { name: 'rock_3', width: 1.7, sink: 0.25, shade: 1.5 },
@@ -710,7 +783,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
   const [boulder, cliff, corals, rocks, grain] = await Promise.all([
-    loadRock('boulder', 'rock_boulder_05', far),
+    loadReefBoulder(),
     loadRock('cliff', 'rock_cliff_02', far),
     loadCorals(far),
     loadOptional('env/rocks.glb'),
@@ -721,15 +794,17 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const stonesOf = (kind: StoneKind, minSize = 0) => stones.filter((_, i) => boulders[i].kind === kind && boulders[i].size > minSize)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const denNodes = rocks ? namedChildren(rocks.scene, /^den_\d+$/) : []
-  const hollows = dens.flatMap((den) => denStones(site, den, random, denNodes.length > 0 ? DEN_BACK : DEN_STONES))
+  const spare = dens.flatMap((den) => denStones(site, den, random, denNodes.length > 0 ? DEN_BACK : DEN_STONES))
+  // hang dựng sẵn đã kín lưng; vẫn gieo số như cũ để rạn mọc đúng chỗ cũ
+  const hollows = denNodes.length > 0 ? [] : spare
   const cells = [
-    ...buildCells(boulder, 'boulder', [...stonesOf(PEBBLE), ...hollows], stoneLook(PEBBLE, grain), undefined, detail),
+    ...buildCells(boulder, 'boulder', [...stonesOf(PEBBLE), ...hollows], bakedLook(PEBBLE, grain), undefined, detail),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
-  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), stoneLook(kind, grain), undefined, detail)))
+  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), bakedLook(kind, grain), undefined, detail)))
   const denProbes = denNodes.flatMap((node, i) => {
     const matrices = dens.filter((_, k) => k % denNodes.length === i).map((den) => denMatrix(site, den))
-    cells.push(...buildCells(rocks!.scene, node.name, matrices, reefRock(node.name, grain, DEN_LOOK), undefined, detail))
+    cells.push(...buildCells(rocks!.scene, node.name, matrices, bakedRock(node.name, grain, DEN_LOOK), undefined, detail))
     return probes(rocks!.scene.getObjectByName(`${node.name}_lod1`) ?? node, matrices)
   })
 

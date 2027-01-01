@@ -462,7 +462,9 @@ function stoneRoot(name: string, sources: (THREE.Object3D | undefined)[]) {
   const meshes = sources.filter((source) => source !== undefined).map(firstMesh)
   const root = new THREE.Group()
   meshes.forEach((source, level) => {
-    const mesh = new THREE.Mesh(source.geometry, meshes[0].material)
+    // bản có ảnh riêng thì dùng ảnh của nó vì UV khác bản gần
+    const own = source.material as THREE.MeshStandardMaterial
+    const mesh = new THREE.Mesh(source.geometry, own.map ? own : meshes[0].material)
     mesh.name = level === 0 ? name : `${name}_lod${level}`
     root.add(mesh)
   })
