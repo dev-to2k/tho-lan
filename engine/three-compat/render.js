@@ -7,7 +7,7 @@ import { AdditiveBlending, BackSide, CustomBlending, DoubleSide, FrontSide, Shad
 import { Frustum, Matrix4, Sphere, Vector3 } from './math.js';
 import { compressTexture } from '../src/texture-compress.js';
 import { BufferAttribute, BufferGeometry } from './geometry.js';
-import { MAX_SPOTS, ShaderChunk, rawShader, shadowShader, standardShader } from './shaders.js';
+import { MAX_POINTS, MAX_SPOTS, ShaderChunk, rawShader, shadowShader, standardShader } from './shaders.js';
 import { DataArrayTexture, DataTexture, LinearSRGBColorSpace, MirroredRepeatWrapping, RepeatWrapping, SRGBColorSpace, Texture, WebGLRenderTarget, createTarget, storage, uploadTexture } from './textures.js';
 
 export { ShaderChunk };
@@ -27,7 +27,7 @@ const farFirst = (a, b) => a.order - b.order || b.distance - a.distance;
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 4));
 const _m = new Matrix4(), _v = new Vector3();
 
-const FLAGS = ['INSTANCED', 'SKINNED', 'VCOLOR', 'COLOR_ALPHA', 'INSTANCE_COLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'NO_AO', 'HAS_EMISSIVE_MAP', 'ALPHA_TO_COVERAGE', 'HAS_AO_MAP', 'MAP_UV1', 'NORMAL_UV1', 'ORM_UV1', 'AO_UV1', 'EMISSIVE_UV1'];
+const FLAGS = ['INSTANCED', 'SKINNED', 'VCOLOR', 'COLOR_ALPHA', 'INSTANCE_COLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'NO_AO', 'HAS_EMISSIVE_MAP', 'ALPHA_TO_COVERAGE', 'HAS_AO_MAP', 'MAP_UV1', 'NORMAL_UV1', 'ORM_UV1', 'AO_UV1', 'EMISSIVE_UV1', 'POINT_LIGHTS', 'LAMBERT'];
 const F = Object.fromEntries(FLAGS.map((name, i) => [name, 1 << i]));
 const SHADOW_FLAGS = F.INSTANCED | F.SKINNED | F.MASK;
 
@@ -49,7 +49,9 @@ class CompatRenderer extends Renderer {
     this.skyData = new Float32Array(27);
     this.fillData = new Float32Array(12);
     this.spotData = { position: new Float32Array(3 * MAX_SPOTS), direction: new Float32Array(3 * MAX_SPOTS), color: new Float32Array(3 * MAX_SPOTS), cone: new Float32Array(4 * MAX_SPOTS) };
-    this.spotCount = 0;
+    this.pointData = { position: new Float32Array(4 * MAX_POINTS), color: new Float32Array(4 * MAX_POINTS) };
+    this.spotCount = this.pointCount = 0;
+    this.warned = new Set();
     this.shadowRange = 1;
     this.shadowSoft = this.shadowNormalBias = 0;
     this.shadowDue = false;
@@ -172,7 +174,8 @@ class CompatRenderer extends Renderer {
       | (cut && material.map ? F.MASK : 0) | (material.transparent ? F.BLEND : 0) | (material.side === DoubleSide ? F.DOUBLE_SIDED : 0)
       | map(material.map, F.HAS_MAP, F.MAP_UV1) | map(material.normalMap, F.HAS_NORMAL_MAP, F.NORMAL_UV1)
       | map(mr, F.HAS_ORM_MAP, F.ORM_UV1) | (material.aoMap ? 0 : F.NO_AO) | map(material.emissiveMap, F.HAS_EMISSIVE_MAP, F.EMISSIVE_UV1)
-      | (material.aoMap === mr ? 0 : map(material.aoMap, F.HAS_AO_MAP, F.AO_UV1)) | (material.alphaToCoverage ? F.ALPHA_TO_COVERAGE : 0);
+      | (material.aoMap === mr ? 0 : map(material.aoMap, F.HAS_AO_MAP, F.AO_UV1)) | (material.alphaToCoverage ? F.ALPHA_TO_COVERAGE : 0)
+      | (this.pointCount ? F.POINT_LIGHTS : 0) | (material.isMeshLambertMaterial ? F.LAMBERT : 0);
   }
 
   /** Shader của vật liệu: mã game chèn được gọi một lần cho mỗi vật liệu, mã giống nhau thì chung program. */
@@ -226,9 +229,10 @@ class CompatRenderer extends Renderer {
   /** Dịch trước shader của cả cây vật thể, kể cả phần đang ẩn. Nhường luồng chính nên game vẫn chạy mượt. */
   async compile(root) {
     const { gl, shaderCache } = this, pending = new Set();
+    root.traverse((light) => { if (light.isPointLight) this.pointCount = 1; }); // lượt vẽ tới tự đếm lại
     root.traverse((mesh) => {
       const { material } = mesh;
-      if (!(mesh.isMesh || mesh.isPoints || mesh.isSprite) || !material) return;
+      if (!(mesh.isMesh || mesh.isPoints || mesh.isSprite || mesh.isLine) || !material) return;
       pending.add(this.program({ mesh, material }, false).program);
       if (mesh.castShadow && !material.transparent) pending.add(this.program({ mesh, material }, true).program);
     });
@@ -293,7 +297,7 @@ class CompatRenderer extends Renderer {
     this.camera = camera;
     this.found = [];
     this.sun = null;
-    this.spotCount = 0;
+    this.spotCount = this.pointCount = 0;
     this.fillData.fill(0);
     this.gather(scene);
     this.skyData.fill(0);
@@ -396,9 +400,10 @@ class CompatRenderer extends Renderer {
   gather(object) {
     if (!object.visible) return;
     if (object.isLOD && object.autoUpdate) object.update(this.camera);
-    if (object.isMesh || object.isPoints || object.isSprite) this.addItem(object);
+    if (object.isMesh || object.isPoints || object.isSprite || object.isLine) this.addItem(object);
     else if (object.isDirectionalLight) this.sun ??= object;
-    else if (object.isSpotLight && object.intensity > 0 && this.spotCount < MAX_SPOTS) this.addSpot(object);
+    else if (object.isSpotLight && object.intensity > 0) this.addSpot(object);
+    else if (object.isPointLight && object.intensity > 0) this.addPoint(object);
     else if (object.isAmbientLight || object.isHemisphereLight) this.addFill(object);
     for (const child of object.children) this.gather(child);
   }
@@ -412,7 +417,24 @@ class CompatRenderer extends Renderer {
     }
   }
 
+  warn(text) {
+    if (this.warned.has(text)) return;
+    this.warned.add(text);
+    console.warn(`three-compat: ${text}`);
+  }
+
+  addPoint(light) {
+    if (light.castShadow) this.warn('PointLight chưa đổ bóng');
+    if (this.pointCount === MAX_POINTS) { this.warn(`chỉ nhận ${MAX_POINTS} PointLight cùng lúc`); return; }
+    const { position, color } = this.pointData, i = this.pointCount++, { r, g, b } = light.color, k = light.intensity;
+    const { x, y, z } = _v.setFromMatrixPosition(light.matrixWorld).applyMatrix4(this.camera.matrixWorldInverse);
+    position.set([x, y, z, light.distance], i * 4);
+    color.set([r * k, g * k, b * k, light.decay], i * 4);
+  }
+
   addSpot(light) {
+    if (light.castShadow) this.warn('SpotLight chưa đổ bóng');
+    if (this.spotCount === MAX_SPOTS) { this.warn(`chỉ nhận ${MAX_SPOTS} SpotLight cùng lúc`); return; }
     const { position, direction, color, cone } = this.spotData, i = this.spotCount++;
     const here = _v.setFromMatrixPosition(light.matrixWorld);
     const back = here.clone().sub(new Vector3().setFromMatrixPosition(light.target.matrixWorld)); // như three: hướng từ đích về đèn, hệ tọa độ của mắt
@@ -651,6 +673,9 @@ class CompatRenderer extends Renderer {
     uniform3fv(gl, u.uSpotDir, spotData.direction);
     uniform3fv(gl, u.uSpotColor, spotData.color);
     uniform4fv(gl, u.uSpotCone, spotData.cone);
+    uniform1i(gl, u.uPointCount, this.pointCount);
+    uniform4fv(gl, u.uPointPos, this.pointData.position);
+    uniform4fv(gl, u.uPointColor, this.pointData.color);
     this.setShadowUniforms(u);
   }
 
@@ -670,7 +695,7 @@ class CompatRenderer extends Renderer {
         const { color: c, emissive: e, emissiveIntensity: k, normalScale: n } = material;
         uniform4f(gl, u.uColor, c.r, c.g, c.b, material.opacity);
         uniform3f(gl, u.uEmissive, e.r * k, e.g * k, e.b * k);
-        uniform4f(gl, u.uSurface, material.metalness, material.roughness, material.aoMapIntensity, 0);
+        uniform4f(gl, u.uSurface, material.metalness ?? 0, material.roughness ?? 1, material.aoMapIntensity, 0);
         uniform2f(gl, u.uMisc, material.map?.repeat.x ?? 1, 1);
         uniform2f(gl, u.uNormalScale, n.x, n.y);
       }
@@ -741,13 +766,14 @@ class CompatRenderer extends Renderer {
       this.joints(item);
     }
     uniform1f(gl, p.uniforms.uReceiveShadow, mesh.receiveShadow ? 1 : 0);
+    if (mesh.isPoints) uniform2f(gl, p.uniforms.uPixels, this.owner.getPixelRatio(), this.owner._size[1] / 2);
     if (mesh.isSprite) uniform2f(gl, p.uniforms.uSpriteCenter, mesh.center.x, mesh.center.y);
     const state = this.vertexState(item, p), { index, drawRange } = geometry;
     this.useVertexArray(state.vao);
     const total = index ? index.count : geometry.attributes.position.count;
     const first = drawRange.start, count = Math.min(total - first, drawRange.count);
     item.frame?.point(item, p, state);
-    const mode = mesh.isPoints ? gl.POINTS : gl.TRIANGLES, copies = instances(item);
+    const mode = mesh.isPoints ? gl.POINTS : mesh.isLineSegments ? gl.LINES : mesh.isLineLoop ? gl.LINE_LOOP : mesh.isLine ? gl.LINE_STRIP : gl.TRIANGLES, copies = instances(item);
     if (index) {
       const type = GL_TYPES[index.array.constructor.name], offset = first * index.array.BYTES_PER_ELEMENT;
       if (copies >= 0) gl.drawElementsInstanced(mode, count, type, offset, copies);
@@ -755,7 +781,7 @@ class CompatRenderer extends Renderer {
     } else if (copies >= 0) gl.drawArraysInstanced(mode, first, count, copies);
     else gl.drawArrays(mode, first, count);
     this.stats.drawCalls++;
-    if (!mesh.isPoints) this.stats.triangles += count / 3 * Math.max(copies, 1);
+    if (mode === gl.TRIANGLES) this.stats.triangles += count / 3 * Math.max(copies, 1);
   }
 }
 

@@ -64,20 +64,37 @@ export class Material extends EventDispatcher {
   dispose() { this.dispatchEvent({ type: 'dispose' }); }
 }
 
-export class MeshStandardMaterial extends Material {
-  constructor(values) {
+/** Phần chung của các vật liệu nhận ánh sáng. */
+class LitMaterial extends Material {
+  constructor(type) {
     super();
-    this.isMeshStandardMaterial = true;
-    this.type = 'MeshStandardMaterial';
+    this.type = type;
     this.color = new Color(0xffffff);
-    this.roughness = 1;
-    this.metalness = 0;
     this.emissive = new Color(0x000000);
     this.emissiveIntensity = 1;
-    this.map = this.normalMap = this.roughnessMap = this.metalnessMap = this.aoMap = this.emissiveMap = this.alphaMap = null;
+    this.map = this.normalMap = this.aoMap = this.emissiveMap = this.alphaMap = null;
     this.aoMapIntensity = 1;
     this.normalScale = new Vector2(1, 1);
     this.envMapIntensity = 1;
+  }
+}
+
+export class MeshStandardMaterial extends LitMaterial {
+  constructor(values) {
+    super('MeshStandardMaterial');
+    this.isMeshStandardMaterial = true;
+    this.roughness = 1;
+    this.metalness = 0;
+    this.roughnessMap = this.metalnessMap = null;
+    this.setValues(values);
+  }
+}
+
+/** Mặt lì, không có ánh bóng: rẻ hơn MeshStandardMaterial. */
+export class MeshLambertMaterial extends LitMaterial {
+  constructor(values) {
+    super('MeshLambertMaterial');
+    this.isMeshLambertMaterial = true;
     this.setValues(values);
   }
 }
@@ -118,29 +135,42 @@ export class RawShaderMaterial extends ShaderMaterial {
 
 /** Vật liệu không nhận ánh sáng, chỉ có màu và ảnh: chạy như một ShaderMaterial viết sẵn. */
 class PlainMaterial extends ShaderMaterial {
-  constructor(type, vertexShader) {
+  constructor(type, vertexShader, pictureAt = 'vUv') {
     super();
     this.type = type;
     this.color = new Color(0xffffff);
     this.map = null;
     // Đọc thẳng thông số lúc vẽ nên game đổi màu, độ trong lúc nào cũng được
     const live = (get) => ({ get value() { return get(); } });
-    this.uniforms = { uTint: live(() => this.color), uOpacity: live(() => this.opacity), uPicture: live(() => this.map) };
-    this.vertexShader = vertexShader;
+    this.uniforms = { uTint: live(() => this.color), uOpacity: live(() => this.opacity), uCut: live(() => this.alphaTest), uSize: live(() => this.size), uPicture: live(() => this.map) };
+    this.vertexShader = `#ifdef USE_COLOR
+attribute vec4 color;
+varying vec4 vTint;
+#endif
+${vertexShader.replace('vUv = uv;', 'vUv = uv;\n  #ifdef USE_COLOR\n  vTint = color;\n  #endif')}`;
     this.fragmentShader = `varying vec2 vUv;
 uniform vec3 uTint;
-uniform float uOpacity;
+uniform float uOpacity, uCut;
+#ifdef USE_COLOR
+varying vec4 vTint;
+#endif
 #ifdef USE_MAP
 uniform sampler2D uPicture;
 #endif
 void main() {
   gl_FragColor = vec4(uTint, uOpacity);
   #ifdef USE_MAP
-  gl_FragColor *= texture2D(uPicture, vUv);
+  gl_FragColor *= texture2D(uPicture, ${pictureAt});
+  #endif
+  #ifdef USE_COLOR
+  gl_FragColor *= vTint; // màu 3 số thì card tự điền độ trong là 1
+  #endif
+  #ifdef USE_ALPHATEST
+  if (gl_FragColor.a < uCut) discard;
   #endif
 }`;
   }
-  get defines() { return { ...(this.map ? { USE_MAP: '' } : {}), ...(this.sizeAttenuation === false ? { FIXED_SIZE: '' } : {}) }; }
+  get defines() { return { ...(this.map ? { USE_MAP: '' } : {}), ...(this.vertexColors ? { USE_COLOR: '' } : {}), ...(this.alphaTest > 0 ? { USE_ALPHATEST: '' } : {}), ...(this.sizeAttenuation === false ? { FIXED_SIZE: '' } : {}) }; }
   set defines(_) {}
   copy(source) {
     const { uniforms } = this;
@@ -150,9 +180,7 @@ void main() {
   }
 }
 
-export class MeshBasicMaterial extends PlainMaterial {
-  constructor(values) {
-    super('MeshBasicMaterial', `varying vec2 vUv;
+const PLAIN_VERTEX = `varying vec2 vUv;
 void main() {
   vUv = uv;
   vec4 p = vec4(position, 1.0);
@@ -160,7 +188,39 @@ void main() {
   p = instanceMatrix * p;
   #endif
   gl_Position = projectionMatrix * viewMatrix * (modelMatrix * p);
-}`);
+}`;
+export class MeshBasicMaterial extends PlainMaterial {
+  constructor(values) {
+    super('MeshBasicMaterial', PLAIN_VERTEX);
+    this.setValues(values);
+  }
+}
+
+export class LineBasicMaterial extends PlainMaterial {
+  constructor(values) {
+    super('LineBasicMaterial', PLAIN_VERTEX);
+    this.linewidth = 1; // WebGL chỉ vẽ được 1
+    this.setValues(values);
+  }
+}
+
+/** Mỗi đỉnh một ô vuông quay về mắt. size tính bằng mét, hoặc điểm ảnh khi sizeAttenuation = false. */
+export class PointsMaterial extends PlainMaterial {
+  constructor(values) {
+    super('PointsMaterial', `varying vec2 vUv;
+uniform float uSize;
+uniform vec2 uPixels; // tỉ lệ điểm ảnh, nửa chiều cao màn hình
+void main() {
+  vUv = uv;
+  vec4 p = viewMatrix * modelMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * p;
+  gl_PointSize = uSize * uPixels.x;
+  #ifndef FIXED_SIZE
+  gl_PointSize *= uPixels.y / -p.z;
+  #endif
+}`, 'vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)');
+    this.size = 1;
+    this.sizeAttenuation = true;
     this.setValues(values);
   }
 }

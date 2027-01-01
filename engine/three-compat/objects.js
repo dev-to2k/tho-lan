@@ -447,6 +447,26 @@ export class Points extends Object3D {
   raycast() { throw new Error('three-compat: raycast chưa hỗ trợ Points'); }
 }
 
+/** Đường gấp khúc nối các đỉnh theo thứ tự. Dày đúng 1 điểm ảnh, như three. */
+export class Line extends Object3D {
+  constructor(geometry = new BufferGeometry(), material = undefined) {
+    super();
+    this.isLine = true;
+    this.type = 'Line';
+    this.geometry = geometry;
+    this.material = material;
+  }
+  copy() { noCopy(this.type); }
+  raycast() { throw new Error('three-compat: raycast chưa hỗ trợ Line'); }
+}
+/** Mỗi cặp đỉnh là một đoạn rời. */
+export class LineSegments extends Line {
+  constructor(geometry, material) { super(geometry, material); this.isLineSegments = true; this.type = 'LineSegments'; }
+}
+export class LineLoop extends Line {
+  constructor(geometry, material) { super(geometry, material); this.isLineLoop = true; this.type = 'LineLoop'; }
+}
+
 /** Nhiều bản chi tiết, renderer gọi update(camera) mỗi khung để chọn bản theo khoảng cách. */
 export class LOD extends Object3D {
   constructor() {
@@ -613,6 +633,16 @@ export class HemisphereLight extends Light {
     this.position.copy(Object3D.DEFAULT_UP);
     this.updateMatrix();
     this.groundColor = new Color(groundColor);
+  }
+}
+
+/** Bóng đèn tỏa đều mọi phía. Chưa đổ bóng. */
+export class PointLight extends Light {
+  constructor(color, intensity, distance = 0, decay = 2) {
+    super(color, intensity);
+    this.isPointLight = true;
+    this.type = 'PointLight';
+    Object.assign(this, { distance, decay });
   }
 }
 

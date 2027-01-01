@@ -261,12 +261,11 @@ const SQUARE = (iy, a, b, c, d) => [a, b, d, b, c, d];
 
 /** Ống đứng theo trục Y, có hai nắp trừ khi open. Một đầu bán kính 0 là hình nón. */
 export class CylinderGeometry extends BufferGeometry {
-  constructor(top = 1, bottom = 1, height = 1, cols = 32, rows = 1, open = false, ...partial) {
+  constructor(top = 1, bottom = 1, height = 1, cols = 32, rows = 1, open = false, from = 0, turn = Math.PI * 2) {
     super();
-    if (partial.length) throw new Error('three-compat: chưa hỗ trợ ống khuyết');
     this.type = 'CylinderGeometry';
     const lean = (bottom - top) / height, half = height / 2;
-    const around = (ix) => { const angle = ix / cols * Math.PI * 2; return [Math.sin(angle), Math.cos(angle)]; };
+    const around = (ix) => { const angle = from + ix / cols * turn; return [Math.sin(angle), Math.cos(angle)]; };
     const wall = [cols, rows, (ix, iy) => {
       const [x, z] = around(ix), v = iy / rows, r = top + (bottom - top) * v;
       return [[r * x, half - v * height, r * z], new Vector3(x, lean, z).normalize().toArray(), [ix / cols, 1 - v]];
@@ -275,7 +274,7 @@ export class CylinderGeometry extends BufferGeometry {
     const cap = (side, radius) => [cols, 1, (ix, iy) => {
       const [x, z] = around(ix), r = iy * radius;
       return [[r * x, half * side, r * z], [0, side, 0], [0.5 + iy * z * 0.5, 0.5 + iy * x * side * 0.5]];
-    }, (iy, a, b, c) => (side < 0 ? [a, c, b] : [a, b, c])];
+    }, (iy, a, b, c) => (side < 0 ? [c, b, a] : [b, c, a])];
     fillParts(this, [wall, ...(!open && top > 0 ? [cap(1, top)] : []), ...(!open && bottom > 0 ? [cap(-1, bottom)] : [])]);
   }
 }
@@ -288,15 +287,14 @@ export class ConeGeometry extends CylinderGeometry {
 }
 
 export class BoxGeometry extends BufferGeometry {
-  constructor(width = 1, height = 1, depth = 1, ...segments) {
+  constructor(width = 1, height = 1, depth = 1, nx = 1, ny = 1, nz = 1) {
     super();
-    if (segments.some((n) => n !== 1)) throw new Error('three-compat: BoxGeometry chưa hỗ trợ chia nhỏ mặt');
     this.type = 'BoxGeometry';
     const x = [width / 2, 0, 0], y = [0, height / 2, 0], z = [0, 0, depth / 2], minus = (v) => v.map((n) => -n);
-    // mỗi mặt: hướng ra ngoài, hướng sang phải và hướng xuống khi nhìn thẳng vào nó
-    const faces = [[x, minus(z), minus(y)], [minus(x), z, minus(y)], [y, x, z], [minus(y), x, minus(z)], [z, x, minus(y)], [minus(z), minus(x), minus(y)]];
-    fillParts(this, faces.map(([out, right, down]) => [1, 1, (ix, iy) => [
-      out.map((n, k) => n + right[k] * (ix * 2 - 1) + down[k] * (iy * 2 - 1)), out.map(Math.sign), [ix, 1 - iy],
+    // mỗi mặt: hướng ra ngoài, hướng sang phải và hướng xuống khi nhìn thẳng vào nó, số ô ngang và dọc
+    const faces = [[x, minus(z), minus(y), nz, ny], [minus(x), z, minus(y), nz, ny], [y, x, z, nx, nz], [minus(y), x, minus(z), nx, nz], [z, x, minus(y), nx, ny], [minus(z), minus(x), minus(y), nx, ny]];
+    fillParts(this, faces.map(([out, right, down, cols, rows]) => [cols, rows, (ix, iy) => [
+      out.map((n, k) => n + right[k] * (ix / cols * 2 - 1) + down[k] * (iy / rows * 2 - 1)), out.map(Math.sign), [ix / cols, 1 - iy / rows],
     ], SQUARE]));
   }
 }
@@ -320,12 +318,11 @@ export class CapsuleGeometry extends BufferGeometry {
 
 /** Vòng xuyến nằm trong mặt XY. */
 export class TorusGeometry extends BufferGeometry {
-  constructor(radius = 1, tube = 0.4, rows = 12, cols = 48, ...partial) {
+  constructor(radius = 1, tube = 0.4, rows = 12, cols = 48, arc = Math.PI * 2, from = 0, turn = Math.PI * 2) {
     super();
-    if (partial.length) throw new Error('three-compat: TorusGeometry chưa hỗ trợ vòng khuyết');
     this.type = 'TorusGeometry';
     fillGrid(this, cols, rows, (ix, iy) => {
-      const u = ix / cols * Math.PI * 2, v = iy / rows * Math.PI * 2, n = [Math.cos(v) * Math.cos(u), Math.cos(v) * Math.sin(u), Math.sin(v)];
+      const u = ix / cols * arc, v = from + iy / rows * turn, n = [Math.cos(v) * Math.cos(u), Math.cos(v) * Math.sin(u), Math.sin(v)];
       return [[radius * Math.cos(u) + tube * n[0], radius * Math.sin(u) + tube * n[1], tube * n[2]], n, [ix / cols, iy / rows]];
     }, (iy, a, b, c, d) => [b, a, c, a, d, c]);
   }
@@ -333,17 +330,17 @@ export class TorusGeometry extends BufferGeometry {
 
 /** Quả cầu kinh vĩ; hai đầu cực chỉ có một tam giác mỗi ô và uv lệch nửa ô. */
 export class SphereGeometry extends BufferGeometry {
-  constructor(radius = 1, cols = 32, rows = 16, ...partial) {
+  constructor(radius = 1, cols = 32, rows = 16, from = 0, turn = Math.PI * 2, top = 0, drop = Math.PI) {
     super();
-    if (partial.length) throw new Error('three-compat: SphereGeometry chưa hỗ trợ cầu khuyết');
+    const isTop = (iy) => iy === 0 && top === 0, isBottom = (iy) => iy === rows && top + drop >= Math.PI; // hàng nằm đúng ở cực
     this.type = 'SphereGeometry';
     fillGrid(this, cols, rows, (ix, iy) => {
-      const u = ix / cols, v = iy / rows, phi = u * Math.PI * 2;
-      const y = radius * Math.cos(v * Math.PI), ring = Math.sqrt(radius * radius - y * y);
+      const u = ix / cols, v = iy / rows, phi = from + u * turn;
+      const y = radius * Math.cos(top + v * drop), ring = Math.sqrt(radius * radius - y * y);
       const p = new Vector3(-ring * Math.cos(phi), y, ring * Math.sin(phi));
-      const shift = iy === 0 ? 0.5 / cols : iy === rows ? -0.5 / cols : 0;
+      const shift = isTop(iy) ? 0.5 / cols : isBottom(iy) ? -0.5 / cols : 0;
       return [p.toArray(), p.normalize().toArray(), [u + shift, 1 - v]];
-    }, (iy, a, b, c, d) => [...(iy > 0 ? [d, a, c] : []), ...(iy < rows - 1 ? [a, b, c] : [])]);
+    }, (iy, a, b, c, d) => [...(isTop(iy) ? [] : [d, a, c]), ...(isBottom(iy + 1) ? [] : [a, b, c])]);
   }
 }
 
@@ -370,41 +367,91 @@ const ICO_FACES = [
   [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
 ];
 
-/** Khối 20 mặt, mỗi cạnh chia detail + 1 đoạn rồi đẩy ra mặt cầu. Không có index, như three. */
+/** Khối nhiều mặt: mỗi cạnh chia detail + 1 đoạn rồi đẩy ra mặt cầu. detail 0 thì mặt phẳng, từ 1 thì bóng cong. Không có index, như three. */
+function fillSolid(geometry, points, faces, radius, detail) {
+  const positions = [], normals = [], uvs = [];
+  for (const face of faces) {
+    const [a, b, c] = face.map((i) => new Vector3(...points[i]));
+    for (const triangle of splitTriangle(a, b, c, detail + 1)) {
+      for (const p of triangle) {
+        p.normalize().multiplyScalar(radius);
+        positions.push(p.x, p.y, p.z);
+        normals.push(...p.clone().normalize().toArray());
+      }
+      uvs.push(...sphereUVs(triangle));
+    }
+  }
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  if (detail === 0) geometry.computeVertexNormals();
+}
+
 export class IcosahedronGeometry extends BufferGeometry {
   constructor(radius = 1, detail = 0) {
     super();
-    if (!(detail >= 1)) throw new Error('three-compat: IcosahedronGeometry cần detail từ 1 trở lên');
     this.type = 'IcosahedronGeometry';
-    const positions = [], normals = [], uvs = [];
-    for (const face of ICO_FACES) {
-      const [a, b, c] = face.map((i) => new Vector3(...ICO_POINTS[i]));
-      for (const triangle of splitTriangle(a, b, c, detail + 1)) {
-        for (const p of triangle) {
-          p.normalize().multiplyScalar(radius);
-          positions.push(p.x, p.y, p.z);
-          normals.push(...p.clone().normalize().toArray());
-        }
-        uvs.push(...sphereUVs(triangle));
-      }
-    }
-    this.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-    this.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
-    this.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
+    fillSolid(this, ICO_POINTS, ICO_FACES, radius, detail);
   }
 }
 
-/** Khối tám mặt phẳng. Không có index, như three. */
 export class OctahedronGeometry extends BufferGeometry {
   constructor(radius = 1, detail = 0) {
     super();
-    if (detail !== 0) throw new Error('three-compat: OctahedronGeometry chưa hỗ trợ chia nhỏ');
     this.type = 'OctahedronGeometry';
-    const points = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((p) => new Vector3(...p));
-    const faces = [[0, 2, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 3], [1, 3, 4], [1, 4, 2]].map(([a, b, c]) => [b, c, a].map((i) => points[i]));
-    this.setAttribute('position', new Float32BufferAttribute(faces.flat().flatMap((p) => p.clone().multiplyScalar(radius).toArray()), 3));
-    this.setAttribute('uv', new Float32BufferAttribute(faces.flatMap(sphereUVs), 2));
-    this.computeVertexNormals();
+    fillSolid(this, [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+      [[0, 2, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 3], [1, 3, 4], [1, 4, 2]], radius, detail);
+  }
+}
+
+export class TetrahedronGeometry extends BufferGeometry {
+  constructor(radius = 1, detail = 0) {
+    super();
+    this.type = 'TetrahedronGeometry';
+    fillSolid(this, [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]], [[2, 1, 0], [0, 3, 2], [1, 3, 0], [2, 3, 1]], radius, detail);
+  }
+}
+
+/** Vành khăn nằm trong mặt XY. */
+export class RingGeometry extends BufferGeometry {
+  constructor(inner = 0.5, outer = 1, cols = 32, rows = 1, from = 0, turn = Math.PI * 2) {
+    super();
+    this.type = 'RingGeometry';
+    fillGrid(this, cols, rows, (ix, iy) => {
+      const angle = from + ix / cols * turn, r = inner + (outer - inner) * iy / rows, x = r * Math.cos(angle), y = r * Math.sin(angle);
+      return [[x, y, 0], [0, 0, 1], [(x / outer + 1) / 2, (y / outer + 1) / 2]];
+    }, SQUARE);
+  }
+}
+
+/** Hình quạt hoặc hình tròn: đỉnh 0 là tâm. */
+export class CircleGeometry extends BufferGeometry {
+  constructor(radius = 1, cols = 32, from = 0, turn = Math.PI * 2) {
+    super();
+    this.type = 'CircleGeometry';
+    const rim = Array.from({ length: cols + 1 }, (_, i) => from + i / cols * turn).map((angle) => [Math.cos(angle), Math.sin(angle)]), points = [[0, 0], ...rim];
+    this.setIndex(rim.slice(1).flatMap((_, i) => [i + 1, i + 2, 0]));
+    this.setAttribute('position', new Float32BufferAttribute(points.flatMap(([x, y]) => [x * radius, y * radius, 0]), 3));
+    this.setAttribute('normal', new Float32BufferAttribute(points.flatMap(() => [0, 0, 1]), 3));
+    this.setAttribute('uv', new Float32BufferAttribute(points.flatMap(([x, y]) => [(x + 1) / 2, (y + 1) / 2]), 2));
+  }
+}
+
+/** Xoay một đường gấp khúc (các Vector2) quanh trục Y: chai, chum, phao. */
+export class LatheGeometry extends BufferGeometry {
+  constructor(points, cols = 12, from = 0, turn = Math.PI * 2) {
+    super();
+    this.type = 'LatheGeometry';
+    const last = points.length - 1, sides = points.slice(1).map((p, i) => [p.y - points[i].y, points[i].x - p.x]); // vuông góc với từng đoạn
+    const lean = points.map((_, i) => {
+      const [x, y] = [0, 1].map((k) => (sides[i - 1]?.[k] ?? 0) + (sides[i]?.[k] ?? 0)), length = Math.hypot(x, y) || 1;
+      return [x / length, y / length];
+    });
+    // three xếp đỉnh theo từng cột nên "hàng" của fillGrid ở đây là một lát xoay
+    fillGrid(this, last, cols, (iy, ix) => {
+      const angle = from + ix / cols * turn, sin = Math.sin(angle), cos = Math.cos(angle), { x, y } = points[iy], [nx, ny] = lean[iy];
+      return [[x * sin, y, x * cos], [nx * sin, ny, nx * cos], [ix / cols, iy / last]];
+    }, (ix, a, b, c, d) => [a, b, d, c, d, b]);
   }
 }
 
