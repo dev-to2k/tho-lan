@@ -19,7 +19,7 @@ const SHOTS: Record<string, Shot> = {
   den: { eye: [0.38, 0.4, -1.75], look: [0.02, 0.42, 0.1], fov: 60 },
   wide: { eye: [1.3, 1.0, -3.3], look: [-0.1, 0.72, 0.6], fov: 70 },
 }
-const SHADOW = { high: 2048, medium: 1024, low: 0 }
+const SHADOW = { high: 2048, medium: 1024, low: 1024 }
 const SHADOW_RANGE = 4.5
 
 const params = new URLSearchParams(location.search)
@@ -80,6 +80,15 @@ function placeCamera(time: number) {
   camera.updateMatrixWorld()
 }
 
+const shadowSpot = new THREE.Vector3(Infinity)
+/** Nắng và đá đứng yên: máy yếu chỉ vẽ lại bóng khi người chơi đã đi xa */
+function refreshShadow() {
+  renderer.shadowMap.autoUpdate = quality !== 'low'
+  if (shadowSpot.distanceTo(camera.position) < 2) return
+  shadowSpot.copy(camera.position)
+  renderer.shadowMap.needsUpdate = true
+}
+
 setWaterZone('zone_reef')
 await loadSky()
 createSun()
@@ -98,6 +107,7 @@ renderer.setAnimationLoop((now: number) => {
   updateWaterForDepth(camera.position.y)
   reef.update(time, dt, camera.position)
   renderer.info.reset()
+  refreshShadow()
   post.render(scene, camera, 0)
 })
 

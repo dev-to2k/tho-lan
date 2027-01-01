@@ -41,7 +41,7 @@ export function createPerches(rocks: RockPiece[], random: () => number) {
     }
     return low * 3
   }
-  return (count: number, spacing: number, accept: Accept) => {
+  return (count: number, spacing: number, accept: Accept, patience = 14) => {
     const found: Perch[] = []
     const taken = new Map<string, THREE.Vector3[]>()
     const cell = (v: THREE.Vector3, dx = 0, dy = 0, dz = 0) => `${Math.floor(v.x / spacing) + dx},${Math.floor(v.y / spacing) + dy},${Math.floor(v.z / spacing) + dz}`
@@ -51,7 +51,7 @@ export function createPerches(rocks: RockPiece[], random: () => number) {
           for (let dz = -1; dz <= 1; dz++) if (taken.get(cell(v, dx, dy, dz))?.some((other) => other.distanceTo(v) < spacing)) return true
       return false
     }
-    for (let tries = 0; found.length < count && tries < count * 14; tries++) {
+    for (let tries = 0; found.length < count && tries < count * patience; tries++) {
       const i = pick()
       let u = random()
       let v = random()
