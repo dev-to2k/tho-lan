@@ -5,12 +5,18 @@ import { useGame } from '../../game/store.ts'
 import { describeGear, GROUPS } from './gearText.ts'
 import { OfferButton } from './OfferButton.tsx'
 
+/** Món chưa có hình thì ẩn khung ảnh. */
+function GearImage({ id }: { id: GearId }) {
+  return <img src={`./assets/ui/gear/${id}.webp`} alt="" onError={(event) => (event.currentTarget.hidden = true)} />
+}
+
 const byTier = (a: Gear, b: Gear) => a.tier - b.tier
 const listGroup = (group: GearGroup) => GEAR.filter((gear) => gear.group === group).sort(byTier)
 
 function GearOffer({ gear, current }: { gear: Gear; current?: Gear }) {
   return (
     <div className="deal">
+      <GearImage key={gear.id} id={gear.id} />
       <div>
         <h4>{gear.name}</h4>
         <p>{describeGear(gear, current)}</p>

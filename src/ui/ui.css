@@ -266,7 +266,9 @@
   place-content: safe center;
   gap: 22px 56px;
   padding-block: max(28px, var(--top)) max(20px, var(--bottom));
-  background: linear-gradient(rgb(4 26 32 / 0.6), rgb(4 26 32 / 0.9));
+  background:
+    linear-gradient(rgb(4 26 32 / 0.55), rgb(4 26 32 / 0.82)),
+    url('/assets/ui/harbor.webp') 60% 50% / cover;
 }
 
 .market-head {
