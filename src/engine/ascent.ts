@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.ts'
+
 /** Lặn bình qua độ sâu này thì lúc lên phải dừng */
 export const STOP_TRIGGER_DEPTH = 15
 export const STOP_BAND_TOP = 4
@@ -63,7 +65,7 @@ export class SafetyStop {
     if (!this.required || this.missed) return null
     const arriving = this.rising && depth <= PROMPT_DEPTH
     // dấu cách cứng sau dấu hai chấm: dấu cách thường thì HUD tưởng "Dừng ở 5 m" là tên phím
-    if (arriving || depth <= STOP_BAND_BOTTOM) return `Dừng ở 5 m:\u00a0${Math.ceil(this.stopLeft - 1e-6)} giây`
-    return this.reminderLeft > 0 ? 'Lúc lên nhớ dừng ở 5 m' : null
+    if (arriving || depth <= STOP_BAND_BOTTOM) return `${t('Dừng ở 5 m')}:\u00a0${t('{seconds} giây', { seconds: Math.ceil(this.stopLeft - 1e-6) })}`
+    return this.reminderLeft > 0 ? t('Lúc lên nhớ dừng ở 5 m') : null
   }
 }

@@ -723,9 +723,20 @@ def paint_shirt(p, n, at, ao, big, mid, fine):
 
 
 def paint_shorts(p, n, at, ao, big, mid, fine):
-    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
+    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .12 + .22 * ss(.5, 1, ao))
     c = c * (.72 + .36 * ss(.3, .95, ao))[:, None] * (.9 + .2 * fine)[:, None]
     h = (fbm(p * [40, 26, 40], 4, 8) - .5) * 2.0 + (fine - .5) * .2
+    # nếp vải tỏa từ đáy quần và từ hông, chun nhăn dọc ở lưng quần
+    for cx, cy, reach, count, seed in ((0, -.17, .17, 15, 21), (.165, -.02, .20, 12, 22)):
+        dx, dy = np.abs(p[:, 0]) - cx, p[:, 1] - cy
+        r, a = np.hypot(dx, dy), np.arctan2(dy, dx) + .5 * (fbm(p * 14, 3, seed) - .5)
+        fold = (.5 + .5 * np.sin(a * count + np.sign(n[:, 2]) * 2)) ** 3 * ss(0, .03, r) * ss(reach, .05, r) * ss(.35, .55, fbm(p * 20, 2, seed + 4))
+        h = h + fold * 5.5
+        c = c * (1 + .22 * (fold - .3 * ss(reach, .05, r)))[:, None]
+    chun = ss(SHORTS_TOP - .034, SHORTS_TOP - .026, p[:, 1])
+    pleat = .5 + .5 * np.sin((np.arctan2(p[:, 0], p[:, 2]) + .03 * mid) * 110)
+    h = h + chun * (pleat * 1.5 - .4)
+    c = c * (1 - .25 * chun * (1 - pleat))[:, None]
     out = ss(.3, .7, np.abs(n[:, 0])) * (np.abs(p[:, 0]) > .1)
     for o in (-.007, .007):                                                                    # hai sọc trắng cũ kiểu quần đá banh
         s = ss(.0042, .0030, np.abs(at['side'][:, 0] - o)) * out

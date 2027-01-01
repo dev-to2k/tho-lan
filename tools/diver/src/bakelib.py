@@ -74,7 +74,7 @@ def height_normal(H,fid,gu,gv,Nlow,Nhigh,W,Hh):
     t/=np.linalg.norm(t,axis=-1,keepdims=True); t[~mask]=(0,0,1); return fill(t,mask)
 def img(a): return Image.fromarray(np.clip(a*255+.5,0,255).astype(np.uint8))
 def webp(im,q):
-    b=io.BytesIO(); im.save(b,'WEBP',quality=q,method=6); return b.getvalue()
+    b=io.BytesIO(); im.save(b,'WEBP',quality=q,method=6,exact=im.mode=='RGBA'); return b.getvalue()
 
 class GLB:
     def __init__(s,gen='hands-work'):

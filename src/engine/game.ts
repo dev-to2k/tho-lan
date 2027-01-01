@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
 import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
-import type { Quality, ZoneId } from '../game/types'
+import type { Phase, Quality, ZoneId } from '../game/types'
 import { bodySpec } from '../game/physics'
 import { getCareer } from '../game/career/career'
 import { isCareer, isTrialBay, session, type DiverPose } from '../game/save'
@@ -22,15 +22,23 @@ import { Player } from './player'
 import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
+import { endVoyage, getDay } from '../game/day'
+import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
+import { Shore } from './shore'
+import { Voyage } from './voyage'
+import { isWading, WADE_DISTANCE, WADE_ENTRY, WADE_PITCH } from './wade'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
+import { t } from '../i18n/i18n.ts'
 
 const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 2048 }
 /** Điện thoại vẽ lại bóng mỗi ba khung. Nắng đứng yên nên bóng đá không đổi, chỉ cá và tay trễ một chút */
 const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
-const SHADOW_RANGE = 17
+const SHADOW_RANGE = 11
 const HUD_INTERVAL = 0.1
+/** Đang dạy nhìn và bơi thì chưa nhắc lặn, mỗi lúc một lời nhắc */
+const LOOK_FIRST = new Set(['look', 'swim'])
 /** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
 const LONGEST_FRAME = 0.1
 /** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
@@ -55,6 +63,9 @@ export class Game {
   private view = new View()
   private shake = new Shake()
   private safetyStop = new SafetyStop(false)
+  /** bến, chỉ có khi đang ở bờ */
+  private shore: Shore | null = null
+  private voyage = new Voyage()
   private quality: Quality
   /** đồ nghề và vùng lặn quyết định, game.ts chỉ đọc từ store */
   private air = DIVE.airMaxSec
@@ -109,7 +120,7 @@ export class Game {
     canvas.addEventListener('webglcontextrestored', () => game.lightFromSky(sky))
     await Promise.all([game.enterZone(zone), game.loadBody()])
     game.camera.add(game.hands.root)
-    void game.loadDiver()
+    if (getState().view === 'third') void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     session.readPose = game.readPose
     subscribe(game.followStore)
@@ -127,8 +138,12 @@ export class Game {
     pmrem.dispose()
   }
 
-  /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
+  private hasAskedDiver = false
+
+  /** Thân thợ lặn chỉ tải khi đổi sang góc thứ ba; trong lúc chờ vẫn chơi ở góc thứ nhất */
   private async loadDiver() {
+    if (this.hasAskedDiver) return
+    this.hasAskedDiver = true
     await this.view.load()
     this.scene.add(this.view.diver.root)
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
@@ -141,21 +156,50 @@ export class Game {
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
   private followStore = () => {
-    const { day, zone, phase, quality, fov } = getState()
+    const { day, zone, phase, quality, fov, view } = getState()
     const before = this.seen
     this.seen = { day, zone, phase, fov }
     if (fov !== before.fov) this.resize()
+    if (view === 'third') void this.loadDiver()
     if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
     if (quality !== this.quality) void this.changeQuality(quality)
-    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
+    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
     if (starts) this.refillAir()
+    if (phase === 'shore' && (before.phase !== 'shore' || day !== before.day)) void this.goAshore(before.phase, day !== before.day)
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (before.phase === 'voyage' && phase !== 'voyage') this.voyage.end(this.world.boatGroup)
+    if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
+  }
+
+  /** Lên bến: nạp cảnh bến rồi giấu biển đi. Rời vựa hay hết tạm dừng thì đứng nguyên chỗ cũ. */
+  private async goAshore(from: Phase, isNewDay: boolean) {
+    if (this.shore && (from === 'market' || from === 'paused') && !isNewDay) return
+    const shore = this.shore ?? (await Shore.create(this.quality))
+    const { phase } = getState()
+    if (phase === 'surface' || phase === 'title' || (this.shore && this.shore !== shore)) return
+    this.shore = shore
+    shore.enter()
+    // cảnh thoại có thể mở ngay lúc này và dừng bến lại, nên đặt camera trước
+    shore.placeCamera(0, this.camera)
+    this.scene.add(shore.group)
+    this.world.group.visible = false
+  }
+
+  private leaveShore() {
+    this.world.group.visible = true
+    if (!this.shore) return
+    this.scene.remove(this.shore.group)
+    this.shore.dispose()
+    this.shore = null
   }
 
   /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
   private targetZone: ZoneId | null = null
   private entering = Promise.resolve()
   private isBuilding = false
+  /** Con vật đã thả sẵn lúc dựng vịnh, lượt vào này khỏi thả lại */
+  private isStocked = false
 
   /** Đổi mức đồ họa giữa chừng: dựng lại cảnh, giữ nguyên người chơi, con vật và lượt lặn */
   private async changeQuality(quality: Quality) {
@@ -195,6 +239,10 @@ export class Game {
     this.entering = this.entering.then(() => this.openZone(zone))
     await this.entering
     if (this.targetZone !== zone) return
+    if (this.isStocked) {
+      this.isStocked = false
+      return
+    }
     this.spawning = this.world.respawn()
     await this.spawning
   }
@@ -210,13 +258,16 @@ export class Game {
 
   /** Bỏ vùng cũ trước khi dựng vùng mới, điện thoại không đủ bộ nhớ cho cả hai */
   private async buildWorld(zone: ZoneId) {
-    if (this.isPlaying()) showToast('Đang ra chỗ lặn, chờ chút nhé')
+    if (this.isPlaying()) showToast(t('Đang ra chỗ lặn, chờ chút nhé'))
     this.isBuilding = true
     if (this.world) {
       this.scene.remove(this.world.group)
       this.world.dispose()
     }
     this.world = await World.create(zone, this.quality)
+    // vịnh chỉ có vài con cua và vào là thấy ngay, nên chờ cua xong mới cho bơi
+    this.isStocked = zone === 'zone_fjord'
+    if (this.isStocked) await this.world.respawn()
     this.scene.add(this.world.group)
     this.isBuilding = false
   }
@@ -234,6 +285,10 @@ export class Game {
     this.player.position.set(0.8, cold ? -14.5 : 0.1, 2.2)
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
+    if (isWading()) {
+      this.player.position.copy(WADE_ENTRY)
+      this.player.pitch = WADE_PITCH
+    }
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
     this.refillAir()
@@ -248,8 +303,12 @@ export class Game {
     this.resumeDive()
   }
 
+  /** Lượt lặn dở đã đưa người chơi về chỗ cũ */
+  private resumed = session.resume
+
   /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
   private resumeDive() {
+    this.resumed = session.resume
     if (!session.resume) return
     const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
     this.player.position.set(x, y, z)
@@ -261,8 +320,9 @@ export class Game {
     this.hasDived = true
   }
 
+  /** null khi cảnh chưa dựng xong hoặc chưa về chỗ cũ: lúc đó bản lưu giữ nguyên chỗ đã ghi */
   private readPose = (): DiverPose | null => {
-    if (this.world.zone !== getState().zone) return null
+    if (this.world.zone !== getState().zone || this.resumed !== session.resume) return null
     const { position, yaw, pitch } = this.player
     return [position.x, position.y, position.z, yaw, pitch]
   }
@@ -359,6 +419,11 @@ export class Game {
     }
   }
 
+  /** Chỗ về: thuyền, hoặc chỗ xuống nước khi lội từ bãi */
+  private exitPoint() {
+    return isWading() ? WADE_ENTRY : BOAT_POSITION
+  }
+
   /** Vịnh Sương chơi thử thì thuyền cho mượn đủ đồ lặn bình */
   private gear(): readonly string[] {
     if (isTrialBay()) return ['suit_dry', 'tank_twin']
@@ -366,14 +431,15 @@ export class Game {
   }
 
   private nearBoat() {
+    if (isWading()) return Math.hypot(this.player.position.x - WADE_ENTRY.x, this.player.position.z - WADE_ENTRY.z) < WADE_DISTANCE
     return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
   }
 
   /** Hướng về thuyền so với hướng nhìn, radian, dương là bên phải */
   private boatBearing() {
     if (this.world.zone === 'zone_fjord') return null
-    const dx = BOAT_POSITION.x - this.player.position.x
-    const dz = BOAT_POSITION.z - this.player.position.z
+    const dx = this.exitPoint().x - this.player.position.x
+    const dz = this.exitPoint().z - this.player.position.z
     const offset = Math.atan2(dx, -dz) + this.player.yaw
     return Math.atan2(Math.sin(offset), Math.cos(offset))
   }
@@ -389,8 +455,8 @@ export class Game {
   }
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
-    if (!this.hasDived) return this.hunt.label('dive')
-    if (boarding) return this.hunt.label('board')
+    if (!this.hasDived) return LOOK_FIRST.has(getView().hint?.id ?? '') ? null : this.hunt.label('dive')
+    if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
     if (!this.view.blocksCatch) return huntPrompt
@@ -404,7 +470,7 @@ export class Game {
     const before = this.bayEnding
     this.bayEnding = hasCrab || this.player.atSurface ? before + dt : 0
     if (before <= lineAt && this.bayEnding > lineAt) {
-      showToast(hasCrab ? 'King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.' : 'Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.')
+      showToast(hasCrab ? t('King crab đầu tiên! Giờ về bến, đi lên từ con ốc đầu tiên.') : t('Hết chuyến thử Vịnh Sương. King crab vẫn đang chờ dưới đó.'))
     }
     if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
@@ -512,7 +578,11 @@ export class Game {
     const dt = Math.min(elapsed - this.last, 0.05)
     if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
     if (this.frameTimes.length > FRAMES_KEPT) this.frameTimes.shift()
-    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) this.resize()
+    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) {
+      // máy chậm thì bớt cả chi tiết chứ không chỉ độ phân giải
+      setDetailScale(this.resolution.value / Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+      this.resize()
+    }
     this.last = elapsed
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
@@ -524,13 +594,18 @@ export class Game {
       this.view.hide()
       this.cinematic(elapsed)
     }
-    const swimming = this.isPlaying() || this.freeze
+    if (this.shore && phase === 'shore' && !this.freeze) this.shore.update(dt, this.camera)
+    else this.shore?.animate(0, this.camera)
+    const swimming = (this.isPlaying() || this.freeze) && !this.shore
     this.hands.root.visible = swimming && !this.player.atSurface && this.view.showsHands
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
     rememberView(this.camera)
-    this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.hideUnseenSurface(this.camera)
+    // sau world.update để ngồi đúng theo nhịp nhấp nhô của thuyền
+    if (phase === 'voyage' && this.voyage.update(dt, this.camera, this.world.boatGroup, getDay().isBack)) endVoyage()
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
     const isBay = this.world.zone === 'zone_fjord'
     this.lamp.decay = isBay ? 1.1 : 1.6

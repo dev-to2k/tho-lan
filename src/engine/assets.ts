@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { TextureCompressor } from './compress'
+import { unpackModel } from './unpack'
 
 /** Điện thoại đọc bản nhẹ do tools/assets/shrink.ts sinh ra, cùng tên file */
 const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
@@ -53,9 +54,19 @@ async function unzip(buffer: ArrayBuffer) {
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
+/** Lưới đá còn hở đáy hoặc hở lưng: vẽ cả mặt trong để không nhìn xuyên. Vá lưới xong file nào thì bỏ file đó khỏi đây */
+const LEAKY_ROCKS = ['hero/hang.glb', 'hero/tang-ran.glb', 'env/rocks.glb']
+
+function showInside(gltf: GLTF) {
+  gltf.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) for (const material of [node.material].flat()) material.side = THREE.DoubleSide
+  })
+}
+
 export async function loadModel(path: string): Promise<GLTF> {
   const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
-  const gltf = await gltfLoader.parseAsync(await unzip(buffer), '')
+  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(buffer)), '')
+  if (LEAKY_ROCKS.includes(path)) showInside(gltf)
   if (compressor) await compressModel(gltf, compressor)
   return gltf
 }

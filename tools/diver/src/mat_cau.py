@@ -11,7 +11,7 @@ from bakelib import fbm, lin, mix, noise, ss
 unit = B.unit
 IRIS = .55                                                    # bán kính mống mắt, radian trên nhãn cầu
 PUPIL = .36                                                   # đồng tử so với mống
-GAZE = unit(np.array([0, .035, 1.]))                          # hơi ngước để mí trên che đỉnh mống
+GAZE = unit(np.array([0, .14, 1.]))                           # hơi ngước để mí trên che đỉnh mống
 LID = {}                                                      # mép mí trên: bên -> (ngang, lên) tính theo hướng trên nhãn cầu
 
 

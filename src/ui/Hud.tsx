@@ -1,12 +1,15 @@
 import type { CSSProperties } from 'react'
-import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { breathingKit, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
+import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, SPECIES } from '../game/balance.ts'
+import { breathingKit, catchPrice, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
 import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
+import { useDay } from '../game/day.ts'
+import { GoalLine } from './day/GoalLine.tsx'
 import { CatchPicture } from './pictures.tsx'
 import { setUi, useUi } from './uiState.ts'
+import { formatNumber, t } from '../i18n/i18n.ts'
 
 const SHIFT_WARNING_SECONDS = 30
 
@@ -47,9 +50,9 @@ function AirGauge() {
       <div className="dial-hand" style={{ rotate: `${(ratio - 0.5) * SWEEP}deg` }}>
         <DialPicture name="kim" />
       </div>
-      <svg viewBox="-25 -25 250 250" aria-label={`Còn ${seconds} giây hơi, sâu ${depth} mét`}>
+      <svg viewBox="-25 -25 250 250" aria-label={t('Còn {seconds} giây hơi, sâu {depth} mét', { seconds, depth })}>
         <text className="dial-time" x="100" y="119">{formatTime(seconds)}</text>
-        <text className="dial-depth" x="100" y="149">sâu {depth} m</text>
+        <text className="dial-depth" x="100" y="149">{t('sâu {depth} m', { depth })}</text>
       </svg>
       <BoatNeedle />
     </div>
@@ -60,7 +63,7 @@ function AirGauge() {
 function MaskWarning() {
   const isDiving = useGame((state) => state.phase === 'diving')
   if (!isDiving || breathingKit().clearVision) return null
-  return <p className="no-mask">Chưa có kính</p>
+  return <p className="no-mask">{t('Chưa có kính')}</p>
 }
 
 /** Chỉ hiện khi đã có cơ sở làm ăn, vì điểm chuyến chỉ nhân tiền làm ăn. */
@@ -71,7 +74,7 @@ function TripScore() {
   const score = tripScore(saleAmount(), career.diveZone)
   return (
     <span className="bag-score" data-full={score >= 1}>
-      Điểm chuyến {Math.floor(score * 100)}%
+      {t('Điểm chuyến {percent}%', { percent: Math.floor(score * 100) })}
     </span>
   )
 }
@@ -108,9 +111,11 @@ function BagMeter() {
 function ShiftWarning() {
   const secondsLeft = useGame((state) => Math.ceil(state.shiftLeft))
   const inReef = useGame((state) => state.zone === 'zone_reef')
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   if (!inReef || secondsLeft > SHIFT_WARNING_SECONDS) return null
-  if (secondsLeft <= 0) return <p className="shift">Hết ca. Ngoi lên thuyền thôi.</p>
-  return <p className="shift">Sắp hết ca, còn {secondsLeft} giây</p>
+  if (secondsLeft <= 0 && isWading) return <p className="shift">{t('Hết ca. Lội vô bờ thôi.')}</p>
+  if (secondsLeft <= 0) return <p className="shift">{t('Hết ca. Ngoi lên thuyền thôi.')}</p>
+  return <p className="shift">{t('Sắp hết ca, còn {seconds} giây', { seconds: secondsLeft })}</p>
 }
 
 const RING_LENGTH = 2 * Math.PI * 30
@@ -143,7 +148,7 @@ function Reticle() {
 }
 
 /** "E: bắt từ trên lưng" thành phím E và lời nhắc. Cảm ứng thì ẩn phím. */
-function Prompt() {
+export function Prompt() {
   const prompt = useGame((state) => state.prompt)
   if (!prompt) return null
   const [, key, text] = prompt.match(/^([^:]{1,14}): (.+)$/) ?? [null, null, prompt]
@@ -163,17 +168,17 @@ export function Toast() {
   return (
     <div className="toast toast-catch" key={id} onAnimationEnd={clearToast}>
       <CatchPicture species={item.species} />
-      <b>{SPECIES[item.species].name}</b>
+      <b>{t(SPECIES[item.species].name)}</b>
       <span>
-        {item.weightKg.toFixed(2).replace('.', ',')} kg{item.damaged && ', gãy râu'}
+        {formatNumber(item.weightKg, 2)} kg{item.damaged && `, ${t('gãy râu')}`}
       </span>
-      <strong>{formatMoney(priceOf(item))}</strong>
+      <strong>{formatMoney(catchPrice(item))}</strong>
     </div>
   )
 }
 
 /** Cột của nút trong hình nut-tron.webp: đèn, góc nhìn, dừng, nhanh, lên, xuống. */
-const knob = (column: number) => ({ '--picture': column }) as CSSProperties
+export const knob = (column: number) => ({ '--picture': column }) as CSSProperties
 
 function TouchControls() {
   const action = useGame((state) => state.action)
@@ -184,11 +189,11 @@ function TouchControls() {
         <i />
       </div>
       <div className="pad">
-        <button className="round pad-sprint" aria-label="Bơi nhanh" {...holdButton('sprint')} style={knob(3)} />
-        <button className="round pad-up" aria-label="Nổi lên" {...holdButton('up')} style={knob(4)} />
-        <button className="round pad-down" aria-label="Lặn xuống" {...holdButton('down')} style={knob(5)} />
+        <button className="round pad-sprint" aria-label={t('Bơi nhanh')} {...holdButton('sprint')} style={knob(3)} />
+        <button className="round pad-up" aria-label={t('Nổi lên')} {...holdButton('up')} style={knob(4)} />
+        <button className="round pad-down" aria-label={t('Lặn xuống')} {...holdButton('down')} style={knob(5)} />
         <button className="round pad-action" data-action={action ?? 'none'} {...actionButton()}>
-          <span>{isPoke ? 'Chọc que' : 'Bắt'}</span>
+          <span>{isPoke ? t('Chọc que') : t('Bắt')}</span>
         </button>
       </div>
     </div>
@@ -200,9 +205,11 @@ function TopButtons() {
   const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
-      <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
-      <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView} style={knob(1)} />
-      <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
+      {breathingKit().hasLight && (
+        <button className="round" aria-label={t('Đèn lặn')} aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      )}
+      <button className="round" aria-label={t('Đổi góc nhìn')} aria-pressed={view === 'third'} onClick={toggleView} style={knob(1)} />
+      <button className="round" aria-label={t('Tạm dừng')} onClick={pause} style={knob(2)} />
     </div>
   )
 }
@@ -230,6 +237,7 @@ export function Hud() {
       <MaskWarning />
       <BagMeter />
       <TopButtons />
+      <GoalLine />
       <ShiftWarning />
       <Reticle />
       <Prompt />

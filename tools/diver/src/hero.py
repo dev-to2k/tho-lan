@@ -13,6 +13,7 @@ import mat_cau
 import muscle
 import skeleton as S
 import suit
+import the_toc
 import toc
 from bakelib import fbm, lin, mix, noise, ss
 
@@ -56,7 +57,7 @@ def make_skin(where=True):
     m.mouth = m.P[mouth]
     m.rims, m.cage = rims, (cage.Q, len(cage.P))
     m.A['scalp'], m.A['scalp_n'] = m.P.copy(), m.smooth(m.normals(), 4)
-    m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * .85 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
+    m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * the_toc.NEN + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
     return m
 
 
@@ -71,19 +72,20 @@ def paint_skin(p, n, at):
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
+    belly = ss(.12, .02, x) * ss(.34, .20, y) * ss(.2, .6, n[:, 2])                            # bụng ít nắng, nhạt hơn
+    c = mix(c, lin('efcfb8'), belly * .35)
     # quầng ngực
     d = np.hypot((x * muscle.KX - .104), (y - .398)) * (1 + .5 * (mid - .5))
     front = ss(.2, .5, n[:, 2])
     c = mix(c, lin('a8655a'), ss(.0125, .0095, d) * front * .8)
-    # tàn nhang, nốt ruồi trên vai và lưng
+    # tàn nhang trên vai và lưng
     spot = noise(p * 210, 91)
     c = mix(c, lin('b07a5c'), ss(.84, .9, spot) * ss(.4, .9, sun) * .15)
-    c = mix(c, lin('6a4030'), ss(.98, .99, noise(p * 62, 97)) * .6 * (1 - at['headw'][:, 0]))          # nốt ruồi trên mặt: da_mat.py
     for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
         for s in 'lr':
             if f'{k}_{s}' in J:
-                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .045 ** 2) * .30)
-    wet = .25 + .20 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
+                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .050 ** 2) * (.35 + .25 * mid))
+    wet = .27 + .24 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
     fore = np.maximum(*[ss(.2, .6, B.arm_t(p, s)) * ss(2.1, 1.9, B.arm_t(p, s)) * (p[:, 0] * k > J['upperarm_l'][0]) for s, k in (('l', 1), ('r', -1))])
     vein = ss(.045, .012, np.abs(fbm(p * [26, 14, 26], 2, 88) - .5)) * ss(.45, .62, fbm(p * 11, 2, 89)) * fore
     c = mix(c, lin('a9908c'), vein * .22)                                                       # gân tay
@@ -156,7 +158,7 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     """'body' là đầu và tóc, luôn hiện; 'skin' là da từ cổ tới cổ tay và chân, tắt khi mặc đồ lặn; 'hands' tắt khi đeo găng. Chung một bộ ảnh."""
     head = skin.A['headw'] > .5
     tree = B.bvh(skin.P, skin.tri()[0])
-    hair = toc.hair(skin.A['scalp'][head], skin.A['scalp_n'][head], strips, NGUOI['toc']) + mat.brows(tree, strips, NGUOI['long_may']) + mat.lashes(skin.rims, strips, NGUOI['mi']) + mat.mouth_plug(skin.mouth, strips)
+    hair = mat.lashes(skin.rims, strips, NGUOI['mi']) + mat.mouth_plug(skin.mouth, strips)
     hair = [tuple(np.concatenate([h[k] for h in hair]) if k != 3 else np.concatenate([h[3] + n for h, n in zip(hair, np.cumsum([0] + [len(h[0]) for h in hair]))]) for k in range(5)) + (True,)]
     hair = hair[0]
     part = B.finish('body', mat.lower(skin, tris) + B.lower(eyes, 360) + [hair], baked, flat=[strips])
@@ -166,7 +168,8 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     hand = part.W[:, :] * np.isin(part.J, [S.NAMES.index(f'{b}_{s}') for b in ('hand', 'fingers') for s in 'lr'])
     t = np.where(low[:, 0] > 0, B.arm_t(low, 'l'), B.arm_t(low, 'r'))
     hands = (hand.sum(1)[part.F].mean(1) > .5) | (np.abs(low[:, 0]) > J['forearm_l'][0]) & (t > B.CUFF + .05)
-    return [cut(part, 'body', above), cut(part, 'skin', ~above & ~hands), cut(part, 'hands', hands & ~above)]
+    mane = the_toc.build(skin.A['scalp'][head], skin.A['scalp_n'][head], tree, NGUOI)
+    return [cut(part, 'body', above), mane, cut(part, 'skin', ~above & ~hands), cut(part, 'hands', hands & ~above)]
 
 
 def cut(part, name, faces):

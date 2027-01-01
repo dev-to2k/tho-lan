@@ -19,10 +19,15 @@ pub struct Item {
 /// Các vật cùng loại. Cầu bao tách riêng từng mảng để duyệt nhanh, khỏi kéo cả ma trận vào bộ đệm của CPU.
 pub struct Batch {
     pub levels: usize,
+    pub casts_shadow: bool,
+    /// Nhỏ hơn 1 là đổi sang bản nhẹ và ẩn sớm hơn, dành cho máy vẽ chậm
+    pub detail_scale: f32,
     pub items: Vec<Item>,
     bounds: Vec<Bound>,
     /// Mức của từng vật ở khung này, HIDDEN là không vẽ
     pub marks: Vec<u8>,
+    /// Như marks, cho lượt vẽ bóng đổ
+    pub shadow_marks: Vec<u8>,
 }
 
 #[derive(Clone, Copy)]
@@ -51,36 +56,66 @@ pub fn frustum(m: &[f32; 16]) -> Planes {
     })
 }
 
+/// Cầu có chạm vào trong khung nhìn không
+pub fn inside(planes: &Planes, [x, y, z]: [f32; 3], radius: f32) -> bool {
+    planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -radius)
+}
+
+/// Vùng được vẽ bóng đổ: ma trận nhìn từ mặt trời và nửa bề rộng vùng đó, mét. half_width = 0 là tắt bóng.
+pub struct ShadowBox<'a> {
+    pub matrix: &'a [f32; 16],
+    pub half_width: f32,
+}
+
+impl ShadowBox<'_> {
+    /// Bỏ qua chiều sâu vì vùng bóng rất dày
+    pub fn touches(&self, [x, y, z]: [f32; 3], radius: f32) -> bool {
+        if self.half_width <= 0.0 {
+            return false;
+        }
+        let m = self.matrix;
+        let limit = 1.0 + radius / self.half_width;
+        (m[0] * x + m[4] * y + m[8] * z + m[12]).abs() < limit && (m[1] * x + m[5] * y + m[9] * z + m[13]).abs() < limit
+    }
+}
+
 impl Batch {
-    pub fn new(levels: usize, items: Vec<Item>) -> Self {
+    pub fn new(levels: usize, casts_shadow: bool, items: Vec<Item>) -> Self {
         let bounds = items
             .iter()
             .map(|item| Bound {
                 center: item.center,
                 radius: item.radius,
-                near: item.near * item.near,
+                near: item.near.max(0.0).powi(2), // âm nghĩa là không bao giờ dùng mức 0
                 middle: item.middle * item.middle,
                 reach: item.reach * item.reach,
             })
             .collect();
         let marks = vec![HIDDEN; items.len()];
-        Self { levels, items, bounds, marks }
+        let shadow_marks = marks.clone();
+        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, shadow_marks }
     }
 
     /// margin: nới cầu bao, bù cho góc nhìn trễ một khung và bóng đổ của vật ngoài mép
-    pub fn mark(&mut self, planes: &Planes, eye: [f32; 3], margin: f32) {
+    pub fn mark(&mut self, planes: &Planes, shadow: &ShadowBox, eye: [f32; 3], margin: f32) {
         let last = (self.levels - 1) as u8;
-        for (mark, bound) in self.marks.iter_mut().zip(&self.bounds) {
+        let farther = 1.0 / (self.detail_scale * self.detail_scale);
+        for ((mark, shadow_mark), bound) in self.marks.iter_mut().zip(&mut self.shadow_marks).zip(&self.bounds) {
             let [x, y, z] = bound.center;
             let (dx, dy, dz) = (x - eye[0], y - eye[1], z - eye[2]);
-            let distance = dx * dx + dy * dy + dz * dz;
-            let outside = -(bound.radius + margin);
-            let seen = distance <= bound.reach && planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= outside);
-            *mark = if !seen {
-                HIDDEN
-            } else {
-                (u8::from(distance >= bound.near) + u8::from(distance >= bound.near && distance >= bound.middle)).min(last)
-            };
+            let distance = (dx * dx + dy * dy + dz * dz) * farther;
+            *mark = HIDDEN;
+            *shadow_mark = HIDDEN;
+            if distance > bound.reach {
+                continue;
+            }
+            let level = (u8::from(distance >= bound.near) + u8::from(distance >= bound.near && distance >= bound.middle)).min(last);
+            if inside(planes, bound.center, bound.radius + margin) {
+                *mark = level;
+            }
+            if self.casts_shadow && shadow.touches(bound.center, bound.radius) {
+                *shadow_mark = level;
+            }
         }
     }
 }

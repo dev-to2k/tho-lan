@@ -118,12 +118,12 @@ def mat_wood():
     def oval(a, b, off=0.): q = n.add(n.math('POWER', n.math('ABSOLUTE', n.mul(n.sub(along, off), 1 / a)), 2.), n.math('POWER', n.math('ABSOLUTE', n.mul(rot, 1 / b)), 2.)); return n.ss(1.06, .94, q)
     eye = n.mix(paint, (.34, .06, .04), oval(.285, .155)); eye = n.mix(eye, (.62, .59, .50), oval(.255, .128)); eye = n.mix(eye, (.016, .015, .018), oval(.098, .098, .03)); eye = n.mix(eye, (.62, .59, .5), oval(.026, .026, .065))
     side = n.math('GREATER_THAN', ax, .03); keep2 = n.math('MAXIMUM', keep, n.mul(oval(.285, .155), n.ss(.33, .40, ch))); c = n.mix(c, eye, n.mul(n.mul(keep2, side), .92))
-    grow(m, c, co, 1.25, 7, .62, .88, n.add(n.mul(g, 1.5), n.mul(keep, .25)), .78); return m
+    grow(m, c, co, 1.25, 7, .62, .88, n.add(n.mul(g, 1.5), n.mul(keep, .25)), .62, (.150, .150, .080)); return m
 put(wood, mat_wood())
 m = mat('sat'); n = K(m); co = n.co(); a_ = n.noise(7, co, 7, .65, 1); c = n.mix((.120, .055, .030), (.27, .115, .050), n.ss(.36, .62, a_)); c = n.mix(c, (.050, .035, .028), n.ss(.52, .68, n.noise(19, co, 6, .7, 2))); grow(m, c, co, .6, 3, .7, .9, a_, .75); rough_up(iron, .02, 8, 4); put(iron, m)
-bn = put(barnacles(wood, 900, .017, 4, lambda p, q: (.35 + .65 * (q.z < .2)) * (p.z > .05)), mat_barnacle(1, .45))
+bn = put(barnacles(wood, 1500, .020, 4, lambda p, q: (.3 + .7 * (abs(q.z) < .6)) * (p.z > .05)), mat_barnacle(1, .45))
 print('tris low', tris(low), 'hi', tris(wood), flush=True)
 if NHAP: low.hide_render = True
-else: L_ = build('wreck_boat', [wood, iron, bn], low, 2048, ext=.035, angle=50, margin=.0012, lods=(.35, .12), nsize=1024); export(L_, 'wreck_boat.glb', 52); [setattr(o, 'hide_render', True) for o in L_[1:]]
+else: L_ = build('wreck_boat', [wood, iron, bn], low, 2048, ext=.035, angle=50, margin=.0012, lods=(.35, .12), nsize=1024, osize=512); export(L_, 'wreck_boat.glb', 52); [setattr(o, 'hide_render', True) for o in L_[1:]]
 pics('wreck_boat', [((-4.6, 4.4, 2.3), (-.1, .3, .45), 30), ((4.3, 4.6, 1.5), (.3, .8, .55), 32), ((-3.2, -.6, 1.3), (.3, -.3, .3), 26), ((1.6, 5.6, .8), (.35, 2.3, 1.0), 40)], samples=24)
 if not NHAP: report('wreck_boat.glb')

@@ -7,6 +7,7 @@ import { BOAT_POSITION } from '../world/boat'
 import { distanceTo } from '../world/prey'
 import { waveHeight } from '../world/surface'
 import type { World } from '../world/world'
+import { isWading } from './wade'
 import { cameraReach, findRoom, SHOULDER, type Ball } from './cameraRig'
 import { Diver } from './diver'
 import type { Player } from './player'
@@ -21,8 +22,10 @@ const BODY_FROM = 0.28
 const HANDS_UNTIL = 0.06
 /** camera được trễ sau chỗ thoáng tối đa chừng này (phần của SHOULDER, khoảng 15 cm) */
 const LAG = 0.04
-/** thợ lặn không lệch khỏi giữa khung hình quá góc này (radian) */
-const FRAME_TILT = 0.38
+/** thợ lặn không lên cao hơn giữa khung hình quá góc này (radian) */
+const FRAME_ABOVE = 0.1
+/** và đầu không thấp hơn quá góc này, để chân còn nằm trên bảng gợi ý với lời thoại ở đáy màn hình */
+const FRAME_BELOW = 0.06
 
 /** SHOULDER đo ở góc dọc này. Góc hẹp hơn thì lùi thêm, để thợ lặn luôn to như nhau và không mất chân */
 const SHOULDER_FOV = 68
@@ -93,12 +96,12 @@ export class View {
     const back = Math.max(0.85, halfTan(SHOULDER_FOV) / halfTan(camera.fov)) * (this.diver.hasLongFins ? LONG_FINS : 1)
     this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
-    const around = { obstacles: this.balls, ground: world.site.height, waterTop }
+    const around = { obstacles: isWading() ? world.obstacles : this.balls, ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
     this.offset.applyAxisAngle(UP, this.swing)
-    this.offset.y += this.shift
+    this.sink()
     // hết chỗ thì vào mắt ngay, nhưng phải thoáng liên tục một lúc mới lùi ra, để góc nhìn không nhảy qua lại
     this.sinceTight = room.reach > BODY_FROM ? this.sinceTight + dt : 0
     const fits = wantsThird && this.sinceTight > ROOM_DELAY
@@ -113,11 +116,23 @@ export class View {
     this.diver.update(dt, player, input.sprint, world.site.height)
   }
 
+  /** Nâng hay hạ camera. Bị mặt nước ép xuống gần thợ lặn thì lùi ngang ra bù, để chân không choán màn hình */
+  private sink() {
+    const full = this.offset.length()
+    this.offset.y += this.shift
+    const flat = Math.hypot(this.offset.x, this.offset.z)
+    if (this.shift >= 0 || flat < 0.01 || Math.abs(this.offset.y) >= full) return
+    const wanted = Math.sqrt(full * full - this.offset.y * this.offset.y)
+    const stretch = Math.max(1, wanted / flat)
+    this.offset.x *= stretch
+    this.offset.z *= stretch
+  }
+
   /** Lùi camera, nghiêng thêm nếu thợ lặn sắp ra khỏi khung hình */
   private stepBack(camera: THREE.PerspectiveCamera, player: Player) {
     camera.position.addScaledVector(this.offset, this.reach)
     const toEye = -Math.atan2(this.offset.y, Math.hypot(this.offset.x, this.offset.z))
-    const tilt = THREE.MathUtils.clamp(camera.rotation.x, toEye - FRAME_TILT, toEye + FRAME_TILT)
+    const tilt = THREE.MathUtils.clamp(camera.rotation.x, toEye - FRAME_ABOVE, toEye + FRAME_BELOW)
     camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, tilt, this.reach)
     camera.updateMatrixWorld()
     camera.worldToLocal(this.eye.copy(player.position))
