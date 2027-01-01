@@ -117,12 +117,12 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 3.2, middle: 9, reach: 80 },
+  low: { near: 2, middle: 6, reach: 60 },
   medium: { near: 2.5, middle: 7, reach: 60 },
-  high: { near: 3.2, middle: 9, reach: 80 },
+  high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41]
-const TURF: Record<Quality, number> = { low: 3000, medium: 4500, high: 6000 }
+const TURF: Record<Quality, number> = { low: 2000, medium: 4000, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -225,11 +225,19 @@ async function loadSet(path: string) {
   return scene
 }
 
-/** San hô não có gờ do đội mô hình dựng, đổi tên cho khớp các loài khác */
-async function loadBrain() {
-  const scene = await loadSet('hero/san-ho-nao.glb')
-  scene.traverse((node) => (node.name = node.name.replace('san-ho-nao', 'brain_coral')))
-  return { scene }
+/** Loài đã có model mới do đội mô hình dựng: file và tên node */
+const REMADE: Partial<Record<Kind, [string, string]>> = {
+  brain_coral: ['hero/san-ho-nao.glb', 'san-ho-nao'],
+  table_coral: ['hero/san-ho-ban.glb', 'san_ho_ban'],
+}
+
+async function loadCoral(kind: Kind) {
+  const remade = REMADE[kind]
+  if (!remade) return (await loadModel(`env/coral/${kind}.glb`)).scene
+  const [file, node] = remade
+  const scene = await loadSet(file)
+  scene.traverse((child) => (child.name = child.name.replace(node, kind)))
+  return scene
 }
 
 /** Mảnh nhánh san hô gãy: que ba nhánh vài chục tam giác, nhỏ nên không cần hơn */
@@ -311,19 +319,20 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     loadModel('env/rocks.glb'),
     loadModel('env/reef_far.glb'),
     loadModel('hero/reef-lod.glb'),
-    ...KINDS.map((kind) => (kind === 'brain_coral' ? loadBrain() : loadModel(`env/coral/${kind}.glb`))),
+    ...KINDS.map(loadCoral),
   ])
   const roots = { hang, boulder, cliff, rock_3: oldRocks.scene, rock_0: oldRocks.scene }
   addLighterLevel(boulder, 'boulder', far.scene, 2)
   CRUSTS.forEach(({ kind }) => addLighterLevel(crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
-    addLighterLevel(corals[i].scene, kind, far.scene, 2)
-    addLighterLevel(corals[i].scene, kind, lighter.scene, 3)
+    if (REMADE[kind]) return
+    addLighterLevel(corals[i], kind, far.scene, 2)
+    addLighterLevel(corals[i], kind, lighter.scene, 3)
   })
   // đo mặt đá trước khi bỏ bản nặng, để san hô mọc đúng một chỗ trên mọi máy
   const surfaces = new Map(STONES.map(({ kind }) => [kind, bakedGeometry(roots[kind], kind)]))
   if (quality === 'low') {
-    KINDS.forEach((kind, i) => dropHeaviest(corals[i].scene, kind))
+    KINDS.forEach((kind, i) => dropHeaviest(corals[i], kind))
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
     Object.entries({ hang, boulder, cliff }).forEach(([name, root]) => dropHeaviest(root, name))
     ;['rock_3', 'rock_0', 'rock_5'].forEach((name) => dropHeaviest(oldRocks.scene, name))
@@ -361,7 +370,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   const layoutOf = (i: number) => layouts[i % layouts.length]
   const random = seeded(7)
   KINDS.forEach((kind, i) => {
-    const root = corals[i].scene
+    const root = corals[i]
     const { max } = new THREE.Box3().setFromObject(root.getObjectByName(kind)!)
     const colonies = places.flatMap((place, p) =>
       THICKETS.flatMap((thicket, k) => {
