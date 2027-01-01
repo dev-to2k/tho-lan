@@ -6,7 +6,7 @@ import { underwater, WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import type { Placement } from './creatures'
 import { noise2, seeded } from './noise'
-import { buildCells, groundMatrix, obstacleFor, showCells, solid, swaying, wallObstacles, type Cell, type Detail } from './scatter'
+import { buildCells, groundMatrix, obstacleFor, showCells, solid, swaying, type Cell, type Detail } from './scatter'
 import type { Site } from './terrain'
 
 // Tọa độ lấy từ zones.json của phòng thiết kế, xoay 180 độ quanh thuyền: x = -xGoc, z = 34 - zGoc.
@@ -418,7 +418,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   }
   if (cliff) {
     const matrices = planWalls(site, random)
-    obstacles.push(...wallObstacles(cliff.getObjectByName('cliff')!, matrices))
+    matrices.forEach((matrix) => obstacles.push(...obstacleFor(cliff.getObjectByName('cliff')!, matrix)))
     cells.push(...buildCells(cliff, 'cliff', matrices, coldRock, undefined, detail))
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
