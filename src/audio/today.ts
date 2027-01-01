@@ -1,7 +1,7 @@
 import { getDay } from '../game/day.ts'
 import type { GameEvent, Phase } from '../game/types.ts'
 import type { Place } from './ambience.ts'
-import { boatRepaired, jobResult, jobTaken, newDay, openingScale, scaleStop, scaleTurn, sleep } from './day.ts'
+import { jobResult, jobTaken, newDay, openingScale, scaleStop, scaleTurn, sleep } from './day.ts'
 import type { Mixer } from './mixer.ts'
 import type { Opening } from './music.ts'
 import { diveUnder, footstep } from './step.ts'
@@ -43,8 +43,6 @@ export function onDayEvent(mixer: Mixer, event: GameEvent) {
       return jobTaken(mixer)
     case 'jobResult':
       return jobResult(mixer, event.isDone, event.hasBonus)
-    case 'boatRepaired':
-      return boatRepaired(mixer, event.part)
     case 'openingScale':
       return openingScale(mixer)
     case 'titleShown':

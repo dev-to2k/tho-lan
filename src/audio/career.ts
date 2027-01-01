@@ -1,4 +1,4 @@
-import type { BizId, CareerState, Gear } from '../game/career/types.ts'
+import type { BizId, CareerState, Gear, GearId } from '../game/career/types.ts'
 import { GEAR } from '../game/career/rules.ts'
 import { careerStore, isCareer } from '../game/save.ts'
 import { getState, subscribe } from '../game/store.ts'
@@ -10,6 +10,9 @@ const snapshot = () => {
   const { gear, biz, chapter } = careerStore.getState()
   return { gear, biz, chapter, phase: getState().phase }
 }
+
+/** Ba lần góp sửa thuyền của cha, lần cuối là hạ thủy */
+const REPAIRS: Partial<Record<GearId, 1 | 2 | 3>> = { boat_fix_1: 1, boat_fix_2: 2, boat_wood: 3 }
 
 /** Giây chờ trước kèn mừng lên chặng, khi thuyền của cha vừa hạ thủy */
 const LAUNCH_SECONDS = 3.2
@@ -23,8 +26,9 @@ export function followCareer(mixer: Mixer) {
     if (bought) openBusiness(mixer, bought, biz[bought])
   }
 
-  const playGear = ({ group, tier }: Gear) => {
-    if (group === 'boat_repair') boatRepaired(mixer, tier as 1 | 2 | 3)
+  const playGear = ({ id, group }: Gear) => {
+    const part = REPAIRS[id]
+    if (part) boatRepaired(mixer, part)
     else buyGear(mixer, group)
   }
 
@@ -36,7 +40,7 @@ export function followCareer(mixer: Mixer) {
       const gear = GEAR.find(({ id }) => now.gear.includes(id) && !before.gear.includes(id))
       if (gear) playGear(gear)
       playBiz(now.biz)
-      if (now.chapter > before.chapter) chapterUp(mixer, now.chapter, gear?.group === 'boat_repair' ? LAUNCH_SECONDS : undefined)
+      if (now.chapter > before.chapter) chapterUp(mixer, now.chapter, gear?.id === 'boat_wood' ? LAUNCH_SECONDS : undefined)
     }
     before = now
   }
