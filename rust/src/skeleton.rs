@@ -337,6 +337,21 @@ impl Skeletons {
         first
     }
 
+    /// Cầu bao theo vị trí các khớp, nới thêm cho phần thịt ngoài xương
+    pub fn bounds(&self, first: u32, count: u32, scene: &Scene) -> ([f32; 3], f32) {
+        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for bind in &self.binds[first as usize..(first + count) as usize] {
+            let world = &scene.worlds[bind.node as usize];
+            for k in 0..3 {
+                low[k] = low[k].min(world[12 + k]);
+                high[k] = high[k].max(world[12 + k]);
+            }
+        }
+        let size: [f32; 3] = std::array::from_fn(|k| high[k] - low[k]);
+        let diagonal = (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt();
+        (std::array::from_fn(|k| (low[k] + high[k]) / 2.0), diagonal * 0.8 + 0.1)
+    }
+
     /// Hòa từ tư thế hiện tại trong `fade` giây, speed âm thì phát ngược.
     /// Gọi lại với clip đang chạy thì chỉ đổi looping và speed.
     pub fn play(&mut self, animator: usize, scene: &Scene, clip: usize, fade: f64, looping: bool, speed: f64) {

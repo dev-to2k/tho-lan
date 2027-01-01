@@ -54,6 +54,11 @@ pub fn frustum(m: &[f32; 16]) -> Planes {
     })
 }
 
+/// Cầu có chạm vào trong khung nhìn không
+pub fn inside(planes: &Planes, [x, y, z]: [f32; 3], radius: f32) -> bool {
+    planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -radius)
+}
+
 /// Vùng được vẽ bóng đổ: ma trận nhìn từ mặt trời và nửa bề rộng vùng đó, mét. half_width = 0 là tắt bóng.
 pub struct ShadowBox<'a> {
     pub matrix: &'a [f32; 16],
@@ -102,8 +107,7 @@ impl Batch {
                 continue;
             }
             let level = (u8::from(distance >= bound.near) + u8::from(distance >= bound.near && distance >= bound.middle)).min(last);
-            let outside = -(bound.radius + margin);
-            if planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= outside) {
+            if inside(planes, bound.center, bound.radius + margin) {
                 *mark = level;
             }
             if self.casts_shadow && shadow.touches(bound.center, bound.radius) {

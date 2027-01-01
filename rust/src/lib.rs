@@ -6,34 +6,35 @@ mod bubbles;
 #[allow(dead_code)]
 mod collision;
 #[allow(dead_code)]
-mod flow;
-#[allow(dead_code)]
-mod math;
-#[allow(dead_code)]
 mod particles;
 #[allow(dead_code)]
 mod prey;
-#[allow(dead_code)]
-mod scene;
-#[allow(dead_code)]
-mod school_forces;
-#[allow(dead_code)]
-mod skeleton;
 #[allow(dead_code)]
 mod swimmer;
 
 mod cull;
 mod flock;
+mod flow;
 mod frame;
 mod ground;
+mod math;
+mod models;
 mod random;
+mod scene;
 mod school;
+mod school_forces;
+mod skeleton;
 
 use cull::{Batch, HIDDEN, Item, ShadowBox};
 use flock::{Flock, Spec};
+use flow::{Flow, Zone};
 use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
-use school::School;
+use models::{Model, Models, Part, Skin};
+use scene::{Path, Scene};
+use school::{School, Water};
+use school_forces::Rock;
+use skeleton::{Channel, ClipData, Interpolation, Skeletons};
 
 pub struct Core {
     input: Input,
@@ -43,6 +44,11 @@ pub struct Core {
     batches: Vec<(u32, Batch)>,
     schools: Vec<School>,
     next_batch: u32,
+    rocks: Vec<Rock>,
+    flow: Option<Flow>,
+    scene: Scene,
+    skeletons: Skeletons,
+    models: Models,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -57,6 +63,11 @@ pub extern "C" fn create() -> Box<Core> {
         batches: Vec::new(),
         schools: Vec::new(),
         next_batch: 0,
+        rocks: Vec::new(),
+        flow: None,
+        scene: Scene::default(),
+        skeletons: Skeletons::default(),
+        models: Models::default(),
     })
 }
 
@@ -124,16 +135,158 @@ pub extern "C" fn add_school(
     batch
 }
 
+/// Đá cho cá lượn tránh.
+/// # Safety
+/// `data` lấy từ `alloc(count * 4)`: tâm x, y, z và bán kính
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn set_rocks(core: &mut Core, count: usize, data: *mut f32) {
+    core.rocks = unsafe { take(data, count * 4) }.as_chunks::<4>().0.to_vec();
+}
+
+/// Dòng chảy của vùng lặn, `modes` là bảng sóng của `Flow` bên JavaScript.
+/// # Safety
+/// `data` lấy từ `alloc(count * 16)`, chứa count * 8 số f64
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn set_flow(core: &mut Core, depth: f64, current_x: f64, current_z: f64, eddies: usize, count: usize, data: *mut f32) {
+    let floats = unsafe { take(data, count * 16) };
+    let number = |pair: &[f32; 2]| f64::from_bits(u64::from(pair[0].to_bits()) | u64::from(pair[1].to_bits()) << 32);
+    let numbers: Vec<f64> = floats.as_chunks::<2>().0.iter().map(number).collect();
+    let modes = numbers.as_chunks::<8>().0.to_vec();
+    core.flow = Some(Flow::new(&Zone { depth, current: [current_x, current_z], eddies, modes }));
+}
+
+const NODE_FLOATS: usize = 11;
+
+/// Một nhánh vật thể, cha đứng trước con. Trả về mã node đầu, các node sau đánh số liền theo.
+/// # Safety
+/// `data` lấy từ `alloc(count * 11)`: cha (số thứ tự trong nhánh, -1 là gắn vào `parent`), vị trí 3, góc xoay 4, độ phóng 3
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_nodes(core: &mut Core, parent: u32, count: usize, data: *mut f32) -> u32 {
+    let first = core.scene.worlds.len() as u32;
+    for at in unsafe { take(data, count * NODE_FLOATS) }.as_chunks::<NODE_FLOATS>().0 {
+        let [inner, x, y, z, qx, qy, qz, qw, sx, sy, sz] = *at;
+        let parent = if inner < 0.0 { parent } else { first + inner as u32 };
+        core.scene.add(parent, [[x, y, z, 0.0], [qx, qy, qz, qw], [sx, sy, sz, 0.0]]);
+    }
+    first
+}
+
+/// path: 0 vị trí, 1 góc xoay, 2 độ phóng
+#[unsafe(no_mangle)]
+pub extern "C" fn set_node(core: &mut Core, node: u32, path: u32, x: f32, y: f32, z: f32, w: f32) {
+    core.scene.set(node, path_of(path), [x, y, z, w]);
+}
+
+fn path_of(code: u32) -> Path {
+    match code {
+        0 => Path::Position,
+        1 => Path::Rotation,
+        _ => Path::Scale,
+    }
+}
+
+/// Bộ clip của một loài. Trả về mã bộ.
+/// # Safety
+/// `data` lấy từ `alloc(floats)`. Mỗi clip: thời lượng, số rãnh. Mỗi rãnh: node, path, kiểu nội suy
+/// (0 thẳng, 1 bậc, 2 cong), số khóa, các mốc thời gian, các giá trị.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_rig(core: &mut Core, floats: usize, data: *mut f32) -> usize {
+    let mut rest = unsafe { take(data, floats) }.into_iter();
+    let mut clips = Vec::new();
+    while let Some(duration) = rest.next() {
+        let mut next = || rest.next().expect("bộ clip thiếu số");
+        let channels = (0..next() as usize).map(|_| channel(&mut next)).collect();
+        clips.push(ClipData { duration: f64::from(duration), channels });
+    }
+    core.skeletons.add_rig(clips)
+}
+
+fn channel(next: &mut impl FnMut() -> f32) -> Channel {
+    let node = next() as u32;
+    let path = path_of(next() as u32);
+    let interpolation = match next() as u32 {
+        0 => Interpolation::Linear,
+        1 => Interpolation::Step,
+        _ => Interpolation::Cubic,
+    };
+    let keys = next() as usize;
+    let size = if path == Path::Rotation { 4 } else { 3 };
+    let per_key = if interpolation == Interpolation::Cubic { 3 } else { 1 };
+    let times = (0..keys).map(|_| next()).collect();
+    let values = (0..keys * size * per_key).map(|_| next()).collect();
+    Channel { node, path, interpolation, times, values }
+}
+
+/// Cho nhánh gốc `root` chuyển động theo bộ clip. Trả về mã con vật.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_animator(core: &mut Core, rig: usize, root: u32) -> usize {
+    core.skeletons.add_animator(rig, root, &core.scene)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn play(core: &mut Core, animator: usize, clip: usize, fade: f64, looping: u32, speed: f64) {
+    core.skeletons.play(animator, &core.scene, clip, fade, looping != 0, speed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn stop(core: &mut Core, animator: usize, fade: f64) {
+    core.skeletons.stop(animator, &mut core.scene, fade);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_awake(core: &mut Core, animator: usize, awake: u32) {
+    core.skeletons.set_awake(animator, awake != 0);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ended(core: &Core, animator: usize) -> u32 {
+    u32::from(core.skeletons.ended(animator))
+}
+
+/// Một lưới cùng vật liệu. Trả về mã lô, chung dãy số với `add_batch` và `add_school`.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn add_model(
+    core: &mut Core, levels: u32, transparent: u32, casts_shadow: u32, x: f32, y: f32, z: f32, radius: f32,
+    near: f32, middle: f32, reach: f32,
+) -> u32 {
+    let id = core.take_batch(levels as usize, 0);
+    let center = [x, y, z];
+    core.models.models.push(Model {
+        id, levels, transparent: transparent != 0, casts_shadow: casts_shadow != 0, center, radius, near, middle, reach,
+    });
+    id
+}
+
+/// Đặt một lưới vào node. Trả về mã vật, dùng cho `set_visible`.
+/// # Safety
+/// `data` lấy từ `alloc(joints * 17)`: mỗi khớp là node và ma trận inverse bind; joints = 0 là lưới không xương
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_part(core: &mut Core, model: u32, node: u32, joints: usize, data: *mut f32) -> u32 {
+    let floats = unsafe { take(data, joints * 17) };
+    let rows = floats.as_chunks::<17>().0;
+    let nodes: Vec<u32> = rows.iter().map(|row| row[0] as u32).collect();
+    let inverse: Vec<math::Mat4> = rows.iter().map(|row| std::array::from_fn(|k| row[k + 1])).collect();
+    let skin = (joints > 0).then(|| Skin { first: core.skeletons.add_skin(&nodes, &inverse, &core.scene), count: joints as u32 });
+    let model = core.models.models.iter().position(|known| known.id == model).expect("chưa có lưới này") as u32;
+    let part = core.models.add_part(Part { model, node, skin, visible: true });
+    core.out.reserve(core.next_batch as usize * 4 + core.models.len(), 0);
+    part
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_visible(core: &mut Core, part: u32, visible: u32) {
+    core.models.set_visible(part, visible != 0);
+}
+
 /// Cả khung hình trong một lần gọi
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(core: &mut Core) -> *const Frame {
     core.out.clear();
+    core.pose();
     core.cull();
-    let Core { input, ground, schools, out, .. } = core;
-    let shadow = ShadowBox { matrix: &input.shadow_matrix, half_width: input.shadow_half_width };
-    for school in schools {
-        school.update(input.time, input.dt, ground, input.eye, &shadow, out);
-    }
+    core.swim();
+    core.models.write_glass(&mut core.out);
     core.publish();
     &core.frame
 }
@@ -155,6 +308,25 @@ impl Core {
         still + fish
     }
 
+    /// Xương trước, rồi cây vật thể, rồi ma trận khớp
+    fn pose(&mut self) {
+        self.skeletons.update(self.input.dt, &mut self.scene);
+        self.scene.update();
+        self.skeletons.update_joints(&self.scene);
+    }
+
+    fn swim(&mut self) {
+        let Input { time, dt, eye: diver, .. } = self.input;
+        if let Some(flow) = &mut self.flow {
+            flow.set_diver(diver, dt);
+        }
+        let shadow = ShadowBox { matrix: &self.input.shadow_matrix, half_width: self.input.shadow_half_width };
+        let water = Water { time, dt, ground: &self.ground, diver, rocks: &self.rocks, flow: self.flow.as_ref() };
+        for school in &mut self.schools {
+            school.update(&water, &shadow, &mut self.out);
+        }
+    }
+
     fn cull(&mut self) {
         let planes = cull::frustum(&self.input.view_projection);
         let eye = self.input.eye.map(|n| n as f32);
@@ -173,6 +345,8 @@ impl Core {
                 }
             }
         }
+        self.models.collect(&self.scene, &self.skeletons, &planes, &shadow, eye, self.input.margin);
+        self.models.write_solid(&mut self.out);
     }
 
     fn publish(&mut self) {
@@ -180,6 +354,9 @@ impl Core {
         self.frame.shadow_draws = [shadow_draws.as_ptr() as u32, shadow_draws.len() as u32];
         self.frame.draws = [draws.as_ptr() as u32, draws.len() as u32];
         self.frame.instances = [instances.as_ptr() as u32, instances.len() as u32];
+        let (worlds, joints) = (&self.scene.worlds, &self.skeletons.joints);
+        self.frame.worlds = [worlds.as_ptr() as u32, worlds.len() as u32];
+        self.frame.joints = [joints.as_ptr() as u32, joints.len() as u32];
         self.frame.extras = extras.as_ptr() as u32;
         self.frame.layout = LAYOUT;
     }

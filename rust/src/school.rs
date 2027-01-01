@@ -3,7 +3,9 @@
 use crate::flock::Flock;
 use crate::cull::ShadowBox;
 use crate::frame::{DrawList, Pass};
+use crate::flow::Flow;
 use crate::ground::Ground;
+use crate::school_forces::{self, Rock};
 
 pub struct School {
     pub flock: Flock,
@@ -17,14 +19,28 @@ pub struct School {
     pub batch: u32,
 }
 
+/// Mọi thứ quanh đàn cá trong khung này
+pub struct Water<'a> {
+    pub time: f64,
+    pub dt: f64,
+    pub ground: &'a Ground,
+    pub diver: [f64; 3],
+    pub rocks: &'a [Rock],
+    pub flow: Option<&'a Flow>,
+}
+
 impl School {
-    pub fn update(&mut self, time: f64, dt: f64, ground: &Ground, diver: [f64; 3], shadow: &ShadowBox, out: &mut DrawList) {
+    pub fn update(&mut self, water: &Water, shadow: &ShadowBox, out: &mut DrawList) {
+        let &Water { time, dt, ground, diver, rocks, flow } = water;
         let spec = self.flock.spec;
         let away = ((spec.center[0] - diver[0]).powi(2) + (spec.center[2] - diver[2]).powi(2)).sqrt();
         if away > self.reach + spec.roam * 1.3 + spec.spread {
             return;
         }
         self.flock.update(time, dt, ground, diver);
+        if !rocks.is_empty() || flow.is_some() {
+            school_forces::apply(&mut self.flock, rocks, flow, time, dt);
+        }
         self.list(Pass::Image, diver, shadow, out);
         if self.casts_shadow {
             self.list(Pass::Shadow, diver, shadow, out);

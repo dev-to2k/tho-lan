@@ -14,6 +14,7 @@ pub enum Path {
 /// Vị trí, góc xoay, độ phóng, lấy theo thứ tự của `Path`. Vị trí và độ phóng để ô thứ tư bằng 0.
 pub type Pose = [[f32; 4]; 3];
 
+#[cfg(test)]
 pub const REST: Pose = [[0.0; 4], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 0.0]];
 
 #[derive(Default)]

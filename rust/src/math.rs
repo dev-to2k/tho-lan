@@ -59,3 +59,18 @@ pub fn smoothstep(from: f64, to: f64, x: f64) -> f64 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+
+pub fn transform(m: &Mat4, [x, y, z]: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|r| m[r] * x + m[r + 4] * y + m[r + 8] * z + m[r + 12])
+}
+
+/// Trục bị phóng to nhất
+pub fn largest_scale(m: &Mat4) -> f32 {
+    let squared = |c: usize| m[c] * m[c] + m[c + 1] * m[c + 1] + m[c + 2] * m[c + 2];
+    squared(0).max(squared(4)).max(squared(8)).sqrt()
+}
+
+/// Của phần 3x3; âm là hình bị lật gương
+pub fn determinant(m: &Mat4) -> f32 {
+    m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])
+}

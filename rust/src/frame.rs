@@ -1,7 +1,9 @@
 //! Hai vùng nhớ nối với JavaScript. Bố cục FRAME theo studio/engine/RUST.md; đổi ô nào phải báo đội engine.
 
 pub const LAYOUT: u32 = 1;
-const NO_SKIN: u32 = u32::MAX;
+pub const NO_SKIN: u32 = u32::MAX;
+/// Cờ của lệnh vẽ: ma trận lật gương, phải đổi mặt trước sau
+pub const MIRRORED: u32 = 1;
 
 /// JavaScript ghi trước mỗi lần gọi `frame`
 #[repr(C)]
@@ -33,8 +35,9 @@ pub struct Frame {
     pub extras: u32,
 }
 
-/// Một lệnh vẽ, 8 số u32
+/// Một lệnh vẽ, 8 số u32. count = 0 là vẽ đơn bằng ma trận `world`, khác 0 là vẽ theo mảng instance.
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct Draw {
     pub mesh: u32,
     pub material: u32,
