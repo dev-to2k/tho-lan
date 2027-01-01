@@ -1,25 +1,26 @@
-"""Mây, 18 tuổi, em gái Bảy. Mặt tạm, chờ chân dung của phòng đồ họa."""
+"""Mây, 18 tuổi, em gái Bảy. Mặt theo studio/art/portraits/src/nu/chars.py."""
 from target import both
 
 BODY = [('macrodetails/asian-female-young', 1.), ('macrodetails/universal-female-young-averagemuscle-averageweight', .55),
         ('macrodetails/universal-female-young-averagemuscle-minweight', .45),
         ('macrodetails/height/female-young-averagemuscle-averageweight-maxheight', .22)]
-FACE = [('head/head-oval', .40), ('head/head-fat-incr', .12), ('head/head-age-decr', .30), ('chin/chin-width-decr', .15), ('chin/chin-height-decr', .22), ('chin/chin-triangle', .12),
-        ('forehead/forehead-scale-vert-decr', .15), ('nose/nose-point-up', .22), ('nose/nose-hump-decr', .25), ('nose/nose-volume-decr', .18), ('nose/nose-point-width-decr', .15),
-        ('mouth/mouth-upperlip-volume-incr', .35), ('mouth/mouth-lowerlip-volume-incr', .40), ('mouth/mouth-cupidsbow-incr', .25), ('mouth/mouth-angles-up', .30),
-        ('mouth/mouth-dimples-in', .30), ('eyebrows/eyebrows-trans-up', .25)]
-FACE += both('cheek', 'cheek-volume-incr', .22) + both('cheek', 'cheek-trans-up', .25)
-FACE += both('eyes', 'eye-height1-incr', .22) + both('eyes', 'eye-height2-incr', .45) + both('eyes', 'eye-height3-incr', .25) + both('eyes', 'eye-bag-decr', .35) + both('eyes', 'eye-corner2-up', .12)
-EXPRESSION = [('eye-left-opened-up', .30), ('eye-right-opened-up', .30), ('mouth-corner-puller', .42), ('eyebrows-left-up', .12), ('eyebrows-right-up', .12)]
-STYLE = dict(eye=1.13, nose=.92, mouth=.97)
-SKIN = dict(age=.0, tan=(.52, .305, .210), spots=2, beard_tint=0, lip_tint=(.98, .36, .38), micro_k=.5, soft=.6, lines=.1, seed=11)
-IRIS = (.050, .020, .008)
-IRIS_SIZE, LID, LASH = .52, .95, .0068
-HAIR = dict(style='ponytail', dark='0d0a09', light='3a2a22', thick=.011, tie='c4574a', shine=.135,
-            line=([0, 12, 25, 38, 48, 56, 64, 70, 78, 88, 100, 120, 180], [7.18, 7.19, 7.15, 7.05, 6.90, 6.68, 6.50, 6.55, 6.66, 6.62, 6.35, 6.0, 5.85]),
+FACE = [('head/head-oval', .25), ('nose/nose-width3-incr', .08), ('nose/nose-point-up', .12), ('mouth/mouth-upperlip-volume-incr', .20), ('mouth/mouth-lowerlip-volume-incr', .15),
+        ('chin/chin-width-decr', .10)]
+FACE += both('cheek', 'cheek-bones-incr', .15, .10) + both('cheek', 'cheek-volume-incr', .15)
+FACE += both('eyes', 'eye-height1-incr', .40) + both('eyes', 'eye-height2-incr', .48, .55) + both('eyes', 'eye-height3-incr', .30) + both('eyes', 'eye-scale-incr', .45)
+EXPRESSION = [('mouth-corner-puller', .48), ('eye-left-slit', .05), ('eye-right-slit', .05), ('eyebrows-left-up', .20), ('eyebrows-right-up', .10)]
+STYLE = dict(eye=1.12)
+SKIN = dict(age=.0, tan=(.49, .285, .190), spots=0, beard_tint=0, lip_tint=(.94, .46, .58), micro_k=.22, red=1.2, soft=.6, lines=.1, seed=23, moles=[(13, 6.2, .007)])
+RAM = .55
+IRIS = (.085, .034, .013)
+IRIS_SIZE, LID, LASH = .47, .95, .0068
+HAIR = dict(style='ponytail', tie_at=(-.010, .030), dark='0d0a09', light='2c1f19', thick=.011, tie='c4574a', shine=.135,
+            line=([0, 12, 25, 38, 48, 56, 64, 70, 78, 88, 100, 120, 180], [7.28, 7.28, 7.25, 7.13, 6.97, 6.74, 6.54, 6.62, 6.72, 6.68, 6.10, 5.92, 5.85]),
             loose=[(50, 7.02, .125, .006), (-47, 7.06, .145, .008), (60, 6.78, .085, .002), (-62, 6.75, .075, .003), (150, 6.02, .045, -.002), (-145, 6.02, .040, -.002)])
-BROW = dict(color='241812', width=.86, strength=.72, lift=.012)
-TOP = dict(sleeve=.72, hem=-.14, v=(.045, .040), neck=.060, ease=1.12, color='c9d6d2')
-TROUSERS = dict(hem=-.745, ease=1.25, color='3a4a63')
+BROW = dict(color='1c1411', width=1.35, strength=.80, line=([5, 7, 12, 19, 26, 33, 35], [6.805, 6.81, 6.83, 6.855, 6.85, 6.80, 6.78], [.024, .030, .031, .027, .020, .010, .006]))
+TOP = dict(sleeve=.74, hem=-.10, v=(.030, .030), neck=.050, cut=.9, open=.018, ease=1.15, waist=1.24, hip=1.12, armhole=.120, drop=.008, slit=-.07, last=-.06, bicep=.34, cuff=.32, stiff=.07, crease=.12,
+           h=.016, color='aebfbb', faded='dcd8c8', fade=.45, slub=.5, rumple=.35, salt=.08, dirt=.10, button='d8d2c0', thread=.0017, relief=.10, pockets=[(.080, .245, .044, .050, 0)])
+WEAR = dict(collar=dict(stand=.020, fall=.040, point=.016, **{'from': .004}), shoes=dict(kind='nhua', sole=.014, top='b9ae98', side='a3977f', strap='c4baa4', rough=.5))
+TROUSERS = dict(hem=-.765, leg=.40, ease=1.12, stiff=.05, crease=.12, h=.017, color='384250', faded='8b949c', fade=.55, salt=.2, mud=.12)
 MOTION = dict(stoop=0, sway=1.1, energy=1.2)
 CLIPS = ('stand', 'talk', 'walk', 'run', 'carry')
