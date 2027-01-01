@@ -75,7 +75,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     front = ss(-.055, -.025, z)
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2) * front
     hair, top = at['hair'][:, 0], at['top'][:, 0]
-    lip, slit, lash = lips(x, y) * front, at['slit'][:, 0], at['lash'][:, 0]
+    lip, slit, lash = np.maximum(lips(x, y) * front, .9 * at['bo_moi'][:, 0]), at['slit'][:, 0], at['lash'][:, 0]
     big, mid = fbm(g3 * 38, 3, 11), fbm(g3 * 150, 3, 12)
 
     # AO mềm: hốc mắt, cánh mũi, khe miệng chỉ sậm ấm, không thành vệt đen
@@ -85,7 +85,7 @@ def face(p, skin, r, h, at, fine, nguoi):
 
     # nền: gần cổ là da thân, ra giữa mặt là màu da gốc
     nen = mix(lin(mau['da']), lin(mau['da_nang']), .46 + .12 * (big - .5) + .08 * g(0, .060, .045, .022))     # mặt cũng bắt nắng như vai, ngực
-    c = mix(skin, nen * (.80 + .05 * big)[:, None], front * ss(-.118, -.085, y) * .70)
+    c = mix(skin, nen * (.87 + .05 * big)[:, None], front * ss(-.118, -.085, y) * .70)
     c = c * (1 - .12 * ss(.040, .066, x) * ss(-.100, -.080, y))[:, None]      # thái dương, má bên hứng nắng thẳng khi bơi nghiêng
     cheek = np.clip(g(.047, -.030, .021, .017) + .45 * g(.038, -.018, .020, .010), 0, 1)
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
