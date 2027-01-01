@@ -8,7 +8,6 @@ import {
   continueGame,
   currentRescueFee,
   finishDive,
-  formatKg,
   formatMoney,
   isMidDive,
   newDay,
@@ -29,6 +28,8 @@ import { isTrialBay } from '../game/save.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
+import { useDay } from '../game/day.ts'
+import { isDayMode, switchDayMode } from '../game/mode.ts'
 import { enterLandscape } from '../input/landscape.ts'
 import { Legal } from './Legal.tsx'
 import { CatchPicture, GearPicture } from './pictures.tsx'
@@ -66,10 +67,11 @@ const GESTURES = [
 ]
 
 function Controls() {
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   const row = ([key, text]: string[]) => (
     <div key={key}>
       <dt>{key}</dt>
-      <dd>{text}</dd>
+      <dd>{isWading && text === t('Bắt, lên thuyền') ? t('Bắt, lội về bờ') : text}</dd>
     </div>
   )
   return (
@@ -141,6 +143,10 @@ export function TitleScreen() {
             </button>
           )}
           <NewGameButton hasSave={saved !== null} />
+          <button onClick={switchDayMode}>
+            {isDayMode ? t('Bản chơi nhanh') : t('Chơi ngày đầu')}
+            <small>{isDayMode ? t('Xuống nước ngay') : t('Từ bến cá, hai bàn tay trắng')}</small>
+          </button>
           <button onClick={enter(startBay)}>
             {t('Thử Vịnh Sương')}
             <small>{t('Nước lạnh, cua hoàng đế')}</small>
@@ -185,7 +191,7 @@ function Receipt() {
     <section className="receipt">
       <header>
         <h2>{t('Phiếu cân')}</h2>
-        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatKg(bagWeight(bag)) })}</span>
+        <span>{isEmpty ? t('Vựa chị Ba Ngân') : t('{count} con, {kg} kg', { count: bag.length, kg: formatNumber(bagWeight(bag), 2) })}</span>
       </header>
       {isEmpty && lastSale === null && <p className="receipt-empty">{t('Túi đang trống. Xuống nước kiếm vài con đã.')}</p>}
       {isEmpty && lastSale !== null && (
@@ -345,6 +351,7 @@ export function PauseScreen() {
   const autoView = useGame((state) => state.autoView)
   const cameraShake = useGame((state) => state.cameraShake)
   const bareEyeBlur = useGame((state) => state.bareEyeBlur)
+  const isDayMode = useDay((state) => state.active)
   const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
@@ -375,7 +382,7 @@ export function PauseScreen() {
               <OnOff on={cameraShake} toggle={() => setCameraShake(!cameraShake)} />
             </div>
           )}
-          {ENGINE_USES.bareEyeBlur && (
+          {(ENGINE_USES.bareEyeBlur || isDayMode) && (
             <div className="setting">
               <span>{t('Nhòe rìa khi chưa có kính')}</span>
               <OnOff on={bareEyeBlur} toggle={() => setBareEyeBlur(!bareEyeBlur)} />
@@ -396,6 +403,9 @@ export function PauseScreen() {
 
 export function BlackoutScreen() {
   const isTrial = isTrialBay()
+  // có bến thì ngất là được đưa thẳng về bến
+  const hasShore = useDay((state) => state.active)
+  const leaveText = hasShore ? t('Về bến') : t('Lên thuyền')
   const fee = currentRescueFee()
   const blackoutText = fee > 0
     ? t('Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá và mất {money} tiền cứu.', { money: formatMoney(fee) })
@@ -408,7 +418,7 @@ export function BlackoutScreen() {
       )}
       {isTrial && <p>{t('Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.')}</p>}
       <button className="primary" onClick={finishDive}>
-        {isTrial ? t('Về màn hình chính') : t('Lên thuyền')}
+        {isTrial ? t('Về màn hình chính') : leaveText}
       </button>
     </main>
   )

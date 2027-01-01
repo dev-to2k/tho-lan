@@ -11,7 +11,7 @@ from reef_fish import bell, clamp, curve, gain, hi, inside, lo, mag, mix, ramp, 
 
 SMALL = dict(grid=(12, 7), eyegrid=(2, 8), pectgrid=(2, 3))  # cá đàn: dưới 600 tam giác
 BIG = dict(grid=(22, 10), eyegrid=(4, 12), pectgrid=(3, 5))  # cá lẻ: khoảng 1.500
-DEFAULT = dict(film='d8f0ec', power=1.9, belt=.5, lodgrid=(10, 6), scale=.006, relief=1., rough=.46, lip=.010, gilltall=.8, pelvicdrop=-.55, lateral=lambda z: .55 - .35 * sstep(.15, -.2, z), quality=(92, 90, 86), lodquality=(84, 84, 62))
+DEFAULT = dict(film='d8f0ec', power=1.9, belt=.5, lodgrid=(10, 6), scale=.006, relief=1., rough=.46, lip=.010, gilltall=.8, pelvicdrop=-.55, lateral=lambda z: .55 - .35 * sstep(.15, -.2, z), quality=(92, 90, 86), lodquality=(80, 82, 58))
 flat = lambda value: (lambda z: 0 * z + value)
 tint = lambda a, b: (lambda k: mix(a, b, k.u))
 side = lambda k: lo(k.v, 1. - k.v)  # 0 ở hai mép trước sau của vây
@@ -19,8 +19,8 @@ side = lambda k: lo(k.v, 1. - k.v)  # 0 ở hai mép trước sau của vây
 
 # ---------- Cá mú cờ cam hồng (Pseudanthias squamipinnis) ----------
 def anthias_color(k):
-    rel, z, y = k.rel, k.z, k.y; c = ramp(rel + .6 * (k.n - .5), (-1, 'ffd0c0'), (-.55, 'ff9a80'), (-.05, 'ff6e34'), (.45, 'ff6408'), (1, 'e04400'))
-    c = mix(c, 'ff3f66', bell(rel + .25, .35) * sm(-.25, .15, z) * .40); c = mix(c, 'ffae1e', k.scaly * sm(.35, .8, k.lap) * (1. - k.seam) * sm(-.7, 0., rel) * .35)
+    rel, z, y = k.rel, k.z, k.y; c = ramp(rel + .6 * (k.n - .5), (-1, 'ffe0d4'), (-.55, 'ffa898'), (-.05, 'ff8450'), (.45, 'ff7a10'), (1, 'f25a00'))
+    c = mix(c, 'ff5a90', bell(rel + .30, .35) * sm(-.25, .15, z) * .45); c = mix(c, 'ffae1e', k.scaly * sm(.35, .8, k.lap) * (1. - k.seam) * sm(-.7, 0., rel) * .35)
     # vệt tím viền cam chạy từ mắt tới gốc vây ngực
     d = y - .020 + (.43 - z) * .42; on = sm(.235, .26, z) * sm(.425, .405, z); c = mix(c, 'ffb050', bell(mag(d) - .0105, .0035) * on * .75); c = mix(c, 'a038d8', bell(d, .0066) * on * .9)
     c = mix(c, 'ffc890', sm(0., -.6, rel) * k.head * .35); c = mix(c, 'ff7a10', sm(-.17, -.235, z) * .9); return mix(c, 'ff8408', sm(.455, .49, z) * .5), .18 * sm(.5, -.4, rel)
@@ -98,7 +98,7 @@ def tang_fins(f):
 def butterfly_masks(z, y):
     """Hai nhóm sọc mảnh vuông góc nhau, như dấu xương cá"""
     split = y - (.10 - z * .55); wave = lambda q, f: np.abs(np.mod(q * f, 1) - .5) / f
-    return dict(stripe=np.where(split > 0, wave(z * .62 + y * .78, 19), wave(z * .62 - y * .78, 23)) - .0052, join=split, band=np.abs(z - .385 - .05 * np.clip(y - .03, -.1, .3) + .12 * np.clip(-.03 - y, 0, .2)) - .0235 + .02 * np.clip(-y, 0, .2))
+    return dict(stripe=np.where(split > 0, wave(z * .62 + y * .78, 24), wave(z * .62 - y * .78, 27)) - .0040, join=split, band=np.abs(z - .385 - .05 * np.clip(y - .03, -.1, .3) + .12 * np.clip(-.03 - y, 0, .2)) - .0235 + .02 * np.clip(-y, 0, .2))
 def butterfly_color(k):
     z, y, rel = k.z, k.y, k.rel; c = mix('fffdf4', 'ffb400', sm(.06, -.20, z + .22 * y + .10 * (k.n - .5))); c = mix(c, 'f4f8fa', sm(.30, .36, z) * .6); c = mix(c, '57606a', inside(k.stripe, .0022) * sm(.004, .012, mag(k.join)) * sm(.31, .27, z) * sm(-.20, -.10, z) * sm(.97, .85, mag(rel)) * .8)
     c = mix(c, '0a0b10', inside(k.band, .003) * sm(1.05, .8, rel) * .97); c = mix(c, 'ffb820', sm(.45, .485, z) * .45); return mix(c, 'ffb400', sm(-.26, -.31, z)), .10 * sm(.1, .3, z)
@@ -123,10 +123,10 @@ def chromis_fins(f):
 # ---------- Cá mó (Scarus) ----------
 def parrot_masks(z, y):
     """Các vạch hồng uốn quanh mắt và miệng"""
-    w = .004 * np.sin(z * 75); a = [(.018 + .26 * (z - .42) + w, .0042, .33, .50), (.066 + .05 * (z - .42) + w, .0036, .33, .435), (-.030 - .30 * (z - .42) - w, .0046, .30, .485), (.040 - .35 * (z - .39), .0036, .28, .385)]; return dict(lines=np.min([np.maximum(np.abs(y - c) - h, np.maximum(l - z, z - r)) for c, h, l, r in a], 0))
+    w = .004 * np.sin(z * 75); a = [(.018 + .26 * (z - .42) + w, .0022, .33, .50), (.066 + .05 * (z - .42) + w, .0018, .33, .435), (-.030 - .30 * (z - .42) - w, .0024, .30, .485), (.040 - .35 * (z - .39), .0018, .28, .385)]; return dict(lines=np.min([np.maximum(np.abs(y - c) - h, np.maximum(l - z, z - r)) for c, h, l, r in a], 0))
 def parrot_color(k):
     rel, z, y = k.rel, k.z, k.y; c = ramp(rel + .5 * (k.n - .5), (-1, '60f0d0'), (-.45, '30d4c4'), (.1, '18a8b8'), (.6, '1484b4'), (1, '145c94')); flank = sm(.95, .3, mag(rel)) * (1. - k.head); c = mix(c, 'ff7c9a', clamp(k.scaly * 1.4) * flank * sm(.15, .7, k.lap) * (1. - k.seam) * .80); c = mix(c, 'ffb04a', bell(rel + .35, .22) * sm(-.30, -.05, z) * flank * .55)
-    c = mix(c, '14a4b0', k.head * .75); c = mix(c, 'ff6a78', inside(k.lines, .0022) * .92); c = mix(c, 'f2f4dc', sm(.468, .476, z) * sm(.020, .012, y) * .92); return mix(c, '20a8b8', sm(-.27, -.34, z) * .7), .14 * sm(.9, .3, mag(rel))
+    c = mix(c, '14a4b0', k.head * .75); c = mix(c, 'ff6a78', inside(k.lines, .0034) * .85); c = mix(c, 'f2f4dc', sm(.462, .482, z) * sm(.024, .008, y) * .88); return mix(c, '20a8b8', sm(-.27, -.34, z) * .7), .16 * sm(.9, .3, mag(rel))
 def parrot_fins(f):
     edge = lambda k: mix(mix('ff6a80', 'f05c88', k.u), '0898d0', clamp(sm(.84, .91, k.u) + sm(.18, .08, k.u))); own = dict(film='ffb0c0', clear=.35, notch=.015)
     f.fin('caud', curve((0, .066, -.325), (0, 0, -.34), (0, -.062, -.325)), curve((0, .150, -.5), (0, .100, -.475), (0, 0, -.455), (0, -.096, -.475), (0, -.145, -.498)), (3, 12), lambda k: mix(mix('28b0c0', 'ff6a80', sm(.15, .4, k.u)), '0898d0', clamp(sm(.82, .9, k.u) + sm(.10, .04, side(k)))), 15, foot=.9, lod=(1, 6), **own)
@@ -181,7 +181,7 @@ SPECIES = dict(
         top=[(.5, -.006), (.485, .020), (.455, .060), (.40, .112), (.33, .152), (.24, .182), (.14, .192), (.04, .180), (-.05, .150), (-.13, .110), (-.19, .078), (-.235, .060), (-.27, .055), (-.305, .053)],
         bottom=[(.5, -.006), (.485, -.028), (.455, -.054), (.40, -.096), (.33, -.134), (.24, -.166), (.14, -.180), (.04, -.172), (-.05, -.144), (-.13, -.106), (-.19, -.075), (-.235, -.057), (-.27, -.053), (-.305, -.051)],
         wide=[(.5, .0), (.485, .021), (.45, .040), (.40, .056), (.33, .068), (.24, .075), (.14, .075), (.04, .068), (-.05, .055), (-.13, .039), (-.19, .027), (-.24, .017), (-.305, .009)],
-        eye=(.412, .028, .0300), iris=('d8f4d8', '48a0b0', 'f4ffe0'), gill=(.330, -.005, .088), gilltall=.7, mouth=(.468, -.006, .0), lip=.010, scale=.0080, lateral=flat(.55), color=chromis_color, fins=chromis_fins, rough=.40, film='e0fff8',
+        eye=(.412, .028, .0300), iris=('d8f4d8', '48a0b0', 'f4ffe0'), gill=(.330, -.005, .088), gilltall=.7, mouth=(.468, -.006, .0), lip=.010, scale=.0080, lateral=flat(.55), color=chromis_color, fins=chromis_fins, rough=.40, film='a8f0e0',
         pectoral=(.240, -.030, .160, .040), pelvic=(.19, .130, .022), pectcolor=tint('90dcd4', 'd8f8f0'), pelviccolor=tint('90e0d4', 'd0fff0')),
     parrotfish=dict(BIG,
         top=[(.5, -.006), (.485, .022), (.455, .058), (.40, .100), (.33, .130), (.24, .150), (.13, .158), (.02, .152), (-.08, .134), (-.17, .108), (-.24, .084), (-.29, .071), (-.33, .067), (-.365, .065)],

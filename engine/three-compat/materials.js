@@ -6,6 +6,7 @@ export const FrontSide = 0, BackSide = 1, DoubleSide = 2;
 export const NoBlending = 0, NormalBlending = 1, AdditiveBlending = 2, CustomBlending = 5;
 export const ZeroFactor = 200, OneFactor = 201, SrcAlphaFactor = 204, OneMinusSrcAlphaFactor = 205;
 export const NoToneMapping = 0, LinearToneMapping = 1, ACESFilmicToneMapping = 4, AgXToneMapping = 6;
+export const GLSL1 = '100', GLSL3 = '300 es';
 export const BasicShadowMap = 0, PCFShadowMap = 1, PCFSoftShadowMap = 2;
 
 let nextId = 0;
@@ -25,6 +26,9 @@ export class Material extends EventDispatcher {
     this.alphaTest = 0;
     this.depthTest = true;
     this.depthWrite = true;
+    this.alphaToCoverage = false; // mép lá mịn nhờ các mẫu khử răng cưa, không cần trộn
+    this.polygonOffset = false; // kéo vật sát mặt khác về phía mắt để khỏi nhấp nháy
+    this.polygonOffsetFactor = this.polygonOffsetUnits = 0;
     this.vertexColors = false;
     this.visible = true;
     this.userData = {};
@@ -91,6 +95,7 @@ export class ShaderMaterial extends Material {
     this.uniforms = {};
     this.vertexShader = '';
     this.fragmentShader = '';
+    this.glslVersion = null;
     this.setValues(values);
   }
   copy(source) {
@@ -98,5 +103,84 @@ export class ShaderMaterial extends Material {
     this.uniforms = cloneUniforms(source.uniforms);
     this.defines = { ...source.defines };
     return this;
+  }
+}
+
+/** Mã của game không được chèn gì thêm, game tự khai báo lấy. Chỉ nhận cú pháp mới (GLSL3). */
+export class RawShaderMaterial extends ShaderMaterial {
+  constructor(values) {
+    super(values);
+    this.isRawShaderMaterial = true;
+    this.type = 'RawShaderMaterial';
+  }
+}
+
+/** Vật liệu không nhận ánh sáng, chỉ có màu và ảnh: chạy như một ShaderMaterial viết sẵn. */
+class PlainMaterial extends ShaderMaterial {
+  constructor(type, vertexShader) {
+    super();
+    this.type = type;
+    this.color = new Color(0xffffff);
+    this.map = null;
+    // Đọc thẳng thông số lúc vẽ nên game đổi màu, độ trong lúc nào cũng được
+    const live = (get) => ({ get value() { return get(); } });
+    this.uniforms = { uTint: live(() => this.color), uOpacity: live(() => this.opacity), uPicture: live(() => this.map) };
+    this.vertexShader = vertexShader;
+    this.fragmentShader = `varying vec2 vUv;
+uniform vec3 uTint;
+uniform float uOpacity;
+#ifdef USE_MAP
+uniform sampler2D uPicture;
+#endif
+void main() {
+  gl_FragColor = vec4(uTint, uOpacity);
+  #ifdef USE_MAP
+  gl_FragColor *= texture2D(uPicture, vUv);
+  #endif
+}`;
+  }
+  get defines() { return { ...(this.map ? { USE_MAP: '' } : {}), ...(this.sizeAttenuation === false ? { FIXED_SIZE: '' } : {}) }; }
+  set defines(_) {}
+  copy(source) {
+    const { uniforms } = this;
+    super.copy(source);
+    this.uniforms = uniforms;
+    return this;
+  }
+}
+
+export class MeshBasicMaterial extends PlainMaterial {
+  constructor(values) {
+    super('MeshBasicMaterial', `varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 p = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+  p = instanceMatrix * p;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * (modelMatrix * p);
+}`);
+    this.setValues(values);
+  }
+}
+
+/** Tấm ảnh luôn quay mặt về mắt. sizeAttenuation = false: cỡ trên màn hình không đổi theo khoảng cách. */
+export class SpriteMaterial extends PlainMaterial {
+  constructor(values) {
+    super('SpriteMaterial', `varying vec2 vUv;
+uniform vec2 uSpriteCenter;
+void main() {
+  vUv = uv;
+  vec4 p = viewMatrix * modelMatrix[3];
+  vec2 size = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+  #ifdef FIXED_SIZE
+  size *= -p.z;
+  #endif
+  p.xy += (position.xy + 0.5 - uSpriteCenter) * size;
+  gl_Position = projectionMatrix * p;
+}`);
+    this.transparent = true;
+    this.sizeAttenuation = true;
+    this.setValues(values);
   }
 }

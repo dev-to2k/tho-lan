@@ -93,6 +93,7 @@ export class AnimationAction {
   fadeOut(duration) { return this._startFade(duration, 1, 0); }
   crossFadeTo(next, duration) { this.fadeOut(duration); next.fadeIn(duration); return this; }
   stopFading() { this._fade = null; return this; }
+  setEffectiveWeight(weight) { this.weight = weight; return this.stopFading(); }
   _startFade(duration, from, to) {
     const now = this._mixer.time;
     this._fade = { start: Math.fround(now), end: Math.fround(now + duration), from, to }; // three giữ float32

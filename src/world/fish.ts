@@ -22,6 +22,9 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'moorish_idol', count: 3, length: 0.2, center: [6, -3, 11], roam: 2.5, spread: 0.5, speed: 0.3, align: 0.6, shy: 1 },
     { file: 'blue_tang', count: 9, length: 0.22, center: [-3, -3.3, 12], roam: 2.5, spread: 1, speed: 0.4, align: 0.6, shy: 1 },
     { file: 'blue_tang', count: 7, length: 0.22, center: [11, -3.8, 18], roam: 2.5, spread: 1, speed: 0.4, align: 0.6, shy: 1 },
+    // cá hề quẩn quanh hải quỳ ở hang 1 và hang 3
+    { file: 'clownfish', count: 5, length: 0.09, center: [5.73, -3.2, 7.63], roam: 0, spread: 0.3, speed: 0.16, align: 0.1, shy: 0.45 },
+    { file: 'clownfish', count: 3, length: 0.09, center: [12.03, -5, 18.3], roam: 0, spread: 0.25, speed: 0.16, align: 0.1, shy: 0.45 },
     { file: 'fish_a', count: 64, length: 0.24, center: [4, -2.6, 15], roam: 7, spread: 1.8, speed: 0.8, align: 0.9 },
     { file: 'fish_a', count: 40, length: 0.2, center: [-16, -4, 30], roam: 9, spread: 1.5, speed: 0.85, align: 0.9 },
     { file: 'fish_b', count: 18, length: 0.15, center: [-5, -3.2, 9], roam: 2.5, spread: 1.6, speed: 0.35, align: 0.4 },
@@ -38,6 +41,8 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'fish_a', count: 36, length: 0.2, center: [-14, -9, 16], roam: 4, spread: 1.5, speed: 0.85, align: 0.9 },
     { file: 'grouper', count: 1, length: 0.75, center: [-4, -10, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
     { file: 'chromis', count: 40, length: 0.085, center: [4, -7, 14], roam: 2, spread: 1.2, speed: 0.22, align: 0.15 },
+    // cá mập rạn vây đen, hiền, chỉ lượn ngang cho người chơi ngắm
+    { file: 'shark', count: 1, length: 1.4, center: [3, -7.6, 20], roam: 8, spread: 1, speed: 0.6, align: 0.3 },
   ],
   zone_fjord: [
     { file: 'saithe', count: 52, length: 0.48, center: [3, -14.5, 15], roam: 8, spread: 2.4, speed: 0.85, align: 0.92 },

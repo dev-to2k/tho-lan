@@ -1,22 +1,27 @@
 import * as THREE from 'three'
 import { takeLoadedTextures } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
+import { Solids } from '../engine/solids'
 import { setWaterZone, waterUniforms } from '../engine/water'
+import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
-import type { Quality, ZoneId } from '../game/types'
+import type { Quality, SpeciesId, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
 import { createCreatures, type Creature, type Placement } from './creatures'
 import { createFish } from './fish'
 import { startRust } from '../rust/start'
-import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
+import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
-import type { Point } from './prey'
+import { preyRules, type Point } from './prey'
+import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
+import { scatterSpecies } from './spawn'
 import { createBackdrop, createSurface } from './surface'
+import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
 
@@ -31,22 +36,16 @@ const DENS: DenSpot[] = [
   { x: -7.5, z: 38, yaw: Math.PI - 0.2 },
 ]
 
-const SHELLS: Placement[] = [
-  [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.9, 12.45], [-8.3, 14.7],
-  [5.5, 15.5], [-2.2, 17.4], [9.5, 24.2], [-10.5, 27], [14, 29], [3.4, 31.5],
-].map(([x, z], i) => ({ x, z, yaw: i * 1.7 }))
-
-// Ghẹ nằm trên lạch cát trống, đầu quay về phía thuyền
-const CRAB_SPOTS: Placement[] = [
-  [-6, 4], [1, 3], [16, 9], [-20, 16], [14, 32], [-10, 33], [-5, 36], [20, 39],
-].map(([x, z]) => ({ x, z, yaw: Math.atan2(-x, -z) }))
-
 // species.json: countPerDive của tôm hùm xanh ở zone_wall
 const WALL_LOBSTER_COUNT = 6
 
-function pickSome<T>(list: T[], count: number, always: number) {
-  const rest = list.slice(always).sort(() => Math.random() - 0.5)
-  return [...list.slice(0, always), ...rest].slice(0, count)
+/** Phần tôm nằm trong hang, số còn lại rải ra ngoài */
+const DEN_SHARE = 0.4
+/** Con đầu tiên ở trong hang gần thuyền, để lượt nào cũng có tôm bắt được sớm */
+const NEAR_DEN_M = 14
+
+function pickSome<T>(list: T[], count: number) {
+  return [...list].sort(() => Math.random() - 0.5).slice(0, count)
 }
 
 function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
@@ -55,12 +54,18 @@ function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
   return createScenery(site, quality, DENS, false)
 }
 
+/** Dư ra cho lúc đầu nghiêng lắc theo nước, radian */
+const GAZE_MARGIN = 0.15
+
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
 export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
   creatures: Creature[] = []
+  /** quả cầu thô cho đàn cá và camera */
   obstacles: Obstacle[] = []
+  /** lưới nhẹ cho người lặn chạm vào */
+  solids = new Solids()
   bubbles = new Bubbles()
   sandPuff = new SandPuff()
   site: Site
@@ -72,14 +77,17 @@ export class World {
   /** ảnh nạp lẻ, chỉ shader giữ nên không tìm được qua material */
   private textures: THREE.Texture[] = []
   private surface = createSurface()
+  private gaze = new THREE.Vector3()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  /** bờ nhìn từ bãi cạn, chỉ tải khi lội */
+  private coast: THREE.Mesh | null = null
   private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
   private props: ReturnType<typeof createProps> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
-  private rust: ((time: number, dt: number, camera: THREE.Vector3) => void) | null = null
+  private rust: Awaited<ReturnType<typeof startRust>> = null
 
   private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
@@ -91,6 +99,7 @@ export class World {
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
     setWaterZone(zone)
+    setOutlineZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
@@ -104,20 +113,23 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
+    world.solids.add(boat.solids, () => !isWading())
     world.terrain = terrain
     world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     if (reef) {
       world.reef = reef
+      reef.gather(scenery.cells)
       world.obstacles.push(...reef.obstacles)
       world.seabed.add(reef.group)
       lightGrotto(terrain.group)
     }
+    if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(scenery.cells, fish.schools, world.site)
-    if (zone === 'zone_reef') world.addProps()
+    world.rust = await startRust(scenery.cells, fish.schools, world.site, world.obstacles)
     return world
   }
 
@@ -129,59 +141,106 @@ export class World {
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, this.terrain!.material)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
-    void this.props.load()
+    void this.props.load(this.solids)
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     const turn = ++this.spawnTurn
+    if (isWading() && !this.coast) void this.addCoast(turn)
+    // bãi cạn không có ghẹ, con cũ ở lại thì lời nhắc đầu tiên chỉ nhầm con
+    if (isWading()) this.clearCatch()
     const creatures = await this.createCatch()
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống
+    this.clearCatch()
+    this.creatures = creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  private clearCatch() {
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
     })
-    this.creatures = creatures
-    this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.creatures = []
+  }
+
+  private async addCoast(turn: number) {
+    const coast = await createCoast()
+    if (!coast || this.coast || turn !== this.spawnTurn) return
+    this.coast = coast
+    this.group.add(coast)
   }
 
   private async createCatch() {
     const { height } = this.ground
     if (this.zone === 'zone_fjord') {
-      return createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height, this.quality)
+      const spots = this.scatter('king_crab', FJORD.king_crab.count, [])
+      return createCreatures('king_crab', FJORD.king_crab, spots, height, this.quality)
     }
     if (this.zone === 'zone_wall') {
       const facingOut = (spot: Placement) => ({ ...spot, yaw: openYaw(this.site, spot) })
-      const greenSpots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0).map(facingOut)
-      const ornateSpots = pickSome(WALL_ORNATE_SPOTS, SPECIES.ornate_lobster.count, 0).map(facingOut)
+      const greenSpots = this.placeLobsters('green_lobster', WALL_LOBSTER_COUNT, WALL_LOBSTER_SPOTS, facingOut)
+      const ornateSpots = this.placeLobsters('ornate_lobster', SPECIES.ornate_lobster.count, WALL_ORNATE_SPOTS, facingOut, greenSpots)
       const [greens, ornates] = await Promise.all([
         createCreatures('green_lobster', SPECIES.green_lobster, greenSpots, height, this.quality),
         createCreatures('ornate_lobster', SPECIES.ornate_lobster, ornateSpots, height, this.quality),
       ])
       return [...greens, ...ornates]
     }
-    // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
-    const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
-      x: x + Math.sin(yaw) * 0.18,
-      z: z + Math.cos(yaw) * 0.18,
-      yaw,
-    }))
+    // tôm trong hang nằm sát miệng, râu chìa ra chỗ có nắng
+    const atMouth = ({ x, z, yaw }: Placement) => ({ x: x + Math.sin(yaw) * 0.18, z: z + Math.cos(yaw) * 0.18, yaw })
+    const lobsterSpots = this.placeLobsters('green_lobster', SPECIES.green_lobster.count, DENS, atMouth)
+    const wading = isWading()
+    // wadeNests bỏ hai ổ, thêm một ổ ngay trước mặt
+    const nests = this.scatter('top_shell', SPECIES.top_shell.count + Number(wading), lobsterSpots)
+    const shellSpots = wading ? wadeNests(nests) : nests
+    // hai lượt tập chỉ nhặt ốc tay không, chưa gặp ghẹ kẹp
+    const crabSpots = wading ? [] : this.scatter('blue_crab', SPECIES.blue_crab.count, [...lobsterSpots, ...shellSpots])
     const [lobsters, shells, crabs] = await Promise.all([
       createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height, this.quality),
-      createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height, this.quality),
-      createCreatures('blue_crab', SPECIES.blue_crab, pickSome(CRAB_SPOTS, SPECIES.blue_crab.count, 2), height, this.quality),
+      createCreatures('top_shell', SPECIES.top_shell, shellSpots, height, this.quality),
+      createCreatures('blue_crab', SPECIES.blue_crab, crabSpots, height, this.quality),
     ])
+    if (wading) {
+      weighNests(shells)
+      showNests(shells)
+    }
     return [...lobsters, ...shells, ...crabs]
   }
 
-  /** Cát tung lên khi chộp con vật */
-  stirSand({ x, y, z }: Point) {
-    this.sandPuff.emit(new THREE.Vector3(x, y + 0.03, z), this.quality === 'low' ? 6 : 11, 0.3)
+  private scatter(species: SpeciesId, count: number, taken: Placement[]) {
+    return scatterSpecies(this.zone, species, count, { height: this.ground.height, rocks: this.obstacles, taken })
+  }
+
+  /** Con trong hang đứng đầu danh sách: bài hướng dẫn dẫn tới một con trong hang */
+  private placeLobsters(species: SpeciesId, count: number, dens: Placement[], settle: (den: Placement) => Placement, taken: Placement[] = []) {
+    const near = pickSome(dens.filter(({ x, z }) => Math.hypot(x, z) < NEAR_DEN_M), 1)
+    const others = pickSome(dens.filter((den) => !near.includes(den)), Math.ceil(count * DEN_SHARE) - near.length)
+    const inDens = [...near, ...others].map(settle)
+    const outside = this.scatter(species, count - inDens.length, [...taken, ...inDens])
+    return [...inDens, ...outside]
+  }
+
+  /** Cát tung lên khi chộp con vật. thin: bụi ít và nằm thấp để không che con đang khoe trên tay */
+  stirSand({ x, y, z }: Point, thin = false) {
+    const origin = new THREE.Vector3(x, y + 0.03, z)
+    if (thin) return this.sandPuff.emit(origin, 5, 0.16)
+    this.sandPuff.emit(origin, this.quality === 'low' ? 6 : 11, 0.3)
+  }
+
+  /** Luật con vật: bản Rust khi lõi Rust đang chạy */
+  get preyRules() {
+    return this.rust?.prey ?? preyRules
+  }
+
+  get boatGroup() {
+    return this.boat!.group
   }
 
   get bounds() {
@@ -189,14 +248,24 @@ export class World {
     return this.zone === 'zone_fjord' ? { halfWidth: 30, length: 40 } : { halfWidth: REEF.sizeM[0] / 2, length: REEF.sizeM[1] }
   }
 
+  /** Ở dưới nước mà cả khung hình đều chúi xuống thì không tia nhìn nào gặp mặt nước, khỏi vẽ */
+  hideUnseenSurface(camera: THREE.PerspectiveCamera) {
+    const pitch = Math.asin(camera.getWorldDirection(this.gaze).y)
+    const top = pitch + THREE.MathUtils.degToRad(camera.fov / 2)
+    this.surface.visible = camera.position.y > -0.5 || top > -GAZE_MARGIN
+  }
+
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.terrain?.update(camera)
     this.reef?.update(camera)
-    this.rust?.(time, dt, camera)
-    if (!this.rust) this.scenery?.update(camera)
+    this.rust?.update(time, dt, camera)
+    // khi Rust lo phần rạn thì cells đã trống, chỗ này chỉ còn báo cho rong biết người lặn ở đâu
+    this.scenery?.update(camera)
     this.props?.update(camera)
     this.boat?.update(time)
+    this.boatGroup.visible = !isWading()
+    if (this.coast) this.coast.visible = isWading()
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)

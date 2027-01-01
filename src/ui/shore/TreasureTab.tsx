@@ -12,14 +12,20 @@ const DRAWN = [
   'dm_dep_lao',
   'dm_thung_xop_ro_nhua',
   'dm_ao_thun',
+  'dm_xe_dap_cu',
   'dm_quat_may',
   'dm_dao_lan',
   'dm_dien_thoai',
+  'dm_xe_may_cu',
+  'dm_xe_ba_gac_may',
   'dm_dong_ho_lan',
+  'dm_tau_ca_danh_bat_xa_bo',
   'dm_bo_vest_may_do',
+  'dm_tau_luoi_vo_thep',
   'dm_dong_ho_lan_vang',
   'dm_ho_ca_dai_duong',
   'dm_tuong_tom_hum_vang',
+  'dm_sieu_du_thuyen_110_m',
 ]
 const SHELF = TREASURES.filter(({ id }) => DRAWN.includes(id))
 

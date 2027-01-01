@@ -10,16 +10,17 @@ export const CAUSTICS_UNIT = 4;
 /** Mỗi vùng là danh sách mốc độ sâu, giữa hai mốc thì nội suy. */
 export const WATER_ZONES = {
   zone_reef: [
-    { depth: 0, c: [0.4, 0.2, 0.17], kd: [0.24, 0.05, 0.038], color: [0.03, 0.27, 0.38] },
-    { depth: 8, c: [0.42, 0.215, 0.18], kd: [0.24, 0.05, 0.038], color: [0.018, 0.215, 0.35] },
+    // c đã trừ 1/4 phần tán xạ hẹp về trước: phần đó vẫn tới mắt, chỉ bị nhòe (xem seaBlur)
+    { depth: 0, c: [0.355, 0.16, 0.135], kd: [0.24, 0.05, 0.038], color: [0.05, 0.33, 0.325] },
+    { depth: 8, c: [0.37, 0.172, 0.143], kd: [0.24, 0.05, 0.038], color: [0.035, 0.27, 0.29] },
   ],
   zone_wall: [
-    { depth: 8, c: [0.42, 0.2, 0.16], kd: [0.24, 0.05, 0.036], color: [0.016, 0.18, 0.3] },
-    { depth: 25, c: [0.44, 0.215, 0.165], kd: [0.24, 0.05, 0.036], color: [0.01, 0.14, 0.29] },
+    { depth: 8, c: [0.37, 0.16, 0.127], kd: [0.24, 0.05, 0.036], color: [0.022, 0.2, 0.29] },
+    { depth: 25, c: [0.39, 0.172, 0.131], kd: [0.24, 0.05, 0.036], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
-    { depth: 0, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.088], color: [0.05, 0.14, 0.135] },
-    { depth: 35, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.088], color: [0.042, 0.115, 0.118] },
+    { depth: 0, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.03, 0.125, 0.165] },
+    { depth: 35, c: [0.42, 0.25, 0.27], kd: [0.25, 0.08, 0.074], color: [0.025, 0.105, 0.15] },
   ],
 };
 
@@ -39,7 +40,7 @@ uniform float uTime;
 uniform vec3 uWaterC;       // mất sáng theo đường nhìn, mỗi mét
 uniform vec3 uWaterKd;      // mất sáng theo độ sâu, mỗi mét
 uniform vec3 uWaterColor;
-uniform float uCausticsBlur;  // tăng mip, 0 là nét nhất
+uniform float uCausticsBlur;  // log2(góc của một điểm ảnh / cỡ texel vân sáng)
 uniform sampler2D uCaustics;
 uniform vec3 uSunDir;       // hướng từ vật tới mặt trời, đã khúc xạ dưới nước
 uniform vec3 uSunColor;
@@ -62,7 +63,9 @@ vec3 depthLight(float y) {
 vec3 waterInscatter(vec3 dir, float d) {
   vec3 k = max(uWaterC - uWaterKd * dir.y, vec3(0.02));
   float mu = max(dot(dir, uSunDir), 0.0);
-  float phase = 0.78 + 1.1 * pow(mu, 5.0) + 1.4 * pow(mu, 40.0);
+  // Nước sâu: nhìn xuống tối bằng 1/3 nhìn ngang, nhìn lên sáng hơn. Ở nông cát hắt sáng lên nên phần dưới không tối
+  float deep = clamp(-uEye.y / 15.0, 0.0, 1.0);
+  float phase = 0.78 * exp(dir.y * (dir.y > 0.0 ? 0.6 : deep * 1.15)) + 1.1 * pow(mu, 5.0) + 1.4 * pow(mu, 40.0);
   return uWaterColor * exp(uWaterKd * min(uEye.y, 0.0)) * (uWaterC / k) * (1.0 - exp(-k * d)) * phase;
 }
 // Quãng đường nằm dưới nước trên đoạn mắt -> điểm
@@ -85,10 +88,14 @@ vec3 causticsTex(vec2 uv, float lod) {
 vec3 causticsAt(vec3 p) {
   float z = max(-p.y, 0.0);
   vec2 q = p.xz + uSunDir.xz / max(uSunDir.y, 0.2) * z;
-  float lod = clamp(z * 0.12, 0.0, 3.0) + uCausticsBlur;
-  vec3 a = causticsTex(q * 0.27 + vec2(0.021, 0.013) * uTime, lod);
-  vec3 b = causticsTex(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.21 - vec2(0.017, 0.024) * uTime, lod);
-  return mix(vec3(1.0), min(a, b) * 1.75, exp(-z / 22.0) * smoothstep(0.0, 0.8, z));
+  // Xa hoặc nhìn xiên thì một điểm ảnh phủ nhiều texel (7 mm): chọn mip theo cạnh dài của nó để vân không vụn thành hàng chấm
+  vec3 v = p - uEye;
+  float d2 = dot(v, v), foot = log2(d2 / (abs(v.y) + 0.1 * sqrt(d2)) + 1e-6);
+  float lod = max(clamp(z * 0.12, 0.0, 3.0), foot + uCausticsBlur);
+  // Nhân hai lớp: trung bình đúng 1 ở mọi mip, không có vết cắt thẳng như khi lấy min
+  vec3 a = textureLod(uCaustics, q * 0.27 + vec2(0.021, 0.013) * uTime, lod).rgb;
+  vec3 b = textureLod(uCaustics, mat2(0.8, 0.6, -0.6, 0.8) * q * 0.21 - vec2(0.017, 0.024) * uTime, lod).rgb;
+  return mix(vec3(1.0), a * b * 8.07, exp(-z / 22.0) * smoothstep(0.0, 0.8, z));
 }
 // Nắng tới điểm p (chưa tính bóng đổ và góc chiếu)
 vec3 sunAt(vec3 p) { return uSunColor * depthLight(p.y) * causticsAt(p); }
@@ -114,7 +121,7 @@ export function setWaterUniforms(gl, u, ctx) {
   gl.uniform3fv(u.uWaterC, water.c);
   gl.uniform3fv(u.uWaterKd, water.kd);
   gl.uniform3fv(u.uWaterColor, water.color);
-  gl.uniform1f(u.uCausticsBlur, 0);
+  gl.uniform1f(u.uCausticsBlur, Math.log2(2 / (camera.projection[5] * ctx.height) * 0.27 * 512));
   gl.uniform3fv(u.uSunDir, ctx.sunDirection);
   gl.uniform3fv(u.uSunColor, ctx.sunColor);
   gl.uniform3fv(u.uAmbient, ctx.ambient);

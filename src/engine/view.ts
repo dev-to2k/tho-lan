@@ -7,6 +7,7 @@ import { BOAT_POSITION } from '../world/boat'
 import { distanceTo } from '../world/prey'
 import { waveHeight } from '../world/surface'
 import type { World } from '../world/world'
+import { isWading } from './wade'
 import { cameraReach, findRoom, SHOULDER, type Ball } from './cameraRig'
 import { Diver } from './diver'
 import type { Player } from './player'
@@ -35,6 +36,9 @@ const halfTan = (degrees: number) => Math.tan(THREE.MathUtils.degToRad(degrees /
 
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** Lùi xa nhất khi camera vừa nâng lên vừa lách, mét */
+const CAMERA_ROOM = 3
+
 const BOAT: Ball[] = [-1.1, 0, 1.1].map((along) => ({
   center: new THREE.Vector3(BOAT_POSITION.x + Math.sin(0.5) * along, 0, BOAT_POSITION.z + Math.cos(0.5) * along),
   radius: 0.75,
@@ -56,10 +60,11 @@ export class View {
   /** đang áp sát: nhìn gần để bắt */
   private closeUp = false
   private sinceNear = 0
+  private room = { shift: 0, swing: 0, reach: 1 }
+  private isRoomDue = false
   private sinceTight = 0
   private offset = new THREE.Vector3()
   private mouthAt = new THREE.Vector3()
-  private balls: Ball[] = []
   private world: World | null = null
 
   get showsHands() {
@@ -95,8 +100,12 @@ export class View {
     const back = Math.max(0.85, halfTan(SHOULDER_FOV) / halfTan(camera.fov)) * (this.diver.hasLongFins ? LONG_FINS : 1)
     this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
-    const around = { obstacles: this.balls, ground: world.site.height, waterTop }
-    const room = findRoom(player.position, this.offset, around)
+    const rocks = world.solids.around(player.position, this.offset.length() + CAMERA_ROOM)
+    const around = { obstacles: isWading() ? [] : BOAT, clearance: (at: THREE.Vector3, limit: number) => rocks.clearance(at, limit), ground: world.site.height, waterTop }
+    // tìm chỗ thoáng tốn nhất nên làm cách khung; nâng và lách vốn đã được làm mượt ở dưới
+    this.isRoomDue = wantsThird && !this.isRoomDue
+    if (this.isRoomDue) this.room = findRoom(player.position, this.offset, around)
+    const { room } = this
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
     this.offset.applyAxisAngle(UP, this.swing)
@@ -153,7 +162,6 @@ export class View {
   private useWorld(world: World) {
     if (this.world === world) return
     this.world = world
-    this.balls = [...world.obstacles, ...BOAT]
   }
 
   /** Gặp vật cản thì vào nhanh, thoáng rồi thì lùi ra từ từ */

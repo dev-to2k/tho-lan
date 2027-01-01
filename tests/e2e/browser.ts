@@ -14,6 +14,9 @@ export const ROOT = join(import.meta.dirname, '../..')
 export const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
 export const FRAME_SEC = 1 / 30
 
+/** GAME_ENGINE=rust để cả bộ kiểm chạy với lõi Rust */
+const ENGINE = process.env.GAME_ENGINE ? `engine=${process.env.GAME_ENGINE}` : ''
+
 const IS_TEXT = /\.(html|js|css|json)$/
 
 const MIME: Record<string, string> = {
@@ -64,8 +67,14 @@ export interface OpenOptions {
   context?: Record<string, unknown>
   /** nối thêm vào địa chỉ, ví dụ engine=rust */
   query?: string
+  /** mở bản có bến như người chơi; mặc định là bản chơi nhanh, xuống nước ngay */
+  day?: boolean
   /** giữ cảnh truyện; mặc định tự bấm Bỏ qua */
   story?: boolean
+  /** dùng khóa chuột thật của trình duyệt */
+  realMouse?: boolean
+  /** con vật nằm chỗ khác mỗi lần như người chơi; mặc định lần nào cũng như nhau để bài kiểm lặp lại được */
+  random?: boolean
 }
 
 /**
@@ -85,10 +94,39 @@ function skipStory() {
   }, 50)
 }
 
+/**
+ * Chạy trong trang: khóa chuột giả, trả lời ngay như trình duyệt lúc rảnh.
+ * Khóa thật chạy theo giờ thật và bị Chrome chặn khi xin dồn dập, nên máy chậm sẽ mất chuột giữa lượt lặn.
+ */
+function fakePointerLock() {
+  let locked: Element | null = null
+  const change = (next: Element | null) => {
+    if (locked === next) return
+    locked = next
+    queueMicrotask(() => document.dispatchEvent(new Event('pointerlockchange')))
+  }
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => locked })
+  Document.prototype.exitPointerLock = () => change(null)
+  Element.prototype.requestPointerLock = async function () {
+    change(this)
+  }
+}
+
+/** Chạy trong trang: Math.random ra cùng một dãy sau mỗi lần tải trang. */
+function sameRandom() {
+  let seed = 1
+  Math.random = () => {
+    seed = (seed * 48271) % 2147483647
+    return seed / 2147483647
+  }
+}
+
 /** Mở tới màn hình chính, dừng vòng lặp thật và tắt vẽ. */
 export async function openGame(profile: ProfileName, options: OpenOptions = {}) {
   browser ??= await chromium.launch()
   const context = await browser.newContext({ ...PROFILES[profile], ...options.context })
+  if (!options.realMouse) await context.addInitScript(fakePointerLock)
+  if (!options.random) await context.addInitScript(sameRandom)
   if (!options.story) await context.addInitScript(skipStory)
   if (options.initScript) await context.addInitScript(options.initScript)
   const page = await context.newPage()
@@ -101,9 +139,17 @@ export async function openGame(profile: ProfileName, options: OpenOptions = {}) 
   page.on('console', (message: any) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(`console: ${message.text()}`)
   })
-  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}&${options.query ?? ''}` }
+  const mode = options.day ? '' : '&nhanh'
+  const url = `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}${mode}&${options.query ?? ENGINE}`
+  const session = { page, context, errors, missing, profile, url }
   await page.goto(session.url)
   await takeClock(page)
+  // lõi Rust nạp hỏng thì game lặng lẽ chạy bản cũ, bài kiểm sẽ đạt nhầm
+  if (session.url.includes('engine=rust')) {
+    await page.waitForFunction(() => (window as any).__qa.game.world.rust).catch(() => {
+      throw new Error('Lõi Rust không chạy, game đã quay về bản cũ')
+    })
+  }
   return session
 }
 export type Session = Awaited<ReturnType<typeof openGame>>

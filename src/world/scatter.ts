@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { loadOptional, loadTexture } from '../engine/assets'
 import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
+import type { SolidSource } from '../engine/solids'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
 import { flows, PLANTS, type Flow, type Plant } from './flow'
-import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
+import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -62,14 +62,14 @@ const REACH_LIMIT = 24
 const SHADOW_REACH = 10
 /** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
 const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
-  low: { near: 1.5, middle: 4 },
+  low: { near: 1.5, middle: 9 },
   medium: { near: 2.5, middle: 7 },
   high: { near: 6, middle: 18 },
 }
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
-const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
+export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
-let detailScale = 1
+export let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
 export function setDetailScale(scale: number) {
   detailScale = scale
@@ -95,6 +95,24 @@ export interface Cell {
   shadows: THREE.InstancedMesh[][]
   items: Item[]
   detail: Detail
+  /** Lưới nhẹ để người lặn chạm vào, chỉ có ở vật cứng. Mọi máy dùng cùng một lưới, trừ vách lớn */
+  solids: SolidSource[]
+}
+
+/** Đá và san hô cứng. Cuội, rong, quạt biển, san hô mềm thì bơi lướt qua được */
+const HARD = /^(tang_a|cliff|boulder|rock_\d|wall_\d+|den_\d+|hang|brain_coral|table_coral|plate_coral|staghorn|tube_sponge|pipe|pipe_broken|anchor|trap|wreck_boat)$/
+/** Vách lớn thì bản nhẹ lệch bản đang thấy cả gang tay, nên chạm theo bản đầy đủ */
+const HUGE = /^(cliff|wall_\d+)$/
+/** Vật nhỏ hơn ngần này thì gạt qua được, mét */
+const SOLID_RADIUS = 0.25
+
+function solidsOf(root: THREE.Object3D, name: string, levels: THREE.InstancedMesh[][], items: Item[]): SolidSource[] {
+  if (!HARD.test(name)) return []
+  // máy yếu đã bỏ bản nặng nhất thì bản đầu tiên của nó chính là _lod1 của máy mạnh
+  const isLightened = root.getObjectByName(`${name}_unused`) !== undefined
+  const light = isLightened || HUGE.test(name) ? levels[0] : levels[1] ?? levels[0]
+  const matrices = items.filter(({ radius }) => radius > SOLID_RADIUS).map(({ matrix }) => matrix)
+  return light.map(({ geometry }) => ({ geometry, matrices }))
 }
 
 /** Khoảng cách đổi mức của một vật, mét, tính tới tâm vật */
@@ -107,7 +125,7 @@ interface Limits {
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
 
 const viewFrustum = new THREE.Frustum()
-const viewMatrix = new THREE.Matrix4()
+export const viewMatrix = new THREE.Matrix4()
 const viewSphere = new THREE.Sphere()
 
 /** Gọi mỗi khung hình trước khi cập nhật cảnh, sau khi camera đã đứng yên chỗ */
@@ -137,7 +155,7 @@ function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, dra
 }
 
 /** Bản sao chỉ hiện trong lượt vẽ bóng: lượt vẽ chính bắt đầu thì số cây về 0 */
-function shadowOnly(source: THREE.InstancedMesh) {
+export function shadowOnly(source: THREE.InstancedMesh) {
   const mesh = new THREE.InstancedMesh(source.geometry, source.material, source.instanceMatrix.count)
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.count = 0
@@ -185,7 +203,15 @@ export function buildCells(
   })
   const items = matrices.map((matrix, i) => createItem(matrix, box, detail, colors?.[i]))
   const far = levels.slice(1)
-  return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail }]
+  return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail, solids: solidsOf(root, name, levels, items) }]
+}
+
+/** Dồn cây của other sang cell cùng loài, cùng lưới để vẽ chung một lượt. Gọi trước khung hình đầu tiên */
+export function adopt(cell: Cell, other: Cell) {
+  cell.items.push(...other.items.splice(0))
+  for (const mesh of [...cell.levels, ...cell.shadows].flat()) {
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cell.items.length * 16), 16).setUsage(THREE.DynamicDrawUsage)
+  }
 }
 
 /** Lấy sắc độ của màu, pha chút trắng cho bớt gắt rồi nâng sáng vì texture gốc tối */
@@ -800,41 +826,6 @@ function placeCorals(site: Site, random: Random, boulders: Boulder[], topOf: (x:
   return [...heroes, ...onRocks, ...loose].map((coral): Coral => ({ ...coral, color: pickTint(dye, CORALS[coral.kind].palette) }))
 }
 
-/** Khóm cỏ biển: nhiều lá mảnh, gốc tối ngọn sáng, pháp tuyến hướng lên để ăn nắng */
-function grassTuft(blades: number, segments: number, width: number, random: Random) {
-  const parts = Array.from({ length: blades }, () => {
-    const length = 0.2 + random() * 0.34
-    const blade = new THREE.PlaneGeometry(width, length, 1, segments).translate(0, length / 2, 0)
-    const position = blade.attributes.position
-    const colors = new Float32Array(position.count * 3)
-    const bend = 0.08 + random() * 0.24
-    for (let i = 0; i < position.count; i++) {
-      const t = position.getY(i) / length
-      position.setX(i, position.getX(i) * (1 - 0.7 * t * t))
-      position.setZ(i, bend * t * t)
-      colors.fill(0.4 + 0.6 * t, i * 3, i * 3 + 3)
-      blade.attributes.normal.setXYZ(i, 0, 0.85, 0.5)
-    }
-    blade.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    const angle = random() * 6.28
-    const away = Math.sqrt(random()) * 0.24
-    return blade.rotateY(random() * 6.28).translate(Math.cos(angle) * away, 0, Math.sin(angle) * away)
-  })
-  return mergeGeometries(parts)
-}
-
-function createGrass() {
-  const root = new THREE.Group()
-  const material = new THREE.MeshStandardMaterial({ color: '#98a552', roughness: 0.6, vertexColors: true })
-  const levels: [number, number, number][] = [[16, 4, 0.014], [11, 2, 0.02], [6, 1, 0.036]]
-  levels.forEach(([blades, segments, width], i) => {
-    const mesh = new THREE.Mesh(grassTuft(blades, segments, width, seeded(5 + i)), material)
-    mesh.name = i === 0 ? 'grass' : `grass_lod${i}`
-    root.add(mesh)
-  })
-  return root
-}
-
 /** Cỏ mọc thành bãi trên cát, viền bãi theo nhiễu chứ không rải đều */
 function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   const accept = (x: number, z: number, mask: number) =>
@@ -844,22 +835,24 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   )
 }
 
-async function loadCorals() {
+async function loadCorals(quality: Quality) {
   const [lighter, ...roots] = await Promise.all([loadSet('hero/reef-lod.glb'), ...CORALS.map(({ name }) => loadCoral(name))])
   // model mới đã có sẵn bản rất xa của nó
   roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, lighter.getObjectByName(`${CORALS[i].name}_lod3`)))
+  if (quality === 'low') roots.forEach((root, i) => root.getObjectByName(`${CORALS[i].name}_lod3`) && dropHeaviest(root, CORALS[i].name))
   return roots
 }
 
 async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
-  const [stoneSet, lighter, cliff, corals, grain] = await Promise.all([
+  const [stoneSet, lighter, cliff, corals, grain, grassModel] = await Promise.all([
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/reef-lod.glb'),
     loadReefStone('cliff'),
-    loadCorals(),
+    loadCorals(quality),
     loadGrain(),
+    loadOptional('env/seagrass.glb'),
   ])
   const boulders = placeBoulders(site, random, dens)
   const stones = boulders.map((stone) => boulderMatrix(site, stone))
@@ -881,11 +874,12 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
-    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true, shadow: !(soft && quality === 'low') }))
   })
+  // cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
-  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
+  if (grassModel) cells.push(...buildCells(grassModel.scene, 'grass', grass, blades, undefined, { ...detail, near: DETAIL.high.near, shadow: false }))
 
   const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [

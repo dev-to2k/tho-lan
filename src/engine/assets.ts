@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { TextureCompressor } from './compress'
+import { unpackModel } from './unpack'
 
 /** Điện thoại đọc bản nhẹ do tools/assets/shrink.ts sinh ra, cùng tên file */
 const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
@@ -46,16 +47,53 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   return compressor ? compressor.compress(texture) : texture
 }
 
-/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không */
+/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không. Luôn trả bản mới vì unpackModel sửa thẳng trên buffer */
 async function unzip(buffer: ArrayBuffer) {
   const [first, second] = new Uint8Array(buffer, 0, 2)
-  if (first !== 0x1f || second !== 0x8b) return buffer
+  if (first !== 0x1f || second !== 0x8b) return buffer.slice(0)
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
+const RETRY_MS = 1000
+
+/** Mạng chập chờn hoặc đúng lúc trang đổi bản: thử thêm một lần trước khi báo hỏng */
+async function fetchModel(url: string) {
+  try {
+    return (await fileLoader.loadAsync(url)) as ArrayBuffer
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    return (await fileLoader.loadAsync(url)) as ArrayBuffer
+  }
+}
+
+const downloads = new Map<string, Promise<ArrayBuffer>>()
+
+/** Mỗi file model chỉ tải một lần: sang ngày mới hay quay lại vùng cũ thì dựng lại từ bản đã tải */
+function download(path: string) {
+  const saved = downloads.get(path)
+  if (saved) return saved
+  const file = fetchModel(`${ROOT}/${path}`)
+  downloads.set(path, file)
+  // rớt mạng thì lần sau được tải lại
+  file.catch(() => downloads.delete(path))
+  return file
+}
+
+/** Lưới đá còn hở đáy hoặc hở lưng: vẽ cả mặt trong để không nhìn xuyên. Vá lưới xong file nào thì bỏ file đó khỏi đây */
+const LEAKY_ROCKS = ['env/rocks.glb']
+
+function showInside(gltf: GLTF) {
+  gltf.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) for (const material of [node.material].flat()) material.side = THREE.DoubleSide
+  })
+}
+
 export async function loadModel(path: string): Promise<GLTF> {
-  const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
-  const gltf = await gltfLoader.parseAsync(await unzip(buffer), '')
+  const file = await download(path)
+  // file rỗng thì nói rõ tên, không để lỗi mảng khó hiểu
+  if (!file.byteLength) throw new Error(`File rỗng: ${path}`)
+  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(file)), '')
+  if (LEAKY_ROCKS.includes(path)) showInside(gltf)
   if (compressor) await compressModel(gltf, compressor)
   return gltf
 }
