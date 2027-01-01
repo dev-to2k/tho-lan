@@ -6,6 +6,7 @@ import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
 import { flows, PLANTS, type Flow, type Plant } from './flow'
+import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -43,6 +44,8 @@ export interface Detail {
   middle: number
   reach: number
   shadow?: boolean
+  /** bóng vẽ bằng bản xa nhất: vật có cả trăm cây thì bóng nhòe lẫn vào nhau, không cần dáng kỹ */
+  lightShadow?: boolean
   /** quá mấy mét thì vật thôi đổ bóng, mặc định SHADOW_REACH */
   shadowReach?: number
 }
@@ -57,6 +60,12 @@ const NEAR_LIMIT = 6
 const MIDDLE_LIMIT = 11
 const REACH_LIMIT = 24
 const SHADOW_REACH = 10
+/** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
+const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
+  low: { near: 1.5, middle: 4 },
+  medium: { near: 2.5, middle: 7 },
+  high: { near: 6, middle: 18 },
+}
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
@@ -167,7 +176,7 @@ export function buildCells(
   if (!node || matrices.length === 0) return []
   const nodes = [node, root.getObjectByName(`${name}_lod1`), root.getObjectByName(`${name}_lod2`)].filter((n) => n !== undefined)
   const levels = nodes.map((n, i) => instanced(n, matrices.length, prepare, i))
-  const casters = levels.length > 1 ? levels.slice(1) : levels
+  const casters = detail.lightShadow ? levels.slice(-1) : levels.slice(Math.min(1, levels.length - 1))
   const shadows = detail.shadow === false ? [] : casters.map((meshes) => meshes.map(shadowOnly))
   const box = new THREE.Box3()
   levels[0].forEach((mesh) => {
@@ -240,6 +249,7 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
     items.forEach((item) => (item.distance = item.center.distanceTo(camera)))
     items.sort((a, b) => a.distance - b.distance)
     for (const item of items) {
+      // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
       const level = levelAt(item.distance / detailScale, item.limits)
       if (level < 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
@@ -437,8 +447,8 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
 
 // Chỗ ốc hương nằm (SHELLS trong world.ts) và lạch cát trước thuyền: không được mọc gì đè lên
 const CLEARINGS: [number, number][] = [
-  [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.5, 11], [-8.6, 13.5],
-  [5.5, 15.5], [-2.2, 17.4], [9.8, 23], [-10.5, 27], [14, 29], [3.4, 31.5],
+  [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.9, 12.45], [-8.3, 14.7],
+  [5.5, 15.5], [-2.2, 17.4], [9.5, 24.2], [-10.5, 27], [14, 29], [3.4, 31.5],
 ]
 
 interface Spread {
@@ -458,7 +468,8 @@ function blocksMouth(den: DenSpot, x: number, z: number, radius: number) {
 
 /** Chỗ trống: không đè lên hang, ốc hay ngay dưới thuyền */
 function isClear(x: number, z: number, radius: number, dens: DenSpot[]) {
-  const nearDen = dens.some((den) => Math.hypot(den.x - x, den.z - z) < 2.1 + radius)
+  // khối rạn có hang (src/hero) rộng chừng 7 m, tâm lùi sau cửa hang 1,2 m
+  const nearDen = dens.some((den) => Math.hypot(den.x - Math.sin(den.yaw) * 1.2 - x, den.z - Math.cos(den.yaw) * 1.2 - z) < 3.4 + radius)
   const blocksDen = dens.some((den) => blocksMouth(den, x, z, radius))
   const onShells = CLEARINGS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 0.55 + radius)
   const underBoat = Math.hypot(x - 0.8, z - 2) < 2.4 + radius
@@ -514,16 +525,15 @@ async function loadRock(name: string, file: string, far: THREE.Object3D | undefi
     node.name = level === 0 ? name : `${name}_lod1`
     root.add(node)
   })
-  if (nodes.length > 0) addFarLevel(root, name, far)
+  if (nodes.length > 0) addFarLevel(root, far?.getObjectByName(`${name}_lod2`))
   return root
 }
 
 /** Gắn bản rất xa vào root, mượn vật liệu của bản gần */
-function addFarLevel(root: THREE.Object3D, name: string, far: THREE.Object3D | undefined) {
-  const source = far?.getObjectByName(`${name}_lod2`) as THREE.Mesh | undefined
+function addFarLevel(root: THREE.Object3D, source: THREE.Object3D | undefined) {
   const near = firstMesh(root)
   if (!source || !near) return
-  const mesh = new THREE.Mesh(source.geometry, near.material)
+  const mesh = new THREE.Mesh((source as THREE.Mesh).geometry, near.material)
   mesh.name = source.name
   root.add(mesh)
 }
@@ -537,11 +547,10 @@ interface StoneKind {
 }
 
 const PEBBLE: StoneKind = { name: 'boulder', width: 1.37, sink: BOULDER_SINK, shade: 1 }
-// hai tảng góc cạnh, cao, để rạn không chỉ toàn đá tròn dẹt
-const CRAGS: StoneKind[] = [
-  { name: 'rock_3', width: 1.7, sink: 0.25, shade: 1.5 },
-  { name: 'rock_0', width: 1.8, sink: 0.2, shade: 1.5 },
-]
+/** nhỏ hơn chừng này, tính bằng mét, thì dùng lưới cuội */
+const PEBBLE_SIZE = 0.5
+// đá tảng rạn xếp lớp, cùng bộ với khối rạn có hang. Model cao hơn tảng tròn nên hạ bớt khi kéo cao
+const REEF_STONE: StoneKind = { name: 'tang_a', width: 1.85, sink: 0.25, shade: 1 }
 
 const stoneLook = ({ name, sink, shade }: StoneKind, grain: RockGrain) => reefRock(name, grain, { sandLine: sink, footing: 0.16, shade, scan: 1 })
 
@@ -562,38 +571,6 @@ function boulderMatrix(site: Site, { x, z, size, yaw, tall, kind }: Boulder) {
   return groundMatrix(site, x, z, scale, yaw, kind.sink * scale * tall, 0.7).scale(new THREE.Vector3(1, tall, 1))
 }
 
-/** Hang tôm xếp từ bốn tảng đá: hai vách, lưng và phiến mái, miệng mở về +Z của hang */
-const DEN_STONES: { at: [number, number, number]; turn: [number, number, number]; scale: [number, number, number] }[] = [
-  { at: [-0.84, -0.2, -0.38], turn: [0, 1.4, 0.05], scale: [1.35, 1.75, 1.2] },
-  { at: [0.86, -0.2, -0.42], turn: [0, 1.8, -0.05], scale: [1.3, 1.6, 1.25] },
-  { at: [0, -0.2, -1], turn: [0, 0.1, 0], scale: [1.5, 2.1, 1.2] },
-  { at: [-0.1, 0.34, -0.55], turn: [0.1, 0.25, 0.07], scale: [1.7, 1.3, 1.7] },
-  { at: [0.55, 0.66, -0.95], turn: [0.05, 1.2, 0.1], scale: [0.85, 1.1, 0.95] },
-  { at: [-1.3, -0.1, 0.3], turn: [0, 0.6, 0], scale: [0.55, 0.8, 0.65] },
-  { at: [1.35, -0.08, 0.15], turn: [0, 2.6, 0], scale: [0.5, 0.8, 0.6] },
-  { at: [0.95, -0.03, 0.62], turn: [0, 0.9, 0], scale: [0.2, 0.3, 0.25] },
-]
-
-/** Đá chặn sau lưng và một tảng thấp trong góc hang dựng sẵn: bịt khe hở để lòng hang tối, không lóe cát sáng phía sau */
-const DEN_BACK: typeof DEN_STONES = [
-  { at: [-0.35, -0.45, -1.75], turn: [0, 0.15, 0], scale: [1.6, 2.8, 1.5] },
-  { at: [0.75, -0.45, -1.6], turn: [0, -0.5, 0], scale: [1.4, 2.7, 1.5] },
-  { at: [-0.4, -0.24, -1.15], turn: [0, 0.2, 0], scale: [1, 1.2, 0.8] },
-]
-
-const denMatrix = (site: Site, den: DenSpot) =>
-  new THREE.Matrix4().makeRotationY(den.yaw).setPosition(den.x, site.height(den.x, den.z) - 0.03, den.z)
-
-function denStones(site: Site, den: DenSpot, random: Random, layout: typeof DEN_STONES) {
-  const base = denMatrix(site, den)
-  return layout.map(({ at, turn: [pitch, yaw, roll], scale }) => {
-    // xoay lệch chút cho các hang không giống hệt nhau
-    const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw + (random() - 0.5) * 0.35, roll))
-    const stone = new THREE.Matrix4().compose(new THREE.Vector3(...at), rotation, new THREE.Vector3(...scale))
-    return stone.premultiply(base)
-  })
-}
-
 // Mấy tảng đặt tay quanh tầm nhìn đầu tiên dưới thuyền: x, z, bề ngang, góc xoay
 const HERO_BOULDERS: [number, number, number, number][] = [
   [-2.6, 9.8, 2.6, 0.4], [-1, 10.6, 1.4, 1.9], [-3.6, 11.6, 1.9, 2.4], [1.2, 11.8, 2, 2.8], [2.2, 12.6, 1.1, 0.6],
@@ -605,7 +582,7 @@ const HERO_BOULDERS: [number, number, number, number][] = [
 
 // Vách lớn làm bóng mờ phía xa: x, z, tỉ lệ, góc xoay
 const CLIFFS: [number, number, number, number][] = [
-  [-20, 15, 0.62, 1.25], [20, 11, 0.66, -1.1], [9, 32, 0.6, 0.3], [-11, 32.5, 0.56, -0.2],
+  [-20, 15, 0.62, 1.25], [20, 11, 0.66, -1.1], [7.05, 34.9, 0.6, 0.3], [-13.1, 31.65, 0.56, -0.2],
   [25, 27, 0.8, -0.8], [-26, 34, 0.85, 0.9], [2, 50, 1, 0.1], [24, 50, 0.9, -0.5], [-20, 53, 0.95, 0.4], [14, -13, 0.6, 2.7], [-13, -14, 0.62, 3.5],
 ]
 
@@ -614,28 +591,27 @@ function outcrop(random: Random, x: number, z: number): Boulder[] {
   const main = 1.3 + random() ** 1.6 * 2.6
   const around = (size: number, away: number): Boulder => {
     const angle = random() * 6.28
-    return { x: x + Math.cos(angle) * away, z: z + Math.sin(angle) * away, size, yaw: random() * 6.28, tall: 0.9 + random() * 0.8, kind: PEBBLE }
+    return { x: x + Math.cos(angle) * away, z: z + Math.sin(angle) * away, size, yaw: random() * 6.28, tall: 0.6 + random() * 0.5, kind: REEF_STONE }
   }
   const middle = Array.from({ length: 2 + Math.floor(random() * 3) }, () => around(main * (0.3 + random() * 0.35), main * (0.5 + random() * 0.3)))
   const pebbles = Array.from({ length: 4 + Math.floor(random() * 5) }, () => around(0.15 + random() ** 2 * 0.5, main * (0.6 + random() * 0.8)))
-  const isCrag = random() < 0.45
   const core = {
     x,
     z,
     size: main,
     yaw: random() * 6.28,
-    tall: isCrag ? 0.7 + random() * 0.3 : 1 + random() * 0.7,
-    kind: isCrag ? CRAGS[Math.floor(random() * CRAGS.length)] : PEBBLE,
+    tall: 0.7 + random() * 0.5,
+    kind: REEF_STONE,
   }
   return [core, ...middle, ...pebbles]
 }
 
 function placeBoulders(site: Site, random: Random, dens: DenSpot[]) {
-  const heroes = HERO_BOULDERS.map(([x, z, size, yaw]) => ({ x, z, size, yaw, tall: 1.25, kind: PEBBLE }))
+  const heroes = HERO_BOULDERS.map(([x, z, size, yaw]) => ({ x, z, size, yaw, tall: 0.85, kind: REEF_STONE }))
   const centers = pickSpots(site, random, { count: 62, halfWidth: 33, from: -10, to: 60, accept: (_x, _z, mask) => mask > 0.3 || random() < 0.1 })
   const groups = centers.flatMap(([x, z]) => outcrop(random, x, z))
   const gravel = pickSpots(site, random, { count: 420, halfWidth: 32, from: -10, to: 58, accept: () => true })
-  const pebbles = gravel.map(([x, z]) => ({ x, z, size: 0.07 + random() ** 3 * 0.45, yaw: random() * 6.28, tall: 1 + random() * 0.6, kind: PEBBLE }))
+  const pebbles = gravel.map(([x, z]) => ({ x, z, size: 0.07 + random() ** 3 * 0.45, yaw: random() * 6.28, tall: 0.7 + random() * 0.4, kind: REEF_STONE }))
   return [...heroes, ...groups, ...pebbles].filter(({ x, z, size }) => isClear(x, z, size / 2, dens))
 }
 
@@ -739,16 +715,9 @@ function placeCorals(site: Site, random: Random, boulders: Boulder[], topOf: (x:
   })
   const meadow = pickSpots(site, random, { count: 42, halfWidth: 30, from: -8, to: 58, accept: (_x, _z, mask) => mask > 0.2 })
   const loose = meadow.flatMap(([x, z]) => coralCluster(random, topOf, { x, z, count: 4 + Math.floor(random() * 8) }, accept))
-  // trên mái hang, chừa phía trước cửa
-  const onDens = dens.flatMap((den) => {
-    const front = (x: number, z: number) => (x - den.x) * Math.sin(den.yaw) + (z - den.z) * Math.cos(den.yaw)
-    const x = den.x - Math.sin(den.yaw) * 1.1
-    const z = den.z - Math.cos(den.yaw) * 1.1
-    return coralCluster(random, topOf, { x, z, count: 6, main: 0 }, (cx, cz) => front(cx, cz) < -0.5)
-  })
   // màu bốc bằng dãy số riêng ngay lúc trồng, nên mọi mức đồ họa ra cùng một rạn
   const dye = seeded(43)
-  return [...heroes, ...onRocks, ...loose, ...onDens].map((coral): Coral => ({ ...coral, color: pickTint(dye, CORALS[coral.kind].palette) }))
+  return [...heroes, ...onRocks, ...loose].map((coral): Coral => ({ ...coral, color: pickTint(dye, CORALS[coral.kind].palette) }))
 }
 
 /** Khóm cỏ biển: nhiều lá mảnh, gốc tối ngọn sáng, pháp tuyến hướng lên để ăn nắng */
@@ -795,43 +764,35 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   )
 }
 
-async function loadCorals(far: THREE.Object3D | undefined) {
-  const files = await Promise.all(CORALS.map(({ name }) => loadOptional(`env/coral/${name}.glb`)))
-  files.forEach((gltf, i) => gltf && addFarLevel(gltf.scene, CORALS[i].name, far))
-  return files.map((gltf) => gltf?.scene)
+async function loadCorals() {
+  const [lighter, ...roots] = await Promise.all([loadSet('hero/reef-lod.glb'), ...CORALS.map(({ name }) => loadCoral(name))])
+  // model mới đã có sẵn bản rất xa của nó
+  roots.forEach((root, i) => !hasOwnFar(CORALS[i].name) && addFarLevel(root, lighter.getObjectByName(`${CORALS[i].name}_lod3`)))
+  return roots
 }
 
 async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
-  const [boulder, cliff, corals, rocks, grain] = await Promise.all([
-    loadRock('boulder', 'rock_boulder_05', far),
+  const [stoneSet, lighter, cliff, corals, grain] = await Promise.all([
+    loadSet('hero/tang-ran.glb'),
+    loadSet('hero/reef-lod.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
-    loadCorals(far),
-    loadOptional('env/rocks.glb'),
+    loadCorals(),
     loadGrain(),
   ])
   const boulders = placeBoulders(site, random, dens)
   const stones = boulders.map((stone) => boulderMatrix(site, stone))
-  const stonesOf = (kind: StoneKind, minSize = 0) => stones.filter((_, i) => boulders[i].kind === kind && boulders[i].size > minSize)
+  const bigStones = (minSize: number) => stones.filter((_, i) => boulders[i].size > minSize)
+  const pebbles = stones.filter((_, i) => boulders[i].size <= PEBBLE_SIZE)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
-  const denNodes = rocks ? namedChildren(rocks.scene, /^den_\d+$/) : []
-  const hollows = dens.flatMap((den) => denStones(site, den, random, denNodes.length > 0 ? DEN_BACK : DEN_STONES))
   const cells = [
-    ...buildCells(boulder, 'boulder', [...stonesOf(PEBBLE), ...hollows], stoneLook(PEBBLE, grain), undefined, detail),
+    ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
+    ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
-  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), stoneLook(kind, grain), undefined, detail)))
-  const denProbes = denNodes.flatMap((node, i) => {
-    const matrices = dens.filter((_, k) => k % denNodes.length === i).map((den) => denMatrix(site, den))
-    cells.push(...buildCells(rocks!.scene, node.name, matrices, reefRock(node.name, grain, DEN_LOOK), undefined, detail))
-    return probes(rocks!.scene.getObjectByName(`${node.name}_lod1`) ?? node, matrices)
-  })
-
-  const cragProbes = CRAGS.flatMap((kind) => probes(rocks?.scene.getObjectByName(`${kind.name}_lod1`), stonesOf(kind)))
-  const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), [...stonesOf(PEBBLE, 0.7), ...hollows])
-  const topOf = createRockTops(site, [...boulderProbes, ...cragProbes, ...denProbes])
+  const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
   const planted = placeCorals(site, random, boulders, topOf, dens)
   CORALS.forEach(({ name, soft, reach = CORAL_REACH }, kind) => {
@@ -841,22 +802,16 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
-    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, reach }))
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
   })
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 
-  const crags = CRAGS.flatMap((kind) => {
-    const node = rocks?.scene.getObjectByName(kind.name)
-    return node ? stonesOf(kind).flatMap((matrix) => obstacleFor(node, matrix)) : []
-  })
+  const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [
-    ...stonesOf(PEBBLE, 0.6).flatMap((matrix) => obstacleFor(boulder, matrix)),
-    ...crags,
+    ...bigStones(0.6).flatMap((matrix) => obstacleFor(stoneNode, matrix)),
     ...cliffs.flatMap((matrix) => obstacleFor(cliff, matrix)),
-    // thân hang ở phía sau cửa
-    ...dens.map((den) => ({ center: new THREE.Vector3(0, 0.45, -1).applyMatrix4(denMatrix(site, den)), radius: 0.8 })),
   ]
   return { cells, obstacles }
 }
