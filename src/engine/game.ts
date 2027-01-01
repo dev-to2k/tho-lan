@@ -362,7 +362,7 @@ export class Game {
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
     this.camera.aspect = width / height
-    this.camera.fov = verticalFov(getState().fov, width > height)
+    this.camera.fov = verticalFov(getState().fov, width / height)
     this.camera.updateProjectionMatrix()
   }
 
