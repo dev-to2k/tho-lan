@@ -321,6 +321,11 @@ test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nư�
   const out = creatures[lobster.index].position
   const gap = (creature: any) => Math.hypot(creature.position.x - out.x, creature.position.z - out.z)
   const [shell] = creatures.filter(isSpecies('top_shell')).sort((a: any, b: any) => gap(a) - gap(b))
+  // ốc rải ngẫu nhiên nên đem ổ gần nhất lại cạnh con tôm
+  Object.assign(shell.position, { x: out.x + 0.6, y: out.y, z: out.z })
+  await session.page.evaluate(([i, spot]: any) => {
+    Object.assign((window as any).__qa.game.world.creatures[i].prey.position, spot)
+  }, [shell.index, shell.position])
   const middle = { x: (out.x + shell.position.x) / 2, y: out.y + 0.8, z: (out.z + shell.position.z) / 2 }
   await placeFacing(middle, out)
   await diver.grab(0.4)
