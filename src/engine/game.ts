@@ -493,10 +493,7 @@ export class Game {
       else this.wetLens = 1
       this.wasUnder = under
     }
-    if (player.position.y < wave - 0.8) {
-      this.hasDived = true
-      void world.loadFarProps()
-    }
+    if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
     this.safetyStop.update(dt, -player.position.y)
     // Có bình thì hơi chính là đồng hồ, không tính giờ ca.

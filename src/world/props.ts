@@ -38,6 +38,8 @@ const WRECK_SOLIDS: [number, number, number, number][] = [
 
 /** Nằm ngay dưới thuyền, phải có từ đầu. Các file còn lại cách chỗ xuống nước khoảng 8 mét trở lên */
 const NEAR_FILES = ['trash', 'flipflop']
+/** Máy quay xuống dưới mức này (mét) thì mới tải các file ở xa */
+const FAR_LOAD_Y = -0.8
 
 const WRECK_DRIFTS: Drift[] = [
   [0.8, -1.9, 0.75, 0.24], [0.9, -0.9, 1.1, 0.32], [0.85, 0.4, 1.1, 0.3], [0.7, 1.8, 1, 0.28], [0.3, 3, 0.9, 0.22],
@@ -217,7 +219,9 @@ export function createProps(site: Site, sand: THREE.Material) {
     group,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
     load: () => loadFiles(NEAR_FILES),
-    loadFar,
-    update: (camera: THREE.Vector3) => showCells(cells, camera),
+    update(camera: THREE.Vector3) {
+      if (camera.y < FAR_LOAD_Y) void loadFar()
+      showCells(cells, camera)
+    },
   }
 }
