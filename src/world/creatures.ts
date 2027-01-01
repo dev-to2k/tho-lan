@@ -6,6 +6,7 @@ import type { Quality, SpeciesId } from '../game/types'
 import { antennaPatch, markAntennae } from './antennae'
 import { createContactShadow } from './contactShadow'
 import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
+import { addOutline, findOutlines } from './outline'
 import { createPrey, type Prey, type PreyParams } from './prey'
 import type { Site } from './terrain'
 
@@ -61,6 +62,7 @@ export class Creature {
   private light: THREE.Object3D | undefined
   private size: number
   private shadow: THREE.Object3D | undefined
+  private outlines: THREE.Object3D[]
   private casters: THREE.Object3D[] = []
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
@@ -69,6 +71,7 @@ export class Creature {
     this.weightKg = weightKg
     this.object = object
     this.size = object.scale.x
+    this.outlines = findOutlines(object)
     const { motion, shadow } = LOOKS[species]
     this.motion = motion()
     if (shadow) this.shadow = createContactShadow(shadow)
@@ -113,6 +116,8 @@ export class Creature {
       this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
+    // chỉ con còn bắt được mới có viền; ghẹ vùi cát thì viền phần còn ló ra
+    this.outlines.forEach((outline) => (outline.visible = this.visible && prey.state !== 'grabbed'))
     this.casters.forEach((mesh) => (mesh.castShadow = distance < SUN_SHADOW_DISTANCE))
     this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
     // con đang trên tay do Hunt đặt chỗ
@@ -155,6 +160,7 @@ function createShellCluster(root: THREE.Object3D) {
     const mesh = new THREE.InstancedMesh(source.geometry, source.material, matrices.length)
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
     mesh.receiveShadow = true
+    addOutline(mesh)
     lod.addLevel(mesh, level * CLUSTER.detailDistance)
   })
   cluster.add(lod)
@@ -223,6 +229,8 @@ export async function createCreatures(
     addViewMargin(mesh)
     prepareMaterial(mesh, species)
   })
+  // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
+  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
