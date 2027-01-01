@@ -20,5 +20,5 @@ export async function createWallScenery(site: Site, quality: Quality) {
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles: parts.flatMap((part) => part.obstacles), update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  return { group, cells, obstacles: parts.flatMap((part) => part.obstacles), update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
