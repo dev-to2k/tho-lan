@@ -17,7 +17,7 @@ HAIR = dict(style='crop', dark='0d0b0a', light='33271f', thick=.013, line=([0, 1
             [7.14, 7.13, 7.16, 7.18, 7.04, 6.92, 6.78, 6.45, 6.44, 6.72, 6.68, 6.35, 5.98, 5.92]))
 BROW = dict(color='1c130f', width=1.05, strength=.70, lift=.006)
 ATLAS = 1
-TOP = dict(print=dict(kind='tee', color=('e6dfc8', 'c9a13c'), size=.085), sleeve=.90, hem=-.13, v=(.02, .060), neck=.076, ease=1.08, box=1.0, hip=1.10, armhole=.17, drop=.020, slit=-.13, bicep=.46, cuff=.44, stiff=.05, crease=.09,
+TOP = dict(print=dict(kind='tee', color=('e6dfc8', 'c9a13c'), size=.085), sleeve=.90, hem=-.13, last=-0.118, v=(.02, .060), neck=.076, ease=1.08, box=1.0, hip=1.10, armhole=.17, drop=.020, slit=-.13, bicep=.46, cuff=.44, stiff=.05, crease=.09,
            color='3d5f4c', faded='93a58c', fade=.6, salt=.6, dirt=1.)
 WEAR = dict(roll_leg=.050)
 TROUSERS = dict(hem=-.46, leg=.50, ease=1.10, stiff=.06, crease=.08, color='47403b', faded='8d8474', fade=.6, mud=.7)

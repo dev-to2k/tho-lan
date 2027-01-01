@@ -135,7 +135,7 @@ def tube(path, radius, sides=14, turn=0.):
 
 def tied_hair(c):
     """Lõi của búi tóc hoặc đuôi tóc, thẻ tóc phủ bên ngoài. Tóc ngắn thì không có."""
-    if c.HAIR['style'] == 'crop':
+    if c.HAIR['style'] == 'crop' or hasattr(c, 'MANE'):
         return None
     if c.HAIR['style'] != 'braids':
         return tube(*tail_path(c.HAIR), 14)
@@ -313,8 +313,7 @@ def pulled_hair(c, cards, head, tree, rng):
         return d - g * (d @ g)
     solid = head.A['hair'] > .55
     # thẻ hẹp, một mặt phẳng, nhiều hơn là ít thẻ to: nhìn ra sợi chứ không ra tấm
-    behind = ss(J_EYE[2] - .07, J_EYE[2] - .10, head.P[:, 2]) if getattr(c, 'PORTRAIT', 0) else 1.          # sợi nướng đã đẹp: thẻ chỉ mọc từ sau đỉnh đầu, viền tóc nhìn từ trước mới mịn
-    rows = (solid * np.exp(-((h - .08) / .07) ** 2) * behind, 62, .0060, .92), (solid * ss(.18, .4, h) * behind, 32, .0100, .92)
+    rows = (solid * np.exp(-((h - .08) / .07) ** 2), 62, .0060, .92), (solid * ss(.18, .4, h), 32, .0100, .92)
     for density, count, gap, share in rows:
         for p, _ in zip(*spread(head, density, int(count * many), gap / many ** .5, rng)):
             far = np.linalg.norm(p - tie * mirror[int(p[0] < 0)])
@@ -360,7 +359,12 @@ def tail_cards(c, cards, rng):
         ra = np.interp(t, u, r[:, 1])[:, None]
         sway = np.outer(np.sin(t * 3.1) * .006, rng.normal(0, 1, 3) * [1, 0, 1])
         cards.ribbon(mid + out * (ra * 1.02 + .0015) + sway * t[:, None], np.tile(out, (6, 1)), np.array([.5, 1, 1.05, .9, .6]) * rng.uniform(.007, .010), rng.choice(HAIR_STRIPS), rng)
-    tie = tie_point(c.HAIR)
+    tie_ring(c, cards)
+
+
+def tie_ring(c, cards):
+    """Dây buộc đuôi tóc"""
+    tie, path = tie_point(c.HAIR), tail_path(c.HAIR)[0]
     ring(cards, tie + (path[1] - path[0]) * .9, unit(path[2] - path[0]), .0155, .0052, 2, 10)
 
 
@@ -465,6 +469,8 @@ def swept_hair(c, cards, head, rng):
 
 def cropped_hair(c, cards, head, rng):
     """Tóc húi cua chỉ vẽ trên da đầu, túm nhỏ trông như gai. Người già: mày rậm lởm chởm. Có BEARD: râu lún phún. goatee: chòm râu cằm."""
+    if getattr(c, 'PORTRAIT', 0):                # mày, râu, tóc đã nướng từ chân dung, mịn hơn túm thẻ
+        return
     a, z = cyl(head.A['ref'])
     aa, front, old = np.abs(a), np.abs(a) < 62, c.SKIN['age'] > .7
     if old:
@@ -501,10 +507,14 @@ def hair_cards(c, head, strips):
     rng, cards, tree = np.random.default_rng(c.SKIN.get('seed', 5)), Cards(strips), B.bvh(head.P, head.tri()[0])
     lashes(c, cards, head)
     if c.HAIR['style'] == 'crop':
-        (swept_hair if c.HAIR.get('swept') else cropped_hair)(c, cards, head, rng)
+        if not hasattr(c, 'MANE'):
+            (swept_hair if c.HAIR.get('swept') else cropped_hair)(c, cards, head, rng)
     else:
-        pulled_hair(c, cards, head, tree, rng)
-        tail_cards(c, cards, rng)
+        if not hasattr(c, 'MANE'):
+            pulled_hair(c, cards, head, tree, rng)
+            tail_cards(c, cards, rng)
+        elif c.HAIR['style'] == 'ponytail':
+            tie_ring(c, cards)
         loose_hair(c, cards, head, tree, rng)
     if 'necklace' in getattr(c, 'WEAR', {}):
         necklace(cards, head, tree)
@@ -525,7 +535,7 @@ def lower_head(m, tris=0):
     bust = ss(5.35, 5.05, z)                    # vai và ngực phần lớn nằm dưới áo
     o = B.to_bpy(m)
     g = o.vertex_groups.new(name='giam')
-    for i, w in enumerate(np.clip(.62 - .18 * keep - .42 * lips - .30 * lids - .18 * nose - .10 * ears + .38 * bust - .06 * ss(6.9, 7.2, z), 0, 1)):
+    for i, w in enumerate(np.clip(.62 - .18 * keep - .42 * lips - .30 * lids - .18 * nose - .24 * ears + .38 * bust - .06 * ss(6.9, 7.2, z), 0, 1)):
         g.add([i], float(w), 'REPLACE')
     md = o.modifiers.new('d', 'DECIMATE')
     md.vertex_group, md.vertex_group_factor, md.ratio = 'giam', FACE_KEEP, (tris or HEAD_TRIS) / len(m.tri()[0])

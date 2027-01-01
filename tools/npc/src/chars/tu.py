@@ -14,6 +14,10 @@ FACE += both('cheek', 'cheek-bones-incr', .55) + both('cheek', 'cheek-volume-dec
 FACE += both('eyes', 'eye-bag-incr', .6, .5) + both('eyes', 'eye-height2-decr', .42, .35) + both('eyes', 'eye-eyefold-angle-down', .6, .5)
 FACE += both('eyes', 'eye-eyefold-down', .3) + both('ears', 'ear-scale-incr', .3) + both('ears', 'ear-lobe-incr', .5)
 EXPRESSION = [('eyebrows-left-down', .20), ('eyebrows-right-down', .32), ('eye-left-slit', .05), ('eye-right-slit', .05), ('mouth-corner-puller', .30), ('mouth-compression', .08)]
+PORTRAIT = 1024                                               # mặt nướng từ chân dung, cạnh ảnh
+BAKE = dict(tu=BODY + FACE, ex=[('expression/units/asian/' + t, w) for t, w in EXPRESSION], skin=(.292, .152, .099), pores=.45)
+LIPS = (.205, .084, .066)
+EYES = '3b2416'
 STYLE = dict(eye=1.06, nose=.98, mouth=1., targets=[])
 SKIN = dict(age=1., tan=(.335, .172, .110), spots=45, soft=.62)
 RAM = .9
@@ -21,7 +25,7 @@ IRIS = (.075, .028, .011)
 IRIS_SIZE, LID, LASH = .46, .40, .0030
 HAIR = dict(style='crop', goatee=True, dark='3b3731', light='857e75', thick=.0045, line=([0, 10, 22, 33, 42, 50, 58, 64, 70, 80, 95, 110, 140, 180],
             [7.34, 7.35, 7.46, 7.44, 7.22, 7.05, 6.82, 6.45, 6.42, 6.72, 6.70, 6.3, 5.95, 5.9]))
-BROW = dict(color='8d867b', width=1.1, strength=.75, line=([6, 12, 20, 27, 33], [6.765, 6.80, 6.835, 6.815, 6.76], [.035, .05, .045, .033, .014]))
+BROW = dict(color='8d867b', width=1.1, strength=.75, line=([6, 12, 20, 27, 33, 37], [6.765, 6.795, 6.825, 6.810, 6.765, 6.735], [.030, .042, .040, .030, .016, .006]))
 BEARD = '9d968a'
 TOP = dict(sleeve=1.25, hem=-.13, v=(.11, .060), neck=.058, ease=1.22, box=1.15, hip=1.18, armhole=.135, drop=.030, slit=-.11, round=.03, bicep=.40, cuff=.36, stiff=.08, crease=.08, h=.016, color='6b6856', faded='c2bda4', fade=.75, salt=1., dirt=.6, button='b9ad92',
            pockets=[(.085, .205, .055, .062, 0)], patches=[(-.10, .035, .040, .032, 1, '5d6b70', 9), (.09, .22, .050, .038, 2, '7c7458', -6)])
