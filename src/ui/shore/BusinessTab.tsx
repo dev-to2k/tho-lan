@@ -1,6 +1,6 @@
 import type { Business } from '../../game/career/types.ts'
 import { bizOffer, buyBiz, useCareer } from '../../game/career/career.ts'
-import { bizProfit, brandMult, BUSINESSES, dailyProfit, repeatMult, ZONE_NAMES } from '../../game/career/rules.ts'
+import { bizProfit, brandMult, BUSINESSES, dailyProfit, repeatMult, sameZoneDives, ZONE_NAMES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { formatMult, formatShortMoney } from './money.ts'
 import { OfferButton } from './OfferButton.tsx'
@@ -63,8 +63,8 @@ function CompanySummary() {
       <p>Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.</p>
       {repeat < 1 && (
         <p>
-          Lặn {career.sameZoneDives} lượt liền ở {ZONE_NAMES[career.diveZone]} nên khách ngán, thương hiệu nhân{' '}
-          {formatMult(repeat)}. Đổi vùng là về đủ.
+          {career.pastZones.length + 1} lượt gần đây có {sameZoneDives(career)} lượt ở {ZONE_NAMES[career.diveZone]} nên khách
+          ngán, thương hiệu nhân {formatMult(repeat)}. Mai đổi vùng khác đi.
         </p>
       )}
       {career.lastPayout && (

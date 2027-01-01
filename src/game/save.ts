@@ -112,7 +112,7 @@ function isCareerData(value: unknown) {
   if (!initialCareer().gear.every((id) => data.gear.includes(id))) return false
   if (!Array.isArray(data.contractsDone) || !data.contractsDone.every(isContract)) return false
   if (!data.biz || !BUSINESSES.every(({ id, maxLevel }) => isIndex(data.biz[id]) && data.biz[id] <= maxLevel)) return false
-  if (!isIndex(data.sameZoneDives) || data.sameZoneDives < 1) return false
+  if (!Array.isArray(data.pastZones) || !data.pastZones.every((id) => Object.hasOwn(ZONE_NAMES, id))) return false
   if (!isAmount(data.reputation) || !isAmount(data.diveRevenue) || typeof data.blackedOut !== 'boolean') return false
   return isSpeciesTable(data.market) && isSpeciesTable(data.soldToday) && isPayout(data.lastPayout)
 }

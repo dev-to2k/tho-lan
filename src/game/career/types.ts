@@ -86,8 +86,8 @@ export interface CareerState {
   /** tiền bán thực nhận của lượt vừa lặn, tính điểm thương hiệu */
   diveRevenue: number
   diveZone: CareerZone
-  /** số lượt liền nhau ở diveZone, tính cả lượt này */
-  sameZoneDives: number
+  /** vùng của mấy lượt ngay trước lượt này, để tính khách ngán */
+  pastZones: CareerZone[]
   blackedOut: boolean
   /** hợp đồng đã xong, ghi theo chặng nó mở */
   contractsDone: ChapterId[]

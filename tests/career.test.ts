@@ -10,7 +10,7 @@ import {
 } from '../src/game/career/career.ts'
 import {
   bizPrice, bizProfit, brandMult, BUSINESSES, canEnterZone, CHAPTERS, companyValue, CONTRACTS, dailyProfit, diveStats, GEAR,
-  initialCareer, meetsContract, netWorth, openContract, quoteBag, reachedChapter, rollMarket, tripCost,
+  initialCareer, meetsContract, netWorth, openContract, quoteBag, reachedChapter, rollMarket, sameZoneDives, tripCost,
 } from '../src/game/career/rules.ts'
 import type { CareerCatch, CareerSpecies, CareerZone, ChapterId, GearId } from '../src/game/career/types.ts'
 import economy from '../src/game/data/economy.json' with { type: 'json' }
@@ -108,22 +108,20 @@ test('thương hiệu: từ đáy chung tới trần riêng của từng vùng',
   }
 })
 
-test('lặn liền một vùng thì khách ngán, đổi vùng là về đủ, số lượt liền được lưu', () => {
-  const mults = [1, 2, 3, 4, 9].map((sameZoneDives) => brandMult(career({ sameZoneDives })) / economy.brand.min)
-  assert.deepEqual(mults.map((mult) => Number(mult.toFixed(4))), [1, 1, 0.85, 0.7, 0.7])
-  dive([])
-  assert.ok(sail('zone_reef'))
-  assert.equal(getCareer().sameZoneDives, 1, 'mới có một vùng thì chưa phạt')
-  setCareer({ gear: allGear })
-  for (const expected of [2, 3]) {
+test('lặn mãi một vùng thì khách ngán: đếm trong 5 lượt gần nhất, có lưu', () => {
+  const reefs = (count: number) => career({ pastZones: Array(count - 1).fill('zone_reef') })
+  const mults = [1, 2, 3, 4, 5].map((count) => brandMult(reefs(count)) / economy.brand.min)
+  assert.deepEqual(mults.map((mult) => Number(mult.toFixed(4))), [1, 1, 0.8, 0.6, 0.6])
+  const go = (zone: CareerZone) => {
     dive([])
-    assert.ok(sail('zone_reef'))
-    assert.equal(getCareer().sameZoneDives, expected)
+    assert.ok(sail(zone))
+    return sameZoneDives(getCareer())
   }
-  assert.equal(saved().career.sameZoneDives, 3)
-  dive([])
-  assert.ok(sail('zone_wall'))
-  assert.equal(getCareer().sameZoneDives, 1)
+  assert.equal(go('zone_reef'), 1, 'mới có một vùng thì chưa phạt')
+  setCareer({ gear: allGear })
+  const counts = (['zone_reef', 'zone_reef', 'zone_wall', 'zone_reef', 'zone_wall', 'zone_wall'] as const).map(go)
+  assert.deepEqual(counts, [2, 3, 1, 4, 2, 3])
+  assert.deepEqual(saved().career.pastZones, ['zone_reef', 'zone_wall', 'zone_reef', 'zone_wall'])
 })
 
 test('chặng: thiếu 1 đồng thì chưa lên, lên nhiều chặng một lúc, không tụt', () => {

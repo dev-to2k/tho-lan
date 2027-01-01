@@ -36,7 +36,7 @@ export const initialCareer = (): CareerState => ({
   soldToday: {},
   diveRevenue: 0,
   diveZone: 'zone_reef',
-  sameZoneDives: 1,
+  pastZones: [],
   blackedOut: false,
   contractsDone: [],
   lastPayout: null,
@@ -93,10 +93,13 @@ export const netWorth = (money: number, debt: number, career: CareerState) =>
 /** Điểm chuyến từ 0 tới 1: bán đủ mục tiêu của vùng là trọn điểm. */
 export const tripScore = (revenue: number, zone: CareerZone) => Math.min(1, revenue / economy.brand.zoneTarget[zone])
 
-/** Lặn mãi một vùng thì khách ngán, đổi vùng là về 1. */
-export function repeatMult({ sameZoneDives }: CareerState) {
+/** Trong mấy lượt gần nhất có bao nhiêu lượt ở vùng này, tính cả lượt này. */
+export const sameZoneDives = ({ pastZones, diveZone }: CareerState) => 1 + pastZones.filter((zone) => zone === diveZone).length
+
+/** Lặn mãi một vùng thì khách ngán. */
+export function repeatMult(career: CareerState) {
   const steps = economy.brand.repeatMult
-  return steps[Math.min(sameZoneDives, steps.length) - 1]
+  return steps[Math.min(sameZoneDives(career), steps.length) - 1]
 }
 
 /** Vùng càng khó thì trần càng cao, để lặn mãi bãi cạn không giàu nhanh bằng Vịnh Sương. */

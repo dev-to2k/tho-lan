@@ -135,11 +135,12 @@ export function zoneOffer(zone: CareerZone): Offer {
   return missing > 0 ? { kind: 'poor', price, missing } : { kind: 'ready', price }
 }
 
-/** Số lượt liền nhau của chuyến sắp đi. Mới vào được một vùng thì chưa tính, vì chưa có chỗ nào để đổi. */
-function nextSameZoneDives(zone: CareerZone) {
+/** Mới vào được một vùng thì chưa ghi lượt cũ, vì chưa có chỗ nào để đổi. */
+function nextPastZones() {
   const career = getCareer()
   const openZones = PLAYABLE_ZONES.filter((id) => canEnterZone(id, career))
-  return zone === career.diveZone && openZones.length > 1 ? career.sameZoneDives + 1 : 1
+  if (openZones.length < 2) return []
+  return [...career.pastZones, career.diveZone].slice(1 - economy.brand.repeatWindow)
 }
 
 /** Cộng tiền làm ăn, đổi giá chợ, sang ngày rồi ra khơi tới vùng đã chọn. false khi không đi được. */
@@ -153,7 +154,7 @@ export function sail(zone: CareerZone) {
   session.hasDived = false
   setCareer({
     market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, diveZone: zone, lastPayout: payout,
-    sameZoneDives: nextSameZoneDives(zone),
+    pastZones: nextPastZones(),
   })
   setState({
     // types.ts chung chưa có zone_wall
