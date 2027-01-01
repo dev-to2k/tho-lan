@@ -20,7 +20,7 @@ const PRESETS: Record<Quality, PostPreset> = {
   high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
 }
 const BLOOM_LEVELS = 5
-const LAMP_GAIN = 0.55
+const LAMP_GAIN = 0.3
 /** chỗ cầm đèn so với mắt, khớp với đèn rọi trong game.ts */
 const LAMP_OFFSET = new THREE.Vector3(0.18, 0.12, 0)
 const LAMP_AIM = new THREE.Vector3(-0.18, -0.12, -6).normalize()
