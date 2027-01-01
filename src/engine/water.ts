@@ -127,6 +127,12 @@ vec3 softCaustic(vec3 c) {
   return 3.0 * c / (2.0 + c);
 }
 
+// Vệt nắng trên thân người: lõi mảnh và sáng, quầng mềm bao quanh, khe giữa tối hơn
+vec3 streaks(vec3 p) {
+  vec3 c = causticAt(p * 2.1, -1.5);
+  return min(0.14 + 0.35 * c + 0.3 * c * c, 2.2);
+}
+
 // Nắng còn lại ở độ sâu depth
 vec3 sunAtDepth(float depth) {
   return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth) * uSunGain;
@@ -217,6 +223,14 @@ const SAND_BOUNCE = /* glsl */ `
           irradiance += directionalLights[0].color * uwDown * vec3(0.4, 0.35, 0.27) * uwWet * uCausticGain * (0.5 - 0.5 * uwN.y);
         #endif`
 
+// Da cho nắng thấm qua chỗ cong nên vệt còn vắt sang vai, sườn một chút rồi mới tắt
+const BODY_FILL = /* glsl */ `
+        irradiance *= mix(1.0, 0.67, uwWet * uCausticGain);
+        #if NUM_DIR_LIGHTS > 0
+          float uwFacing = dot(uwN, uSunW);
+          irradiance += directionalLights[0].color * uwDown * uwCaustic * uwWet * uCausticGain * 0.45 * smoothstep(-0.35, 0.15, uwFacing) * smoothstep(0.7, 0.15, uwFacing);
+        #endif`
+
 export type ShaderPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => void
 
 export interface WaterOptions {
@@ -225,7 +239,7 @@ export interface WaterOptions {
   patch?: ShaderPatch
   /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
   isBody?: boolean
-  /** Người nhìn từ ngoài: vân nắng trùng khít với vân trên cát quanh họ, và bớt sáng nền để thân có khối */
+  /** Người nhìn từ ngoài: vệt nắng rõ gần như trên cát, mịn hơn chút cho vừa bề ngang thân, và bớt sáng nền để thấy khối */
   matchSand?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
@@ -234,10 +248,10 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
-  const fill = options.matchSand ? 'irradiance *= mix(1.0, 0.67, uwWet * uCausticGain);' : ''
+  const fill = options.matchSand ? BODY_FILL : ''
   let caustic = 'causticAt(vWPos, 0.0)'
   if (options.isBody) caustic = 'softCaustic(causticAt(vWPos * 2.4, 0.0))'
-  if (options.matchSand) caustic = 'min(causticAt(vWPos, 0.0) * 0.55, 1.8)'
+  if (options.matchSand) caustic = 'streaks(vWPos)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader

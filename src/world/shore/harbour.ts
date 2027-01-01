@@ -12,6 +12,7 @@ import layout from './layout.json'
 import { mergeStill } from './merge'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
+import { createWaterline } from './waterline'
 
 const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58', npc_may: '#c98a3c', npc_hai: '#3d566e' }
 
@@ -155,6 +156,20 @@ const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   },
 })
 
+/** Vật liệu của đất và đồi: sóng vỗ vào đó tính theo độ sâu, không tính như cọc */
+const TERRAIN = /^(bai_cat|doi_|nui_xa)/
+
+/** Cọc cầu, bờ kè, thuyền: vật đặc mà mặt nước phải soi bóng và nổi bọt quanh chân */
+function solidMeshes(scene: THREE.Object3D) {
+  const meshes: THREE.Mesh[] = []
+  scene.updateMatrixWorld(true)
+  scene.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh) return
+    if (!TERRAIN.test(node.material.name) && node.material.alphaTest === 0) meshes.push(node)
+  })
+  return meshes
+}
+
 /** Cỏ đồi: cùng một ảnh đọc ba cỡ, xoay lệch nhau. Gần thấy từng ngọn, xa thấy từng đám, không cỡ nào lộ hàng lặp. */
 const hillGrass: WaterOptions = {
   key: 'co-doi',
@@ -225,9 +240,11 @@ export async function createHarbour(quality: Quality) {
     for (const image of [material.map, material.normalMap]) if (image) image.anisotropy = quality === 'high' ? 8 : 4
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
+  const solids = solidMeshes(scene)
   mergeStill(scene)
   const group = new THREE.Group()
-  const surface = createSurface()
+  const waterline = createWaterline(solids)
+  const surface = createSurface(waterline)
   const fatherBoat = createFatherBoat(scene.getObjectByName('thuyen_cha'))
   const morningHills = scene.getObjectByName('nui_xa_sang')
   const eveningHills = scene.getObjectByName('nui_xa_chieu')
@@ -256,6 +273,7 @@ export async function createHarbour(quality: Quality) {
     group,
     dispose() {
       isGone = true
+      waterline.dispose()
       fatherBoat.dispose()
       villagers.dispose()
       cat?.dispose()

@@ -3,6 +3,7 @@ import { WATER_GLSL, waterUniforms } from '../engine/water'
 import { getState } from '../game/store'
 import { BOAT_POSITION } from './boat'
 import { cullTriangles } from './patches'
+import { WATERLINE_GLSL } from './shore/waterline'
 
 /** Sóng đẩy mặt nước lệch chỗ cũ nhiều nhất chừng này mét */
 const WAVE_MARGIN = 0.5
@@ -68,7 +69,41 @@ vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
 const BOAT_YAW = 3.6
 const turn = (...values: number[]) => values.map((value) => value.toFixed(4)).join(', ')
 
-export function createSurface() {
+/** Nước ở bến: soi bóng cầu, kè, đồi và có bọt quanh chân vật */
+const SHORE_GLSL = /* glsl */ `
+#ifdef SHORE
+  ${WATERLINE_GLSL}
+  const vec3 WOOD = vec3(0.075, 0.06, 0.045);
+  const vec3 HILL = vec3(0.17, 0.15, 0.085);
+  // Tia phản xạ đi là là trên mặt nước, gặp vật cao hơn nó thì soi vật đó; không gặp gì mà hướng vào bờ thì soi sườn đồi
+  vec3 shoreMirror(vec3 sky, vec3 p, vec3 r) {
+    float along = max(length(r.xz), 0.05);
+    vec2 dir = r.xz / along;
+    float hill = smoothstep(0.35, -0.15, dir.y) * smoothstep(0.5, 0.18, r.y);
+    vec3 seen = mix(min(sky, vec3(0.55)), HILL, hill);
+    float hit = 0.0;
+    // xê dịch điểm dò theo từng điểm ảnh để mép bóng không thành bậc
+    float t = 0.15 * (1.0 + 0.45 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))));
+    for (int i = 0; i < SHORE_STEPS; i++) {
+      float over = waterlineAt(p.xz + dir * t).r - t * r.y / along;
+      hit = max(hit, smoothstep(0.0, 0.35, over));
+      t *= 1.45;
+    }
+    return mix(seen, WOOD, 0.9 * hit);
+  }
+  // Bọt: viền quanh cọc và mạn thuyền, cộng một dải sóng liếm lên bãi
+  float shoreFoam(vec2 p) {
+    vec3 line = waterlineAt(p);
+    vec2 drift = uTime * vec2(0.03, -0.02);
+    float grain = texture2D(uWavesN, p / 0.9 + drift).x * 0.6 + texture2D(uWavesN, p.yx / 0.37 - drift).y * 0.4;
+    float lap = 0.06 + 0.035 * sin(uTime * 0.9 + p.x * 0.35) + 0.02 * sin(p.x * 1.3);
+    float edge = smoothstep(0.0, 0.012, line.b) * (1.0 - smoothstep(lap * 0.5, lap, line.b));
+    return smoothstep(0.62, 0.95, max(line.g, edge) * 0.8 + grain * 0.5);
+  }
+#endif`
+
+/** waterline: bản đồ vật và độ sâu quanh bến, chỉ bến mới có */
+export function createSurface(waterline?: THREE.Texture) {
   const { quality } = getState()
   // chỉ máy khỏe mới lọc kỹ gợn sóng nhìn xiên, 2 và 8 nhìn gần như nhau
   const waves = waterUniforms.uWavesN.value
@@ -91,7 +126,8 @@ export function createSurface() {
     blending: THREE.CustomBlending,
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: waterUniforms,
+    uniforms: waterline ? { ...waterUniforms, uWaterline: { value: waterline } } : waterUniforms,
+    defines: waterline ? { SHORE: 1, SHORE_STEPS: quality === 'high' ? 12 : 9 } : {},
     vertexShader: /* glsl */ `
       uniform float uTime; varying vec3 vW;
       void main(){
@@ -106,6 +142,7 @@ export function createSurface() {
       ${WATER_GLSL}
       ${SKY_GLSL}
       ${WAVES_GLSL}
+      ${SHORE_GLSL}
       const vec3 BOAT_AT = vec3(${BOAT_POSITION.x.toFixed(2)}, 0.2, ${BOAT_POSITION.z.toFixed(2)});
       const mat3 BOAT_TURN = mat3(${turn(Math.cos(BOAT_YAW), 0, Math.sin(BOAT_YAW), 0, 1, 0, -Math.sin(BOAT_YAW), 0, Math.cos(BOAT_YAW))});
       // độ sâu đáy ước lượng theo terrain.ts: rạn dốc về +Z, vịnh thì sâu đều
@@ -157,7 +194,12 @@ export function createSurface() {
         return 0.85 * (1.0 - smoothstep(0.75, 1.1, length(o + d * t)));
       }
       vec4 fromAbove(vec3 V, float dist) {
-        vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
+        #ifdef SHORE
+          // vịnh kín gió: gợn thấp hơn ngoài khơi
+          vec3 g = waveSlope(vW.xz, dist, 0.24, 1.6);
+        #else
+          vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
+        #endif
         // nhìn là là thì chỉ thấy các sườn sóng quay về phía mình
         g.xy += V.xz * 0.16 * (1.0 - smoothstep(0.0, 0.35, -V.y));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -172,22 +214,51 @@ export function createSurface() {
         r = normalize(r);
         float boat = boatMirror(vW, r);
         vec3 sky = mix(skyMap(r, 3.0 + sigma * 12.0), vec3(0.07, 0.1, 0.09), boat);
+        #ifdef SHORE
+          sky = shoreMirror(sky, vW, r);
+        #endif
         // vệt nắng: xác suất mặt sóng con nghiêng đúng hướng hắt nắng vào mắt
         vec3 h = normalize(uSunA - V);
         vec2 z = h.xz / h.y * mix(1.0, 0.5, smoothstep(4.0, 40.0, dist)) + g.xy; // ở xa nới ra cho có dải lấp lánh
         float glint = exp(-0.5 * dot(z, z) / var) / (6.2832 * var);
         float fh = 0.02 + 0.98 * pow(1.0 - max(dot(h, uSunA), 0.0), 5.0);
         vec3 sun = vec3(1.0, 0.93, 0.8) * min(glint * fh * 1.1, 6.0);
+        #ifdef SHORE
+          // nắng xiên bị ghềnh đá và cầu che bớt, không dàn trắng cả vịnh
+          sun *= 0.12;
+        #endif
         // nhìn xuyên xuống rạn thật; đường trong nước đủ dài hoặc ra rìa địa hình thì nước tự có màu
         vec3 body = scatter(0.0, V, 60.0);
-        float path = bedDepth(vW.z) / max(-V.y, 0.01);
+        #ifdef SHORE
+          float path = (waterlineAt(vW.xz).b + 0.05) / max(-V.y, 0.01);
+        #else
+          float path = bedDepth(vW.z) / max(-V.y, 0.01);
+        #endif
+        #ifdef SHORE
+          // nước bến lẫn cát nên đục sớm hơn ngoài rạn
+          path *= 1.8;
+        #endif
         float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
+        #ifdef SHORE
+          // sáng sớm và chiều muộn nắng xiên vào nước ít hơn: nước ngả xanh rêu thay vì xanh ngọc rực
+          body *= mix(vec3(0.9, 0.5, 0.4), vec3(1.0), smoothstep(0.1, 0.5, uSunA.y));
+        #endif
         vec3 glow = uWaterCol * (0.06 + 0.5 * max(dot(g.xy, normalize(uSunA.xz)), 0.0));
         vec3 color = sky * fres + sun + (body * deep + glow) * (1.0 - fres);
         float alpha = max(mix(fres, 1.0, deep), 0.45 * boat);
         color *= 1.0 - 0.45 * boat;
+        #ifdef SHORE
+          float foam = 0.6 * shoreFoam(vW.xz);
+          color = mix(color, vec3(0.72, 0.7, 0.66), foam);
+          alpha = max(alpha, foam);
+        #endif
         float haze = 1.0 - exp(-dist * 0.009);
         vec3 horizon = skyMap(normalize(vec3(V.x, 0.03, V.z)), 4.0);
+        #ifdef SHORE
+          // trong vịnh nhìn đâu cũng gần: chân trời gần mặt trời rất chói, đừng để nó phủ trắng nước
+          horizon = min(horizon, vec3(0.5));
+          haze *= smoothstep(30.0, 120.0, dist);
+        #endif
         return vec4(mix(color, horizon, haze), alpha);
       }
       void main(){
