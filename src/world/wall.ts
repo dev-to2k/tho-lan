@@ -4,12 +4,15 @@ import { showCells } from './scatter'
 import type { Site } from './terrain'
 import { createCliff } from './wall/cliff'
 import { createDens } from './wall/dens'
+import { createGrowth } from './wall/growth'
 
+export { openYaw } from './wall/dens'
 export { createWallSite, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall/site'
 
 /** Cùng kiểu trả về với createScenery() */
 export async function createWallScenery(site: Site, quality: Quality) {
-  const parts = await Promise.all([createCliff(site, quality), createDens(site, quality)])
+  const [cliff, dens] = await Promise.all([createCliff(site, quality), createDens(site, quality)])
+  const parts = [cliff, dens, await createGrowth(site, quality, cliff)]
   const cells = parts.flatMap((part) => part.cells)
   const group = new THREE.Group()
   parts.forEach((part) => part.objects.forEach((object) => group.add(object)))
