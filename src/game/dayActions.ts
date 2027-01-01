@@ -2,8 +2,9 @@
 import { pause, resume, save, sellAll } from './actions.ts'
 import { buyGear, endDay, getCareer } from './career/career.ts'
 import {
-  getDay, jobResults, leaveShore, putDownBasket, replan, setNight, setPanel, settleJob, starterGear, startMorning, takeJob, todayPlan, travelTo, type Panel, type SpotId,
+  getDay, jobResults, leaveShore, putDownBasket, replan, setNight, setPanel, settleJob, starterGear, startMorning, takeJob, todayPlan, travelTo, nextBoatPart, type Panel, type SpotId,
 } from './day.ts'
+import type { GearId } from './career/types.ts'
 import { emit, getState, setState } from './store.ts'
 import { signal } from '../story/director.ts'
 import { t } from '../i18n/i18n.ts'
@@ -49,7 +50,7 @@ const USE: Record<SpotId, () => void> = {
   hai: () => signal('talk', 'npc_hai'),
   boat: goToSea,
   beach: goToSea,
-  father_boat: () => {},
+  father_boat: () => openPanel('repair'),
   home: () => openPanel('sleep'),
 }
 
@@ -93,7 +94,8 @@ export function spotLabel(spot: SpotId): string | null {
     hai: t('nói chuyện với anh Hải'),
     boat: canLeave && go === 'boat' ? t('lên thuyền ra khơi') : null,
     beach: canLeave && go === 'wade' ? t('hít hơi, lặn xuống') : null,
-    father_boat: null,
+    // ngày đầu chỉ đứng nhìn, từ ngày hai mới tính chuyện sửa
+    father_boat: getState().day > 1 && nextBoatPart() ? t('xem thuyền của cha') : null,
     home: isBack && settled ? t('vào nhà ăn tối') : null,
   }
   return labels[spot]
@@ -118,6 +120,19 @@ export function leaveShop() {
   replan()
   closePanel()
   save()
+}
+
+/** Góp một lần cho thuyền của cha. */
+export function payForBoat(id: GearId) {
+  if (!buyGear(id)) return false
+  save()
+  return true
+}
+
+/** Góp xong thì đứng lùi ra cho thấy trọn chiếc thuyền vừa đổi. */
+export function seeBoat() {
+  travelTo('father_boat')
+  closePanel()
 }
 
 export const openTravel = () => openPanel('travel')
