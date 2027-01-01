@@ -18,6 +18,13 @@ const ON_GROUND: Record<string, number[]> = { ro_ca: [0.42, 0, 0.22], don_ganh: 
 /** Dưới mái, mặt người nhận thêm ánh hắt từ nền xi măng và trời sau lưng người nhìn. Hơi ấm màu cát */
 const SHADE_FILL = 'vec3(1.7, 1.62, 1.5)'
 
+const SHADED_HOLLOWS = /* glsl */ `
+        #ifdef USE_AOMAP
+          float hollow = smoothstep(0.25, 0.6, texture2D(aoMap, vAoMapUv).r);
+          reflectedLight.directDiffuse *= hollow;
+          reflectedLight.directSpecular *= hollow;
+        #endif`
+
 interface Placement {
   bone: string | null
   position: number[]
@@ -46,26 +53,20 @@ async function loadProps() {
 
 /** Da và vải của người ở bến: sáng hơn khi đứng trong bóng. Riêng mặt: nắng không lọt vào hốc mũi, khóe miệng */
 function lightPerson(material: THREE.MeshStandardMaterial) {
-  underwater(material)
-  const { onBeforeCompile, customProgramCacheKey } = material
   const isFace = material.name.includes('_face')
-  material.onBeforeCompile = (shader, renderer) => {
-    onBeforeCompile.call(material, shader, renderer)
-    if (isFace) shader.defines = { ...shader.defines, IS_FACE: '' }
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <aomap_fragment>',
-      /* glsl */ `#include <aomap_fragment>
-      // chỗ có nắng thì thôi, không thì áo trắng cháy sáng
-      float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(reflectedLight.indirectDiffuse, vec3(1.0)), 1e-4), 0.0, 1.0);
-      reflectedLight.indirectDiffuse *= mix(${SHADE_FILL}, vec3(1.0), sunny);
-      #if defined(IS_FACE) && defined(USE_AOMAP)
-        float hollow = smoothstep(0.25, 0.6, ambientOcclusion);
-        reflectedLight.directDiffuse *= hollow;
-        reflectedLight.directSpecular *= hollow;
-      #endif`,
-    )
-  }
-  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-person-${isFace}`
+  underwater(material, {
+    key: isFace ? 'face' : 'person',
+    patch: (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        /* glsl */ `#include <lights_fragment_end>
+        // chỗ có nắng thì thôi, không thì áo trắng cháy sáng
+        float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(reflectedLight.indirectDiffuse, vec3(1.0)), 1e-4), 0.0, 1.0);
+        reflectedLight.indirectDiffuse *= mix(${SHADE_FILL}, vec3(1.0), sunny);
+        ${isFace ? SHADED_HOLLOWS : ''}`,
+      )
+    },
+  })
   // tóc là thẻ cắt alpha: nhờ khử răng cưa của khung hình làm mềm mép
   if (material.name === 'toc') material.alphaToCoverage = true
 }
