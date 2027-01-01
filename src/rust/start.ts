@@ -2,7 +2,7 @@ import type { Obstacle } from '../engine/player'
 import type { ZoneId } from '../game/types'
 import type { School } from '../world/fish'
 import type { Cell } from '../world/scatter'
-import type { RustCore } from './drive'
+import type { RustCore, Stage } from './drive'
 
 /** Link artifact không truyền tham số nên dùng #rust; trên web riêng dùng ?engine=rust */
 const wanted = location.hash === '#rust' || new URLSearchParams(location.search).get('engine') === 'rust'
@@ -22,6 +22,6 @@ export async function openRust(zone: ZoneId) {
   return wanted ? orJavaScript(async () => (await import('./drive')).openCore(zone)) : null
 }
 
-export async function startRust(rust: RustCore | null, cells: Cell[], schools: School[], obstacles: Obstacle[]) {
-  return rust && orJavaScript(async () => (await import('./drive')).driveWithRust(rust, cells, schools, obstacles))
+export async function startRust(rust: RustCore | null, cells: Cell[], schools: School[], obstacles: Obstacle[], stage: Stage) {
+  return rust && orJavaScript(async () => (await import('./drive')).driveWithRust(rust, cells, schools, obstacles, stage))
 }

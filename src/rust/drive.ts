@@ -16,6 +16,17 @@ import { createRustSite } from './site'
 
 const GROUND_STEP = 0.5
 
+declare global {
+  /** vite.config.ts đặt lúc dựng: engine riêng thay three.js */
+  var OWN_ENGINE: boolean | undefined
+}
+
+/** Nơi cảnh được vẽ: nhánh của vùng lặn và renderer đang vẽ nó */
+export interface Stage {
+  renderer: THREE.WebGLRenderer
+  group: THREE.Object3D
+}
+
 /** Chỗ nhận instance của một mức chi tiết */
 interface Target {
   meshes: THREE.InstancedMesh[]
@@ -90,36 +101,23 @@ export async function openCore(zone: ZoneId) {
 }
 export type RustCore = Awaited<ReturnType<typeof openCore>>
 
-/** update thay cho scenery.update và fish.update, prey thay cho preyRules, motion thay cho các lớp cử động */
-export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: School[], obstacles: Obstacle[]) {
+/** Lưới của game nhận các bản sao của một lô, theo mức chi tiết */
+interface Batch {
+  batch: number
+  levels: THREE.InstancedMesh[][]
+  extra?: 'color' | 'swim'
+  shadowOnly?: boolean
+  capacity: number
+}
+
+/** Chép danh sách vẽ lên InstancedMesh cho three.js */
+function createCopier(core: Core, batches: Batch[]) {
   const targets = new Map<number, Target>()
-
-  const scenery: number[] = []
-  for (const cell of cells) {
-    const batch = core.addBatch(cell.levels.length, packItems(cell.items))
-    scenery.push(batch)
-    cell.levels.forEach((meshes, level) => {
-      targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
-    })
-    if (cell.shadows.length === 0) continue
-    const casters = core.addBatch(cell.shadows.length, packItems(cell.items, (item) => item.shadowLimits))
-    cell.shadows.forEach((meshes, level) => targets.set(casters * 4 + level, createTarget(meshes, cell.items.length, null)))
+  for (const { batch, levels, extra = null, capacity } of batches) {
+    levels.forEach((meshes, level) => targets.set(batch * 4 + level, createTarget(meshes, capacity, extra)))
   }
-  if (schools.length > 0) core.setGround(sampleGround(site, schools))
-  core.setRocks(Float32Array.from(obstacles.flatMap(({ center, radius }) => [center.x, center.y, center.z, radius])))
-  for (const { flock, levels, seed, detailDistance, drawDistance } of schools) {
-    const batch = core.addSchool({ ...flock.spec, seed, levels: levels.length, detail: detailDistance, reach: drawDistance })
-    levels.forEach(({ mesh }, level) => targets.set(batch * 4 + level, createTarget([mesh], flock.spec.count, 'swim')))
-  }
-
-  cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
-  let scaled = 1
-  const update = (time: number, dt: number, camera: THREE.Vector3) => {
-    if (scaled !== detailScale) {
-      scaled = detailScale
-      scenery.forEach((batch) => core.setDetailScale(batch, scaled)) // như showCells: bóng đổ không co theo
-    }
+  return (time: number, dt: number, camera: THREE.Vector3) => {
     const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
     for (const mesh of all) {
       mesh.count = 0
@@ -129,7 +127,50 @@ export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: 
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
   }
+}
+
+/** Engine riêng đọc thẳng bộ nhớ của Rust, không chép */
+async function openView(core: Core, batches: Batch[], { renderer, group }: Stage) {
+  if (!globalThis.OWN_ENGINE) return null
+  const { OwnEngineView } = await import('./ownEngine')
+  // game chỉ tạo màu riêng ở khung đầu tiên, còn engine hỏi ngay lúc này để chọn shader; số thật nó đọc từ Rust
+  for (const { levels, extra } of batches) if (extra === 'color') levels.flat().forEach((mesh) => (mesh.instanceColor ??= buffer(1, 4)))
+  const still = batches.map(({ batch, levels, extra, shadowOnly }) => ({ batch, levels, shadowOnly, extra: extra === 'swim' ? 'aSwim' : undefined }))
+  return new OwnEngineView(renderer, group, core, still)
+}
+
+/** update thay cho scenery.update và fish.update, prey thay cho preyRules, motion thay cho các lớp cử động */
+export async function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: School[], obstacles: Obstacle[], stage: Stage) {
+  const batches: Batch[] = []
+
+  const scenery: number[] = []
+  for (const cell of cells) {
+    const batch = core.addBatch(cell.levels.length, packItems(cell.items))
+    scenery.push(batch)
+    batches.push({ batch, levels: cell.levels, extra: cell.items[0].color ? 'color' : undefined, capacity: cell.items.length })
+    if (cell.shadows.length === 0) continue
+    const casters = core.addBatch(cell.shadows.length, packItems(cell.items, (item) => item.shadowLimits))
+    batches.push({ batch: casters, levels: cell.shadows, shadowOnly: true, capacity: cell.items.length })
+  }
+  if (schools.length > 0) core.setGround(sampleGround(site, schools))
+  core.setRocks(Float32Array.from(obstacles.flatMap(({ center, radius }) => [center.x, center.y, center.z, radius])))
+  for (const { flock, levels, seed, detailDistance, drawDistance } of schools) {
+    const batch = core.addSchool({ ...flock.spec, seed, levels: levels.length, detail: detailDistance, reach: drawDistance })
+    batches.push({ batch, levels: levels.map(({ mesh }) => [mesh]), extra: 'swim', capacity: flock.spec.count })
+  }
+
+  const view = await openView(core, batches, stage)
+  const copy = view ?? { update: createCopier(core, batches) }
+  cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
+  let scaled = 1
+  const update = (time: number, dt: number, camera: THREE.Vector3) => {
+    if (scaled !== detailScale) {
+      scaled = detailScale
+      scenery.forEach((batch) => core.setDetailScale(batch, scaled)) // như showCells: bóng đổ không co theo
+    }
+    copy.update(time, dt, camera)
+  }
   const bubbles: ParticleSource = { emit: core.emitBubbles.bind(core), update: core.updateBubbles.bind(core) }
   const sand: ParticleSource = { emit: core.emitSand.bind(core), update: core.updateSand.bind(core) }
-  return { update, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
+  return { update, view, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
 }
