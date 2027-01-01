@@ -15,6 +15,11 @@ export const MathUtils = {
     x = (x - min) / (max - min);
     return x * x * (3 - 2 * x);
   },
+  /** Tiến dần về đích, tốc độ không phụ thuộc số khung hình mỗi giây. */
+  damp: (from, to, rate, dt) => lerp(from, to, 1 - Math.exp(-rate * dt)),
+  euclideanModulo: (n, m) => ((n % m) + m) % m,
+  inverseLerp: (a, b, value) => (a === b ? 0 : (value - a) / (b - a)),
+  mapLinear: (x, a1, a2, b1, b2) => b1 + ((x - a1) * (b2 - b1)) / (a2 - a1),
 };
 
 // ---------- Vector ----------
@@ -46,7 +51,9 @@ export class Vector3 {
   constructor(x = 0, y = 0, z = 0) { this.isVector3 = true; this.x = x; this.y = y; this.z = z; }
   set(x, y, z) { this.x = x; this.y = y; this.z = z ?? this.z; return this; }
   setScalar(s) { return this.set(s, s, s); }
+  setX(x) { this.x = x; return this; }
   setY(y) { this.y = y; return this; }
+  setZ(z) { this.z = z; return this; }
   copy(v) { return this.set(v.x, v.y, v.z); }
   clone() { return new this.constructor(this.x, this.y, this.z); }
   add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
@@ -102,6 +109,14 @@ export class Vector3 {
     return this.set(x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz,
       z + q.w * tz + q.x * ty - q.y * tx);
   }
+  applyAxisAngle(axis, angle) { return this.applyQuaternion(_q.setFromAxisAngle(axis, angle)); }
+  /** phi đo từ trục Y xuống, theta quay quanh trục Y tính từ +Z. */
+  setFromSphericalCoords(r, phi, theta) {
+    const ring = Math.sin(phi) * r;
+    return this.set(ring * Math.sin(theta), Math.cos(phi) * r, ring * Math.cos(theta));
+  }
+  /** Vị trí trên màn hình của máy quay, từ -1 tới 1. */
+  project(camera) { return this.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix); }
   applyEuler(e) { return this.applyQuaternion(_q.setFromEuler(e)); }
   setFromMatrixPosition({ elements: e }) { return this.set(e[12], e[13], e[14]); }
   setFromMatrixColumn({ elements: e }, i) { return this.set(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]); }
@@ -294,6 +309,8 @@ export class Matrix4 {
   set(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) {
     return this.fromArray([a, e, i, m, b, f, j, n, c, g, k, o, d, h, l, p]);
   }
+  /** Ba trục của hệ mới thành ba cột. */
+  makeBasis(x, y, z) { return this.set(x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, 0, 0, 0, 1); }
   identity() { return this.set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); }
   clone() { return new this.constructor().copy(this); }
   copy(m) { return this.fromArray(m.elements); }
@@ -391,7 +408,7 @@ export class Matrix4 {
 }
 
 const ZERO = new Vector3(), ONE = new Vector3(1, 1, 1);
-const _a = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
+const _ray = new Vector3(), _a = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
 const _m = new Matrix4(), _q = new Quaternion();
 const _pa = [0, 0, 0], _qa = [0, 0, 0, 1], _sa = [1, 1, 1];
 
@@ -449,6 +466,19 @@ export class Color {
 
 // ---------- Khối bao ----------
 
+/** Khung chữ nhật phẳng; mới tạo thì rỗng (min > max). */
+export class Box2 {
+  constructor(min = new Vector2(Infinity, Infinity), max = new Vector2(-Infinity, -Infinity)) { this.isBox2 = true; this.min = min; this.max = max; }
+  copy(b) { this.min.copy(b.min); this.max.copy(b.max); return this; }
+  clone() { return new this.constructor().copy(this); }
+  expandByPoint({ x, y }) {
+    this.min.set(Math.min(this.min.x, x), Math.min(this.min.y, y));
+    this.max.set(Math.max(this.max.x, x), Math.max(this.max.y, y));
+    return this;
+  }
+  containsPoint({ x, y }) { return x >= this.min.x && x <= this.max.x && y >= this.min.y && y <= this.max.y; }
+}
+
 export class Box3 {
   constructor(min = new Vector3().setScalar(Infinity), max = new Vector3().setScalar(-Infinity)) {
     this.isBox3 = true;
@@ -462,6 +492,12 @@ export class Box3 {
   isEmpty() { return this.max.x < this.min.x || this.max.y < this.min.y || this.max.z < this.min.z; }
   getCenter(out) { return this.isEmpty() ? out.set(0, 0, 0) : out.addVectors(this.min, this.max).multiplyScalar(0.5); }
   getSize(out) { return this.isEmpty() ? out.set(0, 0, 0) : out.subVectors(this.max, this.min); }
+  getBoundingSphere(out) {
+    if (this.isEmpty()) { out.center.set(0, 0, 0); out.radius = -1; return out; }
+    this.getCenter(out.center);
+    out.radius = this.min.distanceTo(this.max) / 2;
+    return out;
+  }
   expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
   union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
   containsPoint(p) {
@@ -594,6 +630,35 @@ export class Ray {
     }
     return near <= far;
   }
+  /** Điểm tia chạm tam giác, null nếu trượt. culled: bỏ qua khi tia tới từ mặt sau. */
+  intersectTriangle(a, b, c, culled, out) {
+    const ab = _x.subVectors(b, a), ac = _y.subVectors(c, a), n = _z.crossVectors(ab, ac);
+    const facing = -this.direction.dot(n);
+    if (facing === 0 || (culled && facing < 0)) return null;
+    const from = _ray.subVectors(this.origin, a), t = from.dot(n) / facing;
+    if (t < 0) return null;
+    const turn = from.cross(this.direction); // Cramer: u, v là phần đi dọc hai cạnh
+    const u = ac.dot(turn) / facing, v = -ab.dot(turn) / facing;
+    return u < 0 || v < 0 || u + v > 1 ? null : this.at(t, out);
+  }
+}
+
+/** Đoạn thẳng. */
+export class Line3 {
+  constructor(start = new Vector3(), end = new Vector3()) { this.start = start; this.end = end; }
+  set(start, end) { this.start.copy(start); this.end.copy(end); return this; }
+  closestPointToPoint(point, clamped, out) {
+    const along = _x.subVectors(this.end, this.start), t = _y.subVectors(point, this.start).dot(along) / along.lengthSq();
+    return out.copy(this.start).addScaledVector(along, clamped ? MathUtils.clamp(t, 0, 1) : t);
+  }
+}
+
+export class Triangle {
+  constructor(a = new Vector3(), b = new Vector3(), c = new Vector3()) { this.a = a; this.b = b; this.c = c; }
+  set(a, b, c) { this.a.copy(a); this.b.copy(b); this.c.copy(c); return this; }
+  getArea() { return _x.subVectors(this.b, this.a).cross(_y.subVectors(this.c, this.a)).length() / 2; }
+  /** Pháp tuyến dài 1, tam giác dẹt thì là 0. */
+  getNormal(out) { return out.crossVectors(_x.subVectors(this.b, this.a), _y.subVectors(this.c, this.a)).normalize(); }
 }
 
 export class Raycaster {
