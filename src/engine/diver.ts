@@ -29,6 +29,8 @@ function prepare(mesh: THREE.Mesh) {
   // kính lặn trong suốt mà đổ bóng thì mặt tối thui
   mesh.castShadow = !(mesh.material as THREE.Material).transparent
   mesh.receiveShadow = true
+  // tóc là thẻ cắt alpha: nhờ khử răng cưa của khung hình làm mềm mép
+  if ((mesh.material as THREE.Material).name === 'toc') (mesh.material as THREE.Material).alphaToCoverage = true
   underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
 }
 
