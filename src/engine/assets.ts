@@ -1,24 +1,36 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
+/** Điện thoại đọc bản nhẹ do tools/phone/build.ts sinh ra, cùng tên file */
+const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
+
 const manager = new THREE.LoadingManager()
 const textureLoader = new THREE.TextureLoader(manager)
 const gltfLoader = new GLTFLoader(manager)
+const fileLoader = new THREE.FileLoader(manager).setResponseType('arraybuffer')
 
 export function onLoadingProgress(listener: (progress: number) => void) {
   manager.onProgress = (_url, loaded, total) => listener(loaded / total)
 }
 
 export async function loadTexture(path: string, color: boolean, repeat = true) {
-  const texture = await textureLoader.loadAsync(`./assets/${path}`)
+  const texture = await textureLoader.loadAsync(`${ROOT}/${path}`)
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.anisotropy = 8
   return texture
 }
 
-export function loadModel(path: string): Promise<GLTF> {
-  return gltfLoader.loadAsync(`./assets/${path}`)
+/** Model bản điện thoại được nén gzip (hai byte đầu 1f 8b) */
+async function unzip(buffer: ArrayBuffer) {
+  const [first, second] = new Uint8Array(buffer, 0, 2)
+  if (first !== 0x1f || second !== 0x8b) return buffer
+  return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+export async function loadModel(path: string): Promise<GLTF> {
+  const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
+  return gltfLoader.parseAsync(await unzip(buffer), '')
 }
 
 /** Asset phụ: thiếu thì bỏ qua, game vẫn chạy */
@@ -33,7 +45,7 @@ export async function loadOptional(path: string): Promise<GLTF | null> {
 
 /** Cắt atlas 8x4 thành texture array để có mipmap và lặp kín từng khung */
 export async function loadCaustics(): Promise<THREE.DataArrayTexture> {
-  const image = await new THREE.ImageLoader(manager).loadAsync('./assets/water/caustics.webp')
+  const image = await new THREE.ImageLoader(manager).loadAsync(`${ROOT}/water/caustics.webp`)
   const size = 256
   const canvas = document.createElement('canvas')
   canvas.width = size * 8

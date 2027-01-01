@@ -64,7 +64,7 @@ export class World {
       createTerrain(world.site, quality),
       cold ? createFjordScenery(world.site, quality) : createScenery(world.site, quality, DENS, cold),
       createBoat(),
-      cold ? null : createFish(world.site),
+      createFish(world.site, zone, quality),
     ])
     world.boat = boat
     world.fish = fish
