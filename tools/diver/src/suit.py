@@ -154,7 +154,7 @@ def paint_suit(p, n, at):
     c = mix(c, lin('aeb4b2'), dry * .32)
     c = mix(c, c * 1.6, ss(.60, .80, fbm(p * 160, 3, 57)) * ss(.5, .9, mid) * .35)            # chỗ cọ xước, mịn
     c = c * (.80 + .22 * ao)[:, None] * (.94 + .12 * fine)[:, None]
-    return c, .56 + .14 * mid + .08 * (fine - .5) + .10 * stitch + .14 * dry, h + (noise(p * 1500, 59) - .5) * .30
+    return c, .47 + .14 * mid + .08 * (fine - .5) + .10 * stitch + .14 * dry, h + (noise(p * 1500, 59) - .5) * .30
 
 
 def paint_glove(side, p, n, at):
