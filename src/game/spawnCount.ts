@@ -1,6 +1,7 @@
 import { getCareer } from './career/career.ts'
 import { openContract } from './career/rules.ts'
 import type { CareerSpecies, CareerZone } from './career/types.ts'
+import { todayPlan } from './day.ts'
 import poc from './data/poc.json' with { type: 'json' }
 import speciesData from './data/species.json' with { type: 'json' }
 
@@ -22,8 +23,10 @@ function demoCount(zone: CareerZone, species: CareerSpecies) {
 /** Số con của một loài trong một lượt, theo species.json. Ít hơn số đơn đòi thì thêm cho đủ và dư một con. */
 export function spawnCount(zone: CareerZone, species: CareerSpecies) {
   const perDive: Partial<Record<CareerZone, number>> = speciesData.species[species].countPerDive
-  const count = perDive[zone] ?? 0
-  if (!getCareer().active) return demoCount(zone, species) ?? count
+  const regular = perDive[zone] ?? 0
+  if (!getCareer().active) return demoCount(zone, species) ?? regular
+  const plan = todayPlan()
+  const count = (plan.zone === zone ? plan.spawn?.[species] : undefined) ?? regular
   const wanted = wantedCount(zone, species)
   return count < wanted ? wanted + 1 : count
 }

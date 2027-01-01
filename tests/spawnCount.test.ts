@@ -4,6 +4,7 @@ import { setCareer } from '../src/game/career/career.ts'
 import { CONTRACTS, initialCareer } from '../src/game/career/rules.ts'
 import type { CareerSpecies, CareerZone } from '../src/game/career/types.ts'
 import day from '../src/game/data/day.json' with { type: 'json' }
+import { startMorning } from '../src/game/day.ts'
 import { guaranteedKg, spawnCount } from '../src/game/spawnCount.ts'
 
 beforeEach(() => setCareer({ active: true }))
@@ -51,4 +52,14 @@ test('hợp đồng chặng 7 đang mở thì có sẵn một cua từ 5 kg', ()
   assert.equal(guaranteedKg('zone_wall', 'ornate_lobster'), 0)
   setCareer({ contractsDone: ['ch7'] })
   assert.equal(guaranteedKg('zone_fjord', 'king_crab'), 0)
+})
+
+test('việc bắt con tôm đầu tiên có 5 tôm xanh ở rạn, việc khác thì 3', () => {
+  startMorning()
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 3)
+  setCareer({ gear: [...initialCareer().gear, 'mask_old', 'bag_net', 'tool_lure'] })
+  startMorning()
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 5)
+  assert.equal(spawnCount('zone_reef', 'top_shell'), 10)
+  assert.equal(spawnCount('zone_wall', 'green_lobster'), 6)
 })
