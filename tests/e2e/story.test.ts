@@ -31,12 +31,13 @@ for (const profile of ['desktop', 'phone'] as const) {
     await session.context.close()
   })
 
-  test(`${profile}: bỏ qua cảnh mở màn là lặn luôn, bản lưu nhớ đã xem`, async () => {
+  test(`${profile}: bỏ qua các cảnh mở màn là lặn luôn, bản lưu nhớ đã xem`, async () => {
     const session = await startNewGame(profile)
-    await press(session, 'Bỏ qua')
+    // mở màn gồm vài cảnh nối nhau: cái cân, nhận việc, xuống bãi
+    while (await session.page.locator('.scene-overlay').count()) await press(session, 'Bỏ qua')
     await phaseIs(session, 'surface')
     const seen = await session.page.evaluate(() => JSON.parse(localStorage.getItem('tho-lan.story')!).seen)
-    assert.ok(seen.includes('start'))
+    assert.ok(seen.includes('open_scale'))
     await session.context.close()
   })
 }
