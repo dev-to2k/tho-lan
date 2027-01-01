@@ -96,7 +96,7 @@ export function createSite(zone: ZoneId): Site {
 export const CHUNKS = 10
 const CHUNK_SIZE = WORLD_SIZE / CHUNKS
 /** Số ô mỗi cạnh của một mảnh 18 m khi ở gần; xa thì dùng FAR_SEGMENTS */
-export const SEGMENTS: Record<Quality, number> = { low: 22, medium: 22, high: 33 }
+export const SEGMENTS: Record<Quality, number> = { low: 22, medium: 18, high: 33 }
 const FAR_SEGMENTS = 9
 const DETAIL_DISTANCE = 14
 const REACH = 32 // xa hơn nữa thì nước đã che hết
