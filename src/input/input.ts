@@ -300,6 +300,8 @@ export function attachInput(target: HTMLElement) {
   const unsubscribe = subscribe(() => {
     const playing = isPlaying()
     if (wasPlaying && !playing) releaseLook()
+    // thuyền tới nơi thì không có cú bấm nào để khóa chuột, phải tự xin lại
+    if (!wasPlaying && playing) requestLook()
     wasPlaying = playing
   })
   return () => {
