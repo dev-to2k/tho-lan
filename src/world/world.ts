@@ -70,6 +70,7 @@ export class World {
   private textures: THREE.Texture[] = []
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
@@ -97,12 +98,19 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.seabed.add(terrain, scenery.group)
+    world.terrain = terrain
+    world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     fish?.setRocks(scenery.obstacles)
     world.rust = await startRust(scenery.cells, fish.schools, world.site)
     return world
+  }
+
+  /** Nhận nguyên đàn con vật đang sống từ cảnh cũ */
+  adopt(old: World) {
+    this.creatures = old.creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
@@ -161,6 +169,7 @@ export class World {
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
+    this.terrain?.update(camera)
     this.rust?.(time, dt, camera)
     if (!this.rust) this.scenery?.update(camera)
     this.boat?.update(time)

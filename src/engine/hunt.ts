@@ -42,7 +42,7 @@ type TryCatch = (species: SpeciesId, weightKg: number, damaged: boolean) => bool
 
 /** Nối người chơi với con mồi: nhắm, chọc que, bắt */
 export class Hunt {
-  private world: World
+  world: World
   private camera: THREE.Camera
   private hands: Hands
   /** con vừa bắt, còn giãy trên tay */
