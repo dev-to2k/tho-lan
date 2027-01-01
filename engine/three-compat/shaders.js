@@ -183,6 +183,7 @@ const FRAGMENT_CHUNKS = {
   map_fragment: '#ifdef HAS_MAP\n  diffuseColor *= texture(uMap, MAP_UV);\n  #endif',
   opaque_fragment: 'vec4 fragColor = vec4(outgoingLight, diffuseColor.a);',
   fog_fragment: '',
+  clipping_planes_fragment: '',
 };
 
 const VERTEX_PREFIX = `
@@ -215,6 +216,7 @@ function swap(src, from, to) {
 const FRAGMENT_SOURCE = [
   ['#include <lighting>', FRAGMENT_CHUNKS.lighting],
   ['in vec3 vWorld;\n', ''],
+  ['vec4 diffuseColor = uColor;', 'vec4 diffuseColor = uColor;\n  #include <clipping_planes_fragment>'],
   ['vec2 uv = vUv * uMisc.x;', 'vec2 uv = vUv * uMisc.x;\n  #ifdef SECOND_UV\n  vec2 uvB = vUvB * uMisc.x;\n  #endif'],
   ['SAMPLE(uOrmMap)', 'texture(uOrmMap, ORM_UV)'],
   ['vec3 normal = mat3(uView) * N;', 'vec3 normal = mat3(uView) * N;\n  #include <normal_fragment_begin>'],

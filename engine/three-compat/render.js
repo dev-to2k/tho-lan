@@ -566,9 +566,13 @@ class CompatRenderer extends Renderer {
   }
 
   /** VAO còn đúng không: nhiều lưới có thể dùng chung bộ đệm, lưới khác dispose thì bộ đệm đã đổi. Tiện tay gửi dữ liệu mới. */
-  fresh(item, { buffers, index }) {
+  fresh(item, { vao, buffers, index }) {
     const wanted = item.geometry.index, g = wanted && this.uploads.get(wanted);
-    if (wanted ? !g || g.buffer !== index || g.version !== wanted.version : index) return false;
+    if (wanted ? g?.buffer !== index : index) return false;
+    if (wanted && g.version !== wanted.version) {
+      this.useVertexArray(vao); // bộ đệm index gắn vào VAO đang mở, đừng gắn nhầm của vật khác
+      if (this.buffer(wanted, this.gl.ELEMENT_ARRAY_BUFFER) !== index) return false;
+    }
     for (const { name, attribute, buffer } of buffers) {
       if (attributeOf(item, name) !== attribute || this.buffer(attribute, this.gl.ARRAY_BUFFER) !== buffer) return false;
     }
