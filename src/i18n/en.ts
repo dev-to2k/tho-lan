@@ -227,7 +227,7 @@ export default {
   "Con nào cũng để đó được. Lên đi con.": "Whatever it is, leave it there. Come up, kid.",
   "Anh Bảy! Mở mắt ra. Nói em nghe đây là mấy ngón tay?": "Bảy! Open your eyes. Tell me, how many fingers?",
   "Thở đi con. Người ta vớt kịp rồi.": "Breathe, kid. They got to you in time.",
-  "Hàng còn đủ mà tiền chỉ được nửa. Tiền cứu hai trăm ngàn, có nhiêu chị trừ nhiêu.": "The catch is all here, but you only get half the money. The rescue is two hundred thousand. I'll take whatever you've got toward it.",
+  "Hàng còn đủ, mà con nào cũng ngộp, chị chỉ trả được nửa tiền.": "It's all here, but every one of them is half drowned. I can only pay half.",
   "Em ghi màu đỏ. Anh Bảy đừng bắt em mua thêm viết đỏ.": "I'm writing it in red. Don't make me buy another red pen.",
   "Lần sau thấy hơi còn một phần ba là quay lên. Không ai chê hết.": "Next time, when you're down to a third of your air, turn around. Nobody will think less of you.",
   "Con ôm trứng đó con thả rồi hả? Ờ. Vậy mới được.": "You let the egg carrier go? Good. That's how it's done.",

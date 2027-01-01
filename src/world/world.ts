@@ -185,10 +185,12 @@ export class World {
     }))
     const wading = isWading()
     const shellSpots = wading ? wadeNests(SHELLS) : SHELLS
+    // hai lượt tập chỉ nhặt ốc tay không, chưa gặp ghẹ kẹp
+    const crabSpots = wading ? [] : pickSome(CRAB_SPOTS, SPECIES.blue_crab.count, 2)
     const [lobsters, shells, crabs] = await Promise.all([
       createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height, this.quality),
       createCreatures('top_shell', SPECIES.top_shell, pickSome(shellSpots, SPECIES.top_shell.count, 4), height, this.quality),
-      createCreatures('blue_crab', SPECIES.blue_crab, pickSome(CRAB_SPOTS, SPECIES.blue_crab.count, 2), height, this.quality),
+      createCreatures('blue_crab', SPECIES.blue_crab, crabSpots, height, this.quality),
     ])
     if (wading) {
       weighNests(shells)
