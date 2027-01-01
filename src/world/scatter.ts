@@ -278,6 +278,8 @@ function upload(mesh: THREE.InstancedMesh) {
 
 /** Bán kính nhỏ hơn chừng này (mét) thì đổi mức ít ai thấy, khỏi tốn thêm shader và lượt vẽ */
 const FADE_RADIUS = 0.5
+/** Vật nhỏ đổi sang bản đẹp nhất lúc đã ở sát mắt nên vẫn choán khung hình; nhỏ hơn mức này mới bỏ qua */
+const CLOSE_FADE_RADIUS = 0.2
 /** ra xa hơn ngưỡng chừng này mới đổi sang bản nhẹ, để đứng ngay ngưỡng không đổi qua đổi lại */
 const SWITCH_SLACK = 1.06
 
@@ -303,6 +305,9 @@ function chooseLevel(item: Item, now: number, isJump: boolean) {
   item.level = wanted
   return wanted
 }
+
+const isWorthFading = ({ radius, level, before }: Item) =>
+  radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
 
 /** Vẽ cây đang đổi mức bằng hai bản tan vào nhau. false: cây này vẽ bình thường */
 function addFading(fades: FadeLayer[][], item: Item, now: number) {
@@ -338,7 +343,7 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
       if (level < 0 && fades.length === 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (!viewFrustum.intersectsSphere(viewSphere)) continue
-      const isFading = fades.length > 0 && item.radius > FADE_RADIUS && addFading(fades, item, now)
+      const isFading = fades.length > 0 && isWorthFading(item) && addFading(fades, item, now)
       if (level < 0) continue
       if (!isFading) addInstance(atLevel(levels, level), item.matrix, item.color)
       if (shadows.length === 0) continue
