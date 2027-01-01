@@ -11,7 +11,7 @@ const cellOf = ({ elements }: THREE.Matrix4) => `${Math.round(elements[12] / CEL
 
 /** Lưới gộp được với nhau khi cùng ô, cùng vật liệu, cùng thuộc tính và cùng cách đổ bóng */
 const keyOf = (mesh: THREE.Mesh, place: THREE.Matrix4) =>
-  [cellOf(place), (mesh.material as THREE.Material).uuid, mesh.castShadow, ...Object.keys(mesh.geometry.attributes).sort()].join(' ')
+  [cellOf(place), mesh.castShadow, ...Object.keys(mesh.geometry.attributes).sort()].join(' ')
 
 /** Mỗi bản của lưới là một ma trận: lưới thường một bản, cây cối nhiều bản */
 function placesOf(mesh: THREE.Mesh) {
@@ -56,11 +56,12 @@ export function mergeStill(scene: THREE.Object3D) {
     node.children.forEach(collect)
   }
   collect(scene)
+  const materials: unknown[] = [...new Set(meshes.map(({ material }) => material))]
   const groups = new Map<string, { like: THREE.Mesh; cell: string; parts: THREE.BufferGeometry[] }>()
   for (const mesh of meshes) {
     const plain = unpacked(mesh.geometry)
     for (const place of placesOf(mesh)) {
-      const key = keyOf(mesh, place)
+      const key = `${materials.indexOf(mesh.material)} ${keyOf(mesh, place)}`
       const group = groups.get(key) ?? { like: mesh, cell: cellOf(place), parts: [] }
       group.parts.push(plain.clone().applyMatrix4(place))
       groups.set(key, group)
@@ -81,7 +82,10 @@ export function mergeStill(scene: THREE.Object3D) {
   solids.forEach(({ parts, side }) => scene.add(createCaster(parts, side)))
   for (const mesh of meshes) {
     // món treo bên dưới thì chuyển lên node cha, giữ nguyên chỗ
-    mesh.children.slice().forEach((child) => mesh.parent?.attach(child))
+    for (const child of mesh.children.slice()) {
+      child.applyMatrix4(mesh.matrix)
+      mesh.parent?.add(child)
+    }
     mesh.removeFromParent()
     mesh.geometry.dispose()
   }

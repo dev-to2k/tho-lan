@@ -55,9 +55,13 @@ for (const profile of DEVICES) {
     assert.equal(pinched.creatures[0].state, 'flee', 'cua kẹp xong thì chạy')
     assert.ok(before.oxygen - pinched.oxygen >= 8, `bị kẹp mất 8 giây hơi, đo được ${before.oxygen - pinched.oxygen}`)
 
-    // vịnh chỉ có một con cua: chờ nó hết sợ, bò về chỗ cũ
+    // chờ nó hết sợ, bò về chỗ cũ
     for (let i = 0; i < 20 && (await diver.read()).creatures[0].state !== 'idle'; i++) await diver.wait(1)
     await placeBy(session, diver, 0, -0.8, 0.5)
+    // sau lưng cua có thể là đá, đặt vào đó thì bị đẩy ra xa: bơi sát lại như người chơi
+    const { home, yaw } = (await diver.read()).creatures[0]
+    await diver.swimTo({ x: home.x - Math.sin(yaw) * 0.4, y: home.y + 0.6, z: home.z - Math.cos(yaw) * 0.4 }, { sneak: true, timeout: 15 })
+    await diver.aimAt(home)
     await diver.grab(1.9)
     const caught = await diver.read()
     assert.deepEqual(caught.bag.map((item: any) => item.species), ['king_crab'], 'bắt từ sau lưng thì được cua')
