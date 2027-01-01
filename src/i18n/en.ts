@@ -374,6 +374,7 @@ export default {
   "Lên trên lưng nó rồi giữ nút Bắt": "Get above its back, then hold Grab",
   "Rồi, bắt từ trên lưng!": "Now, grab it from above!",
   "Nổi lên và về thuyền theo la bàn": "Surface and follow the compass to the boat",
+  "Được rồi, vô bờ đi con.": "That's enough. Come on in to shore, kid.",
   "Hết ca: bơi vào bờ": "Time's up: swim ashore",
   "Được rồi, về thuyền đi con.": "That's enough. Back to the boat, kid.",
   "Bán hàng cho chị Ngân": "Sell your catch to Ngân",
@@ -694,6 +695,15 @@ export default {
   "Góp": "Pay in",
   "Góp {paid} trên {total}": "Paid {paid} of {total}",
   "Đã có": "Owned",
+
+  // --- Bến và lượt lội ---
+  "Giữ Bắt để lội về bờ": "Hold Catch to wade ashore",
+  "Giữ E để lội về bờ": "Hold E to wade ashore",
+  "Tôm trong khe đá, chưa có que thì chưa bắt được": "The lobster is deep in the crack. You need the stick first",
+  "Tay đầy rồi, lội về bờ bán đã": "Hands full. Wade back and sell first",
+  "Hết ca. Lội vô bờ thôi.": "Shift's over. Wade back to shore.",
+  "Về bến": "Back to the harbor",
+  "Bắt, lội về bờ": "Catch, wade ashore",
   "Cấp {level} thêm": "Level {level} adds",
   "Nâng cấp": "Upgrade",
   "Sắm sửa": "Treats",

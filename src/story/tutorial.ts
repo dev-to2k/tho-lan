@@ -4,6 +4,7 @@ import type { StoryGame, TutorialStep } from './types.ts'
 import { breathingKit } from '../game/actions.ts'
 import { bagWeight, SPECIES, UPGRADES } from '../game/balance.ts'
 import { gearOffer, getCareer } from '../game/career/career.ts'
+import { getDay } from '../game/day.ts'
 import { GEAR } from '../game/career/rules.ts'
 import { isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
@@ -74,6 +75,10 @@ interface Rule {
   /** Xét xong được cả khi đã rời mặt nước */
   ashore?: boolean
 }
+
+/** Bến tự ghi việc kế tiếp và phím bấm ở từng chỗ, nên chỉ cần dạy đi lúc mở màn. */
+const WALK = data.shoreSteps.find(({ id }) => id === 'walk') as TutorialStep
+const isLearningToWalk = () => getState().phase === 'shore' && getDay().carrying && getDay().near === null
 
 const isSwimming = (phase: Phase) => phase === 'surface' || phase === 'diving'
 const hasLobster = ({ bag }: Sense) => bag.some((item) => item.species === 'green_lobster')
@@ -161,7 +166,7 @@ const RULES: Record<string, Rule> = {
 
 /** Nhớ lại khi đổi màn: lên thuyền, rời thuyền, hết lượt lặn. */
 function rememberMove(facts: Facts, from: Phase, to: Phase) {
-  if (isSwimming(from) && to === 'market') facts.boarded = true
+  if (isSwimming(from) && ['market', 'shore', 'voyage'].includes(to)) facts.boarded = true
   if (to === 'market') facts.gearAtShore = countGear()
   if (from === 'market' && isSwimming(to)) {
     facts.startedNewDay = true
@@ -218,12 +223,25 @@ function pickStep(moment: Moment, steps: TutorialStep[]) {
   return urgent[0] ?? waiting[0] ?? null
 }
 
+/** Lội từ bãi thì không có thuyền để về, và ông Tư không ở cạnh mà gọi. Dựng sẵn để mỗi nhịp không sinh vật mới. */
+const WADE_STEPS = STEPS.flatMap((step) =>
+  (step.hintWade ? [{ ...step, hint: step.hintWade, hintTouch: step.hintWade, voice: step.voiceWade }] : []))
+
+function forWading(step: TutorialStep | null) {
+  const { active, plan } = getDay()
+  if (!step || !active || plan.go !== 'wade') return step
+  return WADE_STEPS.find(({ id }) => id === step.id) ?? step
+}
+
 const SEA_STEPS = STEPS.filter((step) => !isShoreStep(step))
 const SHORE_STEPS = STEPS.filter(isShoreStep)
+/** Ở bến đi lại được thì bán ở cân và ngủ ở nhà, màn chợ chỉ còn để mua */
+const SHELF_STEPS = STEPS.filter(({ id }) => id === 'buy')
 
 function stepsFor(phase: Phase, swimming: boolean) {
   if (swimming) return forGear(SEA_STEPS)
-  return phase === 'market' ? SHORE_STEPS : []
+  if (phase !== 'market') return []
+  return getDay().active ? SHELF_STEPS : SHORE_STEPS
 }
 
 /** Năm phút đầu: nhắc từng việc một, không khóa điều khiển. Gọi một lần sau khi game dựng xong. */
@@ -275,7 +293,7 @@ export function startTutorial(game: StoryGame) {
     markDone(moment, swimming)
     doneCount = getProgress().tutorialDone.length
     if (swimming) checkFails(moment, before)
-    const step = pickStep(moment, stepsFor(now.phase, swimming))
+    const step = isLearningToWalk() ? WALK : forWading(pickStep(moment, stepsFor(now.phase, swimming)))
     show(step)
     facts.speak(step)
   }

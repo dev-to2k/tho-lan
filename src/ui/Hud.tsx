@@ -5,6 +5,8 @@ import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
+import { useDay } from '../game/day.ts'
+import { GoalLine } from './day/GoalLine.tsx'
 import { CatchPicture } from './pictures.tsx'
 import { setUi, useUi } from './uiState.ts'
 import { formatNumber, t } from '../i18n/i18n.ts'
@@ -109,7 +111,9 @@ function BagMeter() {
 function ShiftWarning() {
   const secondsLeft = useGame((state) => Math.ceil(state.shiftLeft))
   const inReef = useGame((state) => state.zone === 'zone_reef')
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   if (!inReef || secondsLeft > SHIFT_WARNING_SECONDS) return null
+  if (secondsLeft <= 0 && isWading) return <p className="shift">{t('Hết ca. Lội vô bờ thôi.')}</p>
   if (secondsLeft <= 0) return <p className="shift">{t('Hết ca. Ngoi lên thuyền thôi.')}</p>
   return <p className="shift">{t('Sắp hết ca, còn {seconds} giây', { seconds: secondsLeft })}</p>
 }
@@ -144,7 +148,7 @@ function Reticle() {
 }
 
 /** "E: bắt từ trên lưng" thành phím E và lời nhắc. Cảm ứng thì ẩn phím. */
-function Prompt() {
+export function Prompt() {
   const prompt = useGame((state) => state.prompt)
   if (!prompt) return null
   const [, key, text] = prompt.match(/^([^:]{1,14}): (.+)$/) ?? [null, null, prompt]
@@ -174,7 +178,7 @@ export function Toast() {
 }
 
 /** Cột của nút trong hình nut-tron.webp: đèn, góc nhìn, dừng, nhanh, lên, xuống. */
-const knob = (column: number) => ({ '--picture': column }) as CSSProperties
+export const knob = (column: number) => ({ '--picture': column }) as CSSProperties
 
 function TouchControls() {
   const action = useGame((state) => state.action)
@@ -233,6 +237,7 @@ export function Hud() {
       <MaskWarning />
       <BagMeter />
       <TopButtons />
+      <GoalLine />
       <ShiftWarning />
       <Reticle />
       <Prompt />

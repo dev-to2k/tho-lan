@@ -10,6 +10,7 @@ import { distanceTo, grabPrey, pokePrey, scare, updatePrey } from '../world/prey
 import type { World } from '../world/world'
 import type { Hands } from './hands'
 import type { Player } from './player'
+import { isWading } from './wade'
 import { t } from '../i18n/i18n.ts'
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches
@@ -30,6 +31,8 @@ const LABELS = {
   closer: TOUCH ? t('Chạm nút góc nhìn để nhìn gần và bắt') : t('V: nhìn gần để bắt'),
   dive: TOUCH ? t('Giữ nút mũi tên xuống để lặn') : t('Giữ C: lặn xuống'),
   board: TOUCH ? t('Giữ Bắt để lên thuyền') : t('Giữ E để lên thuyền'),
+  ashore: TOUCH ? t('Giữ Bắt để lội về bờ') : t('Giữ E để lội về bờ'),
+  needLure: t('Tôm trong khe đá, chưa có que thì chưa bắt được'),
 }
 
 /** Giữ trên tay cho người chơi ngắm trước khi vào túi, giây */
@@ -136,6 +139,7 @@ export class Hunt {
       if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
       return inReach ? LABELS.grabLobster : null
     }
+    if (isWading() && !breathingKit().hasLure) return LABELS.needLure
     if (!breathingKit().hasLure) return inReach ? LABELS.grabBare : LABELS.sneak
     if (distance < (prey.params.lureRangeM ?? 0)) return prey.pokes > 0 ? LABELS.pokeAgain : LABELS.poke
     return LABELS.sneak
@@ -148,6 +152,12 @@ export class Hunt {
     const { prey, species } = creature
     const result = grabPrey(prey, player.position)
     if (result === 'unavailable') return 0
+    // hai lượt lội chỉ cho thấy tôm, bắt được ngay thì hỏng bước học dùng que
+    if (isWading() && species === 'green_lobster' && !breathingKit().hasLure) {
+      scare(prey)
+      emit({ type: 'escaped', species, reason: 'Nó thụt sâu vô khe. Phải có que mới dụ ra được' })
+      return 0
+    }
     if (result === 'too_low' || result === 'pinched') {
       scare(prey)
       const pinched = result === 'pinched'
@@ -156,7 +166,7 @@ export class Hunt {
       return pinched ? breathingKit().pinchAirLossSec : 0
     }
     if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
-      showToast(t('Túi đầy rồi, lên thuyền bán đã'))
+      showToast(isWading() ? t('Tay đầy rồi, lội về bờ bán đã') : t('Túi đầy rồi, lên thuyền bán đã'))
       return 0
     }
     // Con trước còn trên tay thì cho vào túi luôn, không để nó treo lơ lửng dưới nước
