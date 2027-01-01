@@ -1,7 +1,9 @@
 // Xem cả khung hình của game tốn CPU vào đâu: node rust/profile.cjs <địa chỉ trang dev.html>
+// Thêm số thứ hai để giả lập máy chậm bấy nhiêu lần: node rust/profile.cjs <địa chỉ> 4
 // Chỉ là phần JavaScript và lệnh gọi WebGL phía trình duyệt, không gồm việc của card đồ họa.
 const { chromium } = require('playwright')
 const url = process.argv[2]
+const SLOWER = Number(process.argv[3] ?? 1)
 const FRAMES = 200
 
 async function run() {
@@ -47,9 +49,11 @@ async function run() {
       return Object.fromEntries(Object.entries(parts).map(([name, ms]) => [name, +(ms / count).toFixed(3)]))
     }
   })
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setCPUThrottlingRate', { rate: SLOWER })
   await page.evaluate(() => window.__frames(60))
   console.log(await page.evaluate((count) => window.__frames(count), FRAMES))
-  const session = await page.context().newCDPSession(page)
+  if (SLOWER > 1) return browser.close()
   await session.send('Profiler.enable')
   await session.send('Profiler.setSamplingInterval', { interval: 100 })
   await session.send('Profiler.start')

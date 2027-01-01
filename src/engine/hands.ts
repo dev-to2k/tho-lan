@@ -8,6 +8,11 @@ import { underwater } from './water'
 
 export type HandPose = 'idle' | 'swim' | 'reach' | 'grab' | 'hold' | 'hold_rod'
 const ONE_SHOT: HandPose[] = ['reach', 'grab']
+/** Từ giữa mai ra chỗ mỗi bàn tay nắm, theo hệ tọa độ camera, mét */
+const CARRY_GRIP = new THREE.Vector3(0.105, 0.035, 0.03)
+const CARRY_SPEED = 6
+const grip = new THREE.Vector3()
+const mirrored = new THREE.Quaternion()
 
 /** Ba bộ tay cùng xương, cùng clip, chỉ khác đồ đang mặc */
 function pickFile(zone: ZoneId) {
@@ -38,6 +43,10 @@ export class Hands {
   private actions = new Map<string, THREE.AnimationAction>()
   private pose: HandPose | null = null
   private rod: THREE.Object3D | null = null
+  /** vật to ôm bằng hai tay, và mức đã vươn tới nó 0..1 */
+  carried: THREE.Object3D | null = null
+  private carry = 0
+  private carryPoint = new THREE.Vector3()
 
   /** Gọi mỗi lần bắt đầu lặn, chỉ tải khi đồ đã đổi. warmUp dịch shader trước để lúc thay không khựng */
   async load(zone: ZoneId, warmUp: (model: THREE.Object3D) => Promise<unknown>) {
@@ -120,5 +129,31 @@ export class Hands {
     if (!this.mixer) return
     this.mixer.timeScale = this.pose === 'swim' ? 0.6 + swimRate * 0.5 : 1
     this.mixer.update(dt)
+    this.reachCarried(dt)
+  }
+
+  /** Clip chỉ nắm bằng tay phải: tay trái soi gương theo, rồi cả hai dời tới hai bên mai */
+  private reachCarried(dt: number) {
+    const goal = this.carried ? 1 : 0
+    this.carry += (goal - this.carry) * (1 - Math.exp(-CARRY_SPEED * dt))
+    if (this.carry < 0.01 || !this.model) return
+    if (this.carried) this.root.worldToLocal(this.carried.getWorldPosition(this.carryPoint))
+    this.model.traverse((bone) => {
+      if (!bone.name.endsWith('_r') || !(bone as THREE.Bone).isBone) return
+      const left = this.model!.getObjectByName(bone.name.replace(/_r$/, '_l'))
+      const { x, y, z, w } = bone.quaternion
+      left?.quaternion.slerp(mirrored.set(x, -y, -z, w), this.carry)
+    })
+    this.model.updateWorldMatrix(true, true)
+    for (const [side, sign] of [['l', -1], ['r', 1]] as const) {
+      const forearm = this.model.getObjectByName(`forearm_${side}`)
+      const palm = this.model.getObjectByName(`grip_${side}`)
+      if (!forearm || !palm) continue
+      this.root.worldToLocal(palm.getWorldPosition(grip))
+      const { x, y, z } = this.carryPoint
+      forearm.position.x += (x + CARRY_GRIP.x * sign - grip.x) * this.carry
+      forearm.position.y += (y + CARRY_GRIP.y - grip.y) * this.carry
+      forearm.position.z += (z + CARRY_GRIP.z - grip.z) * this.carry
+    }
   }
 }

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { type Document, NodeIO, VertexLayout } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions'
-import { listTextureSlots, quantize, reorder, simplifyPrimitive, weld } from '@gltf-transform/functions'
+import { listTextureSlots, quantize, reorder, simplify, weld } from '@gltf-transform/functions'
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
 import { packModel } from './pack.ts'
@@ -20,7 +20,7 @@ interface Profile {
   quality: { color: number; data: number }
   halveImages: boolean
   /** Mặt lệch tối đa so với bản gốc, tính theo cỡ vật; không ghi thì giữ nguyên lưới */
-  simplifyError?: { creature: number; scene: number; far: number; boat: number }
+  simplifyError?: { creature: number; scene: number; far: number }
   /** Làm tròn tọa độ (mét) để gzip nén được */
   grid: { creature: number; scene: number }
   normalBits: number
@@ -31,8 +31,8 @@ const PHONE: Profile = {
   target: 'public/assets-phone',
   quality: { color: 76, data: 62 },
   halveImages: true,
-  // con vật được nhìn sát nên giữ kỹ hơn cảnh; lưới xa chỉ hiện từ vài mét trở ra nên bớt mạnh
-  simplifyError: { creature: 0.002, scene: 0.006, far: 0.06, boat: 0.01 },
+  // con vật được nhìn sát nên giữ kỹ hơn cảnh; reef_far chỉ hiện từ vài mét trở ra nên bớt mạnh
+  simplifyError: { creature: 0.002, scene: 0.006, far: 0.06 },
   grid: { creature: 1 / 8192, scene: 1 / 1024 },
   normalBits: 8,
   texcoordBits: 12,
@@ -53,16 +53,20 @@ const KEEP_BYTES = 90 * 1024
 /** Không thu ảnh xuống dưới cạnh này. Đá rạn và trời chiếm nửa màn hình nên giữ nét */
 const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
+/** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
+const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
+  'env/ghe-tu.glb': { simplifyError: 0.0013, colorSide: 1536, quality: { color: 62, data: 40 } },
+}
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */
 const COPY_AS_IS = /^water\/|\.(mp3|md)$/
 
-async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number) {
+async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number, halfSide = 0) {
   const image = sharp(bytes)
   const { width, height } = await image.metadata()
   const size = typeof bytes === 'string' ? (await stat(bytes)).size : bytes.byteLength
   const halve = size > KEEP_BYTES && Math.min(width, height) > minSide
-  const resized = halve ? image.resize(width / 2, height / 2, { kernel: 'lanczos3' }) : image
+  const resized = halve ? image.resize(Math.max(width / 2, halfSide), Math.max(height / 2, halfSide), { kernel: 'lanczos3' }) : image
   const result = await resized.webp({ ...WEBP, quality }).toBuffer()
   // nén lại mà không nhẹ hơn thì bỏ
   return result.byteLength < size ? result : null
@@ -74,33 +78,21 @@ function roundPositions(document: Document, grid: number) {
   positions.forEach((position) => position.setArray(position.getArray()!.map((value) => Math.round(value / grid) * grid)))
 }
 
-async function simplifyMeshes(document: Document, source: string, usual: number, { far, boat }: NonNullable<Profile['simplifyError']>) {
-  await MeshoptSimplifier.ready
-  const errorOf = (name: string) => {
-    if (source.endsWith('reef_far.glb') || name.endsWith('_lod2')) return far
-    return name === 'boat' ? boat : usual
-  }
-  for (const mesh of document.getRoot().listMeshes()) {
-    const error = errorOf(mesh.getName())
-    // ghe nhiều mảnh nhỏ nên cho phép bớt sâu hơn
-    const ratio = error === boat ? 0.2 : 0.4
-    mesh.listPrimitives().forEach((primitive) => simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio, error }))
-  }
-}
-
 async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
   const document = await io.read(source)
+  const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
+  const quality = closeUp?.quality ?? profile.quality
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
-    const smaller = await shrinkImage(texture.getImage()!, isColor ? profile.quality.color : profile.quality.data, profile.halveImages ? MIN_SIDE : Infinity)
+    const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, isColor ? closeUp?.colorSide : 0)
     if (smaller) texture.setImage(new Uint8Array(smaller)).setMimeType('image/webp')
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
   if (profile.simplifyError) {
-    await document.transform(weld())
-    await simplifyMeshes(document, source, profile.simplifyError[kind], profile.simplifyError)
+    const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }
   roundPositions(document, profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét

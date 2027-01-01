@@ -4,6 +4,7 @@ import { bizProfit, brandMult, BUSINESSES, dailyProfit, repeatMult, sameZoneDive
 import { useGame } from '../../game/store.ts'
 import { formatMult, formatShortMoney } from './money.ts'
 import { OfferButton } from './OfferButton.tsx'
+import { t } from '../../i18n/i18n.ts'
 
 /** Lời mỗi ngày cộng dồn của mọi cấp đã mua. */
 function profitUpTo(business: Business, level: number) {
@@ -15,27 +16,28 @@ function BusinessRow({ business, level }: { business: Business; level: number })
   return (
     <li>
       <div className="biz-name">
-        <h3>{business.name}</h3>
+        <h3>{t(business.name)}</h3>
         <p>
-          Cấp {level}/{business.maxLevel}
+          {t('Cấp {level}', { level })}/{business.maxLevel}
         </p>
       </div>
       <div className="biz-profit">
         {level > 0 && (
           <p>
-            <b>{formatShortMoney(profitUpTo(business, level))}</b> mỗi ngày
+            <b>{formatShortMoney(profitUpTo(business, level))}</b> {t('mỗi ngày')}
           </p>
         )}
         {level < business.maxLevel && (
           <p>
-            Cấp {level + 1} lời thêm <span>{formatShortMoney(bizProfit(business.id, level + 1))}</span>
+            {t('Cấp {level} thêm', { level: level + 1 })} <span>{formatShortMoney(bizProfit(business.id, level + 1))}</span>
           </p>
         )}
       </div>
       <OfferButton
         offer={bizOffer(business.id)}
-        ownedText="Đã lớn nhất"
-        label={`Mua ${business.name} cấp ${level + 1}`}
+        ownedText={t('Đã lớn nhất')}
+        label={t('Mua {name} cấp {level}', { name: t(business.name), level: level + 1 })}
+        verb={level > 0 ? t('Nâng cấp') : t('Mua')}
         onBuy={() => buyBiz(business.id)}
       />
     </li>
@@ -49,34 +51,35 @@ function CompanyLedger() {
   const repeat = repeatMult(career)
   return (
     <section className="ledger">
-      <h2>Sổ làm ăn</h2>
+      <h2>{t('Sổ làm ăn')}</h2>
       <p className="ledger-big">
-        Sáng mai nhận
+        {t('Sáng mai nhận')}
         <strong>{formatShortMoney(profit * brand)}</strong>
       </p>
       <dl>
         <div>
-          <dt>Lời mỗi ngày</dt>
+          <dt>{t('Lời mỗi ngày')}</dt>
           <dd>{formatShortMoney(profit)}</dd>
         </div>
         <div>
-          <dt>Thương hiệu</dt>
+          <dt>{t('Thương hiệu')}</dt>
           <dd>{formatMult(brand)}</dd>
         </div>
         {career.lastPayout && (
           <div>
-            <dt>Ngày vừa qua</dt>
+            <dt>{t('Ngày vừa qua')}</dt>
             <dd>{formatShortMoney(career.lastPayout.amount)}</dd>
           </div>
         )}
       </dl>
       {repeat < 1 && (
         <p className="ledger-warn">
-          {career.pastZones.length + 1} lượt gần đây có {sameZoneDives(career)} lượt ở {ZONE_NAMES[career.diveZone]} nên khách
-          ngán, thương hiệu nhân {formatMult(repeat)}. Mai đổi vùng khác đi.
+          {t('{total} lượt gần đây có {same} lượt ở {zone} nên khách ngán, thương hiệu nhân {mult}. Mai đổi vùng khác đi.', {
+            total: career.pastZones.length + 1, same: sameZoneDives(career), zone: t(ZONE_NAMES[career.diveZone]), mult: formatMult(repeat),
+          })}
         </p>
       )}
-      <p className="ledger-tip">Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.</p>
+      <p className="ledger-tip">{t('Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.')}</p>
     </section>
   )
 }
