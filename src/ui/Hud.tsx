@@ -1,5 +1,5 @@
 import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { formatKg, formatMoney, pause, saleAmount, toggleLight } from '../game/actions.ts'
+import { formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
 import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
@@ -196,10 +196,14 @@ function TouchControls() {
 
 function TopButtons() {
   const lightOn = useGame((state) => state.lightOn)
+  const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
       <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight}>
         <Icon name="light" />
+      </button>
+      <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView}>
+        <Icon name="view" />
       </button>
       <button className="round" aria-label="Tạm dừng" onClick={pause}>
         <Icon name="pause" />

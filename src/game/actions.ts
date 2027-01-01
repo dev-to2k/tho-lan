@@ -83,6 +83,16 @@ export function toggleLight() {
   setState({ lightOn: !getState().lightOn })
 }
 
+export function toggleView() {
+  setState({ view: getState().view === 'first' ? 'third' : 'first' })
+  saveSettings()
+}
+
+export function toggleAutoView() {
+  setState({ autoView: !getState().autoView })
+  saveSettings()
+}
+
 /** Ngất: giữ đủ con nhưng lượt này bán nửa giá và trả phí cứu. */
 export function handleBlackout() {
   const { phase, money, bag } = getState()

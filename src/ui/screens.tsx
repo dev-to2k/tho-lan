@@ -19,11 +19,13 @@ import {
   setQuality,
   startBay,
   toggleMute,
+  toggleAutoView,
 } from '../game/actions.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
 import { Icon } from './icons.tsx'
+import { Legal } from './Legal.tsx'
 import { setUi, useUi } from './uiState.ts'
 
 /** Mọi nút vào game đều là thao tác của người chơi: mở tiếng và khóa chuột tại đây. */
@@ -44,6 +46,7 @@ const KEYS = [
   ['Q', 'Chọc que dụ tôm'],
   ['Shift', 'Bơi nhanh, tốn hơi'],
   ['F', 'Đèn'],
+  ['V', 'Đổi góc nhìn'],
   ['P', 'Tạm dừng'],
 ]
 
@@ -112,6 +115,7 @@ export function TitleScreen() {
           </button>
         </nav>
         {!canSave() && <p className="note">Trình duyệt này không cho lưu, tắt trang là mất ván chơi.</p>}
+        <Legal />
       </div>
       <Controls />
     </main>
@@ -226,6 +230,7 @@ const QUALITIES: [Quality, string][] = [
 export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
+  const autoView = useGame((state) => state.autoView)
   const fee = currentRescueFee()
   const rescueText = fee > 0 ? `, trừ ${formatMoney(fee)} tiền cứu` : ''
   return (
@@ -251,6 +256,12 @@ export function PauseScreen() {
           <button className="sound" aria-pressed={!muted} onClick={toggleMute}>
             <Icon name={muted ? 'soundOff' : 'soundOn'} />
             {muted ? 'Đang tắt' : 'Đang bật'}
+          </button>
+        </div>
+        <div className="setting">
+          <span>Tự nhìn gần khi bắt</span>
+          <button className="sound" aria-pressed={autoView} onClick={toggleAutoView}>
+            {autoView ? 'Đang bật' : 'Đang tắt'}
           </button>
         </div>
         <button className="quit" onClick={backToTitle}>

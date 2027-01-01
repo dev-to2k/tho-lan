@@ -103,6 +103,8 @@ export function initialState(): GameState {
     action: null,
     boatBearing: null,
     lightOn: false,
+    view: 'first',
+    autoView: true,
     quality: 'medium',
     muted: false,
     fov: FOV.normal,
