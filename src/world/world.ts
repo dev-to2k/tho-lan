@@ -179,8 +179,7 @@ export class World {
     return [...lobsters, ...shells, ...crabs]
   }
 
-  /** Cát tung lên khi chộp con vật */
-  /** thin: lúc khoe con mồi, bụi ít và nằm thấp để không che nó */
+  /** Cát tung lên khi chộp con vật. thin: bụi ít và nằm thấp để không che con đang khoe trên tay */
   stirSand({ x, y, z }: Point, thin = false) {
     const origin = new THREE.Vector3(x, y + 0.03, z)
     if (thin) return this.sandPuff.emit(origin, 5, 0.16)
