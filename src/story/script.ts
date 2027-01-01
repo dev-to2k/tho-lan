@@ -42,9 +42,26 @@ export function dayScene(chapter: string, seen: string[]): Scene | null {
   return due.sort((a, b) => chapterOf(a) - chapterOf(b) || byPriority(a, b))[0] ?? null
 }
 
+const isStillSaid = ({ untilChapter }: { untilChapter?: string }, chapter: string) =>
+  !untilChapter || chapterNumber(chapter) <= chapterNumber(untilChapter)
+
+/** Các câu của cảnh còn đúng ở chặng này, ví dụ Mây không ở nhà từ ch4. */
+export const linesFor = (scene: Scene, chapter: string) => scene.lines.filter((line) => isStillSaid(line, chapter))
+
+interface Moment {
+  chapter: string
+  seen: string[]
+}
+
 /** Một câu ngắn ngẫu nhiên cho tình huống, null khi không có câu nào. */
-export function barkFor(situation: string, target: string | null, random = Math.random): Line | null {
-  const matches = matchTarget(barks.filter((bark) => bark.situation === situation), target)
+export function barkFor(situation: string, target: string | null, { chapter, seen }: Moment, random = Math.random): Line | null {
+  const ready = barks.filter(
+    (bark) =>
+      bark.situation === situation &&
+      isStillSaid(bark, chapter) &&
+      (!bark.requiresScene || seen.includes(bark.requiresScene)),
+  )
+  const matches = matchTarget(ready, target)
   const lines = matches.flatMap(({ speaker, lines }) => lines.map((text): Line => ({ speaker, text })))
   return lines[Math.floor(random() * lines.length)] ?? null
 }

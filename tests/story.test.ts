@@ -9,7 +9,7 @@ import data from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
 import { advanceLine, signal, skipScene, startStory } from '../src/story/director.ts'
 import { getProgress, resetProgress, setProgress } from '../src/story/progress.ts'
-import { barkFor, dayScene, sceneFor } from '../src/story/script.ts'
+import { barkFor, dayScene, findScene, linesFor, sceneFor } from '../src/story/script.ts'
 import type { StoryGame } from '../src/story/types.ts'
 import { getView, setView } from '../src/story/view.ts'
 
@@ -110,6 +110,8 @@ test('thoại đúng giới hạn, đúng nhân vật, không trùng id', () => 
 
 // --- Chọn cảnh ---
 
+const START = { chapter: 'ch0', seen: [] as string[] }
+
 test('sceneFor: đúng target, bỏ cảnh đã xem và tính năng chưa có', () => {
   assert.equal(sceneFor('first_catch', 'green_lobster', [])?.id, 'catch_green_lobster')
   assert.equal(sceneFor('first_catch', 'green_lobster', ['catch_green_lobster']), null)
@@ -117,7 +119,7 @@ test('sceneFor: đúng target, bỏ cảnh đã xem và tính năng chưa có', 
   assert.equal(sceneFor('egg_release', 'ornate_lobster', []), null)
   const hasCrab = Object.hasOwn(SPECIES, 'blue_crab')
   assert.equal(sceneFor('first_catch', 'blue_crab', []) !== null, hasCrab)
-  assert.equal(barkFor('crab_pinched', null) !== null, hasCrab)
+  assert.equal(barkFor('crab_pinched', null, START) !== null, hasCrab)
 })
 
 test('dayScene: phát bù mạch chính của chặng cũ, bỏ cảnh phụ khi rời chặng', () => {
@@ -129,11 +131,25 @@ test('dayScene: phát bù mạch chính của chặng cũ, bỏ cảnh phụ khi
   assert.equal(dayScene('ch0', seenCh0), null)
 })
 
+test('Mây lên tỉnh từ ch4 thì không còn nói ở nhà', () => {
+  const blackout = findScene('blackout_first')!
+  assert.ok(linesFor(blackout, 'ch3').some((line) => line.speaker === 'npc_may'))
+  assert.ok(linesFor(blackout, 'ch4').every((line) => line.speaker !== 'npc_may'))
+  assert.equal(barkFor('blackout_repeat', null, { chapter: 'ch4', seen: [] }), null)
+})
+
+test('barkFor: Hải chỉ bắt chuyện sau khi đã gặp', () => {
+  const speakers = (seen: string[]) =>
+    [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((roll) => barkFor('shore_idle', null, { chapter: 'ch0', seen }, () => roll)?.speaker)
+  assert.ok(!speakers([]).includes('npc_hai'))
+  assert.ok(speakers(['day_hai_intro']).includes('npc_hai'))
+})
+
 test('barkFor: câu của đúng vùng, đủ các câu đều có thể ra', () => {
   const wall = data.barks.find((bark) => bark.id === 'bark_wall')!
-  assert.equal(barkFor('dive_start', 'zone_wall', () => 0)?.text, wall.lines[0])
-  assert.equal(barkFor('dive_start', 'zone_wall', () => 0.999)?.text, wall.lines.at(-1))
-  assert.equal(barkFor('khong_co', null), null)
+  assert.equal(barkFor('dive_start', 'zone_wall', START, () => 0)?.text, wall.lines[0])
+  assert.equal(barkFor('dive_start', 'zone_wall', START, () => 0.999)?.text, wall.lines.at(-1))
+  assert.equal(barkFor('khong_co', null, START), null)
 })
 
 // --- Mở đầu ---

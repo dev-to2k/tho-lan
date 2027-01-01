@@ -6,7 +6,7 @@ import { LOW_OXYGEN } from '../game/balance.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { requestLook } from '../input/input.ts'
 import { getProgress, loadProgress, resetProgress, setProgress } from './progress.ts'
-import { barkFor, byPriority, chapterNumber, dayScene, findScene, MAIN_PRIORITY, sceneFor } from './script.ts'
+import { barkFor, byPriority, chapterNumber, dayScene, findScene, linesFor, MAIN_PRIORITY, sceneFor } from './script.ts'
 import { startTutorial } from './tutorial.ts'
 import { getView, interrupt, say, setView } from './view.ts'
 
@@ -39,7 +39,7 @@ function openScene(scene: Scene) {
   markSeen(scene.id)
   if (isAshore()) scenesThisVisit++
   pausedByScene = isPlaying()
-  setView({ scene, lineIndex: 0 })
+  setView({ scene: { ...scene, lines: linesFor(scene, getProgress().chapter) }, lineIndex: 0 })
   if (pausedByScene) pause()
 }
 
@@ -97,7 +97,7 @@ export function skipScene() {
 // --- Phụ đề ---
 
 function sayBark(situation: string, target: string | null = null) {
-  const line = barkFor(situation, target)
+  const line = barkFor(situation, target, getProgress())
   if (line) say([line])
 }
 

@@ -48,10 +48,7 @@
           5
         ],
         "zone_reef_intro": [
-          0,
-          1,
-          2,
-          3
+          0
         ],
         "zone_wall_intro": [
           2,
@@ -110,7 +107,8 @@
         "day_tu_tells": [
           0,
           2,
-          4
+          3,
+          5
         ],
         "day_market_truth": [
           0,
@@ -240,6 +238,15 @@
           4
         ]
       }
+    },
+    "situationRules": {
+      "untilChapter": "chặng cuối cùng được phát câu đó, tính cả chặng ấy (Mây lên tỉnh từ ch4)",
+      "requiresScene": "chỉ phát sau khi cảnh này đã phát",
+      "brand_high": "điểm chuyến từ 0,8",
+      "brand_low": "điểm chuyến tới 0,3",
+      "sell_high_price": "marketMult trung bình của hàng bán từ 1,1",
+      "sell_low_price": "marketMult trung bình tới 0,9",
+      "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây"
     }
   },
   "scenes": [
@@ -252,7 +259,7 @@
       "lines": [
         {
           "speaker": "narrator",
-          "text": "Bến Gành Rạn, năm giờ sáng. Bảy vác giỏ tôm cuối cùng đặt lên cân ở vựa chị Ngân."
+          "text": "Bến Gành Rạn, năm giờ sáng. Bảy đặt giỏ tôm cuối lên cân."
         },
         {
           "speaker": "npc_ngan",
@@ -260,7 +267,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Vậy vác đủ một ngàn giỏ nữa mới hết nợ. Hèn chi Bảy đòi làm chủ luôn cái cân."
+          "text": "Vậy vác đủ một ngàn giỏ nữa mới hết nợ. Hèn chi anh Bảy đòi làm chủ luôn cái cân."
         },
         {
           "speaker": "npc_ngan",
@@ -286,18 +293,6 @@
         {
           "speaker": "npc_tu",
           "text": "Không có bình thì nín, hết hơi thì ngoi lên thở. Bơi từ từ thôi, ào ào là con gì cũng chạy."
-        },
-        {
-          "speaker": "npc_tu",
-          "text": "Thấy râu tôm thò ra cửa hang thì lấy que chọc hai cái cho nó bò ra."
-        },
-        {
-          "speaker": "npc_tu",
-          "text": "Ra rồi hãy bắt, bắt từ trên lưng. Nóng tay bắt trong hang là gãy râu, còn nửa giá."
-        },
-        {
-          "speaker": "npc_tu",
-          "text": "Dọc đường có ổ ốc hương trên cát thì nhặt. Xong thì nổi lên, bơi về thuyền."
         }
       ]
     },
@@ -335,7 +330,7 @@
       "lines": [
         {
           "speaker": "npc_erik",
-          "text": "Chào bạn. Tôi là Erik, thuyền trưởng. Tôi học tiếng Việt từ anh Lành, đầu bếp tàu tôi."
+          "text": "Tới rồi hả? Tôi học tiếng Việt từ anh Lành, đầu bếp tàu tôi."
         },
         {
           "speaker": "npc_erik",
@@ -347,7 +342,7 @@
         },
         {
           "speaker": "npc_tu",
-          "text": "Ông nghe máy nè con. Biển nào cũng vậy, lên tới bốn, sáu mét là dừng đủ mười giây."
+          "text": "Ông nghe máy nè con. Biển nào cũng vậy, lên còn bốn tới sáu mét là dừng đủ mười giây."
         },
         {
           "speaker": "npc_erik",
@@ -364,7 +359,7 @@
       "lines": [
         {
           "speaker": "npc_ngan",
-          "text": "Hàng đầu tiên của em đó. Từ nay em đứng bên này cái cân, khỏi vác nữa."
+          "text": "Từ nay em đứng bên này cái cân, khỏi vác nữa."
         },
         {
           "speaker": "npc_ngan",
@@ -397,11 +392,11 @@
         },
         {
           "speaker": "npc_tu",
-          "text": "Muốn ra Vách Hòn Mây phải có bình hơi với thuyền thúng máy. Thiếu một món là ở nhà."
+          "text": "Giờ ra Vách Hòn Mây cho thường. Coi lại bình hơi với thuyền thúng rồi hãy đi."
         },
         {
           "speaker": "npc_may",
-          "text": "Mua món nào trước cũng được, miễn chừa tiền mua gạo."
+          "text": "Sắm gì thì sắm, miễn chừa tiền mua gạo."
         }
       ]
     },
@@ -418,7 +413,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Thuê thêm thợ lặn đi Bảy. Một mình Bảy có hai lá phổi chớ mấy."
+          "text": "Thuê thêm thợ lặn đi anh Bảy. Một mình anh có hai lá phổi chớ mấy."
         },
         {
           "speaker": "npc_tu",
@@ -580,7 +575,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Nghe ông đi Bảy. Ngón tay ông cong vậy là nhờ học trước đó."
+          "text": "Nghe ông đi anh Bảy. Ngón tay ông cong vậy là nhờ học trước đó."
         }
       ]
     },
@@ -618,7 +613,7 @@
         },
         {
           "speaker": "npc_hai",
-          "text": "Nghề này lấy hai cái chân của cha Bảy rồi. Trả xong nợ thì nghỉ đi."
+          "text": "Nghề này lấy hai cái chân của cha Bảy, rồi lấy luôn ổng. Trả xong nợ thì nghỉ đi."
         },
         {
           "speaker": "npc_may",
@@ -643,7 +638,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Hồi đó cha nằm một chỗ, Bảy vác cá, em vá lưới. Vậy ai trả? Chỗ ký có đúng một chữ H."
+          "text": "Hồi đó cha nằm một chỗ, anh Bảy vác cá, em vá lưới. Vậy ai trả? Chỗ ký có đúng một chữ H."
         },
         {
           "speaker": "npc_tu",
@@ -725,6 +720,10 @@
           "text": "Tại ở dưới có người hết hơi. Cha con nhường hơi cho nó, rồi kéo nó lên."
         },
         {
+          "speaker": "npc_tu",
+          "text": "Nằm mấy năm rồi ổng đi. Tới lúc đi vẫn dặn ông đừng nói tên nó ra."
+        },
+        {
           "speaker": "npc_may",
           "text": "Người đó là ai?"
         },
@@ -747,7 +746,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Giấy quảng cáo đó. Bảy coi sổ thì coi sổ thôi."
+          "text": "Giấy quảng cáo đó. Anh Bảy coi sổ thì coi sổ thôi."
         },
         {
           "speaker": "npc_tu",
@@ -826,7 +825,7 @@
       "lines": [
         {
           "speaker": "npc_ngan",
-          "text": "Người cha em cứu bữa đó là ông Hải. Sáng nay ông leo lên thùng đá giữa chợ, kể hết."
+          "text": "Sáng nay ông Hải leo lên thùng đá giữa chợ, kể hết chuyện cha em cứu ổng."
         },
         {
           "speaker": "npc_ngan",
@@ -897,7 +896,7 @@
       "lines": [
         {
           "speaker": "npc_may",
-          "text": "Em lên tỉnh học kế toán nghe Bảy. Bữa em nói giấy quảng cáo là em nói xạo đó."
+          "text": "Em lên tỉnh học kế toán nghe anh Bảy. Bữa em nói giấy quảng cáo là em nói xạo đó."
         },
         {
           "speaker": "npc_tu",
@@ -905,7 +904,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Sổ thì em coi qua điện thoại. Bảy ghi thiếu một dòng là em bắt xe về liền."
+          "text": "Sổ thì em coi qua điện thoại. Anh Bảy ghi thiếu một dòng là em bắt xe về liền."
         },
         {
           "speaker": "npc_ngan",
@@ -980,7 +979,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Ông biết chớ. Ông hỏi bỏ được hông."
+          "text": "Ổng biết mình dừng mười giây chớ. Ổng hỏi bỏ được hông."
         },
         {
           "speaker": "npc_tu",
@@ -988,7 +987,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Con chỉ ông coi cái bảng hiệu."
+          "text": "Con chỉ ổng coi cái bảng hiệu."
         }
       ]
     },
@@ -1005,7 +1004,7 @@
         },
         {
           "speaker": "npc_erik",
-          "text": "Còn chiếc tàu. Người trả cao nhất muốn cắt lấy sắt. Bạn trả thấp hơn cũng được."
+          "text": "Còn chiếc tàu. Có người muốn mua để cắt lấy sắt. Tôi để lại cho công ty bạn. Mây lo giấy rồi."
         },
         {
           "speaker": "npc_may",
@@ -1101,7 +1100,7 @@
         },
         {
           "speaker": "npc_hai",
-          "text": "Bữa nào Bảy muốn thì đi. Hai người, hai bình, với một bình phụ."
+          "text": "Đồ mình chưa tới. Chừng nào đủ đồ, tui rủ. Hai người, hai bình, với một bình phụ."
         }
       ]
     },
@@ -1118,7 +1117,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Chú đừng nói nữa, nhìn mặt Bảy là biết đang tính mua bình rồi."
+          "text": "Chú đừng nói nữa, nhìn mặt anh Bảy là biết đang tính mua bình rồi."
         }
       ]
     },
@@ -1248,7 +1247,7 @@
       "lines": [
         {
           "speaker": "npc_may",
-          "text": "Ký xong hết rồi. Có một chữ bị lem, tại tay Bảy còn ướt."
+          "text": "Ký xong hết rồi. Có một chữ bị lem, tại tay anh Bảy còn ướt."
         },
         {
           "speaker": "npc_ngan",
@@ -1424,7 +1423,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Mà em đừng bỏ lặn. Bữa nào em tự bắt được hàng đẹp thì hàng của thợ cũng bán được giá theo."
+          "text": "Mà đừng bỏ lặn. Chuyến nào em bán được nhiều, cả nhà lời theo. Về tay không là còn một phần năm."
         },
         {
           "speaker": "npc_hai",
@@ -1534,7 +1533,8 @@
       "lines": [
         {
           "speaker": "npc_may",
-          "text": "Bảy! Mở mắt ra. Nói em nghe đây là mấy ngón tay?"
+          "text": "Anh Bảy! Mở mắt ra. Nói em nghe đây là mấy ngón tay?",
+          "untilChapter": "ch3"
         },
         {
           "speaker": "npc_tu",
@@ -1546,7 +1546,8 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Em ghi màu đỏ. Bảy đừng bắt em mua thêm viết đỏ."
+          "text": "Em ghi màu đỏ. Anh Bảy đừng bắt em mua thêm viết đỏ.",
+          "untilChapter": "ch3"
         },
         {
           "speaker": "npc_tu",
@@ -1605,7 +1606,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Chị không mua con này. Đưa đây, chị đem ra cầu thả giùm."
+          "text": "Chị không mua con này. Đưa đây, chị cho người đem thả lại đúng chỗ."
         },
         {
           "speaker": "npc_ngan",
@@ -1651,7 +1652,7 @@
         },
         {
           "speaker": "npc_may",
-          "text": "Cuốn sổ nợ cũ em cất vô tủ kiếng công ty rồi. Trang có chữ H em để ngửa."
+          "text": "Tờ sổ nợ cũ em cất vô tủ kiếng công ty rồi. Chỗ chữ H em để ngửa."
         },
         {
           "speaker": "npc_hai",
@@ -1686,10 +1687,11 @@
       "target": null,
       "speaker": "npc_may",
       "lines": [
-        "Em coi bảng giá rồi, Bảy liếc qua rồi hãy đi.",
+        "Em coi bảng giá rồi, anh Bảy liếc qua rồi hãy đi.",
         "Ăn cơm chưa? Em hỏi vậy chớ em biết là chưa.",
         "Sổ hôm qua khớp rồi. Lâu lâu em cũng giỏi."
-      ]
+      ],
+      "untilChapter": "ch3"
     },
     {
       "id": "bark_sell_good",
@@ -1763,10 +1765,11 @@
       "target": null,
       "speaker": "npc_may",
       "lines": [
-        "Cây viết đỏ sắp hết mực rồi đó Bảy.",
+        "Cây viết đỏ sắp hết mực rồi đó anh Bảy.",
         "Người về là được. Còn tiền thì em giận riêng.",
-        "Bảy uống miếng nước đi rồi em la sau."
-      ]
+        "Anh Bảy uống miếng nước đi rồi em la sau."
+      ],
+      "untilChapter": "ch3"
     },
     {
       "id": "bark_pinched",
@@ -1775,7 +1778,7 @@
       "speaker": "npc_tu",
       "lines": [
         "Bị kẹp hả? Vậy là con chụp đằng trước rồi.",
-        "Vòng ra sau lưng nó. Nó không quay kịp đâu.",
+        "Vòng ra sau lưng nó, mà vòng rộng rộng thôi.",
         "Đưa tay ông coi. Còn đủ, đi tiếp."
       ]
     },
@@ -1809,7 +1812,8 @@
         "Ờ. Bảy đi đi, tui dòm chừng cho.",
         "Lên tới nơi thì ho một tiếng cho người ta biết.",
         "Tui không có chờ Bảy. Tui chờ nước."
-      ]
+      ],
+      "requiresScene": "day_hai_intro"
     },
     {
       "id": "bark_ngan_harbor",
@@ -1819,7 +1823,8 @@
       "lines": [
         "Đá mới về, hàng đem tới là ướp liền.",
         "Ngồi chơi cũng được, nhưng ghế đó của khách.",
-        "Coi bảng giá chưa? Chị mới viết lại."
+        "Coi bảng giá chưa? Chị mới viết lại.",
+        "Mặc áo vô Bảy. Mấy cô mua cá đứng coi em chớ có coi cá đâu."
       ]
     },
     {
@@ -1991,7 +1996,7 @@
       "text": "Gây dựng tới 25.000 tỷ đồng, tức 1 tỷ USD, và lặn chuyến ký hợp đồng cuối.",
       "hints": [
         "Đọc kỹ đề bài trước khi xuống nước.",
-        "Bắt nhẹ tay: con bị hỏng vỏ không được nhận."
+        "Tìm con từ 5 kg trở lên. Chuyến này chắc chắn có một con."
       ]
     },
     {

@@ -8,6 +8,8 @@ export type SpeakerId = 'narrator' | 'npc_tu' | 'npc_ngan' | 'npc_may' | 'npc_ha
 export interface Line {
   speaker: SpeakerId
   text: string
+  /** chặng cuối còn nói câu này, tính cả chặng ấy */
+  untilChapter?: string
 }
 
 export interface Scene {
@@ -25,6 +27,9 @@ export interface Bark {
   target: string | null
   speaker: SpeakerId
   lines: string[]
+  untilChapter?: string
+  /** chỉ nói sau khi cảnh này đã phát */
+  requiresScene?: string
 }
 
 export interface TutorialStep {
