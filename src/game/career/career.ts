@@ -1,0 +1,157 @@
+// Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
+import economy from '../data/economy.json' with { type: 'json' }
+import type { ZoneId } from '../types.ts'
+import type { BizId, CareerZone, GearId, Offer, Requires } from './types.ts'
+import { DIVE } from '../balance.ts'
+import { careerStore, save, session } from '../save.ts'
+import { emit, getState, setState } from '../store.ts'
+import {
+  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, GEAR, initialCareer, meetsContract,
+  missingRequirement, openContract, quoteBag, reachedChapter, rollMarket, tripCost, ZONE_REQUIRES,
+} from './rules.ts'
+
+export const getCareer = careerStore.getState
+export const setCareer = careerStore.setState
+export const useCareer = careerStore.useStore
+
+/** Vùng engine đã dựng xong, vào được thật. */
+export const PLAYABLE_ZONES: CareerZone[] = ['zone_reef']
+
+/** Gọi sau mỗi lần tiền, nợ, đồ hay cơ sở đổi. */
+function settle() {
+  const { money, debt } = getState()
+  setCareer({ chapter: reachedChapter(money, debt, getCareer()) })
+  save()
+}
+
+/** Hơi đầy và túi theo đồ đang có. */
+export function diveSetup() {
+  const { airMaxSec, bagKg } = diveStats(getCareer().gear)
+  return { oxygen: airMaxSec, oxygenMax: airMaxSec, bagCapacityKg: bagKg, shiftLeft: DIVE.shiftTimeSec, depth: 0 }
+}
+
+/** Đưa bản đầy đủ về vạch xuất phát, trả về phần của GameState. */
+export function startCareer() {
+  setCareer({ ...initialCareer(), active: true })
+  const { cash, debt } = economy.start
+  return { money: cash, debt, ...diveSetup() }
+}
+
+// --- Mua ---
+
+function offer(price: number, requires: Requires): Offer {
+  const reason = missingRequirement(requires, getCareer())
+  if (reason) return { kind: 'locked', price, reason }
+  const missing = price - getState().money
+  return missing > 0 ? { kind: 'poor', price, missing } : { kind: 'ready', price }
+}
+
+export function gearOffer(id: GearId): Offer {
+  const item = GEAR.find((gear) => gear.id === id)
+  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  return getCareer().gear.includes(id) ? { kind: 'owned' } : offer(item.price, item.requires)
+}
+
+/** Giá và điều kiện của cấp kế tiếp, 'owned' khi đã tối đa. */
+export function bizOffer(id: BizId): Offer {
+  const { maxLevel, requires } = BUSINESSES.find((item) => item.id === id)!
+  const level = getCareer().biz[id]
+  return level >= maxLevel ? { kind: 'owned' } : offer(bizPrice(id, level + 1), requires)
+}
+
+export function buyGear(id: GearId) {
+  const found = gearOffer(id)
+  if (found.kind !== 'ready') return false
+  setCareer({ gear: [...getCareer().gear, id] })
+  setState({ money: getState().money - found.price, ...diveSetup() })
+  settle()
+  return true
+}
+
+export function buyBiz(id: BizId) {
+  const found = bizOffer(id)
+  if (found.kind !== 'ready') return false
+  const { biz } = getCareer()
+  setCareer({ biz: { ...biz, [id]: biz[id] + 1 } })
+  setState({ money: getState().money - found.price })
+  settle()
+  return true
+}
+
+/** Trả nợ số tiền tự chọn, trả về số đã trả thật */
+export function payDebt(amount: number) {
+  const { money, debt } = getState()
+  const paid = Math.floor(Math.min(amount, money, debt))
+  const isEnough = paid > 0 && paid >= Math.min(economy.debt.minPayment, debt)
+  if (!isEnough) return 0
+  setState({ money: money - paid, debt: debt - paid })
+  settle()
+  return paid
+}
+
+// --- Bán ---
+
+export const careerSaleAmount = () => Math.round(quoteBag(getState().bag, getCareer()).total * getState().saleMult)
+
+export function sellCareerBag() {
+  const { bag, money, totalEarned } = getState()
+  if (bag.length === 0) return 0
+  const amount = careerSaleAmount()
+  const { diveRevenue, soldToday } = getCareer()
+  const sold = { ...soldToday }
+  for (const { species } of bag) sold[species] = (sold[species] ?? 0) + 1
+  setCareer({ soldToday: sold, diveRevenue: diveRevenue + amount })
+  setState({ bag: [], saleMult: 1, money: money + amount, totalEarned: totalEarned + amount })
+  settle()
+  emit({ type: 'sold', amount })
+  return amount
+}
+
+// --- Hợp đồng và ra khơi ---
+
+/** Xét túi hàng lúc lên thuyền. */
+export function checkContract() {
+  const { diveZone, blackedOut, contractsDone } = getCareer()
+  const contract = openContract(getCareer())
+  if (!contract || blackedOut || diveZone !== contract.zone || !meetsContract(getState().bag, contract)) return
+  setCareer({ contractsDone: [...contractsDone, contract.chapter] })
+  settle()
+}
+
+/** Tiền làm ăn hôm nay, tính cả hàng còn trong túi vì ra khơi là bán luôn. */
+function todayPayout() {
+  const career = getCareer()
+  const brand = brandMult({ ...career, diveRevenue: career.diveRevenue + careerSaleAmount() })
+  return { amount: Math.round(dailyProfit(career.biz) * brand), brand }
+}
+
+/** Đi vùng này được không, xét cả tiền hàng và tiền làm ăn sắp nhận. */
+export function zoneOffer(zone: CareerZone): Offer {
+  const price = tripCost(zone)
+  if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: 'Sắp mở' }
+  const reason = missingRequirement(ZONE_REQUIRES[zone], getCareer())
+  if (reason) return { kind: 'locked', price, reason }
+  const missing = price - (getState().money + careerSaleAmount() + todayPayout().amount)
+  return missing > 0 ? { kind: 'poor', price, missing } : { kind: 'ready', price }
+}
+
+/** Cộng tiền làm ăn, đổi giá chợ, sang ngày rồi ra khơi tới vùng đã chọn. false khi không đi được. */
+export function sail(zone: CareerZone) {
+  if (getState().phase !== 'market' || zoneOffer(zone).kind !== 'ready') return false
+  const payout = todayPayout()
+  // Hàng chưa bán thì bán luôn, để hợp đồng và phạt ngất không lẫn sang lượt sau.
+  sellCareerBag()
+
+  const { money, day, totalEarned } = getState()
+  session.hasDived = false
+  setCareer({
+    market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, diveZone: zone, lastPayout: payout,
+  })
+  setState({
+    // types.ts chung chưa có zone_wall
+    zone: zone as ZoneId, phase: 'surface', day: day + 1, money: money + payout.amount - tripCost(zone),
+    totalEarned: totalEarned + payout.amount, ...diveSetup(),
+  })
+  settle()
+  return true
+}
