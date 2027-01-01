@@ -72,14 +72,17 @@ interface Thicket {
 // Nền nâu xám ngả vàng. Màu nhấn gom về hai chỗ: san hô mềm hồng bên phải cửa hang, quạt đỏ trên đỉnh trái
 const BROWNS = ['#c4ad8c', '#b8a07c', '#b09878']
 const OLIVES = ['#aaa584', '#9c977c']
+// vài khóm san hô cành khác màu, để đường chân trời không chỉ toàn nâu vàng
+const ROSES = ['#d09a92', '#c48c88']
+const LILACS = ['#a492d2', '#9a8cc6']
 const THICKETS: Thicket[] = [
   // san hô cành phủ vai và đỉnh khối, mỗi mảng một sắc nâu hoặc ô liu
   { kind: 'staghorn', at: [1.75, 0.95, 0.7], reach: 0.95, count: 46, spacing: 0.16, size: [0.5, 0.95], follow: 0.45, tints: BROWNS },
-  { kind: 'staghorn', at: [-1.0, 1.55, 1.3], reach: 0.95, count: 44, spacing: 0.17, size: [0.55, 1.05], follow: 0.35, tints: ['#b3a6a8', '#a69a9e'] },
+  { kind: 'staghorn', at: [-1.0, 1.55, 1.3], reach: 0.95, count: 44, spacing: 0.17, size: [0.55, 1.05], follow: 0.35, tints: LILACS },
   { kind: 'staghorn', at: [2.35, 0.55, -1.6], reach: 0.6, count: 22, spacing: 0.16, size: [0.4, 0.75], follow: 0.45, tints: OLIVES },
-  { kind: 'staghorn', at: [-3.3, 0.95, 0.2], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.1], follow: 0.4, tints: BROWNS },
+  { kind: 'staghorn', at: [-3.3, 0.95, 0.2], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.1], follow: 0.4, tints: LILACS },
   { kind: 'staghorn', at: [3.3, 1.0, 0.9], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.05], follow: 0.4, tints: OLIVES },
-  { kind: 'staghorn', at: [0.2, 1.75, 2.2], reach: 1.1, count: 40, spacing: 0.19, size: [0.55, 1.1], follow: 0.35, tints: BROWNS },
+  { kind: 'staghorn', at: [0.2, 1.75, 2.2], reach: 1.1, count: 40, spacing: 0.19, size: [0.55, 1.1], follow: 0.35, tints: ROSES },
   { kind: 'staghorn', at: [-2.2, 1.2, 1.9], reach: 1.0, count: 36, spacing: 0.19, size: [0.5, 1.0], follow: 0.35, tints: OLIVES },
   // lưng khối, chỗ người chơi bơi vòng ra sau
   { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
@@ -136,7 +139,7 @@ const DETAIL: Record<Quality, Detail> = {
   high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41, 89]
-const TURF: Record<Quality, number> = { low: 900, medium: 1500, high: 5000 }
+const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
