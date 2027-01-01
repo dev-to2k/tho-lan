@@ -201,7 +201,7 @@ def brow_mask(P, may):
     x, d = np.abs(P[:, 0]) * 10, (P[:, 1] - EYE[1]) * 10
     c = np.clip(x, may['x'][0], may['x'][-1])
     mid, w = PchipInterpolator(may['x'], may['cao'])(c), PchipInterpolator(may['x'], may['rong'])(c)
-    return np.exp(-np.abs((d - mid) / w) ** 2.4) * ss(.11, .22, x) * ss(.61, .50, x) * (P[:, 2] > EYE[2] - .04)
+    return np.exp(-np.abs((d - mid) / (w * 1.25)) ** 2.6) * ss(.11, .22, x) * ss(.61, .50, x) * (P[:, 2] > EYE[2] - .04)
 
 
 def brows(tree, strips, may):

@@ -87,7 +87,7 @@ def strands():
         out.append(lock(rng, b, 52, .8, 7, .5, (.55, 1.0), .16, 1.7))
     for i, b in enumerate(O['ngan']):
         out.append(lock(rng, b, [120, 60, 30][i], 1., [22, 20, 16][i], .22, (.35, 1.0), .10, 1.7, .50))
-    for b, n in zip(O['may'], (270, 120)):
+    for b, n in zip(O['may'], (80, 34)):
         out.append(brow_hairs(rng, b, n))
     return out
 
@@ -521,8 +521,9 @@ def paint(nguoi):
     brow = y >= O['may'][0][2]
     c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
-    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 4.2, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
-    c = c * (.30 + 1.15 * own)[..., None] * (.35 + .75 * high)[..., None] * (1 - .45 * ss(.22, 0, along) * ~brow)[..., None]
+    c = c * (.30 + 1.15 * own)[..., None] * (.35 + .75 * high)[..., None] * (1 - .45 * ss(.22, 0, along))[..., None]
+    may = lin(nguoi['mau'].get('long_may', toc['mau'])) * (1.5 + .9 * own)[..., None] * (.8 + .2 * high)[..., None]
+    c = np.where(brow[..., None], may, c)                                # sợi mày sát màu nền sơn trên da: nhìn xa tan vào nền, không thành chấm đen
     nm = fill(nm, solid) * 2 - 1
     nm[..., :2] *= 1.25
     nm = unit(nm)
