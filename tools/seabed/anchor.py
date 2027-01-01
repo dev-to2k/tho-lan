@@ -15,7 +15,7 @@ ys = np.linspace(-.52, .52, 31); reg(tube([(0, y, 1.10 + .012 * math.sin(y * 9))
 for y in (-.53, .53): bpy.ops.mesh.primitive_uv_sphere_add(radius=.036, segments=20, ring_count=12, location=(0, y, 1.10)); apply(C.object); reg(C.object)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1.10)); o = C.object; o.scale = (.095, .095, .10); apply(o); mod(o, 'BEVEL', width=.012, segments=2); reg(o)
 ring = [V((.088 * math.cos(a), .004, 1.335 + .088 * math.sin(a))) for a in np.linspace(0, 2 * np.pi, 28, False)]; ringo = reg(tube(ring, .015, 10, True))
-TILT = Euler((math.radians(13), math.radians(20), 0)).to_matrix(); AT = V((0, 0, -.09))      # dung nghieng, chan vui cat: nhin tu xa ra ngay hinh mo neo
+TILT = Euler((math.radians(13), math.radians(20), 0)).to_matrix(); AT = V((0, 0, .005))      # dung nghieng, day vua cham cat de thay hai tay noi vao than: nhin tu xa ra ngay hinh mo neo
 for o in P: deform(o, lambda p: TILT @ p + AT)
 def link(c, d, side, lo=False, L=.062, W=.034, r=.0108):     # mat xich bau duc
     d = d.normalized(); side = (side - d * side.dot(d)).normalized(); pts = []

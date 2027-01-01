@@ -32,7 +32,7 @@ const WRECK_SOLIDS: [number, number, number, number][] = [
 ]
 
 const PROPS: Prop[] = [
-  { file: 'trash', name: 'can', sink: 0.012, spots: [[0.9, 5.1, 0.6], [5.2, 2.6, 2.1], [9, 17.3, 4], [12.2, 9.8, 5.2], [-9.2, 3.6, 3.3]] },
+  { file: 'trash', name: 'can', sink: 0.012, spots: [[0.9, 5.1, 3.9], [5.2, 2.6, 2.1], [9, 17.3, 4], [12.2, 9.8, 5.2], [-9.2, 3.6, 3.3]] },
   { file: 'trash', name: 'bottle', sink: 0.02, tilt: 0.08, spots: [[2.7, 3.3, 1.2], [-12.4, 19.9, 3], [8.2, 16.6, 0.3]] },
   { file: 'flipflop', name: 'flipflop', sink: 0.016, tilt: 0.13, spots: [[-0.2, 4.1, 0.8], [13.6, 5.6, 2.6]] },
   { file: 'trap', name: 'trap', sink: 0.07, tilt: 0.09, spots: [[-7, 3.2, 0.7]], solids: [[0, 0.25, 0, 0.42]] },
