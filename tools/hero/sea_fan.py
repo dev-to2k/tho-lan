@@ -188,8 +188,8 @@ def fan_atlas():
     texel = span / SIZE
     alpha = np.clip(0.5 + edge / texel, 0, 1)
     dots = noise(at3, 330, 4).reshape(full, full)
-    tone = 0.7 * (1 - 0.3 * smooth(thick, 0.002, 0.012)) * (1 + 0.16 * dots + 0.12 * noise(at3, 14, 5).reshape(full, full))
-    tone *= 0.62 + 0.38 * np.clip(tall / np.maximum(thick, 1e-5), 0, 1)
+    tone = 0.52 * (1 - 0.45 * smooth(thick, 0.0017, 0.008)) * (1 + 0.2 * dots + 0.16 * noise(at3, 14, 5).reshape(full, full))
+    tone *= 0.5 + 0.5 * np.clip(tall / np.maximum(thick, 1e-5), 0, 1)
     height = tall + 0.0005 * dots
     gy, gx = np.gradient(height, span / full)
     bump = np.stack([-gx, gy, np.ones_like(gx)], -1)
@@ -198,7 +198,7 @@ def fan_atlas():
     # ô vỏ cây đặc ở góc dưới trái cho thân tròn
     bark = (x - x0 < BARK * span) & (y - y0 < BARK * span)
     grooves = noise(np.stack([x * 1.0, y * 0.25, 0 * x], -1), 260, 6)
-    alpha[bark], tone[bark] = 1, 0.36 * (1 + 0.25 * grooves[bark])
+    alpha[bark], tone[bark] = 1, 0.26 * (1 + 0.25 * grooves[bark])
     bump[bark] = unit(np.stack([0.5 * noise(np.stack([x * 1.0, y * 0.25, 0 * x], -1), 260, 7)[bark], 0 * x[bark], 1 + 0 * x[bark]], -1))
     small = shrink(alpha[..., None])
     solid = np.maximum(alpha, 0.02)[..., None]
@@ -213,7 +213,9 @@ def fan_atlas():
 
 def fan_sheet(x, y):
     """Mặt quạt cong nhiều múi: lòng chảo nông cộng gợn dọc"""
-    depth = 0.1 * (x / 0.39) ** 2 * smooth(y, 0, 0.35) + 0.035 * np.sin(x * 13 + y * 3) * smooth(y, 0.1, 0.5) + 0.05 * np.sin(y * 5.2 + 0.5) * smooth(y, 0.05, 0.4) - 0.045 * smooth(y, 0.05, 0.4)
+    bowl = 0.1 * (x / 0.39) ** 2 * smooth(y, 0, 0.35)
+    ripple = 0.035 * np.sin(x * 13 + y * 3) * smooth(y, 0.1, 0.5)
+    depth = bowl + ripple + (0.05 * np.sin(y * 5.2 + 0.5) - 0.045) * smooth(y, 0.05, 0.4)
     return np.stack([x, depth, y], -1)
 
 
