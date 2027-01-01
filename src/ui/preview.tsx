@@ -61,7 +61,7 @@ function fakeCareer() {
     lastPayout: level > 0 ? { amount: 850_000_000, brand: 1.4 } : null,
   })
   // types.ts chung chưa có hai loài mới
-  setState({ bag: bag as CatchItem[], debt: Number(params.get('debt') ?? 20_000_000), day: Number(params.get('day') ?? 3) })
+  setState({ bag: bag as CatchItem[], debt: Number(params.get('debt') ?? 0), day: Number(params.get('day') ?? 3) })
 }
 if (params.has('zones')) PLAYABLE_ZONES.push('zone_wall', 'zone_fjord')
 if (params.get('full') === '1') fakeCareer()
