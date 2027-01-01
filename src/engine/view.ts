@@ -24,6 +24,13 @@ const LAG = 0.04
 /** thợ lặn không lệch khỏi giữa khung hình quá góc này (radian) */
 const FRAME_TILT = 0.38
 
+/** SHOULDER đo ở góc dọc này. Góc hẹp hơn thì lùi thêm, để thợ lặn luôn to như nhau và không mất chân */
+const SHOULDER_FOV = 68
+/** chân vịt dài nhô về phía camera */
+const LONG_FINS = 1.15
+
+const halfTan = (degrees: number) => Math.tan(THREE.MathUtils.degToRad(degrees / 2))
+
 const UP = new THREE.Vector3(0, 1, 0)
 
 const BOAT: Ball[] = [-1.1, 0, 1.1].map((along) => ({
@@ -83,7 +90,8 @@ export class View {
     this.useWorld(world)
     this.watchPrey(dt, player, world)
     const wantsThird = this.diver.ready && getState().view === 'third' && !(this.closeUp && getState().autoView)
-    this.offset.copy(SHOULDER).applyQuaternion(camera.quaternion)
+    const back = Math.max(0.85, halfTan(SHOULDER_FOV) / halfTan(camera.fov)) * (this.diver.hasLongFins ? LONG_FINS : 1)
+    this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
     const around = { obstacles: this.balls, ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
