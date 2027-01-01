@@ -18,8 +18,8 @@ TIERS = [
 # số múi, số vòng, nhánh trên mặt, nhánh ở viền (tính cho tầng to nhất), số đốt mỗi nhánh
 LEVELS = {
     'san-ho-ban_LOD0': (84, 5, 270, 100, 2),
-    'san-ho-ban_LOD1': (42, 3, 130, 92, 1),
-    'san-ho-ban_LOD2': (20, 2, 30, 44, 1),
+    'san-ho-ban_LOD1': (42, 3, 420, 300, 0),
+    'san-ho-ban_LOD2': (20, 2, 150, 150, 0),
     'san-ho-ban_LOD3': (9, 1, 0, 0, 1),
 }
 
@@ -144,28 +144,44 @@ def twig(sheet, base, lean, length, thick, parts, rng):
         sheet.faces.append([rings[-1][k], rings[-1][k + 1], tip])
 
 
+def blade(sheet, base, lean, length, thick, rng):
+    """Nhánh nhìn từ xa: một lá mảnh, vật liệu vẽ hai mặt nên một tam giác là đủ, nhờ vậy trồng dày gấp ba"""
+    lean = np.array(lean) / np.linalg.norm(lean)
+    side = np.cross(lean, rng.normal(0, 1, 3))
+    side *= thick / np.linalg.norm(side)
+    strip = rng.uniform(0.03, 0.34)
+    base = np.array(base)
+    sheet.faces.append([
+        sheet.add(tuple(base - side), (0.34, strip), 0.66),
+        sheet.add(tuple(base + side), (0.34, strip + 0.03), 0.66),
+        sheet.add(tuple(base + lean * length), (0.02, strip + 0.015), 1.0),
+    ])
+
+
 def build(name, columns, rings, tops, rims, parts):
     sheet = Sheet()
-    heavy = tops > 200
+    heavy = parts > 0
     for index in range(len(TIERS)):
         tier = Tier(index)
         rng = np.random.default_rng(7 + index)
         plate(sheet, tier, columns, rings, rng)
         # nhánh ít thì to hơn để nhìn xa vẫn kín
-        stout = 1 if heavy else 1.2 if tops > 100 else 1.6
+        # nhánh xa chỉ to hơn nhánh thật một chút, bù bằng số lượng
+        stout = 1 if heavy else 0.95 if tops > 200 else 1.2
+        grow = twig if heavy else lambda *a: blade(*a[:5], a[6])
         for i in range(round(tops * tier.part ** 1.6)):
             t = math.sqrt((i + 0.5) / (tops * tier.part ** 1.6)) * 0.97
             a = i * 2.39996 + rng.uniform(-0.15, 0.15)
             x, y, z = tier.point(a, t, False)
             out = 0.15 + 0.9 * t ** 2
-            length = rng.uniform(0.03, 0.055) * (1.1 - 0.2 * t) * (1 if heavy else 1.15)
-            twig(sheet, (x, y, z - 0.006), (out * math.cos(a) + rng.normal(0, 0.16), out * math.sin(a) + rng.normal(0, 0.16), 1), length, 0.0078 * stout, parts, rng)
+            length = rng.uniform(0.03, 0.055) * (1.1 - 0.2 * t) * (1 if heavy else rng.uniform(0.5, 1.1))
+            grow(sheet, (x, y, z - 0.006), (out * math.cos(a) + rng.normal(0, 0.16), out * math.sin(a) + rng.normal(0, 0.16), 1), length, 0.0078 * stout, parts, rng)
         count = round(rims * tier.part)
         for i in range(count):
             a = TAU * (i + rng.uniform(-0.3, 0.3)) / count
             x, y, z = tier.point(a, 0.95, False)
             up = rng.uniform(0.1, 0.75)
-            twig(sheet, (x, y, z - 0.008), (math.cos(a) + rng.normal(0, 0.18), math.sin(a) + rng.normal(0, 0.18), up), rng.uniform(0.045, 0.085), 0.0088 * stout, parts, rng)
+            grow(sheet, (x, y, z - 0.008), (math.cos(a) + rng.normal(0, 0.18), math.sin(a) + rng.normal(0, 0.18), up), rng.uniform(0.045, 0.085) * (1 if heavy else rng.uniform(0.4, 1)), 0.0088 * stout, parts, rng)
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(sheet.verts, [], sheet.faces)
     uv = mesh.uv_layers.new(name='UVMap')

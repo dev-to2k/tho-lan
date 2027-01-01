@@ -71,11 +71,11 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
               float pulled = smoothstep(4.1, 4.8, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
               float lx = length(ux) / max(sqrt(xx), 1e-5), ly = length(uy) / max(sqrt(yy), 1e-5);
               pulled = mix(smoothstep(1.4, 2.3, max(lx, ly) / max(min(lx, ly), 1e-5)), pulled, handy);
-              float calm = max(handy, midway) * ${calm.toFixed(2)} * mix(0.9 * handy, 1.0, pulled);
+              float calm = max(handy, midway) * ${calm.toFixed(2)} * mix(0.8 * handy, 1.0, pulled);
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
-              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 1.5 * handy).rgb / sharp, 0.3, 3.0), calm);
+              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 - 0.8 * handy).rgb / sharp, 0.3, 3.0), calm);
               #ifdef USE_NORMALMAP_TANGENTSPACE
-                vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0 + 2.0 * handy).xyz * 2.0 - 1.0;
+                vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0 - 0.3 * handy).xyz * 2.0 - 1.0;
                 broad.xy *= normalScale;
                 normal = normalize(mix(normal, normalize(tbn * broad), calm));
               #endif
@@ -88,6 +88,6 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
           #include <lights_physical_fragment>`,
         )
     }
-    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close9-${name}-${repeat}-${calm}-${midway}`
+    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close10-${name}-${repeat}-${calm}-${midway}`
   }
 }
