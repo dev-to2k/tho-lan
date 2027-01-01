@@ -64,7 +64,7 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
               // Chỗ ảnh trải bị kéo: cùng một quãng trên đá mà chiều này ăn nhiều ảnh hơn hẳn chiều kia.
               // Ở đó chỉ giữ mảng màu lớn, vân nhỏ lấy từ lớp chiếu ba mặt
               float ux = length(dFdx(vMapUv)) / max(length(wx), 1e-5), uy = length(dFdy(vMapUv)) / max(length(wy), 1e-5);
-              float calm = max(closeBy, midway * 0.7) * ${calm.toFixed(2)} * mix(0.35 * closeBy, 1.0, smoothstep(1.5, 2.6, max(ux, uy) / max(min(ux, uy), 1e-5)));
+              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.35 * closeBy, 1.0, smoothstep(1.3, 2.0, max(ux, uy) / max(min(ux, uy), 1e-5)));
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
               diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0).rgb / sharp, 0.3, 3.0), calm);
               #ifdef USE_NORMALMAP_TANGENTSPACE

@@ -129,13 +129,13 @@ const CRUSTS: CrustRule[] = [
   { kind: 'mang_reu_a', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
   { kind: 'mang_reu_b', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
   { kind: 'mang_reu_c', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
-  { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.8, 2.2], facing: [-1, 0.15] },
+  { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.7, 1.6], facing: [-1, 0.15] },
   { kind: 'hai_mien_cam_b', count: 30, spacing: 0.08, size: [0.7, 1.8], facing: [-1, 0.15] },
   { kind: 'hai_tieu', count: 30, spacing: 0.05, size: [0.8, 1.7], facing: [-0.6, 0.5] },
   { kind: 'san_ho_coc', count: 46, spacing: 0.06, size: [0.8, 1.7], facing: [-1, 0.1] },
   { kind: 'giun_quat', count: 14, spacing: 0.1, size: [0.8, 1.6], facing: [0, 1] },
-  { kind: 'tao_voi_a', count: 40, spacing: 0.07, size: [0.7, 1.5], facing: [-0.2, 1] },
-  { kind: 'tao_voi_b', count: 40, spacing: 0.06, size: [0.7, 1.5], facing: [-0.2, 1] },
+  { kind: 'tao_voi_a', count: 20, spacing: 0.07, size: [0.7, 1.5], facing: [-0.2, 1] },
+  { kind: 'tao_voi_b', count: 20, spacing: 0.06, size: [0.7, 1.5], facing: [-0.2, 1] },
   { kind: 'bo_tao', count: 260, spacing: 0.06, size: [1, 2.6], facing: [-0.1, 1] },
 ]
 
@@ -154,7 +154,7 @@ const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 function tintOf(tints: string[], random: () => number) {
   const color = new THREE.Color(tints[Math.floor(random() * tints.length)])
   const strongest = Math.max(color.r, color.g, color.b)
-  return color.multiplyScalar(((0.85 + random() * 0.35) * 1.45) / strongest)
+  return color.multiplyScalar(((0.85 + random() * 0.2) * 1.45) / strongest)
 }
 
 const materialsOf = (cells: Cell[]) =>
@@ -199,7 +199,7 @@ function rubble(random: () => number, count: number) {
     const lane = Math.abs(x) < 0.45 && z < 0.5
     const clump = fbm(x * 1.4 + 5, z * 1.4, 2) + 0.5
     if (random() > Math.exp(-wall * 1.8) * (0.25 + clump) || lane) continue
-    const isBranch = random() < 0.4
+    const isBranch = random() < 0.15
     const size = isBranch ? 0.05 + random() * 0.08 : 0.008 + random() ** 3 * 0.1
     turn.setFromEuler(new THREE.Euler(isBranch ? 1.5 : random(), random() * 6.28, random(), 'YXZ'))
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, -size * 0.12, z), turn, new THREE.Vector3(size, size, size))
@@ -255,9 +255,24 @@ const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_
 const isMatKind = (kind: string) => kind.startsWith('mang_reu')
 const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
 
+/** Bán kính của mảng bám ở cỡ 1, mét */
+const CARPET_REACH = { mat: 0.22, leaf: 0.07 }
+
+/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá thì không trải */
+function layFlat({ point, normal }: Perch, reach: number, dust: Perch[]): Perch | undefined {
+  const under = dust.filter((other) => other.point.distanceTo(point) < reach && other.normal.dot(normal) > 0.2)
+  if (under.length < 3) return { point, normal }
+  const facing = under.reduce((sum, other) => sum.add(other.normal), normal.clone()).normalize()
+  const heights = under.map((other) => other.point.clone().sub(point).dot(facing))
+  const level = heights.reduce((sum, height) => sum + height, 0) / heights.length
+  const rough = Math.max(...heights.map((height) => Math.abs(height - level)))
+  return rough < reach * 0.3 ? { point: point.clone().addScaledVector(facing, level - reach * 0.03), normal: facing } : undefined
+}
+
 function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout {
   const random = seeded(seed)
   const perches = createPerches(pieces, random)
+  const dust = perches(6000, 0.03, isSeen)
   const faces = ({ normal }: Perch, [low, high]: [number, number]) => normal.y >= low && normal.y <= high
   const thickets = THICKETS.map(({ kind, at, reach, count, spacing, size: [small, large], follow }) => {
     const center = new THREE.Vector3(...at)
@@ -268,7 +283,14 @@ function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout
   })
   const crusts = CRUSTS.map(({ kind, count, spacing, size: [small, large], facing }, i) => {
     const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 5 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
-    return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
+    const matrices = spots.flatMap((perch) => {
+      const size = small + random() ** 2 * (large - small)
+      const yaw = random() * 6.28
+      if (!isCarpet(kind)) return [perchMatrix(perch, size, yaw, 0.9, 0.004)]
+      const laid = layFlat(perch, size * CARPET_REACH[isMatKind(kind) ? 'mat' : 'leaf'], dust)
+      return laid ? [perchMatrix(laid, size, yaw, 1, 0.004)] : []
+    })
+    return { kind, matrices }
   })
   const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)
   return { thickets, crusts, turf, rubble: rubble(random, 420) }
@@ -375,7 +397,8 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: light ? 1 : 5, middle: light ? 5 : 14, reach: 130, shadow: false }))
+    const nearby = isMat ? 1.8 : 3
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: light ? nearby : 5, middle: light ? 5 : 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
