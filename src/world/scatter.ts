@@ -137,7 +137,7 @@ function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, dra
 }
 
 /** Bản sao chỉ hiện trong lượt vẽ bóng: lượt vẽ chính bắt đầu thì số cây về 0 */
-function shadowOnly(source: THREE.InstancedMesh) {
+export function shadowOnly(source: THREE.InstancedMesh) {
   const mesh = new THREE.InstancedMesh(source.geometry, source.material, source.instanceMatrix.count)
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.count = 0
@@ -803,7 +803,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
-    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true, shadow: !(soft && quality === 'low') }))
   })
   // cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính
   const grass = placeGrass(site, random, dens)

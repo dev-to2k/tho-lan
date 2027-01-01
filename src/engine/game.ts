@@ -591,6 +591,7 @@ export class Game {
     updateWaterForDepth(this.cameraHeight(elapsed))
     rememberView(this.camera)
     if (!this.shore) this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.hideUnseenSurface(this.camera)
     // sau world.update để ngồi đúng theo nhịp nhấp nhô của thuyền
     if (phase === 'voyage' && this.voyage.update(dt, this.camera, this.world.boatGroup, getDay().isBack)) endVoyage()
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng

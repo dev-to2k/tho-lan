@@ -33,6 +33,8 @@ const LOOKS: Record<SpeciesId, SpeciesLook> = {
 const DETAIL_DISTANCE = 2
 /** Xa hơn nữa nước đã nuốt mất */
 const DRAW_DISTANCE = 14
+/** Vỏ ốc 5 cm: quá mức này chỉ còn chưa tới hai điểm ảnh trên điện thoại */
+const SHELL_DISTANCE = 9
 /** Xa hơn thì nước mờ, không cần vệt bóng */
 const SHADOW_DISTANCE = 7
 /** Bóng nắng vẽ lại cả con một lần nữa nên chỉ dành cho con ở gần */
@@ -103,7 +105,7 @@ export class Creature {
     const pose = this.motion.update(prey, { hunter: player, isSand: (x, z) => ground.mask(x, z) < SAND_LIMIT }, dt)
     const distance = Math.hypot(pose.position.x - player.x, pose.position.z - player.z)
     const shown = this.visible || (prey.state === 'hidden' && this.motion.drawWhenHidden)
-    object.visible = shown && distance < DRAW_DISTANCE
+    object.visible = shown && distance < (this.species === 'top_shell' ? SHELL_DISTANCE : DRAW_DISTANCE)
     this.kicksSand = object.visible && pose.kicksSand && !this.kicking
     this.kicking = pose.kicksSand
     if (!object.visible) return
