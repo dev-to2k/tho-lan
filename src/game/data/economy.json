@@ -359,7 +359,7 @@
     ]
   },
   "brand": {
-    "rule": "điểm = min(1, tiền bán thực nhận của lượt / zoneTarget); hệ số = (min + (maxByZone[vùng] - min) * điểm) * repeatMult[số lượt liền nhau ở cùng vùng, tính cả lượt này; quá 4 thì dùng số cuối]. Ngất đã giảm nửa tiền bán nên không nhân thêm lần nữa.",
+    "rule": "điểm = min(1, tiền bán thực nhận của lượt / zoneTarget); hệ số = (min + (maxByZone[vùng] - min) * điểm) * repeatMult[số lượt liền nhau ở cùng vùng, tính cả lượt này; quá 4 thì dùng số cuối]. Ngất đã giảm nửa tiền bán nên không nhân thêm lần nữa. repeatMult chỉ áp dụng khi người chơi đã vào được từ 2 vùng trở lên.",
     "min": 0.05,
     "zoneTarget": {
       "zone_reef": 2100000,
