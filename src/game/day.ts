@@ -23,6 +23,8 @@ interface DayPlan extends Order {
   partOfDay?: 'morning' | 'afternoon'
   /** ngày tập: mọi ổ nặng như nhau để chắc chắn đủ tiền */
   kgEach?: number
+  /** số con riêng cho việc này, thay số trong species.json */
+  spawn?: Partial<Record<CareerSpecies, number>>
 }
 
 interface DayState {

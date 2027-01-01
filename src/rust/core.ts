@@ -19,6 +19,8 @@ interface Exports {
   update_sand(core: number, dt: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
+  set_triangles(core: number, batch: number, a: number, b: number, c: number, d: number): void
+  smooth_batch(core: number, batch: number, margin: number, fades: number): number
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
   set_rocks(core: number, count: number, data: number): void
   set_flow(core: number, depth: number, currentX: number, currentZ: number, eddies: number, count: number, data: number): void
@@ -43,6 +45,9 @@ interface Exports {
   add_model(core: number, levels: number, transparent: number, castsShadow: number, x: number, y: number, z: number, radius: number, near: number, middle: number, reach: number): number
   add_part(core: number, model: number, node: number, joints: number, data: number): number
   set_visible(core: number, part: number, visible: number): void
+  add_actor(core: number, animator: number, root: number, firstPart: number, parts: number, clip: number): void
+  actor_rows(core: number): number
+  forget_actors(core: number): void
 }
 
 const LAYOUT = 1
@@ -78,6 +83,8 @@ export interface SchoolInput {
 
 /** Số ô của PreyRow trong rust/src/prey_row.rs */
 const PREY_ROW = 20
+/** Số f32 của ActorRow trong rust/src/actors.rs: chỗ đứng 3, góc xoay 4, độ phóng 3, nhịp, clip, các lưới đang hiện */
+export const ACTOR_ROW = 13
 export const NO_PARENT = 0xffffffff
 export const PATHS = ['translation', 'rotation', 'scale'] as const
 const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
@@ -177,6 +184,19 @@ export class Core {
   /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
   setDetailScale(batch: number, scale: number) {
     this.wasm.set_detail_scale(this.core, batch, scale)
+  }
+
+  /** Số tam giác từng mức: mức xa chỉ còn vài vật thì Rust vẽ luôn bằng bản nét hơn, bớt một lượt vẽ */
+  setTriangles(batch: number, [a, b = 0, c = 0, d = 0]: number[]) {
+    this.wasm.set_triangles(this.core, batch, a, b, c, d)
+  }
+
+  /**
+   * Cho một lô addBatch đổi mức êm. margin: nới cầu bao khi lọc lượt hình, mét.
+   * fades: trả về mã lô vẽ các vật đang tan, cùng số mức, số phụ thứ tư là độ tan (âm là bản cũ)
+   */
+  smoothBatch(batch: number, margin: number, fades: boolean) {
+    return this.wasm.smooth_batch(this.core, batch, margin, Number(fades))
   }
 
   /** Một đàn cá. Trả về mã lô */
@@ -333,6 +353,21 @@ export class Core {
     this.wasm.set_visible(this.core, part, Number(visible))
   }
 
+  /** Giao con vật cho actorRows: gốc nhánh, lưới đầu và số lưới, clip đang phát */
+  addActor(animator: number, root: number, firstPart: number, parts: number, clip: number) {
+    this.wasm.add_actor(this.core, animator, root, firstPart, parts, clip)
+  }
+
+  /** ACTOR_ROW số mỗi con theo thứ tự addActor, ghi trước khi gọi frame. Lấy lại mỗi khung vì bộ nhớ có thể nở ra */
+  actorRows(count: number) {
+    return new Float32Array(this.wasm.memory.buffer, this.wasm.actor_rows(this.core), count * ACTOR_ROW)
+  }
+
+  /** Bỏ mọi node, lưới addModel và con vật. Bộ clip addRig còn nguyên */
+  forgetActors() {
+    this.wasm.forget_actors(this.core)
+  }
+
   /** Ma trận nhìn từ mặt trời và nửa bề rộng vùng bóng, mét. Chưa gọi thì không có lượt bóng */
   setShadow(matrix: ArrayLike<number>, halfWidth: number) {
     const at = this.wasm.input(this.core)
@@ -341,12 +376,21 @@ export class Core {
 
   /** viewProjection: 16 số xếp theo cột. margin: nới cầu bao khi lọc, mét */
   frame(time: number, dt: number, eye: ArrayLike<number>, viewProjection: ArrayLike<number>, margin: number): FrameView {
+    return this.read(this.run(time, dt, eye, viewProjection, margin))
+  }
+
+  /** Như frame nhưng chỉ trả địa chỉ vùng FRAME, cho bên tự đọc bộ nhớ */
+  run(time: number, dt: number, eye: ArrayLike<number>, viewProjection: ArrayLike<number>, margin: number) {
     const at = this.wasm.input(this.core)
     new Float64Array(this.wasm.memory.buffer, at, 5).set([time, dt, eye[0], eye[1], eye[2]])
     const view = new Float32Array(this.wasm.memory.buffer, at + 40, 17)
     view.set(viewProjection)
     view[16] = margin
-    return this.read(this.wasm.frame(this.core))
+    return this.wasm.frame(this.core)
+  }
+
+  get memory() {
+    return this.wasm.memory
   }
 
   private read(at: number): FrameView {

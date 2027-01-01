@@ -5,9 +5,11 @@ import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
 import { currentSpeaker } from '../../story/view'
+import { loadCat } from './cat'
 import { loadSkies } from './daylight'
 import { createFatherBoat } from './fatherBoat'
 import layout from './layout.json'
+import { mergeStill } from './merge'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
 
@@ -128,13 +130,21 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
     vec2 texels = vMapUv * vec2(textureSize(map, 0));
     vec2 across = dFdx(texels);
     vec2 down = dFdy(texels);
-    diffuseColor.a *= 1.0 + 0.1 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+    diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+  #endif`
+/** Mép lá mềm đều hai bên ngưỡng cắt. Mặc định của three.js chỉ mềm vào phía trong nên lá mảnh bị ăn mòn thành chấm. */
+const SOFT_EDGE = /* glsl */ `
+  #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+    diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    if (diffuseColor.a == 0.0) discard;
+  #else
+    #include <alphatest_fragment>
   #endif`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
   },
 })
 
@@ -160,6 +170,7 @@ export async function createHarbour(quality: Quality) {
     if (isCutOut) material.roughness = 1
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
+  mergeStill(scene)
   const group = new THREE.Group()
   const surface = createSurface()
   const fatherBoat = createFatherBoat(scene.getObjectByName('thuyen_cha'))
@@ -168,6 +179,7 @@ export async function createHarbour(quality: Quality) {
   const people = layout.people.map(createPerson)
   const villagers = createVillagers(quality)
   group.add(createBackdrop(), scene, surface, fatherBoat.group, villagers.group, ...people.map((person) => person.group))
+  let cat: Awaited<ReturnType<typeof loadCat>> = null
   let hasCalled = false
   let lastTime = 0
   let isGone = false
@@ -179,6 +191,10 @@ export async function createHarbour(quality: Quality) {
       if (isGone) return
       if (npc) person.wear(npc)
     }
+    const loaded = await loadCat(quality)
+    if (isGone || !loaded) return
+    cat = loaded
+    group.add(cat.root)
   }
 
   return {
@@ -187,6 +203,7 @@ export async function createHarbour(quality: Quality) {
       isGone = true
       fatherBoat.dispose()
       villagers.dispose()
+      cat?.dispose()
       people.forEach((person) => person.dispose())
     },
     update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3, part: DayPart) {
@@ -197,6 +214,7 @@ export async function createHarbour(quality: Quality) {
       lastTime = time
       people.forEach((person) => person.update(time, passed, visitor))
       villagers.update(time, dt, visitor, part)
+      cat?.update(dt, visitor)
       fatherBoat.update(time)
       if (morningHills) morningHills.visible = part === 'morning'
       if (eveningHills) eveningHills.visible = part !== 'morning'

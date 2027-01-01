@@ -84,6 +84,8 @@ function drawAndCount() {
     return [...images.values()].reduce((sum, size) => sum + size, 0)
   }
 
+  // vật vừa tải xong có thêm một khung vẽ cỡ 0 để dịch shader (crossfade.ts), chỉ một khung nên không đếm
+  clock.draw()
   // khung nặng nhất là khung có vẽ lại bóng; game chỉ vẽ lại bóng vài khung một lần
   game.frameCount = 0
   clock.draw()

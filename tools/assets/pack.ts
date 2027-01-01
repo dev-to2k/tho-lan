@@ -19,6 +19,8 @@ const BYTES: Record<number, Packing['bytes']> = { 5120: 1, 5121: 1, 5122: 2, 512
 const COLUMNS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
 const INTEGERS = { 1: Int8Array, 2: Int16Array, 4: Int32Array }
 const HEADER = 20
+/** Tọa độ ảnh lặp (ra ngoài 0..1) làm tròn tới 1/4 điểm ảnh của ảnh 512 thì mới nén được */
+export const TEXCOORD_GRID = 1 / 2048
 
 function packView(bytes: Uint8Array, { columns, bytes: size, grid }: Packing) {
   const copy = bytes.slice().buffer
@@ -40,8 +42,10 @@ function packingOf(bytes: Uint8Array, view: View, accessors: Accessor[], grid: n
   const columns = view.byteStride ? view.byteStride / size : COLUMNS[type]
   if (bytes.length % (columns * size) !== 0) return null
   if (componentType !== FLOAT) return { columns, bytes: size }
-  const onGrid = new Float32Array(bytes.slice().buffer).every((value) => Number.isInteger(value / grid) && Math.abs(value / grid) < 2 ** 23)
-  return onGrid ? { columns, bytes: size, grid } : { columns, bytes: size }
+  const values = new Float32Array(bytes.slice().buffer)
+  // tọa độ ảnh lặp của bến làm tròn mịn hơn tọa độ đỉnh
+  const found = [Math.max(grid, TEXCOORD_GRID), Math.min(grid, TEXCOORD_GRID)].find((step) => values.every((value) => Number.isInteger(value / step) && Math.abs(value / step) < 2 ** 23))
+  return found ? { columns, bytes: size, grid: found } : { columns, bytes: size }
 }
 
 /** Nhận file .glb mà mỗi thuộc tính nằm một bufferView riêng */

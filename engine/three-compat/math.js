@@ -68,6 +68,9 @@ export class Vector3 {
   negate() { return this.set(-this.x, -this.y, -this.z); }
   min(v) { return this.set(Math.min(this.x, v.x), Math.min(this.y, v.y), Math.min(this.z, v.z)); }
   max(v) { return this.set(Math.max(this.x, v.x), Math.max(this.y, v.y), Math.max(this.z, v.z)); }
+  floor() { return this.set(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z)); }
+  ceil() { return this.set(Math.ceil(this.x), Math.ceil(this.y), Math.ceil(this.z)); }
+  round() { return this.set(Math.round(this.x), Math.round(this.y), Math.round(this.z)); }
   dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
   cross(v) { return this.crossVectors(this, v); }
   crossVectors(a, b) {
@@ -460,8 +463,25 @@ export class Color {
   lerp(c, t) {
     return this.setRGB(this.r + (c.r - this.r) * t, this.g + (c.g - this.g) * t, this.b + (c.b - this.b) * t);
   }
+  /** Sắc màu, độ đậm, độ sáng, đều 0..1. */
+  getHSL(out, colorSpace = 'srgb-linear') {
+    const c = this.clone(), { r, g, b } = colorSpace === 'srgb' ? c.convertLinearToSRGB() : c;
+    const most = Math.max(r, g, b), least = Math.min(r, g, b), range = most - least;
+    out.l = (most + least) / 2;
+    out.s = range && range / (out.l <= 0.5 ? most + least : 2 - most - least);
+    out.h = range && (most === r ? (g - b) / range + (g < b ? 6 : 0) : most === g ? (b - r) / range + 2 : (r - g) / range + 4) / 6;
+    return out;
+  }
+  setHSL(h, s, l, colorSpace = 'srgb-linear') {
+    l = clamp(l, 0, 1);
+    const turn = (h - Math.floor(h)) * 12, swing = clamp(s, 0, 1) * Math.min(l, 1 - l);
+    const channel = (shift) => { const k = (shift + turn) % 12; return l - swing * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return this.setRGB(channel(0), channel(8), channel(4), colorSpace);
+  }
+  offsetHSL(h, s, l) { const now = this.getHSL({}); return this.setHSL(now.h + h, now.s + s, now.l + l); }
   equals(c) { return c.r === this.r && c.g === this.g && c.b === this.b; }
   fromArray(a, o = 0) { return this.setRGB(a[o], a[o + 1], a[o + 2]); }
+  fromBufferAttribute(attribute, i) { return this.setRGB(attribute.getX(i), attribute.getY(i), attribute.getZ(i)); }
   toArray(a = [], o = 0) { a[o] = this.r; a[o + 1] = this.g; a[o + 2] = this.b; return a; }
 }
 
@@ -500,6 +520,8 @@ export class Box3 {
     return out;
   }
   expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
+  expandByScalar(s) { this.min.addScalar(-s); this.max.addScalar(s); return this; }
+  setFromPoints(points) { this.makeEmpty(); for (const p of points) this.expandByPoint(p); return this; }
   union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
   distanceToPoint(p) { return Math.hypot(Math.max(this.min.x - p.x, 0, p.x - this.max.x), Math.max(this.min.y - p.y, 0, p.y - this.max.y), Math.max(this.min.z - p.z, 0, p.z - this.max.z)); }
   containsPoint(p) {

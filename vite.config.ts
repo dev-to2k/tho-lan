@@ -13,6 +13,8 @@ if (onCloudflare) process.env.VITE_PHIEN_BAN = `${process.env.WORKERS_CI_BRANCH}
 // base tương đối để chạy được ở bất kỳ đường dẫn nào
 export default defineConfig({
   base: './',
+  // src/rust/drive.ts hỏi để biết engine có vẽ thẳng được danh sách của Rust không
+  define: { 'globalThis.OWN_ENGINE': JSON.stringify(ownEngine) },
   mode: onCloudflare ? 'site' : undefined,
   plugins: [react(), ownEngine && threeCompat(), { name: 'phone-assets', config: buildPhoneAssets }, { name: 'desktop-assets', apply: 'build', closeBundle: replaceDesktopAssets }],
   // tên file có mã băm: trình duyệt không thể ghép file cũ còn giữ với file mới

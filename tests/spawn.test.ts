@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Placement } from '../src/world/creatures.ts'
 import type { Rock } from '../src/world/rocks.ts'
-import { scatterPlacements, scatterSpecies } from '../src/world/spawn.ts'
+import { scatterPlacements, scatterSpecies, tightSpots } from '../src/world/spawn.ts'
 
-const flat = (depth: number, taken: Placement[] = [], rocks: Rock[] = []) => ({ height: () => -depth, rocks, taken })
+const flat = (depth: number, taken: Placement[] = [], rocks: Rock[] = [], before: Placement[] = []) => ({
+  height: () => -depth, rocks, taken, before, bounds: { halfWidth: 40, length: 64 },
+})
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 const ZONES = [
   ['zone_reef', 'top_shell', 10, 5],
@@ -55,12 +57,42 @@ test('không rải vào chỗ khối đá đẩy thợ lặn ra', () => {
   }
 })
 
-test('tôm nằm trên dốc không quay mặt vào dốc', () => {
-  const height = (_x: number, z: number) => -8 + Math.sin(z) * 2
+test('không rải sát rìa, nơi nước đẩy người về giữa', () => {
   for (let i = 0; i < 100; i++) {
-    for (const { x, z, yaw } of scatterSpecies('zone_wall', 'green_lobster', 4, { height, rocks: [], taken: [] })) {
-      const rise = height(x + Math.sin(yaw) * 0.8, z + Math.cos(yaw) * 0.8) - height(x, z)
-      assert.ok(rise < 0.3, `nền trước mặt cao ${rise.toFixed(2)} m`)
-    }
+    const places = scatterSpecies('zone_wall', 'ornate_lobster', 7, flat(19))
+    assert.ok(places.every(({ x }) => Math.abs(x) < 33.5))
+  }
+})
+
+test('lượt sau không con nào nằm lại chỗ lượt trước', () => {
+  let before: Placement[] = []
+  for (let i = 0; i < 50; i++) {
+    const places = scatterSpecies('zone_wall', 'ornate_lobster', 7, flat(19, [], [], before))
+    assert.ok(places.every((place) => before.every((old) => gap(old, place) >= 2)))
+    before = places
+  }
+})
+
+test('ghẹ không nằm trùng chỗ ốc hay tôm dù quanh thuyền đã chật', () => {
+  for (let i = 0; i < 200; i++) {
+    const shells = scatterSpecies('zone_reef', 'top_shell', 10, flat(5))
+    const crabs = scatterSpecies('zone_reef', 'blue_crab', 5, flat(5, shells))
+    assert.equal(crabs.length, 5)
+    assert.ok(crabs.every((crab) => shells.every((shell) => gap(crab, shell) >= 0.8)))
+  }
+})
+
+test('không rải lên sườn dốc, nơi người lặn bị nâng lên quá tầm với', () => {
+  const slope = (x: number) => -17 + Math.max(0, x) * 0.5
+  const places = scatterSpecies('zone_fjord', 'king_crab', 5, { ...flat(17), height: slope })
+  assert.equal(places.length, 5)
+  assert.ok(places.every(({ x }) => x <= 0))
+})
+
+test('khe cho con vật ngắm không bao giờ trùng chỗ con bắt được', () => {
+  for (const [zone, species, count, depth] of ZONES) {
+    const tight = tightSpots(zone)
+    const places = scatterSpecies(zone, species, count, flat(depth))
+    assert.ok(places.every((place) => tight.every(([x, z]) => gap(place, { x, z }) > 1)))
   }
 })

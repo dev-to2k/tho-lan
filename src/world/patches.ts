@@ -23,6 +23,14 @@ function groupBy(count: number, keyOf: (i: number) => string, boundsOf: (members
 
 const box = new THREE.Box3()
 
+function boxAround(points: THREE.Vector3[], margin: number) {
+  const around = new THREE.Box3()
+  points.forEach((point) => around.expandByPoint(point))
+  around.min.addScalar(-margin)
+  around.max.addScalar(margin)
+  return around
+}
+
 /** Nhớ các ô đang hiện để chỉ gửi dữ liệu mới lên card khi danh sách ô đổi */
 class Patches {
   private mesh: THREE.Object3D
@@ -54,7 +62,7 @@ export function cullTriangles(mesh: THREE.Mesh, keyOf: (triangle: number) => str
   const source = index.array.slice()
   const boundsOf = (members: number[]) => {
     const points = members.flatMap((triangle) => [0, 1, 2].map((corner) => new THREE.Vector3().fromBufferAttribute(position, source[triangle * 3 + corner])))
-    return new THREE.Box3().setFromPoints(points).expandByScalar(margin)
+    return boxAround(points, margin)
   }
   index.setUsage(THREE.DynamicDrawUsage)
   const patches = new Patches(mesh, groupBy(source.length / 3, keyOf, boundsOf))
@@ -84,8 +92,8 @@ export function cullInstances(mesh: THREE.InstancedMesh, size: number) {
   const scale = Array.from({ length: mesh.count }, (_, i) => new THREE.Vector3().fromArray(sources[0], i * 16 + 4).length()).reduce((a, b) => Math.max(a, b), 0)
   // nhân rưỡi: chỗ cho bụi ngả theo sóng
   const spare = (center.length() + radius) * scale * 1.5
-  const boundsOf = (members: number[]) => new THREE.Box3().setFromPoints(members.map(at)).expandByScalar(spare)
-  const keyOf = (i: number) => at(i).divideScalar(size).floor().toArray().join()
+  const boundsOf = (members: number[]) => boxAround(members.map(at), spare)
+  const keyOf = (i: number) => at(i).toArray().map((value) => Math.floor(value / size)).join()
   const patches = new Patches(mesh, groupBy(mesh.count, keyOf, boundsOf))
   buffers.forEach((buffer) => buffer.setUsage(THREE.DynamicDrawUsage))
   mesh.frustumCulled = false

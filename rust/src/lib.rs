@@ -12,6 +12,7 @@ mod prey_row;
 #[allow(dead_code)]
 mod swimmer;
 
+mod actors;
 mod cull;
 mod flock;
 mod flow;
@@ -26,7 +27,9 @@ mod school;
 mod school_forces;
 mod site;
 mod skeleton;
+mod switch;
 
+use actors::{ActorRow, Actors};
 use cull::{Batch, HIDDEN, Item, ShadowBox};
 use flock::{Flock, Spec};
 use flow::{Flow, Zone};
@@ -41,6 +44,7 @@ use school::{School, Water};
 use school_forces::Rock;
 use site::{Site, Wall};
 use skeleton::{Channel, ClipData, Interpolation, Skeletons};
+use switch::{FADE_CAPACITY, Smooth};
 
 const BUBBLE_SEED: u32 = 21;
 const SAND_SEED: u32 = 22;
@@ -58,6 +62,7 @@ pub struct Core {
     scene: Scene,
     skeletons: Skeletons,
     models: Models,
+    actors: Actors,
     prey_row: PreyRow,
     prey_kinds: Vec<prey::Params>,
     movers: Vec<Mover>,
@@ -84,6 +89,7 @@ pub extern "C" fn create() -> Box<Core> {
         scene: Scene::default(),
         skeletons: Skeletons::default(),
         models: Models::default(),
+        actors: Actors::default(),
         prey_row: PreyRow::default(),
         prey_kinds: Vec::new(),
         movers: Vec::new(),
@@ -208,6 +214,26 @@ pub extern "C" fn set_detail_scale(core: &mut Core, batch: u32, scale: f32) {
     if let Some((_, batch)) = core.batches.iter_mut().find(|(id, _)| *id == batch) {
         batch.detail_scale = scale;
     }
+}
+
+/// Số tam giác mỗi mức của một lô `add_batch`, để gộp mức xa chỉ còn vài vật vào bản nét hơn
+#[unsafe(no_mangle)]
+pub extern "C" fn set_triangles(core: &mut Core, batch: u32, a: f32, b: f32, c: f32, d: f32) {
+    if let Some((_, batch)) = core.batches.iter_mut().find(|(id, _)| *id == batch) {
+        batch.triangles = Some([a, b, c, d]);
+    }
+}
+
+/// Cho một lô `add_batch` đổi mức êm. margin: nới cầu bao của lượt hình, mét.
+/// fades khác 0 thì trả về mã lô vẽ các vật đang tan, số phụ thứ tư là độ tan; không thì trả về chính lô đó.
+#[unsafe(no_mangle)]
+pub extern "C" fn smooth_batch(core: &mut Core, batch: u32, margin: f32, fades: u32) -> u32 {
+    let at = core.batches.iter().position(|(id, _)| *id == batch).expect("chưa có lô này");
+    let levels = core.batches[at].1.levels;
+    let fade_batch = (fades != 0).then(|| core.take_batch(levels, levels * FADE_CAPACITY));
+    let still = &mut core.batches[at].1;
+    still.smooth = Some(Smooth::new(margin, fade_batch, still.items.len()));
+    fade_batch.unwrap_or(batch)
 }
 
 /// Một đàn cá. Trả về mã lô.
@@ -379,6 +405,30 @@ pub extern "C" fn set_visible(core: &mut Core, part: u32, visible: u32) {
     core.models.set_visible(part, visible != 0);
 }
 
+/// Giao một con vật cho bảng `actor_rows`: nhánh `root`, các lưới đánh số liền từ `first_part`, `clip` đang phát
+#[unsafe(no_mangle)]
+pub extern "C" fn add_actor(core: &mut Core, animator: usize, root: u32, first_part: u32, parts: u32, clip: usize) {
+    core.actors.add(animator, root, first_part, parts, clip);
+}
+
+/// Mỗi con một hàng theo thứ tự `add_actor`, JavaScript ghi trước khi gọi `frame`
+#[unsafe(no_mangle)]
+pub extern "C" fn actor_rows(core: &mut Core) -> *mut ActorRow {
+    core.actors.rows.as_mut_ptr()
+}
+
+/// Bỏ cây vật thể và mọi con vật để rải đàn mới. Bộ clip của từng loài còn nguyên, mã lô dùng lại từ con đầu.
+#[unsafe(no_mangle)]
+pub extern "C" fn forget_actors(core: &mut Core) {
+    if let Some(model) = core.models.models.first() {
+        core.next_batch = model.id;
+    }
+    core.scene = Scene::default();
+    core.models = Models::default();
+    core.actors = Actors::default();
+    core.skeletons.forget_animators();
+}
+
 /// Chỗ JavaScript đặt con vật trước khi gọi các hàm `prey_*`
 #[unsafe(no_mangle)]
 pub extern "C" fn prey_row(core: &mut Core) -> *mut PreyRow {
@@ -477,6 +527,7 @@ impl Core {
 
     /// Xương trước, rồi cây vật thể, rồi ma trận khớp
     fn pose(&mut self) {
+        self.actors.apply(&mut self.scene, &mut self.skeletons, &mut self.models);
         self.skeletons.update(self.input.dt, &mut self.scene);
         self.scene.update();
         self.skeletons.update_joints(&self.scene);
@@ -500,7 +551,7 @@ impl Core {
         let eye = self.input.eye.map(|n| n as f32);
         let shadow = ShadowBox { matrix: &self.input.shadow_matrix, half_width: self.input.shadow_half_width };
         for (id, batch) in &mut self.batches {
-            batch.mark(&planes, &shadow, eye, self.input.margin);
+            batch.mark(&planes, &shadow, eye, self.input.margin, self.input.time);
             for (pass, marks) in [(Pass::Image, &batch.marks), (Pass::Shadow, &batch.shadow_marks)] {
                 for level in 0..batch.levels {
                     let first = self.out.begin();
@@ -511,6 +562,15 @@ impl Core {
                     }
                     self.out.end(pass, *id, level as u32, first);
                 }
+            }
+            let Some(Smooth { fade_batch: Some(fade_batch), fading, .. }) = &batch.smooth else { continue };
+            for level in 0..batch.levels {
+                let first = self.out.begin();
+                for one in fading.iter().filter(|one| one.level as usize == level) {
+                    let Item { matrix, extra: [r, g, b, _], .. } = batch.items[one.item];
+                    self.out.push(matrix, [r, g, b, one.amount]);
+                }
+                self.out.end(Pass::Image, *fade_batch, level as u32, first);
             }
         }
         self.models.collect(&self.scene, &self.skeletons, &planes, &shadow, eye, self.input.margin);

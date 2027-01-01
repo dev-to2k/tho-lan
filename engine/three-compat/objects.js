@@ -61,6 +61,19 @@ export class Object3D extends EventDispatcher {
     }
     return this;
   }
+  /** Nhận vật làm con mà vật vẫn đứng nguyên chỗ cũ trong cảnh. */
+  attach(object) {
+    this.updateWorldMatrix(true, false);
+    const move = this.matrixWorld.clone().invert();
+    if (object.parent) {
+      object.parent.updateWorldMatrix(true, false);
+      move.multiply(object.parent.matrixWorld);
+    }
+    object.applyMatrix4(move);
+    this.add(object);
+    object.updateWorldMatrix(false, true);
+    return this;
+  }
   remove(...objects) {
     for (const object of objects) {
       const i = this.children.indexOf(object);
@@ -579,6 +592,27 @@ export class DirectionalLight extends Light {
     this.updateMatrix();
     this.target = new Object3D();
     this.shadow = new LightShadow(new OrthographicCamera(-5, 5, 5, -5, 0.5, 500));
+  }
+}
+
+/** Sáng đều mọi hướng. */
+export class AmbientLight extends Light {
+  constructor(color, intensity) {
+    super(color, intensity);
+    this.isAmbientLight = true;
+    this.type = 'AmbientLight';
+  }
+}
+
+/** Mặt ngửa lên nhận color, mặt úp xuống nhận groundColor, ở giữa pha dần. Hướng "lên" là từ gốc tới position. */
+export class HemisphereLight extends Light {
+  constructor(skyColor, groundColor, intensity) {
+    super(skyColor, intensity);
+    this.isHemisphereLight = true;
+    this.type = 'HemisphereLight';
+    this.position.copy(Object3D.DEFAULT_UP);
+    this.updateMatrix();
+    this.groundColor = new Color(groundColor);
   }
 }
 
