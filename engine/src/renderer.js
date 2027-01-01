@@ -43,9 +43,9 @@ export class Renderer {
     this.canvas = canvas;
     this.water = WATER_ZONES.zone_reef;
     this.sunDirection = vec3.normalize([0, 0, 0], [0.35, 1, -0.25]); // hướng tới mặt trời, đã khúc xạ dưới nước
-    this.sunColor = [5.5, 4.97, 4.06]; // 5.5 x #fff4e0
-    this.ambient = [0.49, 0.6, 0.67]; // 2.1/pi x #dff4ff
-    this.grade = { bloom: 0.15, vignette: 0.25, rays: 1.1, exposure: 1 };
+    this.sunColor = [6.5, 5.83, 4.65]; // 6.5 x #fff3dc, như game
+    this.ambient = [0.43, 0.46, 0.46]; // nước nông tán ánh trời thành sáng đều, hơi ấm
+    this.grade = { bloom: 0.06, vignette: 0.4, rays: 1.1, exposure: 1 };
     this.passes = [];
     this.sources = []; // danh sách vẽ từ ngoài cây vật thể: FrameSource của frame.js
     this.stats = { drawCalls: 0, triangles: 0 };
@@ -796,9 +796,9 @@ export class Renderer {
     timer?.begin('composite');
     const g = this.grade;
     // Mắt thích nghi: bù khoảng 60% phần sáng mất theo độ sâu
-    const exposure = 1.25 * g.exposure * Math.min(Math.exp(0.6 * water.kd[1] * depth), 4);
-    // 0,55 x c: phần ánh sáng lệch góc nhẹ. Bán kính 0,35 độ quy ra điểm ảnh
-    const optics = [camera.near, camera.far, 0.0061 * camera.projection[5] * height * 0.5, depth > 0 ? water.c[1] * 0.55 : 0];
+    const exposure = 0.9 * g.exposure * Math.min(Math.exp(0.6 * water.kd[1] * depth), 4);
+    // 0,45 x c: phần ánh sáng lệch góc nhẹ. Bán kính 0,35 độ quy ra điểm ảnh
+    const optics = [camera.near, camera.far, 0.0061 * camera.projection[5] * height * 0.5, depth > 0 ? water.c[1] * 0.45 : 0];
     if (depth > 0 || this.warming) {
       const sea = this.begin('sea', t.sea);
       gl.invalidateFramebuffer(gl.FRAMEBUFFER, this.colorAttachment);

@@ -1,6 +1,7 @@
 //! Một con vật trong vùng nhớ chung. JavaScript vẫn giữ con vật: chép vào đây, gọi một luật, chép ra.
 
-use crate::prey::{Hunter, Params, Prey, State};
+use crate::motion::{Motion, Pose};
+use crate::prey::{Dash, Hunter, Params, Prey, State};
 
 #[repr(C)]
 #[derive(Default)]
@@ -15,6 +16,19 @@ pub struct PreyRow {
     pub hunter: [f64; 3],
     pub hunter_speed: f64,
     pub lamp_on_prey: f64,
+    /// Bốn ô tư thế, chỉ `mover_update` ghi
+    pub clip: f64,
+    pub time_scale: f64,
+    pub mirror: f64,
+    pub kicks_sand: f64,
+}
+
+/// Phần cử động Rust phải nhớ giữa hai khung của một con vật
+pub struct Mover {
+    pub params: Params,
+    pub motion: Motion,
+    pub dash: Option<Dash>,
+    pub dash_mirror: bool,
 }
 
 const STATES: [State; 7] =
@@ -31,13 +45,21 @@ impl PreyRow {
         prey
     }
 
-    /// Góc xoay và chỗ ở không đổi trong các luật này
     pub fn write(&mut self, prey: &Prey) {
         self.state = f64::from(prey.state as u8);
         self.timer = prey.timer;
         self.alert = prey.alert;
         self.pokes = f64::from(prey.pokes);
+        self.yaw = prey.yaw;
+        self.home = prey.home;
         self.position = prey.position;
+    }
+
+    pub fn write_pose(&mut self, pose: Pose) {
+        self.clip = f64::from(pose.clip as u8);
+        self.time_scale = pose.time_scale;
+        self.mirror = f64::from(u8::from(pose.mirror));
+        self.kicks_sand = f64::from(u8::from(pose.kicks_sand));
     }
 
     pub fn hunter(&self) -> Hunter {

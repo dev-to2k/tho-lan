@@ -5,20 +5,28 @@ import type { Core } from './core'
 const STATES: PreyState[] = ['idle', 'lured', 'retreat', 'flee', 'hidden', 'grabbed', 'caught']
 const GRABS: GrabResult[] = ['ok', 'damaged', 'too_low', 'pinched', 'unavailable']
 const CATCHES = ['pickup', 'lure', 'back_grab']
-/** Hướng và kiểu chạy chỉ dùng cho phần di chuyển, mà phần đó còn ở motion.ts: để Rust tự điền */
+/** Hướng và kiểu chạy chỉ motion.ts mới cần: các luật ở đây để Rust tự điền */
 const ESCAPE = [NaN, NaN, NaN, NaN, NaN]
 
-const numbersOf = (params: PreyParams) => [
+/** escape: các ô sau backAngleDeg của Params trong rust/src/prey.rs */
+export const numbersOf = (params: PreyParams, escape = ESCAPE) => [
   CATCHES.indexOf(params.catchType),
   ...[
     params.senseRadius, params.alertRate, params.alertDecay, params.facingMultFront, params.facingMultBack, params.lurePokes,
     params.luredOutSec, params.luredCrawlM, params.luredCrawlSec, params.grabMinHeightM, params.fleeSpeed, params.fleeDurationSec,
     params.hideTimeSec, params.backAngleDeg,
   ].map((value) => value ?? NaN),
-  ...ESCAPE,
+  ...escape,
 ]
 
 const NOWHERE: Point = { x: 0, y: 0, z: 0 }
+
+export function writePrey(core: Core, { state, timer, alert, pokes, yaw, home, position }: Prey, hunter: Point, speed = 0, lampOnPrey = false) {
+  core.preyRow().set([
+    STATES.indexOf(state), timer, alert, pokes, yaw, home.x, home.y, home.z, position.x, position.y, position.z,
+    hunter.x, hunter.y, hunter.z, speed, Number(lampOnPrey),
+  ])
+}
 
 export function createRustPreyRules(core: Core): PreyRules {
   const kinds = new Map<PreyParams, number>()
@@ -31,12 +39,9 @@ export function createRustPreyRules(core: Core): PreyRules {
   }
 
   /** Chép con vật sang Rust, trả về mã loài */
-  const send = ({ state, timer, alert, pokes, yaw, home, position, params }: Prey, hunter: Point, speed = 0, lampOnPrey = false) => {
-    const kind = kindOf(params)
-    core.preyRow().set([
-      STATES.indexOf(state), timer, alert, pokes, yaw, home.x, home.y, home.z, position.x, position.y, position.z,
-      hunter.x, hunter.y, hunter.z, speed, Number(lampOnPrey),
-    ])
+  const send = (prey: Prey, hunter: Point, speed = 0, lampOnPrey = false) => {
+    const kind = kindOf(prey.params)
+    writePrey(core, prey, hunter, speed, lampOnPrey)
     return kind
   }
   const receive = (prey: Prey) => {
