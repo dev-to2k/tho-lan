@@ -1,0 +1,58 @@
+//! Đưa đàn cá thành ma trận để vẽ, theo School.update trong src/world/fish.ts.
+
+use crate::flock::Flock;
+use crate::frame::DrawList;
+use crate::ground::Ground;
+
+pub struct School {
+    pub flock: Flock,
+    pub levels: usize,
+    /// Xa hơn thì dùng lưới nhẹ
+    pub detail: f64,
+    /// Xa hơn thì không vẽ
+    pub reach: f64,
+    /// Vị trí của đàn trong danh sách các lô
+    pub batch: u32,
+}
+
+impl School {
+    pub fn update(&mut self, time: f64, dt: f64, ground: &Ground, diver: [f64; 3], out: &mut DrawList) {
+        let spec = self.flock.spec;
+        let away = ((spec.center[0] - diver[0]).powi(2) + (spec.center[2] - diver[2]).powi(2)).sqrt();
+        if away > self.reach + spec.roam * 1.3 + spec.spread {
+            return;
+        }
+        self.flock.update(time, dt, ground, diver);
+        for level in 0..self.levels {
+            let first = out.begin();
+            for i in 0..spec.count {
+                let p = self.flock.position[i].map(f64::from);
+                let distance = ((p[0] - diver[0]).powi(2) + (p[1] - diver[1]).powi(2) + (p[2] - diver[2]).powi(2)).sqrt();
+                let wanted = if distance > self.detail { self.levels - 1 } else { 0 };
+                if distance <= self.reach && wanted == level {
+                    out.push(self.matrix(i), [self.flock.beat[i], self.flock.bend[i], 0.0, 0.0]);
+                }
+            }
+            out.end(self.batch, level as u32, first);
+        }
+    }
+
+    /// Mũi theo hướng bơi, nghiêng mình vào phía trong khi quay đầu (thứ tự xoay YXZ).
+    /// sin, cos lấy thẳng từ vận tốc nên không cần đổi qua góc rồi đổi lại.
+    fn matrix(&self, i: usize) -> [f32; 16] {
+        let [vx, vy, vz] = self.flock.velocity[i];
+        let flat = (vx * vx + vz * vz).sqrt().max(1e-6);
+        let speed = (flat * flat + vy * vy).sqrt();
+        let (sy, cy) = (vx / flat, vz / flat);
+        let (sx, cx) = (-vy / speed, flat / speed);
+        let (sz, cz) = (-self.flock.bend[i] * 0.35).sin_cos();
+        let s = self.flock.spec.length as f32 * self.flock.size[i];
+        let [x, y, z] = self.flock.position[i];
+        [
+            (cy * cz + sy * sx * sz) * s, (cx * sz) * s, (cy * sx * sz - sy * cz) * s, 0.0,
+            (sy * sx * cz - cy * sz) * s, (cx * cz) * s, (sy * sz + cy * sx * cz) * s, 0.0,
+            (sy * cx) * s, -sx * s, (cy * cx) * s, 0.0,
+            x, y, z, 1.0,
+        ]
+    }
+}
