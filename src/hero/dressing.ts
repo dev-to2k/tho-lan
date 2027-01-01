@@ -56,10 +56,10 @@ const HEAPS: [number, number, number, number][] = [
   [-2.1, -0.75, 1.3, 1.5], [2.7, -0.75, 1.3, 0.4], [1.75, -1.9, 1.1, 1.2], [-1.45, -1.55, 0.9, 2.2], [-2.8, -0.5, 1.3, 2.9],
 ]
 
-const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral', 'anemone'] as const
+const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_mound', 'anemone'] as const
 type Kind = (typeof KINDS)[number]
 /** Loài mềm uốn theo dòng chảy của vùng rạn; xúc tu hải quỳ mềm như san hô mềm */
-const BENDS: Partial<Record<Kind, Plant>> = { sea_fan: PLANTS.sea_fan, tube_sponge: PLANTS.tube_sponge, soft_coral: PLANTS.soft_coral, anemone: PLANTS.soft_coral }
+const BENDS: Partial<Record<Kind, Plant>> = { sea_fan: PLANTS.sea_fan, tube_sponge: PLANTS.tube_sponge, soft_mound: PLANTS.soft_coral, anemone: PLANTS.soft_coral }
 
 /** Khóm san hô cùng loài mọc sát nhau, đủ lớn để phá viền đá */
 interface Thicket {
@@ -100,8 +100,8 @@ const THICKETS: Thicket[] = [
   { kind: 'plate_coral', at: [3.1, 0.95, 0], reach: 0.8, count: 6, spacing: 0.36, size: [0.45, 0.85], follow: 0.2, tints: OLIVES },
   { kind: 'table_coral', at: [0.95, 1.6, 1.4], reach: 0.9, count: 4, spacing: 0.6, size: [0.8, 1.3], follow: 0.12, tints: ['#b0a078'] },
   { kind: 'table_coral', at: [-2.6, 1.3, 1.5], reach: 1.0, count: 4, spacing: 0.6, size: [0.8, 1.35], follow: 0.12, tints: ['#a8946c'] },
-  { kind: 'soft_coral', at: [-1.15, 0.5, -0.1], reach: 0.42, count: 18, spacing: 0.1, size: [0.35, 0.65], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
-  { kind: 'soft_coral', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
+  { kind: 'soft_mound', at: [-1.15, 0.5, -0.1], reach: 0.42, count: 18, spacing: 0.1, size: [0.35, 0.65], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
+  { kind: 'soft_mound', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
   { kind: 'sea_fan', at: [0.75, 1.25, 0.75], reach: 0.55, count: 7, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#b3483a', '#9c4238'] },
   { kind: 'tube_sponge', at: [-0.95, 0.75, -0.1], reach: 0.45, count: 7, spacing: 0.14, size: [0.3, 0.6], follow: 0.5, tints: ['#b06aa8'] },
   { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
@@ -109,7 +109,7 @@ const THICKETS: Thicket[] = [
   { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: BROWNS },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
-const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, anemone: 0.06 }
+const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_mound: 0.04, anemone: 0.06 }
 /** san hô bẹt: bản nhẹ nhất chỉ hợp khi ở xa, tới gần là lộ mảng */
 const FLAT: Kind[] = ['table_coral', 'plate_coral']
 /** đầu nhánh, mép phiến sáng hơn gốc */

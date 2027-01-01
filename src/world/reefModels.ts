@@ -9,6 +9,7 @@ const REMADE_CORALS: Record<string, [string, string] | undefined> = {
   sea_fan: ['hero/quat-bien.glb', 'sea_fan'],
   anemone: ['hero/hai-quy-san.glb', 'hai-quy-san'],
   tube_sponge: ['hero/hai-mien-ong.glb', 'hai-mien-ong'],
+  soft_mound: ['hero/san-ho-mem.glb', 'san-ho-mem'],
 }
 
 const models = new Map<string, Promise<THREE.Object3D>>()
