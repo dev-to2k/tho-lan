@@ -5,7 +5,11 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
+<<<<<<< HEAD
 import { createPebbles, hasOwnFar, loadCoral, loadSet } from './reefModels'
+=======
+import { flows, PLANTS, type Flow, type Plant } from './flow'
+>>>>>>> origin/poc
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -43,13 +47,18 @@ export interface Detail {
   middle: number
   reach: number
   shadow?: boolean
+<<<<<<< HEAD
   /** bóng vẽ bằng bản xa nhất: vật có cả trăm cây thì bóng nhòe lẫn vào nhau, không cần dáng kỹ */
   lightShadow?: boolean
+=======
+  /** quá mấy mét thì vật thôi đổ bóng, mặc định SHADOW_REACH */
+  shadowReach?: number
+>>>>>>> origin/poc
 }
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2.5, middle: 8, reach: 34 },
-  medium: { near: 3.5, middle: 9, reach: 40 },
+  low: { near: 2.5, middle: 6, reach: 34, shadowReach: 6 },
+  medium: { near: 3, middle: 7.5, reach: 40, shadowReach: 8 },
   high: { near: 6, middle: 18, reach: 60 },
 }
 // Chặn theo mét, tính từ mép vật. Nước giữ lại exp(-0,18 * d) độ tương phản: 6 m còn 34%, 11 m còn 14%, 24 m còn 1%
@@ -57,6 +66,7 @@ const NEAR_LIMIT = 6
 const MIDDLE_LIMIT = 11
 const REACH_LIMIT = 24
 const SHADOW_REACH = 10
+<<<<<<< HEAD
 /** San hô mới có bản xa 300-500 tam giác vẫn đủ dáng, nên điện thoại đổi sang bản đó sớm hơn đá */
 const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   low: { near: 1.5, middle: 4 },
@@ -64,6 +74,9 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
   high: { near: 6, middle: 18 },
 }
 const SHADOW_DETAIL = 4 // xa hơn thì bóng lấy từ bản xa nhất
+=======
+const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
+>>>>>>> origin/poc
 const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
 let detailScale = 1
@@ -80,6 +93,7 @@ export interface Item {
   /** tới camera, tính lại mỗi khung hình */
   distance: number
   limits: Limits
+  shadowLimits: Limits
 }
 
 /** Một loại vật: mỗi khung hình chia từng cây vào bản gần, bản xa hoặc ẩn đi */
@@ -121,6 +135,7 @@ function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, dra
     const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld)
     const mesh = new THREE.InstancedMesh(geometry, prepare(source.material as THREE.MeshStandardMaterial), capacity)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.name = node.name
     mesh.count = 0
     mesh.receiveShadow = true
     mesh.frustumCulled = false
@@ -148,7 +163,8 @@ function createItem(matrix: THREE.Matrix4, box: THREE.Box3, detail: Detail, colo
   const center = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix)
   const size = box.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrix))
   const radius = size.length() / 2
-  return { matrix, color, center, radius, distance: 0, limits: limitsOf(radius, detail) }
+  const limits = limitsOf(radius, detail)
+  return { matrix, color, center, radius, distance: 0, limits, shadowLimits: shadowLimitsOf(radius, detail, limits) }
 }
 
 const groupOf = (levels: THREE.InstancedMesh[][]) => {
@@ -202,10 +218,10 @@ function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
   }
 }
 
-/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá SHADOW_REACH thì thôi */
-export function shadowLimits({ radius, limits }: Item): Limits {
-  const reach = Math.min(SHADOW_REACH + radius, limits.reach)
-  return { near: SHADOW_DETAIL + radius, middle: reach, reach }
+/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá shadowReach thì thôi */
+function shadowLimitsOf(radius: number, { shadowReach = SHADOW_REACH }: Detail, limits: Limits): Limits {
+  const reach = Math.min(shadowReach + radius, limits.reach)
+  return { near: reach - SHADOW_COARSE, middle: reach, reach }
 }
 
 function levelAt(distance: number, { near, middle, reach }: Limits) {
@@ -249,8 +265,9 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (!viewFrustum.intersectsSphere(viewSphere)) continue
       addInstance(atLevel(levels, level), item.matrix, item.color)
-      const gap = item.distance - item.radius
-      if (shadows.length > 0 && gap < SHADOW_REACH) addInstance(atLevel(shadows, gap < SHADOW_DETAIL ? 0 : 1), item.matrix)
+      if (shadows.length === 0) continue
+      const shade = levelAt(item.distance, item.shadowLimits)
+      if (shade >= 0) addInstance(atLevel(shadows, shade), item.matrix)
     }
     meshes.forEach(upload)
   }
@@ -298,6 +315,50 @@ export function swaying(amount: number, weight: string, key: string, tint: THREE
               transformed.x += sw * ${amount.toFixed(3)} * (sin(uTime * 0.9 + ph + position.y * 0.5) + 0.35 * sin(uTime * 2.1 + ph * 3.0 + position.y * 1.7));
               transformed.z += sw * ${(amount * 0.7).toFixed(3)} * cos(uTime * 0.75 + ph * 1.3 + position.y * 0.6);`,
             )
+        },
+      })
+    })
+}
+
+/** Rong, cỏ, san hô mềm uốn theo dòng chảy. weight: thuộc tính vẽ sẵn chỗ nào được lay, bỏ trống thì uốn cả cây */
+export function bending(flow: Flow, plant: Plant, key: string, weight?: string) {
+  return (material: THREE.MeshStandardMaterial) =>
+    once(material, key, (copy) => {
+      copy.side = THREE.DoubleSide
+      if (copy.transparent || copy.alphaMap || copy.alphaTest > 0) {
+        copy.transparent = false
+        copy.alphaTest = 0.4
+      }
+      return underwater(copy, {
+        key: `bend-${key}`,
+        translucency: 0.55,
+        patch: (shader) => {
+          Object.assign(shader.uniforms, {
+            uTime: waterUniforms.uTime,
+            uFlowDiver: { value: flow.diver.position },
+            uFlowWake: { value: flow.diver.velocity },
+            uPlant: { value: [plant.length, plant.bend, plant.yield, plant.lag] },
+            uPlantClump: { value: plant.clump ? 1 : 0 },
+            uPlantGain: { value: flow.plantGains(plant) },
+          })
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>\nuniform float uTime;${weight ? `\nattribute float ${weight};` : ''}\n${flow.glsl}`)
+            .replace(
+              '#include <beginnormal_vertex>',
+              /* glsl */ `#include <beginnormal_vertex>
+              #ifdef USE_INSTANCING
+                mat4 plantM = modelMatrix * instanceMatrix;
+              #else
+                mat4 plantM = modelMatrix;
+              #endif
+              // uốn trong không gian thế giới rồi đưa về chỗ cũ; cây chỉ xoay và phóng đều nên chuyển vị là đủ
+              float plantS2 = dot(plantM[1].xyz, plantM[1].xyz);
+              vec3 plantOld = (plantM * vec4(position, 1.0)).xyz, plantNew = plantOld, plantN = mat3(plantM) * objectNormal;
+              plantBend(plantNew, plantN, plantM[3].xyz, uPlant.x * sqrt(plantS2), uTime);
+              vec3 plantMove = (transpose(mat3(plantM)) * (plantNew - plantOld)) * ${weight ?? '1.0'} / plantS2;
+              objectNormal = mix(objectNormal, transpose(mat3(plantM)) * plantN / plantS2, ${weight ?? '1.0'});`,
+            )
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += plantMove;')
         },
       })
     })
@@ -564,6 +625,9 @@ function placeBoulders(site: Site, random: Random, dens: DenSpot[]) {
   return [...heroes, ...groups, ...pebbles].filter(({ x, z, size }) => isClear(x, z, size / 2, dens))
 }
 
+/** Chung cho mọi mức: điện thoại phải thấy đủ số bụi như máy tính, chỉ dùng lưới nhẹ hơn */
+const CORAL_REACH = 60
+
 interface CoralKind {
   name: string
   scale: number
@@ -738,19 +802,38 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
+<<<<<<< HEAD
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cây nhỏ ở xa sớm hơn, vì `reach` tính theo cỡ cây
+=======
+  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), stoneLook(kind, grain), undefined, detail)))
+  const denProbes = denNodes.flatMap((node, i) => {
+    const matrices = dens.filter((_, k) => k % denNodes.length === i).map((den) => denMatrix(site, den))
+    cells.push(...buildCells(rocks!.scene, node.name, matrices, reefRock(node.name, grain, DEN_LOOK), undefined, detail))
+    return probes(rocks!.scene.getObjectByName(`${node.name}_lod1`) ?? node, matrices)
+  })
+
+  const cragProbes = CRAGS.flatMap((kind) => probes(rocks?.scene.getObjectByName(`${kind.name}_lod1`), stonesOf(kind)))
+  const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), [...stonesOf(PEBBLE, 0.7), ...hollows])
+  const topOf = createRockTops(site, [...boulderProbes, ...cragProbes, ...denProbes])
+  // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
+>>>>>>> origin/poc
   const planted = placeCorals(site, random, boulders, topOf, dens)
-  CORALS.forEach(({ name, soft, reach = detail.reach }, kind) => {
+  CORALS.forEach(({ name, soft, reach = CORAL_REACH }, kind) => {
     const root = corals[kind]
     if (!root) return
     const same = planted.filter((coral) => coral.kind === kind)
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
+<<<<<<< HEAD
     cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
+=======
+    const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, reach }))
+>>>>>>> origin/poc
   })
   const grass = placeGrass(site, random, dens)
-  const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
+  const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 
   const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
@@ -775,7 +858,7 @@ async function createColdFloor(site: Site, quality: Quality) {
     const weeds = pickSpots(site, random, { ...spread, count: 60, accept: (_x, _z, mask) => mask > 0.35 }).map(([x, z]) =>
       groundMatrix(site, x, z, 0.7 + random() * 0.6, random() * 6.28, 0.03, 0.3),
     )
-    const sway = swaying(0.14, 'pow(clamp(position.y / 1.5, 0.0, 1.0), 1.3)', 'kelp_short')
+    const sway = bending(flows.zone_fjord, PLANTS.kelp_short, 'kelp_short')
     cells.push(...buildCells(kelp.scene, 'kelp_short', weeds, sway, undefined, detail))
   }
   return { cells, obstacles: stones.flatMap((matrix) => obstacleFor(boulder, matrix)) }
@@ -788,5 +871,13 @@ export async function createScenery(site: Site, quality: Quality, dens: DenSpot[
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  const flow = cold ? flows.zone_fjord : flows.zone_reef
+  let before = waterUniforms.uTime.value
+  const update = (camera: THREE.Vector3) => {
+    const now = waterUniforms.uTime.value
+    flow.setDiver(camera.x, camera.y, camera.z, now - before)
+    before = now
+    showCells(cells, camera)
+  }
+  return { group, cells, obstacles, update }
 }

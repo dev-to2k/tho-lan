@@ -13,7 +13,11 @@ import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
+<<<<<<< HEAD
 import { forgetReefModels } from './reefModels'
+=======
+import { createProps } from './props'
+>>>>>>> origin/poc
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
@@ -73,6 +77,7 @@ export class World {
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
+  private props: ReturnType<typeof createProps> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
@@ -115,6 +120,7 @@ export class World {
     fish?.setRocks(world.obstacles)
     forgetReefModels()
     world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    if (zone === 'zone_reef') world.addProps()
     return world
   }
 
@@ -122,6 +128,14 @@ export class World {
   adopt(old: World) {
     this.creatures = old.creatures
     this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
+  private addProps() {
+    this.props = createProps(this.ground)
+    this.obstacles = [...this.obstacles, ...this.props.obstacles]
+    this.seabed.add(this.props.group)
+    void this.props.load()
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
@@ -184,6 +198,7 @@ export class World {
     this.reef?.update(camera)
     this.rust?.(time, dt, camera)
     if (!this.rust) this.scenery?.update(camera)
+    this.props?.update(camera)
     this.boat?.update(time)
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)

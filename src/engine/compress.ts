@@ -18,9 +18,8 @@ precision highp int;
 uniform sampler2D uSource;
 uniform int uLevel;
 uniform bool uColor;
-out uvec4 outBlock;
+out uvec4 block;
 
-uint block[4] = uint[4](0u, 0u, 0u, 0u);
 vec4 texels[16];
 vec4 low, high;
 
@@ -62,45 +61,47 @@ uint stepOf(vec4 texel, vec4 a, vec4 b, float steps) {
   return uint(clamp(dot(texel - a, line) / max(dot(line, line), 1e-6), 0.0, 1.0) * steps + 0.5);
 }
 
-void put(uint value, int at, int bits) {
-  int word = at >> 5, shift = at & 31;
-  block[word] |= value << shift;
-  if (shift + bits > 32) block[word + 1] |= value >> (32 - shift);
+/** Ghi vào vị trí at của khối 128 bit. Không ghi bằng chỉ số động: trình dịch shader trên Windows rất chậm với kiểu đó */
+void put(uint value, int at) {
+  ivec4 shift = at - ivec4(0, 32, 64, 96);
+  uvec4 up = uvec4(value) << uvec4(clamp(shift, 0, 31)), down = uvec4(value) >> uvec4(clamp(-shift, 0, 31));
+  block |= up * uvec4(greaterThanEqual(shift, ivec4(0))) * uvec4(lessThan(shift, ivec4(32)));
+  block |= down * uvec4(lessThan(shift, ivec4(0))) * uvec4(greaterThan(shift, ivec4(-32)));
 }
 `
 
 const BC7 = /* glsl */ `${COMMON}
 void main() {
   fitLine();
+  block = uvec4(0u);
   // mỗi đầu mút 7 bit cộng một bit cuối luôn bằng 1, nhờ vậy độ đục 255 giữ đúng 255
   uvec4 a = uvec4(clamp((low - 1.0) / 2.0 + 0.5, 0.0, 127.0)), b = uvec4(clamp((high - 1.0) / 2.0 + 0.5, 0.0, 127.0));
   // điểm đầu tiên chỉ có 3 bit nên phải nằm ở nửa gần đầu a
   if (stepOf(texels[0], vec4(a * 2u + 1u), vec4(b * 2u + 1u), 15.0) > 7u) { uvec4 swap = a; a = b; b = swap; }
   vec4 from = vec4(a * 2u + 1u), to = vec4(b * 2u + 1u);
-  put(64u, 0, 7);
-  for (int i = 0; i < 4; i++) { put(a[i], 7 + i * 14, 7); put(b[i], 14 + i * 14, 7); }
-  put(3u, 63, 2);
-  put(min(stepOf(texels[0], from, to, 15.0), 7u), 65, 3);
-  for (int i = 1; i < 16; i++) put(stepOf(texels[i], from, to, 15.0), 64 + i * 4, 4);
-  outBlock = uvec4(block[0], block[1], block[2], block[3]);
+  put(64u, 0);
+  for (int i = 0; i < 4; i++) { put(a[i], 7 + i * 14); put(b[i], 14 + i * 14); }
+  put(3u, 63);
+  put(min(stepOf(texels[0], from, to, 15.0), 7u), 65);
+  for (int i = 1; i < 16; i++) put(stepOf(texels[i], from, to, 15.0), 64 + i * 4);
 }`
 
 const ASTC = /* glsl */ `${COMMON}
 void main() {
   fitLine();
+  block = uvec4(0u);
   uvec4 a = uvec4(low + 0.5), b = uvec4(high + 0.5);
   // chuẩn ASTC hiểu đầu a sáng hơn đầu b là một kiểu nén khác
   if (a.r + a.g + a.b > b.r + b.g + b.b) { uvec4 swap = a; a = b; b = swap; }
   vec4 from = vec4(vec3(a.rgb), 255.0), to = vec4(vec3(b.rgb), 255.0);
-  put(0x53u, 0, 11);
-  put(8u, 13, 4);
-  for (int i = 0; i < 3; i++) { put(a[i], 17 + i * 16, 8); put(b[i], 25 + i * 16, 8); }
+  put(0x53u, 0);
+  put(8u, 13);
+  for (int i = 0; i < 3; i++) { put(a[i], 17 + i * 16); put(b[i], 25 + i * 16); }
   // vị trí 16 điểm ghi ngược từ bit cuối khối
   for (int i = 0; i < 16; i++) {
     uint at = stepOf(texels[i], from, to, 7.0);
-    for (int bit = 0; bit < 3; bit++) put((at >> bit) & 1u, 127 - i * 3 - bit, 1);
+    for (int bit = 0; bit < 3; bit++) put((at >> bit) & 1u, 127 - i * 3 - bit);
   }
-  outBlock = uvec4(block[0], block[1], block[2], block[3]);
 }`
 
 const KEPT = ['name', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel', 'rotation'] as const
@@ -127,8 +128,12 @@ export class TextureCompressor {
     )
   }
 
-  /** null khi card không đọc được ảnh nén */
+  /** null khi card không đọc được ảnh nén, hoặc máy không có card: nén bằng CPU mất vài giây mà chẳng lợi gì. ?nen=1 để thử trên máy đó */
   static create(renderer: THREE.WebGLRenderer) {
+    const gl = renderer.getContext()
+    const card = gl.getExtension('WEBGL_debug_renderer_info')
+    const isSoftware = card !== null && /swiftshader|llvmpipe|basic render/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL))
+    if (isSoftware && !new URLSearchParams(location.search).has('nen')) return null
     if (renderer.extensions.has('EXT_texture_compression_bptc')) return new TextureCompressor(renderer, THREE.RGBA_BPTC_Format)
     if (renderer.extensions.has('WEBGL_compressed_texture_astc')) return new TextureCompressor(renderer, THREE.RGBA_ASTC_4x4_Format)
     return null

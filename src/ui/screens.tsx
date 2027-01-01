@@ -40,7 +40,7 @@ function enter(action: () => void) {
     initAudio()
     void enterLandscape()
     action()
-    setUi({ confirmingNewGame: false, lastSale: null })
+    setUi({ confirmingNewGame: false, lastSale: null, toast: null })
     requestLook()
   }
 }
@@ -289,7 +289,7 @@ const QUALITIES: [Quality, string][] = [
 ]
 
 /** Cài đặt đã lưu được nhưng máy dựng hình chưa dùng tới. Nối xong cái nào thì bật cái đó lên. */
-const ENGINE_USES = { fov: false, cameraShake: false, bareEyeBlur: false }
+const ENGINE_USES = { fov: true, cameraShake: true, bareEyeBlur: true }
 
 function OnOff({ on, toggle }: { on: boolean; toggle: () => void }) {
   return (
