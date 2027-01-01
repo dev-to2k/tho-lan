@@ -4,7 +4,7 @@ import type { ZoneId } from '../game/types'
 // Nước tuân theo Beer-Lambert cho từng kênh màu. Mọi vật liệu dùng chung bộ uniform này.
 // Công thức và hệ số theo shader chuẩn của phòng đồ họa (studio/art/lookdev/underwater.js, v1.1).
 
-export const SUN_DIR = new THREE.Vector3(0.38, 0.86, 0.34).normalize() // hướng tới mặt trời, trên không
+export const SUN_DIR = new THREE.Vector3(0.5, 0.62, -0.6).normalize() // hướng tới mặt trời, trên không
 
 // Tia nắng bẻ góc khi vào nước (Snell)
 function refractSun(dir: THREE.Vector3) {
