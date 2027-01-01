@@ -1,0 +1,224 @@
+{
+  "note": "Chỗ làm và đường đi của dân làng, theo id trong villagers.json. Mỗi buổi là một vòng điểm: at chỗ tới, stay ở lại mấy giây, do làm gì, look nhìn về đâu, hold cầm gì từ đây trở đi, run là chạy.",
+  "people": {
+    "v_vaLuoi1": { "shirt": "#7b7f6a", "pants": "#3b372f", "hat": false,
+      "morning": [
+        {"at": [0.5, -1.7], "stay": 60, "do": "mend", "look": [-3, 1]}
+      ],
+      "afternoon": [
+        {"at": [-6.2, -11.4], "stay": 60, "do": "mend", "look": [2, -11.4]}
+      ],
+      "evening": [
+        {"at": [-4.6, -15.2], "stay": 60, "do": "sit", "look": [-3.6, -8]}
+      ]
+    },
+    "v_ganhCa": { "shirt": "#7d4a5e", "pants": "#2b2d33", "hat": true,
+      "morning": [
+        {"at": [2.1, 8.5], "stay": 5, "do": "stand", "look": [4.7, 11], "hold": "pole"},
+        {"at": [2.7, -2.6]},
+        {"at": [5.2, -3]},
+        {"at": [7, 0.6]},
+        {"at": [10.9, -0.9], "stay": 9, "do": "talk", "look": [9.9, -3.5], "hold": "none"},
+        {"at": [10.8, 0.8]},
+        {"at": [6.4, 0.9]},
+        {"at": [4.9, -3.4]},
+        {"at": [2, -3.1]},
+        {"at": [1.9, 9]}
+      ],
+      "afternoon": [
+        {"at": [-6.3, 0.5], "stay": 16, "do": "pick", "look": [-6.3, 5]},
+        {"at": [-7.8, 0.7], "stay": 12, "do": "pick", "look": [-7.8, 5]}
+      ],
+      "evening": [
+        {"at": [5.8, -15.1], "stay": 18, "do": "work", "look": [5.8, -10]},
+        {"at": [4.4, -15.2], "stay": 14, "do": "work", "look": [4.4, -10]}
+      ]
+    },
+    "v_caPhe": { "shirt": "#c4697c", "pants": "#2f3138", "hat": false,
+      "morning": [
+        {"at": [16.7, -5.9], "stay": 13, "do": "work", "look": [16.7, -4]},
+        {"at": [16.5, -4.3], "stay": 7, "do": "talk", "look": [17.7, -3.3]}
+      ],
+      "afternoon": [
+        {"at": [16.7, -5.9], "stay": 24, "do": "work", "look": [16.7, -4]},
+        {"at": [16.4, -4.3], "stay": 8, "do": "stand", "look": [16, 5]}
+      ],
+      "evening": [
+        {"at": [16.7, -5.9], "stay": 9, "do": "work", "look": [16.7, -4], "hold": "basket"},
+        {"at": [16.8, -9.4]},
+        {"at": [13.2, -13.6]},
+        {"at": [13.1, -15.1], "stay": 18, "do": "stand", "look": [13, -9], "hold": "none"},
+        {"at": [13.2, -13.6]},
+        {"at": [16.8, -9.4]}
+      ]
+    },
+    "v_khach1": { "shirt": "#b9b6a4", "pants": "#45413c", "hat": true,
+      "morning": [
+        {"at": [17.8, -3.3], "stay": 60, "do": "tell", "look": [16.5, 12]}
+      ],
+      "afternoon": [
+        {"at": [-4.8, -11.4], "stay": 60, "do": "play", "look": [-9, -11.4]}
+      ]
+    },
+    "v_be1": { "shirt": "#f0ead8", "pants": "#2f4a78", "hat": false,
+      "morning": [
+        {"at": [0.6, -5.2], "stay": 3, "do": "stand", "look": [-3, 0], "hold": "bag"},
+        {"at": [0.7, -7.4]},
+        {"at": [2, -8.3]},
+        {"at": [5.2, -9]},
+        {"at": [16, -9]},
+        {"at": [25.2, -9.2], "stay": 4, "do": "stand", "look": [25, 0]},
+        {"at": [16, -9.3]},
+        {"at": [5.2, -9.2]},
+        {"at": [1.8, -8.4]},
+        {"at": [0.5, -7.3]}
+      ],
+      "afternoon": [
+        {"at": [-7, -0.5], "stay": 1.5, "do": "stand", "look": [-17, -1], "hold": "kite", "run": true},
+        {"at": [-16.6, -0.9], "stay": 1.5, "do": "stand", "look": [-7, -1], "run": true}
+      ],
+      "evening": [
+        {"at": [-3.1, -15.2], "stay": 60, "do": "play", "look": [-3.1, -9]}
+      ]
+    },
+    "v_be2": { "shirt": "#a8714c", "pants": "#36557a", "hat": false,
+      "morning": [
+        {"at": [0.7, -4.3], "stay": 4.5, "do": "stand", "look": [-3, 0]},
+        {"at": [0.7999999999999999, -7.300000000000001]},
+        {"at": [2.1, -8.200000000000001]},
+        {"at": [5.3, -8.9]},
+        {"at": [16.1, -8.9]},
+        {"at": [24.099999999999998, -9.1], "stay": 2.5, "do": "stand", "look": [25, 0]},
+        {"at": [16.1, -9.200000000000001]},
+        {"at": [5.3, -9.1]},
+        {"at": [1.9000000000000001, -8.3]},
+        {"at": [0.6, -7.2]}
+      ],
+      "afternoon": [
+        {"at": [-9.6, -0.9], "stay": 7, "do": "pick", "look": [-9, 1]},
+        {"at": [-11.2, -1.3], "stay": 6, "do": "pick", "look": [-12, 1]},
+        {"at": [-14.6, -1.9], "stay": 8, "do": "pick", "look": [-15, 0]},
+        {"at": [-10.5, -4.8], "stay": 5, "do": "stand", "look": [-7, 0]}
+      ]
+    },
+    "v_phoiCa": { "shirt": "#a9b3a0", "pants": "#4a2f35", "hat": true,
+      "morning": [
+        {"at": [23.1, 0.15], "stay": 18, "do": "work", "look": [23.1, -1]},
+        {"at": [24.4, 0.15], "stay": 16, "do": "work", "look": [24.4, -1]}
+      ],
+      "afternoon": [
+        {"at": [24.4, 0.15], "stay": 16, "do": "work", "look": [24.4, -1]},
+        {"at": [23.1, 0.15], "stay": 18, "do": "work", "look": [23.1, -1]}
+      ],
+      "evening": [
+        {"at": [23.9, -2.7], "stay": 12, "do": "work", "look": [23.9, -1], "hold": "basket"},
+        {"at": [24.1, -9]},
+        {"at": [23.6, -15.1], "stay": 10, "do": "work", "look": [23.6, -12], "hold": "none"},
+        {"at": [24.3, -9]}
+      ]
+    },
+    "v_cheoThung": { "shirt": "#c9c2b0", "pants": "#3a4450", "hat": false,
+      "morning": [
+        {"at": [-10, 0.9], "stay": 5, "do": "stand", "look": [-10, 6], "hold": "basket"},
+        {"at": [-9.9, -1]},
+        {"at": [-7.6, -1.3], "stay": 13, "do": "work", "look": [-8.2, -2.7], "hold": "none"},
+        {"at": [-9.7, -1]}
+      ],
+      "afternoon": [
+        {"at": [-8.2, -1.35], "stay": 15, "do": "pick", "look": [-8.3, -2.7]},
+        {"at": [-6.1, -1.5], "stay": 14, "do": "pick", "look": [-6.2, -3]}
+      ],
+      "evening": [
+        {"at": [-5.9, -14.9], "stay": 60, "do": "tell", "look": [-4.6, -14.2]}
+      ]
+    },
+    "v_boiVac": { "shirt": "#4f7f86", "pants": "#5a4632", "hat": false,
+      "morning": [
+        {"at": [2.2, 19], "stay": 4, "do": "stand", "look": [4.7, 11], "hold": "basket"},
+        {"at": [2.4, -2.6]},
+        {"at": [5.2, -3.2]},
+        {"at": [7.2, 0.3]},
+        {"at": [11, 0]},
+        {"at": [13.5, -2.45], "stay": 6, "do": "work", "look": [13.5, -4], "hold": "none"},
+        {"at": [11.2, 0.6]},
+        {"at": [6.4, 0.7]},
+        {"at": [4.9, -3.5]},
+        {"at": [2.1, -3.1]},
+        {"at": [1.9, 18.6]}
+      ],
+      "afternoon": [
+        {"at": [-7.9, -11.6], "stay": 60, "do": "sleep", "look": [-7.9, -9]}
+      ],
+      "evening": [
+        {"at": [-8, -0.9], "stay": 1, "do": "stand", "look": [-16, -1], "hold": "ball", "run": true},
+        {"at": [-15.8, -1.3], "stay": 1.5, "do": "stand", "look": [-10, -1], "run": true},
+        {"at": [-13, -2.6], "stay": 1, "do": "stand", "look": [-8, -1], "run": true}
+      ]
+    },
+    "v_muaCa": { "shirt": "#704a68", "pants": "#2d2b30", "hat": true,
+      "morning": [
+        {"at": [11.9, -2.45], "stay": 60, "do": "talk", "look": [9.9, -3.5], "hold": "basket"}
+      ]
+    },
+    "v_ruaThuyen": { "shirt": "#8a8f95", "pants": "#6a5b45", "hat": true,
+      "morning": [
+        {"at": [3.2, 9.6], "stay": 16, "do": "pick", "look": [5, 10.6]},
+        {"at": [3.2, 15], "stay": 14, "do": "pick", "look": [5, 14]}
+      ],
+      "afternoon": [
+        {"at": [3.2, 15], "stay": 18, "do": "pick", "look": [5, 14]},
+        {"at": [3.2, 9.6], "stay": 16, "do": "pick", "look": [5, 10.6]}
+      ]
+    },
+    "v_gacCan": { "shirt": "#5d6b58", "pants": "#33363d", "hat": false,
+      "morning": [
+        {"at": [3.15, 17.2], "stay": 16, "do": "work", "look": [4.7, 15]},
+        {"at": [2.9, 20.5], "stay": 9, "do": "stand", "look": [6, 26]}
+      ],
+      "afternoon": [
+        {"at": [0.5, 17.3], "stay": 60, "do": "sit", "look": [6, 15]}
+      ],
+      "evening": [
+        {"at": [2.5, 21], "stay": 6, "do": "stand", "look": [5, 28], "hold": "lamp"},
+        {"at": [2.4, -2.6]},
+        {"at": [5.2, -3]},
+        {"at": [7.1, 0.5]},
+        {"at": [15.3, 0.7]},
+        {"at": [25.9, 0.9], "stay": 5, "do": "stand", "look": [26, 9]},
+        {"at": [15.3, 0.9]},
+        {"at": [6.9, 0.8]},
+        {"at": [5, -3.3]},
+        {"at": [2.1, -2.9]}
+      ]
+    },
+    "v_noiTro": { "shirt": "#8c6aa0", "pants": "#3a3f45", "hat": false,
+      "morning": [
+        {"at": [9.9, -15.4], "stay": 14, "do": "work", "look": [9.9, -18], "hold": "basket"},
+        {"at": [10.9, -15.4], "stay": 12, "do": "work", "look": [10.9, -18]}
+      ],
+      "afternoon": [
+        {"at": [10, -14.6], "stay": 6, "do": "stand", "look": [10, -9], "hold": "baby"},
+        {"at": [9.6, -9]},
+        {"at": [16.6, -8.9]},
+        {"at": [17.2, -2.6]},
+        {"at": [19.6, 0.6], "stay": 16, "do": "stand", "look": [19, 9]},
+        {"at": [17.3, -2.8]},
+        {"at": [16.7, -9.2]},
+        {"at": [9.8, -9.3]}
+      ],
+      "evening": [
+        {"at": [15.4, -15.2], "stay": 40, "do": "play", "look": [15.4, -10]}
+      ]
+    },
+    "v_thoMoc": { "shirt": "#b65a3c", "pants": "#4a4338", "hat": false,
+      "morning": [
+        {"at": [1.65, 3.8], "stay": 14, "do": "pick", "look": [2.2, 5]},
+        {"at": [1.65, 7], "stay": 13, "do": "pick", "look": [2.2, 8.2]}
+      ],
+      "afternoon": [
+        {"at": [-0.95, -3.75], "stay": 15, "do": "work", "look": [-2.6, -2.7]},
+        {"at": [-2.2, -5.75], "stay": 14, "do": "work", "look": [-3.8, -4.6]}
+      ]
+    }
+  }
+}

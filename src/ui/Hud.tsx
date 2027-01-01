@@ -4,6 +4,7 @@ import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
+import { useDay } from '../game/day.ts'
 import { GoalLine } from './day/GoalLine.tsx'
 import { Icon } from './icons.tsx'
 import { useUi } from './uiState.ts'
@@ -108,7 +109,9 @@ function BagMeter() {
 function ShiftWarning() {
   const secondsLeft = useGame((state) => Math.ceil(state.shiftLeft))
   const inReef = useGame((state) => state.zone === 'zone_reef')
+  const isWading = useDay((state) => state.active && state.plan.go === 'wade')
   if (!inReef || secondsLeft > SHIFT_WARNING_SECONDS) return null
+  if (secondsLeft <= 0 && isWading) return <p className="shift">Hết ca. Lội vô bờ thôi.</p>
   if (secondsLeft <= 0) return <p className="shift">Hết ca. Ngoi lên thuyền thôi.</p>
   return <p className="shift">Sắp hết ca, còn {secondsLeft} giây</p>
 }

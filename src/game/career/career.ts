@@ -1,6 +1,5 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
-import type { ZoneId } from '../types.ts'
 import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
 import { careerStore, save, session } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
@@ -15,7 +14,7 @@ export const setCareer = careerStore.setState
 export const useCareer = careerStore.useStore
 
 /** Vùng engine đã dựng xong, vào được thật. */
-export const PLAYABLE_ZONES: CareerZone[] = ['zone_reef']
+export const PLAYABLE_ZONES: CareerZone[] = ['zone_reef', 'zone_wall']
 
 /** Gọi sau mỗi lần tiền, nợ, đồ hay cơ sở đổi. */
 function settle() {
@@ -208,8 +207,7 @@ export function endDay() {
 export function depart(zone: CareerZone) {
   if (departOffer(zone).kind !== 'ready') return false
   setCareer({ diveZone: zone, pastZones: nextPastZones() })
-  // types.ts chung chưa có zone_wall
-  setState({ zone: zone as ZoneId, phase: 'surface', money: getState().money - tripCost(zone), ...diveSetup() })
+  setState({ zone, phase: 'surface', money: getState().money - tripCost(zone), ...diveSetup() })
   settle()
   return true
 }

@@ -254,6 +254,8 @@ function followPlace(before: GameState, { phase, day }: GameState) {
   if (cameFrom.title && phase !== 'market') return
   if (wasAshore && !cameFrom.shore) comeAshore(cameFrom.blackout)
   if (cameFrom.shore && day > before.day) startDay()
+  // đóng bảng trên bến: cảnh của món vừa mua chờ tới lúc này
+  if (phase === 'shore' && before.phase === 'paused') openSoon(nextShoreScene)
 }
 
 function followGame() {

@@ -1,9 +1,10 @@
 // Một ngày chơi: buổi, việc hôm nay, mục tiêu. Số và việc nằm ở data/day.json (phòng thiết kế giữ), không import three.
 import data from './data/day.json' with { type: 'json' }
 import speciesData from './data/species.json' with { type: 'json' }
-import type { CareerSpecies, GearId, Order } from './career/types.ts'
-import { depart, gearOffer, getCareer, takeOrder } from './career/career.ts'
+import type { CareerSpecies, Gear, GearId, Order } from './career/types.ts'
+import { checkOrder, depart, gearOffer, getCareer, setCareer, takeOrder } from './career/career.ts'
 import { judgeOrder } from './career/orders.ts'
+import { GEAR } from './career/rules.ts'
 import { isDayMode } from './mode.ts'
 import { createStore, getState, setState } from './store.ts'
 
@@ -11,7 +12,7 @@ const KEY = 'tho-lan.day'
 
 export type DayPart = 'morning' | 'afternoon' | 'evening'
 export type SpotId = 'scale' | 'board' | 'shop' | 'tu' | 'boat' | 'beach' | 'father_boat' | 'home' | 'may' | 'hai'
-export type Panel = 'job' | 'weigh' | 'sleep'
+export type Panel = 'job' | 'weigh' | 'sleep' | 'shop' | 'travel'
 
 interface DayPlan extends Order {
   /** id việc, cũng là target của cảnh thoại job_offer và job_done */
@@ -42,6 +43,12 @@ interface DayState {
   panel: Panel | null
   /** chỗ bấm được đang đứng gần, do engine đặt */
   near: SpotId | null
+  /** chỗ vừa bấm đi nhanh, engine lấy bằng takeTravel() */
+  travel: SpotId | null
+  /** màn tối sang ngày: đang tối dần hoặc đang sáng lại */
+  night: 'falling' | 'rising' | null
+  /** totalEarned lúc sáng, để biết hôm nay được bao nhiêu */
+  earnedBefore: number
 }
 
 const FIXED = data.fixedDays as DayPlan[]
@@ -49,12 +56,14 @@ const FRESH = { job: null, isBack: false, settled: false, panel: null, near: nul
 
 const store = createStore<DayState>({
   ...FRESH, active: isDayMode, part: 'morning', plan: FIXED[0], carrying: false, hasCaughtLobster: false,
+  travel: null, night: null, earnedBefore: 0,
 })
 
 export const getDay = store.getState
 export const useDay = store.useStore
 export const setNear = (near: SpotId | null) => store.setState({ near })
 export const setPanel = (panel: Panel | null) => store.setState({ panel })
+export const setNight = (night: DayState['night']) => store.setState({ night })
 
 // --- Chọn việc ---
 
@@ -95,9 +104,9 @@ export const hasClearVision = () => !getDay().active || owns('mask_old')
 /** Chỉ ghi phần sống qua lần tải trang. Kèm số ngày: bỏ dở chuyến lặn thì ngày nhảy, bản ghi cũ tự hết hạn. */
 function setDay(partial: Partial<DayState>) {
   store.setState(partial)
-  const { panel: _panel, near: _near, active: _active, ...kept } = getDay()
+  const { panel: _panel, near: _near, active: _active, travel: _travel, night: _night, ...kept } = getDay()
   try {
-    localStorage.setItem(KEY, JSON.stringify({ day: getState().day, ...kept }))
+    localStorage.setItem(KEY, JSON.stringify({ ...kept, day: getState().day }))
   } catch {
     // Trình duyệt chặn lưu: ngày chơi chỉ sống trong phiên này.
   }
@@ -106,7 +115,7 @@ function setDay(partial: Partial<DayState>) {
 /** Sáng mới. Ván mới thì mở màn bằng giỏ cá trên tay. */
 export function startMorning(isNewGame = false) {
   if (isNewGame) store.setState({ hasCaughtLobster: false })
-  setDay({ ...FRESH, part: 'morning', plan: pickPlan(), carrying: isNewGame })
+  setDay({ ...FRESH, part: 'morning', plan: pickPlan(), carrying: isNewGame, earnedBefore: getState().totalEarned })
 }
 
 /** Mở lại ván: về đúng buổi đã lưu, không khớp ngày thì là sáng. Đang ở dưới nước lúc tắt thì làm lại từ bến. */
@@ -115,7 +124,14 @@ export function loadDay() {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (DayState & { day: number }) | null
     store.setState({ hasCaughtLobster: saved?.hasCaughtLobster === true })
     if (!saved || saved.day !== getState().day || !saved.plan?.main) return startMorning()
-    setDay({ ...saved, active: isDayMode, panel: null, near: null })
+    setDay({ ...saved, active: isDayMode, panel: null, near: null, travel: null, night: null, earnedBefore: saved.earnedBefore ?? getState().totalEarned })
+    // tắt trang ở màn ngất: lượt đó coi như đã lặn xong
+    if (getCareer().blackedOut && saved.job && !saved.isBack) {
+      phaseAfterDive(true)
+      checkOrder(0)
+    }
+    // tắt trang ngay trên kệ, vừa mua mà chưa kịp đổi việc
+    replan()
   } catch {
     startMorning()
   }
@@ -157,12 +173,18 @@ const canBuy = (id: GearId) => gearOffer(id).kind === 'ready'
 
 /** Mua được kính rồi thì chiều nay lặn thêm lượt nữa, không thì hết ngày. Sáng vừa sắm đồ thì bảng đổi việc theo. */
 export function replan() {
-  const { part, job, isBack, settled } = getDay()
-  if (!job) return setDay({ plan: pickPlan() })
+  const { part, job, isBack, settled, plan } = getDay()
+  if (!job) {
+    // Đơn bốc thăm thì giữ nguyên, không cho ghé kệ để đổi đơn.
+    if (plan.id !== 'order' || FIXED.some(isDue)) setDay({ plan: pickPlan() })
+    return
+  }
   if (part !== 'morning' || !isBack || !settled || canBuy('mask_old')) return
   const next = pickPlan()
-  if (next.partOfDay === 'afternoon') setDay({ ...FRESH, part: 'afternoon', plan: next })
-  else setDay({ part: 'evening' })
+  if (next.partOfDay !== 'afternoon') return setDay({ part: 'evening' })
+  // sáng có ngất thì lượt chiều vẫn được tính đơn như thường
+  setCareer({ blackedOut: false })
+  setDay({ ...FRESH, part: 'afternoon', plan: next })
 }
 
 // --- Mục tiêu ---
@@ -210,6 +232,40 @@ export function goalOf(): Goal | null {
 
 /** Gọi trước khi bán, lúc hàng còn trong túi. */
 export const settleJob = () => setDay({ settled: true, hasCaughtLobster: getDay().hasCaughtLobster || countOf('green_lobster') > 0 })
+
+/** Bán được hôm nay, gồm cả tiền thưởng. */
+export const earnedToday = () => getState().totalEarned - getDay().earnedBefore
+
+// --- Đồ nghề ---
+
+/** Trước khi có túi, kệ chỉ bán đúng một món này. */
+export const starterGear = (): Gear | undefined => GEAR.find(({ id }) => (id === 'mask_old' || id === 'bag_net') && !owns(id))
+
+/** Món kế tiếp để dành tiền: hai món đầu đời, rồi món rẻ nhất mua được mà hơn đồ đang dùng. */
+export function nextGear(): Gear | undefined {
+  const starter = starterGear()
+  if (starter) return starter
+  const isBetter = ({ group, tier }: Gear) => group === 'tool' || !GEAR.some((item) => item.group === group && item.tier >= tier && owns(item.id))
+  const open = GEAR.filter((item) => !item.gift && ['ready', 'poor'].includes(gearOffer(item.id).kind) && isBetter(item))
+  return open.sort((a, b) => a.price - b.price)[0]
+}
+
+// --- Đi nhanh ---
+
+/** Ngày đầu phải đi bộ cho biết đường. */
+export const canTravel = () => getState().day >= data.fastTravel.fromDay
+
+/** Chỗ tới được lúc này. Thuyền và bãi cạn là một: chỗ xuống nước của hôm nay. */
+export const travelSpots = (): SpotId[] => ['board', 'scale', 'shop', todayPlan().go === 'boat' ? 'boat' : 'beach', 'home']
+
+export const travelTo = (travel: SpotId) => store.setState({ travel })
+
+/** Engine gọi mỗi khung hình: lấy chỗ cần tới đúng một lần. */
+export function takeTravel() {
+  const { travel } = getDay()
+  if (travel) store.setState({ travel: null })
+  return travel
+}
 
 /** Món đầu đời đang đủ tiền mua. */
 function nextBuy() {

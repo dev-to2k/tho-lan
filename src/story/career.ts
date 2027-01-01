@@ -119,7 +119,8 @@ function followCareer() {
   // tiền làm ăn cộng lúc ra khơi cũng có thể đủ lên chặng, cảnh chờ lần về bờ sau
   announceContracts(before, now)
   announceChapters(before, now)
-  if (!isAshorePhase(phase)) return
+  // kệ nhỏ trên bến mở lúc game tạm dừng
+  if (!isAshorePhase(phase) && phase !== 'paused') return
   announcePurchases(before, now)
   announceNext(now)
   if (now.diveZone !== before.diveZone) signal('zone_first_enter', now.diveZone)
