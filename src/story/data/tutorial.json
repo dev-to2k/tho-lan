@@ -83,8 +83,8 @@
       "id": "grab",
       "showWhen": "tôm ở trạng thái LURED",
       "doneWhen": "bắt được green_lobster không damaged",
-      "hint": "Lên trên lưng nó rồi bấm E",
-      "hintTouch": "Lên trên lưng nó rồi bấm Bắt",
+      "hint": "Lên trên lưng nó rồi giữ E",
+      "hintTouch": "Lên trên lưng nó rồi giữ nút Bắt",
       "voice": "Rồi, bắt từ trên lưng!",
       "targetSec": 120
     },
@@ -142,7 +142,7 @@
     },
     {
       "when": "ngất",
-      "hint": "Ngất: mất nửa tiền hàng. Hơi còn ba phần thì quay lên"
+      "hint": "Ngất: mất nửa tiền hàng. Hơi còn một phần ba thì quay lên"
     }
   ]
 }
