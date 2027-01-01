@@ -18,7 +18,7 @@ Node `diver.ts` bật tắt theo tên: `tank`, `snorkel`, `fins`. Clip: `idle`, 
 - Mép tay áo cụt, chân nhìn gần còn góc cạnh.
 
 ## Khuôn mặt
-Mỗi người một file `mh/nguoi/<tên>.json`: dáng mặt, tóc, mày, mí, màu, tuổi da. Đổi mục `dang` thì chạy `src/target.py <thư mục target MakeHuman>`.
+Mỗi người một file `mh/nguoi/<tên>.json`: dáng mặt, tóc, mày, mí, màu, tuổi da. Đổi mục `dang` thì chạy `src/target_bay.py <thư mục target MakeHuman>`.
 1. `src/xam.py <ra.png>`: ảnh xám chưa có da, 40 giây. Khối chưa đẹp thì da cũng không cứu được; cộng nhiều target mũi, miệng là hỏng khối.
 2. `src/thu_mat.py <ra.glb>`: riêng cái đầu có da và tóc, 50 giây.
 3. `tools/blender/shot.cjs` góc `mat08truoc`, `mat08cheo`, `mat08nghieng`, `mat25...`: chụp trong game ở 0,8 m và 2,5 m; `KHUNG=844x390` cho khung điện thoại.

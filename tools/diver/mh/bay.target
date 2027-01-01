@@ -1,4 +1,4 @@
-# Hình dáng Bảy, gộp từ các target MakeHuman CC0 và mh/nguoi/bay.json bằng src/target.py
+# Hình dáng Bảy, gộp từ các target MakeHuman CC0 và mh/nguoi/bay.json bằng src/target_bay.py
 0 0.008 1.461 0.086
 1 0.014 1.463 0.094
 2 0.007 1.467 0.116
