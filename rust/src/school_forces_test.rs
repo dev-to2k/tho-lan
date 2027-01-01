@@ -1,12 +1,13 @@
 use super::*;
 use crate::flow::tests::{numbers, read_zone, reef};
+use crate::flock::FEAR_RADIUS;
 use crate::ground::Ground;
 
 const REFERENCE: &str = include_str!("../tests/school-forces-reference.txt");
 const DT: f64 = 1.0 / 60.0;
 const NOBODY: [f64; 3] = [0.0, -3.0, 500.0];
-const SHOAL: Spec = Spec { count: 40, length: 0.24, center: [0.0, -4.0, 0.0], roam: 6.0, spread: 1.8, speed: 0.8, align: 0.9 };
-const LAZY: Spec = Spec { count: 40, length: 0.085, center: [4.0, -3.0, 0.0], roam: 0.0, spread: 0.9, speed: 0.22, align: 0.15 };
+const SHOAL: Spec = Spec { count: 40, length: 0.24, center: [0.0, -4.0, 0.0], roam: 6.0, spread: 1.8, speed: 0.8, align: 0.9, shy: FEAR_RADIUS };
+const LAZY: Spec = Spec { count: 40, length: 0.085, center: [4.0, -3.0, 0.0], roam: 0.0, spread: 0.9, speed: 0.22, align: 0.15, shy: FEAR_RADIUS };
 
 fn rocks() -> Vec<Rock> {
     let all: Vec<f32> = numbers(REFERENCE.lines().nth(2).unwrap()).iter().map(|n| *n as f32).collect();

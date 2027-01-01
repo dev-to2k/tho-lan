@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Core, ITEM_FLOATS } from '../src/rust/core.ts'
 import { Flock, type FlockSpec } from '../src/world/flock.ts'
+import { avoidRocks, rocksNear } from '../src/world/rocks.ts'
 import { seeded } from '../src/world/noise.ts'
 
 const wasm = readFileSync(new URL('../src/rust/core.wasm', import.meta.url))
 const spec: FlockSpec = { count: 200, length: 0.24, center: [0, -3, 0], roam: 7, spread: 1.6, speed: 0.8, align: 0.9 }
 const flatGround = { x: -50, z: -50, step: 100, columns: 2, rows: 2, heights: new Float32Array(4).fill(-6) }
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+/** Thu cả thế giới vào giữa màn hình để không con nào bị lọc */
+const SEE_ALL = [1e-6, 0, 0, 0, 0, 1e-6, 0, 0, 0, 0, 1e-6, 0, 0, 0, 0, 1]
 const diver = { x: 1, y: -3, z: 0 }
 
 const median = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1]
@@ -19,7 +22,7 @@ test('đàn cá bản Rust bơi đúng quỹ đạo bản JavaScript trong 10 gi
   core.addSchool({ ...spec, seed: 100, levels: 1, detail: 0, reach: 100 })
   const flock = new Flock(spec, seeded(100))
   for (let frame = 0; frame < 600; frame++) {
-    const { instances, extras } = core.frame(frame / 60, 1 / 60, [1, -3, 0], IDENTITY, 0)
+    const { instances, extras } = core.frame(frame / 60, 1 / 60, [1, -3, 0], SEE_ALL, 0)
     flock.update(frame / 60, 1 / 60, { ground: () => -6, diver })
     assert.equal(instances.length, 200 * 16)
     for (let i = 0; i < 200; i++) {
@@ -27,6 +30,38 @@ test('đàn cá bản Rust bơi đúng quỹ đạo bản JavaScript trong 10 gi
       assert.ok(Math.abs(extras[i * 4] - flock.beat[i]) < 1e-3)
     }
   }
+})
+
+test('cá dạn người lượn quanh đá như bản JavaScript, thân không dựng quá 25 độ', async () => {
+  const tame: FlockSpec = { count: 50, length: 0.1, center: [0, -3, 0], roam: 2, spread: 1.3, speed: 0.4, align: 0.25, shy: 0.9 }
+  // số tròn trong f32, để hai bản nhận đúng cùng một tảng đá
+  const rocks = [[1.5, -3.25, 1, 0.75], [-2, -3, 0.5, 0.625], [0.5, -2.75, -2.25, 0.75], [40, -3, 0, 2]]
+  const obstacles = rocks.map(([x, y, z, radius]) => ({ center: { x, y, z }, radius }))
+  const core = await Core.load(wasm)
+  core.setGround(flatGround)
+  core.addSchool({ ...tame, seed: 7, levels: 1, detail: 0, reach: 100 })
+  core.setRocks(Float32Array.from(rocks.flat()))
+  const flock = new Flock(tame, seeded(7))
+  const near = rocksNear(tame, obstacles)
+  assert.equal(near.length, 3)
+  for (let frame = 0; frame < 600; frame++) {
+    const { instances } = core.frame(frame / 60, 1 / 60, [1, -3, 0], SEE_ALL, 0)
+    flock.update(frame / 60, 1 / 60, { ground: () => -6, diver })
+    avoidRocks(flock, near, 1 / 60)
+    for (let i = 0; i < tame.count; i++) {
+      for (let axis = 0; axis < 3; axis++) assert.ok(Math.abs(instances[i * 16 + 12 + axis] - flock.position[i * 3 + axis]) < 1e-3, `khung ${frame}, con ${i}`)
+      const [x, y, z] = instances.subarray(i * 16 + 8, i * 16 + 11)
+      assert.ok(Math.abs(y) / Math.hypot(x, y, z) < 0.4227)
+    }
+  }
+})
+
+test('cá ở ngoài khung nhìn thì không có trong danh sách vẽ', async () => {
+  const core = await Core.load(wasm)
+  core.setGround(flatGround)
+  core.addSchool({ ...spec, seed: 1, levels: 1, detail: 0, reach: 100 })
+  const behind = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 50, 0, 0, 1]
+  assert.equal(core.frame(0, 1 / 60, [1, -3, 0], behind, 0).draws.length, 0)
 })
 
 test('lọc vật: bỏ vật ngoài khung nhìn và quá xa, chọn đúng mức chi tiết', async () => {
@@ -82,6 +117,6 @@ test('đo: 200 con, 120 khung, trung vị của 9 lượt', async () => {
       return (performance.now() - start) / 120
     }))
   const js = time((t) => flock.update(t, 1 / 60, { ground: () => -6, diver }))
-  const rust = time((t) => core.frame(t, 1 / 60, [1, -3, 0], IDENTITY, 0))
+  const rust = time((t) => core.frame(t, 1 / 60, [1, -3, 0], SEE_ALL, 0))
   console.log(`mỗi khung: JavaScript ${js.toFixed(4)} ms, Rust ${rust.toFixed(4)} ms (kèm dựng ma trận vẽ)`)
 })

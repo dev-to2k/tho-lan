@@ -1,5 +1,6 @@
 // Cho lõi Rust điều khiển đàn cá và rạn của cảnh three.js có sẵn: Rust tính, chỗ này chép danh sách vẽ lên InstancedMesh.
 import * as THREE from 'three'
+import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
 import type { Cell } from '../world/scatter'
 import type { Site } from '../world/terrain'
@@ -76,7 +77,7 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
 }
 
 /** Trả về hàm thay cho scenery.update và fish.update */
-export async function driveWithRust(cells: Cell[], schools: School[], site: Site) {
+export async function driveWithRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
   const core = await Core.load(decode(wasmUrl))
   const targets = new Map<number, Target>()
   // khung đầu chưa biết góc nhìn: thu nhỏ cả thế giới vào giữa màn hình để không bỏ sót vật nào
@@ -93,6 +94,7 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
     })
   }
   if (schools.length > 0) core.setGround(sampleGround(site, schools))
+  core.setRocks(Float32Array.from(obstacles.flatMap(({ center, radius }) => [center.x, center.y, center.z, radius])))
   for (const { flock, levels, seed, detailDistance, drawDistance } of schools) {
     const batch = core.addSchool({ ...flock.spec, seed, levels: levels.length, detail: detailDistance, reach: drawDistance })
     levels.forEach(({ mesh }, level) => targets.set(batch * 4 + level, createTarget([mesh], flock.spec.count, 'swim')))

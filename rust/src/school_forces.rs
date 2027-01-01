@@ -35,6 +35,13 @@ pub fn apply(flock: &mut Flock, rocks: &[Rock], flow: Option<&Flow>, time: f64, 
     }
 }
 
+/// Những tảng đá đàn này có thể bơi tới
+pub fn rocks_near(spec: &Spec, rocks: &[Rock]) -> Vec<Rock> {
+    let reach = spec.roam * 1.3 + spec.spread * 2.0 + 2.0;
+    let near = |[x, _, z, radius]: &&Rock| flat(f64::from(*x) - spec.center[0], f64::from(*z) - spec.center[2]) < reach + f64::from(*radius);
+    rocks.iter().filter(near).copied().collect()
+}
+
 /// Cá ở yên một chỗ thì quay đầu ngược dòng và bơi vừa đủ để không bị cuốn
 struct Upstream {
     current: [f64; 2],

@@ -127,11 +127,12 @@ pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, casts_shadow:
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn add_school(
     core: &mut Core, seed: u32, levels: usize, casts_shadow: u32, detail: f64, reach: f64, count: usize, length: f64,
-    x: f64, y: f64, z: f64, roam: f64, spread: f64, speed: f64, align: f64,
+    x: f64, y: f64, z: f64, roam: f64, spread: f64, speed: f64, align: f64, shy: f64,
 ) -> u32 {
     let batch = core.take_batch(levels, count);
-    let spec = Spec { count, length, center: [x, y, z], roam, spread, speed, align };
-    core.schools.push(School { flock: Flock::new(spec, seed), levels, casts_shadow: casts_shadow != 0, detail, reach, batch });
+    let spec = Spec { count, length, center: [x, y, z], roam, spread, speed, align, shy };
+    let rocks = school_forces::rocks_near(&spec, &core.rocks);
+    core.schools.push(School { flock: Flock::new(spec, seed), levels, casts_shadow: casts_shadow != 0, detail, reach, batch, rocks });
     batch
 }
 
@@ -141,6 +142,9 @@ pub extern "C" fn add_school(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn set_rocks(core: &mut Core, count: usize, data: *mut f32) {
     core.rocks = unsafe { take(data, count * 4) }.as_chunks::<4>().0.to_vec();
+    for school in &mut core.schools {
+        school.rocks = school_forces::rocks_near(&school.flock.spec, &core.rocks);
+    }
 }
 
 /// Dòng chảy của vùng lặn, `modes` là bảng sóng của `Flow` bên JavaScript.
@@ -321,7 +325,8 @@ impl Core {
             flow.set_diver(diver, dt);
         }
         let shadow = ShadowBox { matrix: &self.input.shadow_matrix, half_width: self.input.shadow_half_width };
-        let water = Water { time, dt, ground: &self.ground, diver, rocks: &self.rocks, flow: self.flow.as_ref() };
+        let planes = cull::frustum(&self.input.view_projection);
+        let water = Water { time, dt, ground: &self.ground, diver, flow: self.flow.as_ref(), planes: &planes, margin: self.input.margin };
         for school in &mut self.schools {
             school.update(&water, &shadow, &mut self.out);
         }

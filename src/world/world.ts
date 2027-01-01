@@ -101,7 +101,7 @@ export class World {
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     fish?.setRocks(scenery.obstacles)
-    world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    world.rust = await startRust(scenery.cells, fish.schools, world.site, scenery.obstacles)
     return world
   }
 
