@@ -1,3 +1,6 @@
+[workspace]
+members = ["physics"]
+
 [package]
 name = "tho-lan-core"
 version = "0.1.0"
