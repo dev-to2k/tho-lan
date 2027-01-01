@@ -101,6 +101,12 @@ def paint(name, p, n, at):
     return mat_cau.paint(p, at, NGUOI) if name == 'eyes' else paint_skin(p, n, at)
 
 
+def pack(skin, eyes, strips):
+    """Mặt và mắt được nhiều điểm ảnh hơn thân: camera tới gần 0,8 m là nhìn mặt."""
+    B.pack([skin, eyes, strips], [1 + .7 * ss(.5, .9, skin.A['headw'][skin.Q].mean(1)), 5.5, 1.9], 'CONCAVE')
+    mat_cau.set_lids(skin.rims)
+
+
 def make_parts():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     near = B.BP, B.BF[B.W_HEAD[B.BF].mean(1) < .9]
@@ -112,7 +118,7 @@ def make_parts():
     W = skin.A['W']
     skin.A['leg'] = W[:, [S.NAMES.index(f'{b}_{s}') for b in ('thigh', 'shin', 'foot') for s in 'lr']].sum(1)
     skin.A['headw'] = ss(.5, .9, W[:, S.NAMES.index('head')])
-    B.pack([skin, eyes, strips], [1., 1.3, 1.9], 'CONCAVE')
+    pack(skin, eyes, strips)
     outfit = [('shorts', shorts), ('glove_l', gloves[0]), ('glove_r', gloves[1])]
     body = [('skin', skin), ('eyes', eyes), ('strips', strips)]
     tree = {id(m): B.bvh(m.P, m.tri()[0]) for m in (shorts, *gloves, skin)}

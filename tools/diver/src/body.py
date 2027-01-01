@@ -241,7 +241,7 @@ def pack(pieces, importance, shape='CONVEX'):
             a3 = np.linalg.norm(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]), axis=1).sum()
             d, e = t[:, 2] - t[:, 0], t[:, 3] - t[:, 1]
             a2 = np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]).sum()
-            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * imp
+            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * (imp[lab == k].mean() if np.ndim(imp) else imp)
     off = np.cumsum([0] + [len(m.P) for m in pieces])
     o = to_bpy(Mesh(np.concatenate([m.P for m in pieces]), np.concatenate([m.Q + k for m, k in zip(pieces, off)]), np.concatenate([m.T for m in pieces])))
     T = edit(o, lambda: bpy.ops.uv.select_all(action='SELECT'),

@@ -1,5 +1,5 @@
 {
- "ten": "B\u1ea3y",
+ "ten": "Bảy",
  "tuoi": 24,
  "dang": {
   "targets": [
@@ -86,11 +86,21 @@
   "mau": "0b0a0b"
  },
  "mau": {
-  "da": "e3bba1",
+  "da": "eec6a6",
   "da_nang": "c48c6c",
-  "moi": "b06a5c",
-  "ma": "d08a70",
-  "mong_mat": "6a4429",
-  "long_may": "1c120f"
+  "moi": "b9695d",
+  "ma": "d98872",
+  "mong_mat": "734529",
+  "long_may": "1c120f",
+  "quanh_mat": "b07f6c",
+  "rau": "8d8582"
+ },
+ "da_mat": {
+  "nhan": 0,
+  "tan_nhang": 0.12,
+  "rau": 0.35,
+  "lo_chan_long": 1,
+  "dom_nau": 0,
+  "mat_do": 0.1
  }
 }
