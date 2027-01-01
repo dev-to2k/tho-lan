@@ -159,13 +159,13 @@ vec3 crevice(float open, vec3 albedo) {
   return max(vec3(open), ((open * a + b) * open + c) * open);
 }
 // Trời soi trong mặt vật. 9 hệ số của skyLight chỉ đúng với mặt nhám; mặt bóng (cát ướt) thì đọc thêm ảnh trời,
-// mức mờ và phần trộn khớp với tích phân GGX, lệch dưới 3%.
+// mức mờ khớp với tích phân GGX. Nhám từ 0,6 thì 9 hệ số lệch không quá 8%, khỏi tốn một lượt đọc ảnh.
 vec3 skyMirror(vec3 r, float rough) {
   vec3 soft = skyLight(r);
-  if (uSkyPhotoPower <= 0.0 || rough > 0.9) return soft;
+  if (uSkyPhotoPower <= 0.0 || rough > 0.6) return soft;
   vec2 at = vec2(atan(r.z, r.x) * 0.15915494, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989) + 0.5;
   float level = log2(float(textureSize(uSkyPhoto, 0).x)) - 3.3 - 0.45 / rough;
-  return mix(textureLod(uSkyPhoto, at, level).rgb * uSkyPhotoPower, soft, smoothstep(0.2, 1.0, rough));
+  return mix(textureLod(uSkyPhoto, at, level).rgb * uSkyPhotoPower, soft, smoothstep(0.2, 0.6, rough));
 }
 float specularGGX(float ndl, float ndv, float ndh, float a);
 float sunShadow();
