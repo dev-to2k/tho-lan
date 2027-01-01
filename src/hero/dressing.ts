@@ -33,14 +33,15 @@ const STONES: Stone[] = [
   { kind: 'tang_a', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.59, 0.50, 0.51] },
   { kind: 'tang_a', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [1.11, 1.20, 0.96] },
   { kind: 'tang_a', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.18, 1.25, 0.90] },
-  { kind: 'tang_a', at: [3.1, 0.5, 1.3], turn: [0, 0.4, 0], scale: [0.56, 0.72, 1.12] },
-  { kind: 'tang_a', at: [-3.1, 0.5, 1.6], turn: [0, 3.4, 0], scale: [0.83, 0.95, 1.08] },
+  { kind: 'tang_a', at: [3.1, -0.1, 1.3], turn: [0, 0.4, 0], scale: [0.62, 1.3, 1.15] },
+  { kind: 'tang_a', at: [-3.1, -0.25, 1.6], turn: [0, 3.4, 0], scale: [0.95, 1.7, 1.12] },
   // tiền cảnh hai bên, đóng khung cho cửa hang
   { kind: 'tang_a', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.70, 0.75, 0.57] },
   { kind: 'tang_a', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.52, 0.50, 0.45] },
   // vách sau lưng
   { kind: 'tang_a', at: [1.7, -0.3, 2.7], turn: [0, 3.35, 0], scale: [1.9, 1.75, 1.5] },
   { kind: 'tang_a', at: [-1.9, -0.3, 2.9], turn: [0, 2.85, 0], scale: [1.9, 1.85, 1.5] },
+  { kind: 'tang_a', at: [-0.1, -0.35, 3.0], turn: [0, 0.9, 0], scale: [1.3, 1.5, 1.2] },
 ]
 
 /** x, z, cỡ, góc: mảng vụn san hô che đường đá cắt cát */
@@ -70,23 +71,30 @@ interface Thicket {
 const BROWNS = ['#c4ad8c', '#b8a07c', '#b09878']
 const OLIVES = ['#aaa584', '#9c977c']
 const THICKETS: Thicket[] = [
-  { kind: 'staghorn', at: [1.75, 0.95, 0.7], reach: 0.85, count: 30, spacing: 0.19, size: [0.5, 0.95], follow: 0.45, tints: BROWNS },
-  { kind: 'staghorn', at: [-1.0, 1.55, 1.3], reach: 0.75, count: 24, spacing: 0.2, size: [0.55, 1.05], follow: 0.35, tints: ['#b3a6a8', '#a69a9e'] },
-  { kind: 'staghorn', at: [2.35, 0.55, -1.6], reach: 0.6, count: 18, spacing: 0.17, size: [0.4, 0.75], follow: 0.45, tints: OLIVES },
-  { kind: 'staghorn', at: [-3.3, 0.95, 0.2], reach: 0.9, count: 24, spacing: 0.22, size: [0.5, 1.1], follow: 0.4, tints: BROWNS },
-  { kind: 'plate_coral', at: [-1.85, 0.6, 0.15], reach: 0.8, count: 20, spacing: 0.2, size: [0.45, 0.85], follow: 0.45, tints: ['#b89f80', '#ab9274'] },
-  { kind: 'plate_coral', at: [3.0, 0.6, -0.4], reach: 0.8, count: 16, spacing: 0.22, size: [0.5, 0.95], follow: 0.45, tints: OLIVES },
+  // san hô cành phủ vai và đỉnh khối, mỗi mảng một sắc nâu hoặc ô liu
+  { kind: 'staghorn', at: [1.75, 0.95, 0.7], reach: 0.95, count: 46, spacing: 0.16, size: [0.5, 0.95], follow: 0.45, tints: BROWNS },
+  { kind: 'staghorn', at: [-1.0, 1.55, 1.3], reach: 0.95, count: 44, spacing: 0.17, size: [0.55, 1.05], follow: 0.35, tints: ['#b3a6a8', '#a69a9e'] },
+  { kind: 'staghorn', at: [2.35, 0.55, -1.6], reach: 0.6, count: 22, spacing: 0.16, size: [0.4, 0.75], follow: 0.45, tints: OLIVES },
+  { kind: 'staghorn', at: [-3.3, 0.95, 0.2], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.1], follow: 0.4, tints: BROWNS },
+  { kind: 'staghorn', at: [3.3, 1.0, 0.9], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.05], follow: 0.4, tints: OLIVES },
+  { kind: 'staghorn', at: [0.2, 1.75, 2.2], reach: 1.1, count: 40, spacing: 0.19, size: [0.55, 1.1], follow: 0.35, tints: BROWNS },
+  { kind: 'staghorn', at: [-2.2, 1.2, 1.9], reach: 1.0, count: 36, spacing: 0.19, size: [0.5, 1.0], follow: 0.35, tints: OLIVES },
+  // lưng khối, chỗ người chơi bơi vòng ra sau
+  { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
+  { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 16, spacing: 0.24, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
+  { kind: 'plate_coral', at: [-2.25, 0.65, 0.2], reach: 0.65, count: 15, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
+  { kind: 'plate_coral', at: [3.1, 0.95, 0], reach: 0.7, count: 13, spacing: 0.22, size: [0.45, 0.8], follow: 0.2, tints: OLIVES },
   { kind: 'table_coral', at: [0.95, 1.6, 1.4], reach: 0.9, count: 4, spacing: 0.6, size: [0.8, 1.3], follow: 0.12, tints: ['#b0a078'] },
   { kind: 'table_coral', at: [-2.6, 1.3, 1.5], reach: 1.0, count: 4, spacing: 0.6, size: [0.8, 1.35], follow: 0.12, tints: ['#a8946c'] },
-  { kind: 'soft_coral', at: [-1.15, 0.5, -0.1], reach: 0.5, count: 26, spacing: 0.1, size: [0.4, 0.8], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
+  { kind: 'soft_coral', at: [-1.15, 0.5, -0.1], reach: 0.42, count: 18, spacing: 0.1, size: [0.35, 0.65], follow: 0.7, tints: ['#e88fa0', '#dd8494'] },
   { kind: 'soft_coral', at: [0.15, 1.3, 0.6], reach: 0.65, count: 26, spacing: 0.13, size: [0.45, 1.0], follow: 0.5, tints: ['#b9a878', '#ad9c70'] },
   { kind: 'sea_fan', at: [0.75, 1.25, 0.75], reach: 0.55, count: 7, spacing: 0.2, size: [0.45, 0.85], follow: 0.35, tints: ['#d8452c', '#c43c2c'] },
   { kind: 'tube_sponge', at: [-0.95, 0.75, -0.1], reach: 0.45, count: 7, spacing: 0.14, size: [0.3, 0.6], follow: 0.5, tints: ['#b06aa8'] },
-  { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.16, 0.42], follow: 0.9, tints: OLIVES },
-  { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.38], follow: 0.9, tints: BROWNS },
+  { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: OLIVES },
+  { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.5, tints: BROWNS },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
-const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.22, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04 }
+const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04 }
 /** đầu nhánh, mép phiến sáng hơn gốc */
 const TIPS: Partial<Record<Kind, number>> = { staghorn: 0.9, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
 
@@ -101,9 +109,9 @@ interface CrustRule {
 // Vật bám nhỏ, màu đã nằm trong ảnh. Kích thước gốc là thật, 5 đến 12 cm
 const CRUSTS: CrustRule[] = [
   // thảm rêu lẫn san hô con, phủ kín mặt đá
-  { kind: 'mang_reu_a', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
-  { kind: 'mang_reu_b', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
-  { kind: 'mang_reu_c', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
+  { kind: 'mang_reu_a', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
+  { kind: 'mang_reu_b', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
+  { kind: 'mang_reu_c', count: 130, spacing: 0.16, size: [0.35, 0.75], facing: [0.3, 1] },
   { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.8, 2.2], facing: [-1, 0.15] },
   { kind: 'hai_mien_cam_b', count: 30, spacing: 0.08, size: [0.7, 1.8], facing: [-1, 0.15] },
   { kind: 'hai_tieu', count: 30, spacing: 0.05, size: [0.8, 1.7], facing: [-0.6, 0.5] },
@@ -122,7 +130,7 @@ const DETAIL: Record<Quality, Detail> = {
   medium: { near: 2.5, middle: 7, reach: 60 },
   high: { near: 2, middle: 8, reach: 80 },
 }
-const LAYOUT_SEEDS = [7, 41]
+const LAYOUT_SEEDS = [7, 41, 89]
 const TURF: Record<Quality, number> = { low: 2000, medium: 4000, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
@@ -152,10 +160,10 @@ function bakedGeometry(root: THREE.Object3D, name: string) {
 }
 
 /** Lưng rạn không ai thấy, trong lòng hang thì tối: không mọc gì ở đó */
-function isSeen({ point, normal }: Perch) {
+function isSeen({ point }: Perch) {
   const insideDen = Math.abs(point.x) < 0.66 && point.y < 0.6 && point.z > 0.16
   const buried = point.y < 0.03
-  const behind = normal.z > 0.55 || point.z > 4.2
+  const behind = point.z > 4.2
   return !insideDen && !buried && !behind
 }
 
@@ -249,7 +257,7 @@ function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout
     return spots.map((perch) => perchMatrix(perch, (small + random() * (large - small)) * (1.1 - 0.45 * edge(perch) ** 2), random() * 6.28, follow, SINK[kind]))
   })
   const crusts = CRUSTS.map(({ kind, count, spacing, size: [small, large], facing }, i) => {
-    const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 1.8 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
+    const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 4 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
     return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
   })
   const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)
