@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { loadOptional } from '../../engine/assets'
 import type { Quality } from '../../game/types'
 import { noise2, seeded } from '../noise'
+import { loadCoral } from '../reefModels'
 import { type Detail, buildCells, solid, swaying } from '../scatter'
 import type { Site } from '../terrain'
 import { type Probe, type Surface, STEP, createClearing, createProbe } from './foothold'
@@ -238,10 +239,10 @@ function lookOf(name: KindName) {
 }
 
 async function buildKind(name: KindName, growths: Growth[], far: THREE.Object3D | undefined, quality: Quality, glow: THREE.ColorRepresentation = KINDS[name].glow) {
-  const gltf = await loadOptional(`env/coral/${name}.glb`)
-  if (!gltf) return []
+  const scene = name === 'tube_sponge' ? await loadCoral(name) : (await loadOptional(`env/coral/${name}.glb`))?.scene
+  if (!scene) return []
   const look = lookOf(name)
-  const root = levelsRoot(name, glow, gltf.scene, far, quality)
+  const root = levelsRoot(name, glow, scene, far, quality)
   const detail = DETAIL[quality]
   const { reach = 1 }: Kind = KINDS[name]
   const cells = buildCells(root, name, growths.map(({ matrix }) => matrix), look, undefined, { ...detail, reach: detail.reach * reach })
