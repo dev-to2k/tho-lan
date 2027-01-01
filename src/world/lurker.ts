@@ -1,49 +1,66 @@
 import * as THREE from 'three'
-import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
-import { underwater } from '../engine/water'
-import type { Quality } from '../game/types'
+import type { Quality, ZoneId } from '../game/types'
+import { loadSkinned, type Skinned } from './skinned'
 import type { Spot } from './spawn'
 import type { Site } from './terrain'
 
-// Bạch tuộc nấp cạnh đá: người lại gần thì cảnh giác, gần nữa thì phụt nước lùi sang chỗ nấp kế. Chỉ để ngắm, không viền trắng.
+// Con vật nấp dưới đáy: người lại gần thì cảnh giác, gần nữa thì bơi sang chỗ nấp kế hoặc thu mình. Chỉ để ngắm, không viền trắng.
 
-const HIDEOUT_COUNT = 3
+export interface LurkerSpec {
+  file: string
+  zones: ZoneId[]
+  count: number
+  /** Chiều dài thân, mét */
+  length: number
+  /** Bao nhiêu chỗ nấp; một chỗ thì không bỏ đi, chỉ thu mình lại */
+  hideouts: number
+  rest: string
+  scared: string
+  waryM: number
+  scaredM: number
+  speed: number
+  /** Bơi không vọt lên cao hơn mức này, mét */
+  maxLiftM: number
+  /** Bơi lùi: thân phụt đi trước, đầu hướng về phía người lặn */
+  isBackward?: boolean
+  /** Nằm xoay ngang so với hướng nhìn ra chỗ trống, radian */
+  turn?: number
+}
+
+export const LURKERS: LurkerSpec[] = [
+  { file: 'octopus', zones: ['zone_reef', 'zone_wall'], count: 1, length: 0.85, hideouts: 3, rest: 'idle', scared: 'flee', waryM: 3.2, scaredM: 1.6, speed: 1.4, maxLiftM: 1.2, isBackward: true },
+  // đuối vùi mình trong cát, đuôi dài nên nằm ngang để không đâm vào đá
+  { file: 'blue_spotted_ray', zones: ['zone_reef'], count: 1, length: 0.8, hideouts: 3, rest: 'buried', scared: 'flee', waryM: 2.6, scaredM: 1.5, speed: 1.2, maxLiftM: 0.6, turn: Math.PI / 2 },
+  { file: 'hermit_crab', zones: ['zone_reef'], count: 2, length: 0.3, hideouts: 1, rest: 'idle', scared: 'buried', waryM: 1.8, scaredM: 1.1, speed: 0, maxLiftM: 0 },
+]
+
 /** Gần quá thì vừa xuống nước đã làm nó bỏ chạy, mét tính từ chỗ xuống nước */
 const ENTRY_CLEAR_M = 8
 /** Bơi một mạch không quá chừng này, mét */
 const LONGEST_TRIP_M = 9
 
-/** Ba khe sát đá gần nhau và gần chỗ xuống nước nhất; vùng nào không có đủ thì không có bạch tuộc */
-export function pickHideouts(spots: Spot[]): Spot[] {
+/** count khe sát đá gần nhau và gần chỗ xuống nước nhất; không có đủ thì mảng rỗng */
+export function pickHideouts(spots: Spot[], count: number): Spot[] {
   const away = ([x, z]: Spot) => Math.hypot(x, z)
   const groups = spots
     .filter((spot) => away(spot) > ENTRY_CLEAR_M)
     .map((first) => spots.filter((spot) => Math.hypot(spot[0] - first[0], spot[1] - first[1]) < LONGEST_TRIP_M && away(spot) > ENTRY_CLEAR_M))
-    .filter((group) => group.length >= HIDEOUT_COUNT)
+    .filter((group) => group.length >= count)
   const nearest = (group: Spot[]) => Math.min(...group.map(away))
   groups.sort((a, b) => nearest(a) - nearest(b))
-  return (groups[0] ?? []).sort((a, b) => away(a) - away(b)).slice(0, HIDEOUT_COUNT)
+  return (groups[0] ?? []).sort((a, b) => away(a) - away(b)).slice(0, count)
 }
 
-const WARY_M = 3.2
-const SCARED_M = 1.6
-const SWIM_SPEED = 1.4
-/** Cú phụt đầu tiên mạnh rồi mới bơi đều, giây */
+/** Cú bật đầu tiên mạnh rồi mới bơi đều, giây */
 const BURST_SEC = 0.9
 const CLEARANCE_M = 0.45
 const PATH_STEPS = 12
 /** Hai đầu đường nằm sát đá nên không tính, kẻo nó vọt lên cao mới bơi đi */
 const PATH_ENDS = 3
-/** Bạch tuộc bơi sát đáy, không vọt lên cao hơn mức này, mét */
-const MAX_LIFT_M = 1.2
 const DRAW_DISTANCE = 16
 const SUN_SHADOW_DISTANCE = 6
 const FADE_SEC = 0.3
-/** Tay duỗi khi bơi dài hơn lúc ngồi nên khối bao phải nới ra */
-const BOUNDS_MARGIN = 1.6
-
-type Clip = 'idle' | 'alert' | 'flee' | 'swim'
 
 interface Trip {
   from: THREE.Vector3
@@ -54,32 +71,34 @@ interface Trip {
   elapsed: number
 }
 
-class Octopus {
+class Lurker {
   object: THREE.Object3D
+  private spec: LurkerSpec
+  private body: Skinned
   private ground: Site
   private rocks: Obstacle[]
   private hideouts: Spot[]
   private home = 0
   private trip: Trip | null = null
-  private mixer: THREE.AnimationMixer
   private actions: Map<string, THREE.AnimationAction>
   private current: THREE.AnimationAction | null = null
 
-  constructor(object: THREE.Object3D, clips: THREE.AnimationClip[], hideouts: Spot[], ground: Site, rocks: Obstacle[]) {
-    this.object = object
+  constructor(spec: LurkerSpec, body: Skinned, hideouts: Spot[], ground: Site, rocks: Obstacle[]) {
+    this.spec = spec
+    this.body = body
+    this.object = body.object
     this.ground = ground
     this.rocks = rocks
     this.hideouts = hideouts
-    this.mixer = new THREE.AnimationMixer(object)
-    this.actions = new Map(clips.map((clip) => [clip.name, this.mixer.clipAction(clip)]))
-    object.position.copy(this.spotAt(0))
+    this.actions = new Map(body.clips.map((clip) => [clip.name, body.mixer.clipAction(clip)]))
+    this.object.position.copy(this.spotAt(0))
     this.faceOut()
-    this.play('idle')
+    this.play(spec.rest)
   }
 
   /** Lưng tựa vào đá, mắt nhìn ra chỗ trống */
   private faceOut() {
-    this.object.rotation.y = this.hideouts[this.home][3]
+    this.object.rotation.y = this.hideouts[this.home][3] + (this.spec.turn ?? 0)
   }
 
   private spotAt(index: number) {
@@ -87,7 +106,7 @@ class Octopus {
     return new THREE.Vector3(x, this.ground.height(x, z), z)
   }
 
-  private play(name: Clip) {
+  private play(name: string) {
     const next = this.actions.get(name)
     if (!next || next === this.current) return
     next.reset().fadeIn(FADE_SEC).play()
@@ -105,6 +124,8 @@ class Octopus {
   }
 
   private flee() {
+    const { spec } = this
+    if (this.hideouts.length === 1) return this.play(spec.scared)
     this.home = (this.home + 1) % this.hideouts.length
     const from = this.object.position.clone()
     const to = this.spotAt(this.home)
@@ -115,9 +136,8 @@ class Octopus {
       const needed = (this.topAt(point.x, point.z) + CLEARANCE_M - point.y) / Math.sin(t * Math.PI)
       lift = Math.max(lift, needed)
     }
-    this.trip = { from, to, lift: Math.min(lift, MAX_LIFT_M), duration: from.distanceTo(to) / SWIM_SPEED, elapsed: 0 }
-    // bơi lùi: đầu hướng về phía người lặn, thân phụt đi trước
-    this.object.rotation.y = Math.atan2(from.x - to.x, from.z - to.z)
+    this.trip = { from, to, lift: Math.min(lift, spec.maxLiftM), duration: from.distanceTo(to) / spec.speed, elapsed: 0 }
+    this.object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) + (spec.isBackward ? Math.PI : 0)
   }
 
   private travel(trip: Trip, dt: number) {
@@ -128,37 +148,27 @@ class Octopus {
     position.lerpVectors(trip.from, trip.to, t)
     // đáy gồ lên giữa đường thì lướt theo đáy
     position.y = Math.max(position.y + arc * trip.lift, this.ground.height(position.x, position.z) + arc * CLEARANCE_M)
-    this.play(trip.elapsed < BURST_SEC ? 'flee' : 'swim')
+    this.play(trip.elapsed < BURST_SEC ? this.spec.scared : 'swim')
     if (t < 1) return
     this.trip = null
     this.faceOut()
   }
 
   update(dt: number, diver: THREE.Vector3) {
-    const { object } = this
+    const { object, body, spec } = this
     const distance = object.position.distanceTo(diver)
     if (this.trip) this.travel(this.trip, dt)
-    else if (distance < SCARED_M) this.flee()
-    else this.play(distance < WARY_M ? 'alert' : 'idle')
+    else if (distance < spec.scaredM) this.flee()
+    else this.play(distance < spec.waryM ? 'alert' : spec.rest)
     object.visible = distance < DRAW_DISTANCE
     if (!object.visible) return
-    this.mixer.update(dt)
-    object.traverse((node) => {
-      node.castShadow = distance < SUN_SHADOW_DISTANCE
-    })
+    body.mixer.update(dt)
+    body.show(distance, distance < SUN_SHADOW_DISTANCE)
   }
 }
 
-export async function loadOctopus(ground: Site, hideouts: Spot[], quality: Quality, rocks: Obstacle[]) {
-  if (hideouts.length === 0) return null
-  const gltf = await loadOptional(`creatures/octopus${quality === 'high' ? '' : '_lod1'}.glb`)
-  if (!gltf) return null
-  const meshes = gltf.scene.getObjectsByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh[]
-  meshes.forEach((mesh) => {
-    mesh.receiveShadow = true
-    mesh.computeBoundingSphere()
-    mesh.boundingSphere!.radius *= BOUNDS_MARGIN
-    underwater(mesh.material as THREE.MeshStandardMaterial)
-  })
-  return new Octopus(gltf.scene, gltf.animations, hideouts, ground, rocks)
+/** dens: mỗi con một nhóm chỗ nấp */
+export async function loadLurkers(spec: LurkerSpec, dens: Spot[][], ground: Site, quality: Quality, rocks: Obstacle[]) {
+  const bodies = await loadSkinned(spec.file, dens.length, spec.length, quality)
+  return bodies.map((body, i) => new Lurker(spec, body, dens[i], ground, rocks))
 }
