@@ -43,11 +43,13 @@ export interface Detail {
   middle: number
   reach: number
   shadow?: boolean
+  /** quá mấy mét thì vật thôi đổ bóng, mặc định SHADOW_REACH */
+  shadowReach?: number
 }
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2.5, middle: 8, reach: 34 },
-  medium: { near: 3.5, middle: 9, reach: 40 },
+  low: { near: 2.5, middle: 6, reach: 34, shadowReach: 6 },
+  medium: { near: 3, middle: 7.5, reach: 40, shadowReach: 8 },
   high: { near: 6, middle: 18, reach: 60 },
 }
 // Chặn theo mét, tính từ mép vật. Nước giữ lại exp(-0,18 * d) độ tương phản: 6 m còn 34%, 11 m còn 14%, 24 m còn 1%
@@ -55,7 +57,7 @@ const NEAR_LIMIT = 6
 const MIDDLE_LIMIT = 11
 const REACH_LIMIT = 24
 const SHADOW_REACH = 10
-const SHADOW_DETAIL = 4 // xa hơn thì bóng lấy từ bản xa nhất
+const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
 
 let detailScale = 1
@@ -72,6 +74,7 @@ export interface Item {
   /** tới camera, tính lại mỗi khung hình */
   distance: number
   limits: Limits
+  shadowLimits: Limits
 }
 
 /** Một loại vật: mỗi khung hình chia từng cây vào bản gần, bản xa hoặc ẩn đi */
@@ -113,6 +116,7 @@ function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, dra
     const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld)
     const mesh = new THREE.InstancedMesh(geometry, prepare(source.material as THREE.MeshStandardMaterial), capacity)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.name = node.name
     mesh.count = 0
     mesh.receiveShadow = true
     mesh.frustumCulled = false
@@ -140,7 +144,8 @@ function createItem(matrix: THREE.Matrix4, box: THREE.Box3, detail: Detail, colo
   const center = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix)
   const size = box.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrix))
   const radius = size.length() / 2
-  return { matrix, color, center, radius, distance: 0, limits: limitsOf(radius, detail) }
+  const limits = limitsOf(radius, detail)
+  return { matrix, color, center, radius, distance: 0, limits, shadowLimits: shadowLimitsOf(radius, detail, limits) }
 }
 
 const groupOf = (levels: THREE.InstancedMesh[][]) => {
@@ -194,10 +199,10 @@ function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
   }
 }
 
-/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá SHADOW_REACH thì thôi */
-export function shadowLimits({ radius, limits }: Item): Limits {
-  const reach = Math.min(SHADOW_REACH + radius, limits.reach)
-  return { near: SHADOW_DETAIL + radius, middle: reach, reach }
+/** Bóng có lưới riêng: gần thì bản vừa, xa thì bản xa nhất, quá shadowReach thì thôi */
+function shadowLimitsOf(radius: number, { shadowReach = SHADOW_REACH }: Detail, limits: Limits): Limits {
+  const reach = Math.min(shadowReach + radius, limits.reach)
+  return { near: reach - SHADOW_COARSE, middle: reach, reach }
 }
 
 function levelAt(distance: number, { near, middle, reach }: Limits) {
@@ -240,8 +245,9 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (!viewFrustum.intersectsSphere(viewSphere)) continue
       addInstance(atLevel(levels, level), item.matrix, item.color)
-      const gap = item.distance - item.radius
-      if (shadows.length > 0 && gap < SHADOW_REACH) addInstance(atLevel(shadows, gap < SHADOW_DETAIL ? 0 : 1), item.matrix)
+      if (shadows.length === 0) continue
+      const shade = levelAt(item.distance, item.shadowLimits)
+      if (shade >= 0) addInstance(atLevel(shadows, shade), item.matrix)
     }
     meshes.forEach(upload)
   }
@@ -633,6 +639,9 @@ function placeBoulders(site: Site, random: Random, dens: DenSpot[]) {
   return [...heroes, ...groups, ...pebbles].filter(({ x, z, size }) => isClear(x, z, size / 2, dens))
 }
 
+/** Chung cho mọi mức: điện thoại phải thấy đủ số bụi như máy tính, chỉ dùng lưới nhẹ hơn */
+const CORAL_REACH = 60
+
 interface CoralKind {
   name: string
   scale: number
@@ -823,9 +832,9 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const cragProbes = CRAGS.flatMap((kind) => probes(rocks?.scene.getObjectByName(`${kind.name}_lod1`), stonesOf(kind)))
   const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), [...stonesOf(PEBBLE, 0.7), ...hollows])
   const topOf = createRockTops(site, [...boulderProbes, ...cragProbes, ...denProbes])
-  // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cây nhỏ ở xa sớm hơn, vì `reach` tính theo cỡ cây
+  // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
   const planted = placeCorals(site, random, boulders, topOf, dens)
-  CORALS.forEach(({ name, soft, reach = detail.reach }, kind) => {
+  CORALS.forEach(({ name, soft, reach = CORAL_REACH }, kind) => {
     const root = corals[kind]
     if (!root) return
     const same = planted.filter((coral) => coral.kind === kind)
