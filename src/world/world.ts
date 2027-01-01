@@ -34,6 +34,12 @@ function pickSome<T>(list: T[], count: number, always: number) {
   return [...list.slice(0, always), ...rest].slice(0, count)
 }
 
+/** Trả bộ nhớ card cho vùng sau; ảnh nào còn dùng thì three tự nạp lại */
+function freeMaterial(material: THREE.Material) {
+  Object.values(material).forEach((value) => value instanceof THREE.Texture && value.dispose())
+  material.dispose()
+}
+
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
 export class World {
   group = new THREE.Group()
@@ -47,6 +53,7 @@ export class World {
   private quality: Quality
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  private terrain: Awaited<ReturnType<typeof createTerrain>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
 
@@ -70,7 +77,8 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
-    world.seabed.add(terrain, scenery.group)
+    world.terrain = terrain
+    world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
     return world
@@ -109,6 +117,7 @@ export class World {
 
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
+    this.terrain?.update(camera)
     this.scenery?.update(camera)
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
     this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
@@ -122,7 +131,9 @@ export class World {
   dispose() {
     this.group.traverse((node) => {
       const mesh = node as THREE.Mesh
-      if (mesh.isMesh) mesh.geometry.dispose()
+      if (!mesh.isMesh) return
+      mesh.geometry.dispose()
+      ;[mesh.material].flat().forEach(freeMaterial)
     })
   }
 }

@@ -13,7 +13,17 @@ export function onLoadingProgress(listener: (progress: number) => void) {
   manager.onProgress = (_url, loaded, total) => listener(loaded / total)
 }
 
-export async function loadTexture(path: string, color: boolean, repeat = true) {
+const textures = new Map<string, Promise<THREE.Texture>>()
+
+/** Mỗi ảnh chỉ nằm trong bộ nhớ card một lần dù nhiều nơi dùng */
+export function loadTexture(path: string, color: boolean, repeat = true) {
+  const key = `${path} ${color} ${repeat}`
+  const loading = textures.get(key) ?? readTexture(path, color, repeat)
+  textures.set(key, loading)
+  return loading
+}
+
+async function readTexture(path: string, color: boolean, repeat: boolean) {
   const texture = await textureLoader.loadAsync(`${ROOT}/${path}`)
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping

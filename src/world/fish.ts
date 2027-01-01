@@ -32,7 +32,7 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
 
 const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
 /** Trong khoảng này mới dùng bản đầy đủ, mét */
-const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 7 }
+const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 4.5 }
 /** Xa hơn nữa thì nước đã nuốt mất */
 const DRAW_DISTANCE = 26
 /** Cá nhỏ xa hơn ngần này lần thân thì chỉ còn một chấm, khỏi vẽ */

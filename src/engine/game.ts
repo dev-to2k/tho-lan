@@ -6,6 +6,7 @@ import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
+import { rememberView, setDetailScale } from '../world/scatter'
 import { World } from '../world/world'
 import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
@@ -140,13 +141,14 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
-  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
+  /** Máy vẽ không kịp thì hạ độ phân giải và chi tiết từng nấc, giữ game mượt trước đã */
   private keepSmooth() {
     if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
     const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
     this.frameTimes.length = 0
     if (mean < 1 / 38) return
     this.renderScale = Math.max(0.5, this.renderScale - 0.12)
+    setDetailScale(this.renderScale)
     this.resize()
   }
 
@@ -324,7 +326,8 @@ export class Game {
   private frame = (now: number) => {
     const elapsed = now / 1000
     const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(elapsed - this.last)
+    // vừa quay lại từ tab khác thì khung này dài bất thường, không tính là máy chậm
+    if (elapsed - this.last < 1) this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
     this.keepSmooth()
     this.last = elapsed
@@ -343,6 +346,7 @@ export class Game {
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
+    rememberView(this.camera)
     this.world.update(elapsed, dt, this.camera.position)
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
     const isBay = this.world.zone === 'zone_fjord'
