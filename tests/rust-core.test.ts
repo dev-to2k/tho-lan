@@ -49,6 +49,27 @@ test('lọc vật: bỏ vật ngoài khung nhìn và quá xa, chọn đúng mứ
   assert.ok(Math.abs(extras[2] - 0.3) < 1e-6)
 })
 
+test('lượt bóng: giữ vật nằm ngoài khung nhìn nhưng đổ bóng vào vùng, bỏ lô không đổ bóng', async () => {
+  const core = await Core.load(wasm)
+  const item = (x: number) => {
+    const values = new Float32Array(ITEM_FLOATS)
+    values.set(IDENTITY)
+    values.set([x, 0, 0], 12)
+    values.set([x, 0, 0, 0.05, 100, 100, 100], 20)
+    return [...values]
+  }
+  const items = Float32Array.from([0, 3, 9].flatMap(item))
+  const batch = core.addBatch(1, items, true)
+  core.addBatch(1, items)
+  assert.equal(core.frame(0, 0, [0, 0, 0], IDENTITY, 0).shadowDraws.length, 0)
+  const sun = IDENTITY.map((n, i) => (i < 12 ? n / 4 : n))
+  core.setShadow(sun, 4)
+  const { draws, shadowDraws, instances } = core.frame(0, 0, [0, 0, 0], IDENTITY, 0)
+  assert.deepEqual([draws[0], draws[5]], [batch * 4, 1])
+  assert.deepEqual([...shadowDraws.slice(0, 1), ...shadowDraws.slice(4, 6), shadowDraws.length], [batch * 4, 1, 2, 8])
+  assert.deepEqual([instances[16 + 12], instances[32 + 12]], [0, 3])
+})
+
 test('đo: 200 con, 120 khung, trung vị của 9 lượt', async () => {
   const core = await Core.load(wasm)
   core.setGround(flatGround)

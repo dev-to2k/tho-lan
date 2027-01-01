@@ -29,9 +29,9 @@ mod ground;
 mod random;
 mod school;
 
-use cull::{Batch, HIDDEN, Item};
+use cull::{Batch, HIDDEN, Item, ShadowBox};
 use flock::{Flock, Spec};
-use frame::{DrawList, Frame, Input, LAYOUT};
+use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
 use school::School;
 
@@ -93,7 +93,7 @@ const ITEM_FLOATS: usize = size_of::<Item>() / 4;
 /// # Safety
 /// `data` lấy từ `alloc(count * 28)`
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, count: usize, data: *mut f32) -> u32 {
+pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, casts_shadow: u32, count: usize, data: *mut f32) -> u32 {
     let floats = unsafe { take(data, count * ITEM_FLOATS) };
     let read = |at: &[f32]| Item {
         matrix: std::array::from_fn(|k| at[k]),
@@ -107,7 +107,7 @@ pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, count: usize,
     };
     let items = floats.chunks_exact(ITEM_FLOATS).map(read).collect();
     let id = core.take_batch(levels, count);
-    core.batches.push((id, Batch::new(levels, items)));
+    core.batches.push((id, Batch::new(levels, casts_shadow != 0, items)));
     id
 }
 
@@ -115,12 +115,12 @@ pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, count: usize,
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn add_school(
-    core: &mut Core, seed: u32, levels: usize, detail: f64, reach: f64, count: usize, length: f64,
+    core: &mut Core, seed: u32, levels: usize, casts_shadow: u32, detail: f64, reach: f64, count: usize, length: f64,
     x: f64, y: f64, z: f64, roam: f64, spread: f64, speed: f64, align: f64,
 ) -> u32 {
     let batch = core.take_batch(levels, count);
     let spec = Spec { count, length, center: [x, y, z], roam, spread, speed, align };
-    core.schools.push(School { flock: Flock::new(spec, seed), levels, detail, reach, batch });
+    core.schools.push(School { flock: Flock::new(spec, seed), levels, casts_shadow: casts_shadow != 0, detail, reach, batch });
     batch
 }
 
@@ -130,8 +130,9 @@ pub extern "C" fn frame(core: &mut Core) -> *const Frame {
     core.out.clear();
     core.cull();
     let Core { input, ground, schools, out, .. } = core;
+    let shadow = ShadowBox { matrix: &input.shadow_matrix, half_width: input.shadow_half_width };
     for school in schools {
-        school.update(input.time, input.dt, ground, input.eye, out);
+        school.update(input.time, input.dt, ground, input.eye, &shadow, out);
     }
     core.publish();
     &core.frame
@@ -141,7 +142,8 @@ impl Core {
     fn take_batch(&mut self, levels: usize, count: usize) -> u32 {
         let id = self.next_batch;
         self.next_batch += 1;
-        self.out.reserve((id as usize + 1) * 4, self.capacity() + count);
+        // mỗi vật có thể có mặt ở cả lượt hình lẫn lượt bóng
+        self.out.reserve((id as usize + 1) * 4, 2 * (self.capacity() + count));
         debug_assert!(levels <= 4);
         id
     }
@@ -156,22 +158,26 @@ impl Core {
     fn cull(&mut self) {
         let planes = cull::frustum(&self.input.view_projection);
         let eye = self.input.eye.map(|n| n as f32);
+        let shadow = ShadowBox { matrix: &self.input.shadow_matrix, half_width: self.input.shadow_half_width };
         for (id, batch) in &mut self.batches {
-            batch.mark(&planes, eye, self.input.margin);
-            for level in 0..batch.levels {
-                let first = self.out.begin();
-                for (item, mark) in batch.items.iter().zip(&batch.marks) {
-                    if *mark != HIDDEN && *mark as usize == level {
-                        self.out.push(item.matrix, item.extra);
+            batch.mark(&planes, &shadow, eye, self.input.margin);
+            for (pass, marks) in [(Pass::Image, &batch.marks), (Pass::Shadow, &batch.shadow_marks)] {
+                for level in 0..batch.levels {
+                    let first = self.out.begin();
+                    for (item, mark) in batch.items.iter().zip(marks) {
+                        if *mark != HIDDEN && *mark as usize == level {
+                            self.out.push(item.matrix, item.extra);
+                        }
                     }
+                    self.out.end(pass, *id, level as u32, first);
                 }
-                self.out.end(*id, level as u32, first);
             }
         }
     }
 
     fn publish(&mut self) {
-        let DrawList { draws, instances, extras } = &self.out;
+        let DrawList { draws, shadow_draws, instances, extras } = &self.out;
+        self.frame.shadow_draws = [shadow_draws.as_ptr() as u32, shadow_draws.len() as u32];
         self.frame.draws = [draws.as_ptr() as u32, draws.len() as u32];
         self.frame.instances = [instances.as_ptr() as u32, instances.len() as u32];
         self.frame.extras = extras.as_ptr() as u32;

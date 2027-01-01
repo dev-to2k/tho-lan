@@ -12,7 +12,9 @@ pub struct Input {
     pub eye: [f64; 3],
     pub view_projection: [f32; 16],
     pub margin: f32,
-    pub spare: f32,
+    /// Nửa bề rộng vùng bóng đổ, mét; 0 là tắt bóng
+    pub shadow_half_width: f32,
+    pub shadow_matrix: [f32; 16],
 }
 
 /// Rust ghi, JavaScript đọc. Con trỏ tính theo byte trong bộ nhớ chung.
@@ -44,9 +46,16 @@ pub struct Draw {
     pub spare: u32,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pass {
+    Image,
+    Shadow,
+}
+
 #[derive(Default)]
 pub struct DrawList {
     pub draws: Vec<Draw>,
+    pub shadow_draws: Vec<Draw>,
     pub instances: Vec<[f32; 16]>,
     pub extras: Vec<[f32; 4]>,
 }
@@ -55,12 +64,14 @@ impl DrawList {
     /// Cấp phát đủ lúc nạp để trong khung hình bộ nhớ không nở ra
     pub fn reserve(&mut self, draws: usize, instances: usize) {
         self.draws.reserve(draws);
+        self.shadow_draws.reserve(draws);
         self.instances.reserve(instances);
         self.extras.reserve(instances);
     }
 
     pub fn clear(&mut self) {
         self.draws.clear();
+        self.shadow_draws.clear();
         self.instances.clear();
         self.extras.clear();
     }
@@ -75,10 +86,14 @@ impl DrawList {
     }
 
     /// mesh là mã lưới: số thứ tự lô * 4 + mức chi tiết
-    pub fn end(&mut self, batch: u32, level: u32, first: u32) {
+    pub fn end(&mut self, pass: Pass, batch: u32, level: u32, first: u32) {
         let count = self.begin() - first;
+        let list = match pass {
+            Pass::Image => &mut self.draws,
+            Pass::Shadow => &mut self.shadow_draws,
+        };
         if count > 0 {
-            self.draws.push(Draw { mesh: batch * 4 + level, material: batch, world: 0, skin: NO_SKIN, first, count, flags: 0, spare: 0 });
+            list.push(Draw { mesh: batch * 4 + level, material: batch, world: 0, skin: NO_SKIN, first, count, flags: 0, spare: 0 });
         }
     }
 }

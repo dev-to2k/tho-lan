@@ -1,12 +1,14 @@
 //! Đưa đàn cá thành ma trận để vẽ, theo School.update trong src/world/fish.ts.
 
 use crate::flock::Flock;
-use crate::frame::DrawList;
+use crate::cull::ShadowBox;
+use crate::frame::{DrawList, Pass};
 use crate::ground::Ground;
 
 pub struct School {
     pub flock: Flock,
     pub levels: usize,
+    pub casts_shadow: bool,
     /// Xa hơn thì dùng lưới nhẹ
     pub detail: f64,
     /// Xa hơn thì không vẽ
@@ -16,24 +18,33 @@ pub struct School {
 }
 
 impl School {
-    pub fn update(&mut self, time: f64, dt: f64, ground: &Ground, diver: [f64; 3], out: &mut DrawList) {
+    pub fn update(&mut self, time: f64, dt: f64, ground: &Ground, diver: [f64; 3], shadow: &ShadowBox, out: &mut DrawList) {
         let spec = self.flock.spec;
         let away = ((spec.center[0] - diver[0]).powi(2) + (spec.center[2] - diver[2]).powi(2)).sqrt();
         if away > self.reach + spec.roam * 1.3 + spec.spread {
             return;
         }
         self.flock.update(time, dt, ground, diver);
+        self.list(Pass::Image, diver, shadow, out);
+        if self.casts_shadow {
+            self.list(Pass::Shadow, diver, shadow, out);
+        }
+    }
+
+    fn list(&self, pass: Pass, diver: [f64; 3], shadow: &ShadowBox, out: &mut DrawList) {
+        let radius = self.flock.spec.length as f32;
         for level in 0..self.levels {
             let first = out.begin();
-            for i in 0..spec.count {
-                let p = self.flock.position[i].map(f64::from);
+            for (i, position) in self.flock.position.iter().enumerate() {
+                let p = position.map(f64::from);
                 let distance = ((p[0] - diver[0]).powi(2) + (p[1] - diver[1]).powi(2) + (p[2] - diver[2]).powi(2)).sqrt();
                 let wanted = if distance > self.detail { self.levels - 1 } else { 0 };
-                if distance <= self.reach && wanted == level {
+                let shown = pass == Pass::Image || shadow.touches(*position, radius);
+                if distance <= self.reach && wanted == level && shown {
                     out.push(self.matrix(i), [self.flock.beat[i], self.flock.bend[i], 0.0, 0.0]);
                 }
             }
-            out.end(self.batch, level as u32, first);
+            out.end(pass, self.batch, level as u32, first);
         }
     }
 

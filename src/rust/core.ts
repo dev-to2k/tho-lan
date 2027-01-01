@@ -8,8 +8,8 @@ interface Exports {
   input(core: number): number
   frame(core: number): number
   set_ground(core: number, x: number, z: number, step: number, columns: number, rows: number, data: number): void
-  add_batch(core: number, levels: number, count: number, data: number): number
-  add_school(core: number, seed: number, levels: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number): number
+  add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
+  add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number): number
 }
 
 const LAYOUT = 1
@@ -29,6 +29,7 @@ export interface GroundGrid {
 export interface SchoolInput {
   seed: number
   levels: number
+  castsShadow?: boolean
   detail: number
   reach: number
   count: number
@@ -44,6 +45,8 @@ export interface SchoolInput {
 export interface FrameView {
   /** 8 số mỗi lệnh: lưới (lô * 4 + mức), vật liệu, world, xương, instance đầu, số instance, cờ, trống */
   draws: Uint32Array
+  /** Như draws, cho lượt vẽ bóng đổ */
+  shadowDraws: Uint32Array
   instances: Float32Array
   extras: Float32Array
 }
@@ -73,13 +76,19 @@ export class Core {
   }
 
   /** Vật đứng yên cùng loại, ITEM_FLOATS số mỗi vật. Trả về mã lô */
-  addBatch(levels: number, items: Float32Array) {
-    return this.wasm.add_batch(this.core, levels, items.length / ITEM_FLOATS, this.send(items))
+  addBatch(levels: number, items: Float32Array, castsShadow = false) {
+    return this.wasm.add_batch(this.core, levels, Number(castsShadow), items.length / ITEM_FLOATS, this.send(items))
   }
 
   /** Một đàn cá. Trả về mã lô */
-  addSchool({ seed, levels, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align }: SchoolInput) {
-    return this.wasm.add_school(this.core, seed, levels, detail, reach, count, length, x, y, z, roam, spread, speed, align)
+  addSchool({ seed, levels, castsShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align }: SchoolInput) {
+    return this.wasm.add_school(this.core, seed, levels, Number(castsShadow), detail, reach, count, length, x, y, z, roam, spread, speed, align)
+  }
+
+  /** Ma trận nhìn từ mặt trời và nửa bề rộng vùng bóng, mét. Chưa gọi thì không có lượt bóng */
+  setShadow(matrix: ArrayLike<number>, halfWidth: number) {
+    const at = this.wasm.input(this.core)
+    new Float32Array(this.wasm.memory.buffer, at + 108, 17).set([halfWidth, ...Array.from(matrix)])
   }
 
   /** viewProjection: 16 số xếp theo cột. margin: nới cầu bao khi lọc, mét */
@@ -98,6 +107,7 @@ export class Core {
     if (cells[14] !== LAYOUT) throw new Error(`Lõi Rust dùng bố cục ${cells[14]}, trang này đọc bố cục ${LAYOUT}`)
     return {
       draws: new Uint32Array(buffer, cells[0], cells[1] * DRAW_WORDS),
+      shadowDraws: new Uint32Array(buffer, cells[2], cells[3] * DRAW_WORDS),
       instances: new Float32Array(buffer, cells[8], cells[9] * 16),
       extras: new Float32Array(buffer, cells[15], cells[9] * 4),
     }
