@@ -23,6 +23,8 @@ const LABELS = {
   shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
+  behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
+  grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
   closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
   dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
@@ -49,6 +51,7 @@ export class Hunt {
   /** con vừa bắt, còn giãy trên tay */
   private trophy: { creature: Creature; left: number } | null = null
   private held = 0
+  private target: Creature | null = null
   private pokeCooldown = 0
   private grabLocked = false
   private eye = new THREE.Vector3()
@@ -119,6 +122,10 @@ export class Hunt {
       if (!inReach) return distance < 5 ? LABELS.behind : null
       return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
     }
+    if (species === 'blue_crab') {
+      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
+      return inReach ? LABELS.grabSmall : LABELS.sneak
+    }
     if (prey.state === 'lured') {
       if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
       return inReach ? LABELS.grabLobster : null
@@ -172,7 +179,7 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = new THREE.Vector3(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
@@ -195,6 +202,8 @@ export class Hunt {
       this.grabLocked = false
     }
     const target = this.nearest(player)
+    if (target !== this.target) this.held = 0
+    this.target = target
     this.animateRod(target, player)
     this.updateTrophy(dt)
     this.poseHands(target, player, target ? distanceTo(target.prey, player.position) : Infinity)

@@ -1,13 +1,11 @@
 import type { CSSProperties } from 'react'
 import data from '../../game/data/day.json' with { type: 'json' }
-import { setBareEyeBlur } from '../../game/actions.ts'
-import { hasClearVision, useDay } from '../../game/day.ts'
+import { hasClearVision } from '../../game/day.ts'
 import { createStore, getState, subscribe, useGame } from '../../game/store.ts'
 import './noMask.css'
 
 const KEY = 'tho-lan.no-mask'
 const { strongSec, clearCenter } = data.noMask
-const NOTE_SEC = 4
 const RINSE_SEC = 3.5
 
 interface NoMaskState {
@@ -63,13 +61,11 @@ subscribe(() => {
 
 function Blur({ startedAt }: { startedAt: number }) {
   const isStrong = useGame((state) => state.shiftLeft > 0 && startedAt - state.shiftLeft < strongSec)
-  const hasNote = useGame((state) => state.shiftLeft > 0 && startedAt - state.shiftLeft < NOTE_SEC)
   return (
     <>
       <i className="wet-edge" data-strong={isStrong} />
       {isStrong && <i className="eyelids" />}
       {isStrong && <i className="eye-bubbles"><b /><b /><b /><b /><b /><b /></i>}
-      {isStrong && <p data-on={hasNote}>Chưa có kính</p>}
     </>
   )
 }
@@ -88,23 +84,8 @@ export function NoMask() {
   const isPaused = useGame((state) => state.phase === 'paused')
   if (!isOn || !isUnder || startedAt === null || !kind) return null
   return (
-    <div className="no-mask" data-low={isLow} data-paused={isPaused} style={{ '--clear': `${clearCenter * 100}%` } as CSSProperties}>
+    <div className="bare-eye" data-low={isLow} data-paused={isPaused} style={{ '--clear': `${clearCenter * 100}%` } as CSSProperties}>
       {kind === 'blur' ? <Blur startedAt={startedAt} /> : <Rinse startedAt={startedAt} />}
-    </div>
-  )
-}
-
-/** Dòng bật tắt ở màn Tạm dừng, chỉ có ở bản ngày chơi. */
-export function NoMaskSetting() {
-  const isDayMode = useDay((state) => state.active)
-  const isOn = useGame((state) => state.bareEyeBlur)
-  if (!isDayMode) return null
-  return (
-    <div className="setting">
-      <span>Nhòe khi chưa có kính</span>
-      <button className="sound" aria-pressed={isOn} onClick={() => setBareEyeBlur(!isOn)}>
-        {isOn ? 'Đang bật' : 'Đang tắt'}
-      </button>
     </div>
   )
 }

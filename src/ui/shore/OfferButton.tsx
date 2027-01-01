@@ -10,7 +10,7 @@ interface Props {
 }
 
 function offerNote(offer: Offer) {
-  if (offer.kind === 'poor') return `thiếu ${formatShortMoney(offer.missing)}`
+  if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
   if (offer.kind === 'locked') return offer.reason
   return 'Mua'
 }

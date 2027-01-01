@@ -3,8 +3,7 @@ import { canTravel, getDay, nextStep, useDay, type DayPart } from '../../game/da
 import { openTravel, skipToSea } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../../input/input.ts'
-import { Prompt, Toast } from '../Hud.tsx'
-import { Icon } from '../icons.tsx'
+import { knob, Prompt, Toast } from '../Hud.tsx'
 import { GoalLine } from './GoalLine.tsx'
 
 const PART_NAMES: Record<DayPart, string> = { morning: 'Sáng', afternoon: 'Chiều', evening: 'Tối' }
@@ -60,9 +59,7 @@ export function ShoreHud() {
       <NextStep />
       <p className="slip shore-money" key={money}>{formatMoney(money)}</p>
       <div className="top-buttons">
-        <button className="round" aria-label="Tạm dừng" onClick={pause}>
-          <Icon name="pause" />
-        </button>
+        <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
       </div>
       <Prompt />
       <TravelButtons />
@@ -71,11 +68,8 @@ export function ShoreHud() {
           <i />
         </div>
         <div className="pad">
-          <button className="round pad-sprint" aria-label="Chạy" {...holdButton('sprint')}>
-            <Icon name="sprint" />
-          </button>
+          <button className="round pad-sprint" aria-label="Chạy" {...holdButton('sprint')} style={knob(3)} />
           <button className="round pad-action" data-ready={ready} {...actionButton()}>
-            <Icon name="grab" />
             <span>Làm</span>
           </button>
         </div>

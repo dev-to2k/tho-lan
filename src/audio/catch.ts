@@ -156,6 +156,11 @@ export function caught(mixer: Mixer, species: SpeciesId) {
       knock(mixer, [...struggle, ...flaps].flat(), 0.35)
       return chime(mixer, [NOTE.C5, NOTE.F5, NOTE.A5], { peak: 0.18, gap: 0.1, delay: 0.42 })
     }
+    case 'blue_crab': {
+      const struggle = times(10, (i) => chitin(i * 0.035 + Math.random() * 0.02, around(2100, 0.25), around(0.6 - i * 0.04, 0.3)))
+      knock(mixer, struggle.flat(), 0.32)
+      return chime(mixer, [NOTE.C5, NOTE.F5], { peak: 0.18, gap: 0.1, delay: 0.36 })
+    }
     case 'king_crab':
       knock(mixer, [...thunk(0, 190, 1), ...thunk(0.16, 230, 0.7), ...thunk(0.27, 210, 0.4)], 0.5)
       return chime(mixer, [NOTE.F4, NOTE.A4, NOTE.C5, NOTE.F5, NOTE.A5, NOTE.C6], { peak: 0.155, gap: 0.09, delay: 0.38 })
