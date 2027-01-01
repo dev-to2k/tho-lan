@@ -21,6 +21,7 @@ const LABELS = {
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
+  closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
   dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
   board: TOUCH ? 'Giữ Bắt để lên thuyền' : 'Giữ E để lên thuyền',
 }
@@ -139,6 +140,8 @@ export class Hunt {
       showToast('Túi đầy rồi, lên thuyền bán đã')
       return 0
     }
+    // Con trước còn trên tay thì cho vào túi luôn, không để nó treo lơ lửng dưới nước
+    if (this.trophy) this.trophy.creature.prey.state = 'caught'
     prey.state = 'grabbed'
     this.world.stirSand(prey.position)
     this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }

@@ -291,17 +291,17 @@ interface RockLook {
 
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
-const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
-const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
+export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
+export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
 
-async function loadGrain(): Promise<RockGrain> {
+export async function loadGrain(): Promise<RockGrain> {
   const [color, normal] = await Promise.all([loadTexture('textures/reefrock_color.webp', true), loadTexture('textures/reefrock_normal.webp', false)])
   return { color, normal }
 }
 
 /** Đá quét trên cạn: bớt vàng, thêm tảo vỏ, phủ cát mặt trên và tối dần ở chân. sandLine là độ cao mép cát trong model.
  *  Vân đá chiếu ba trục theo mét thật nên tảng phóng to không bị nhòe. */
-function reefRock(key: string, grain: RockGrain, { sandLine, footing, shade, scan }: RockLook) {
+export function reefRock(key: string, grain: RockGrain, { sandLine, footing, shade, scan }: RockLook) {
   return (material: THREE.MeshStandardMaterial) =>
     once(material, key, (copy) => {
       copy.normalScale.setScalar(1.6 * scan)
