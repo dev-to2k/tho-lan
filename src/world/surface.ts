@@ -241,7 +241,7 @@ export function createSurface(waterline?: THREE.Texture) {
         #endif
         #ifdef SHORE
           // nước bến lẫn cát nên đục sớm hơn ngoài rạn
-          path *= 1.8;
+          path *= 2.3;
         #endif
         float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
         #ifdef SHORE
