@@ -109,6 +109,11 @@ export class Creature {
     this.mixer.setTime(Math.random() * 3)
   }
 
+  /** Đổi cách tính cử động, lõi Rust dùng; gọi trước lần update đầu */
+  replaceMotion(replace: (motion: Motion) => Motion) {
+    this.motion = replace(this.motion)
+  }
+
   /** Loài thiếu clip nào thì đứng yên bằng idle */
   private play(name: string) {
     const clip = this.actions.has(name) ? name : 'idle'
@@ -265,7 +270,8 @@ export async function createCreatures(
     prepareMaterial(mesh, species)
   })
   // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
-  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
+  const light = gltf.scene.getObjectByName(LIGHT_NAME) as THREE.SkinnedMesh | undefined
+  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh, light))
   return places.map(({ x, z, yaw, roomM }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)

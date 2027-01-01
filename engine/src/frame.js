@@ -300,9 +300,15 @@ export class RustCore {
     return this.wasm.add_batch(this.core, levels, +castShadow, items.length / ITEM_FLOATS, this.send(items));
   }
 
+  /** Co ngưỡng đổi mức của một lô addBatch, 1 là như lúc nạp: máy vẽ chậm thì đổi sang bản nhẹ sớm hơn. */
+  setDetailScale(batch, scale) { this.wasm.set_detail_scale(this.core, batch, scale); }
+
   addSchool({ seed, levels, castShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }) {
     return this.wasm.add_school(this.core, seed, levels, +castShadow, detail, reach, count, length, x, y, z, roam, spread, speed, align, shy);
   }
+
+  /** Đá cho cá tránh: 4 số mỗi tảng, tâm và bán kính. */
+  setRocks(rocks) { this.wasm.set_rocks(this.core, rocks.length / 4, this.send(rocks)); }
 
   /** Chép một nhánh Node sang Rust. Trả Map: Node -> mã node; node gốc là mã nhỏ nhất. */
   addTree(root, parent = NO_PARENT) {
@@ -330,6 +336,12 @@ export class RustCore {
   addAnimator(rig, root) { return this.wasm.add_animator(this.core, rig, root); }
 
   play(animator, clip, { fade = 0.25, loop = true, speed = 1 } = {}) { this.wasm.play(this.core, animator, clip, fade, +loop, speed); }
+
+  /** Như mixer.timeScale: đổi nhịp cả clip đang phát lẫn clip đang tắt dần, gọi mỗi khung được. */
+  setSpeed(animator, speed) { this.wasm.set_speed(this.core, animator, speed); }
+
+  /** Giờ của clip đang phát, giây. Gọi sau play. */
+  setTime(animator, time) { this.wasm.set_time(this.core, animator, time); }
 
   stop(animator, fade = 0) { this.wasm.stop(this.core, animator, fade); }
 

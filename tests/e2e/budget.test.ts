@@ -2,7 +2,7 @@
 // Máy kiểm không có card đồ họa nên ở đây chỉ đếm khối lượng vẽ, không đo khung hình/giây.
 import assert from 'node:assert/strict'
 import { after, test, type TestContext } from 'node:test'
-import { closeAll, openGame, step, type ProfileName, type Session } from './browser.ts'
+import { closeAll, ENGINE, openGame, step, type ProfileName, type Session } from './browser.ts'
 import { enterSea } from './diver.ts'
 
 interface Limits {
@@ -30,18 +30,18 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 370_000, drawCalls: 105, textureMB: 311, downloadMB: 8, textures: 190 },
-    over: { triangles: '336 nghìn', textureMB: '283 MB' },
+    ceiling: { triangles: 230_000, drawCalls: 100, textureMB: 75, downloadMB: 8, textures: 190 },
+    over: { triangles: '218 nghìn' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,
-    ceiling: { triangles: 270_000, drawCalls: 103, textureMB: 239, downloadMB: 8, textures: 175 },
-    over: { triangles: '243 nghìn', textureMB: '217 MB' },
+    ceiling: { triangles: 200_000, drawCalls: 100, textureMB: 70, downloadMB: 8, textures: 175 },
+    over: {},
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 725_000, drawCalls: 103, textureMB: 558, downloadMB: 16, textures: 190 },
-    over: { textureMB: '507 MB' },
+    ceiling: { triangles: 725_000, drawCalls: 103, textureMB: 130, downloadMB: 16, textures: 190 },
+    over: {},
   },
 ]
 
@@ -72,8 +72,9 @@ function drawAndCount() {
     const add = (texture: any) => {
       if (!texture?.isTexture || !texture.image?.width) return
       const { width, height, depth = 1 } = texture.image
-      // 4 byte mỗi điểm, thêm một phần ba cho các bản thu nhỏ
-      images.set(`${texture.source.uuid} ${texture.colorSpace}`, (width * height * depth * 4 * 4) / 3 / 2 ** 20)
+      // ảnh đã nén thì cộng đúng số byte gửi lên card; ảnh thường 4 byte mỗi điểm, thêm một phần ba cho các bản thu nhỏ
+      const packed = texture.isCompressedTexture && texture.mipmaps.reduce((sum: number, { data }: any) => sum + data.byteLength, 0)
+      images.set(`${texture.source.uuid} ${texture.colorSpace}`, (packed || (width * height * depth * 4 * 4) / 3) / 2 ** 20)
     }
     const addMaterial = (material: any) => {
       Object.values(material).forEach(add)
@@ -83,13 +84,17 @@ function drawAndCount() {
     return [...images.values()].reduce((sum, size) => sum + size, 0)
   }
 
+  // khung nặng nhất là khung có vẽ lại bóng; game chỉ vẽ lại bóng vài khung một lần
+  game.frameCount = 0
   clock.draw()
   const edges = countEdges()
   const full = stats()
-  shadow.autoUpdate = false
+  // tắt hẳn để khung này chắc chắn không có lượt bóng
+  const drawShadow = shadow.render
+  shadow.render = () => {}
   clock.draw()
   const bare = stats()
-  shadow.autoUpdate = true
+  shadow.render = drawShadow
   return {
     triangles: full.triangles, drawCalls: full.drawCalls, textures: full.textures, textureMB: textureMB(), edges,
     shadowTriangles: full.triangles - bare.triangles,
@@ -138,7 +143,7 @@ async function settledDownloadMB(page: any) {
 }
 
 async function measure({ profile, quality }: Device) {
-  const session: Session = await openGame(profile, { quality, initScript: SAME_RANDOM, context: FEW_PIXELS })
+  const session: Session = await openGame(profile, { quality, initScript: SAME_RANDOM, context: FEW_PIXELS, query: `${ENGINE}&nen=1` })
   const { page, context, missing, errors } = session
   const views: View[] = []
   const look = async (name: string) => {

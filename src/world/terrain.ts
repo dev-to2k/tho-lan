@@ -4,6 +4,7 @@ import { underwater } from '../engine/water'
 import { fbm, noise2 } from './noise'
 import { createWallSite } from './wall/site'
 import type { Quality, ZoneId } from '../game/types'
+import { inView } from './scatter'
 
 export const WORLD_SIZE = 180
 
@@ -42,7 +43,7 @@ const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
 }
 
 // Các hang tôm x, z, yaw: phải khớp DENS trong world.ts. Trước cửa là nền cát thấp để nhìn thấy tôm từ xa
-const DEN_MOUTHS: [number, number, number][] = [
+export const DEN_MOUTHS: [number, number, number][] = [
   [4.6, 8.2, Math.PI + 0.35], [-5.4, 10.4, Math.PI - 0.5], [11.5, 19, Math.PI + 0.7], [-13, 22, Math.PI - 0.8],
   [1.5, 27, Math.PI], [17, 34, Math.PI + 0.9], [-7.5, 38, Math.PI - 0.2],
 ]
@@ -126,13 +127,76 @@ function buildChunk(site: Site, cx: number, cz: number, segments: number) {
   return geometry
 }
 
+/** Tam giác của một mảnh, đã trỏ sẵn vào mẻ đỉnh chung */
+interface Piece {
+  index: Uint32Array
+  bounds: THREE.Sphere
+}
+
 interface Chunk {
   /** mảnh ngoài vùng chơi không có bản dày */
-  near: THREE.Mesh | null
-  far: THREE.Mesh
+  near: Piece | null
+  far: Piece
   /** góc nhỏ nhất của mảnh */
   x: number
   z: number
+}
+
+/** Cả đáy biển là một lưới nên chỉ tốn một lượt vẽ: đỉnh nằm sẵn trên card, mỗi khi mảnh trong khung hình đổi thì chỉ ghép lại danh sách tam giác */
+class Floor {
+  mesh: THREE.Mesh
+  private parts: THREE.BufferGeometry[] = []
+  private vertices = 0
+  private shown: Piece[] = []
+
+  constructor(material: THREE.Material) {
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+    this.mesh.receiveShadow = true
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 3 // vẽ sau đá và san hô, chỗ bị che khỏi tô
+  }
+
+  add(part: THREE.BufferGeometry): Piece {
+    const index = Uint32Array.from(part.index!.array, (vertex) => vertex + this.vertices)
+    this.parts.push(part)
+    this.vertices += part.attributes.position.count
+    return { index, bounds: part.boundingSphere! }
+  }
+
+  /** Gọi một lần sau khi đã thêm đủ mảnh */
+  seal() {
+    const { geometry } = this.mesh
+    for (const name of Object.keys(this.parts[0].attributes)) {
+      const { itemSize } = this.parts[0].attributes[name]
+      const values = new Float32Array(this.vertices * itemSize)
+      let offset = 0
+      for (const { attributes } of this.parts) {
+        values.set(attributes[name].array, offset)
+        offset += attributes[name].array.length
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, itemSize))
+    }
+    const room = this.parts.reduce((sum, part) => sum + part.index!.count, 0)
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(room), 1).setUsage(THREE.DynamicDrawUsage))
+    geometry.setDrawRange(0, 0)
+    this.parts = []
+  }
+
+  show(pieces: Piece[]) {
+    if (pieces.length === this.shown.length && pieces.every((piece, i) => piece === this.shown[i])) return
+    this.shown = pieces
+    const { geometry } = this.mesh
+    const index = geometry.index!
+    let count = 0
+    for (const piece of pieces) {
+      ;(index.array as Uint32Array).set(piece.index, count)
+      count += piece.index.length
+    }
+    index.clearUpdateRanges()
+    index.addUpdateRange(0, count)
+    index.needsUpdate = true
+    geometry.setDrawRange(0, count)
+  }
 }
 
 /** Khoảng cách ngang tới mép gần nhất của mảnh */
@@ -142,13 +206,13 @@ function distanceToChunk({ x, z }: Chunk, camera: THREE.Vector3) {
   return Math.hypot(dx, dz)
 }
 
-function showChunks(chunks: Chunk[], camera: THREE.Vector3) {
-  for (const chunk of chunks) {
+function visiblePieces(chunks: Chunk[], camera: THREE.Vector3) {
+  return chunks.flatMap((chunk) => {
     const distance = distanceToChunk(chunk, camera)
-    const showNear = chunk.near !== null && distance < DETAIL_DISTANCE
-    if (chunk.near) chunk.near.visible = showNear
-    chunk.far.visible = !showNear && distance < REACH
-  }
+    if (distance >= REACH) return []
+    const piece = chunk.near && distance < DETAIL_DISTANCE ? chunk.near : chunk.far
+    return inView(piece.bounds) ? [piece] : []
+  })
 }
 
 const LAYERS = ['sand', 'reefrock', 'rubble'] as const
@@ -199,41 +263,47 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec2 su = vWPos.xz * 0.42;
           vec2 su2 = vec2(su.y, -su.x) * 0.31;
           vec3 rp = vWPos * 0.72;
-          vec4 so = texture2D(sandO, su);
+          // sườn dốc không đọng được cát: gợn tắt dần, sỏi và đá vụn thế chỗ
+          float steep = smoothstep(0.92, 0.78, wn.y);
+          vec4 so = mix(texture2D(sandO, su), vec4(1.0, 0.9, 0.5, 1.0), steep);
           vec4 ro = triTex(reefrockO, rp, w);
-          vec4 bo = texture2D(rubbleO, su * 1.8);
+          vec3 bp = vWPos * 0.756;
+          vec4 bo = triTex(rubbleO, bp, w);
+          // dưới 2 m thêm một lớp vân mịn lấy từ chính ảnh đó, khỏi tải thêm ảnh
+          float close = smoothstep(2.0, 0.6, length(vViewPosition));
           // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
           float rk = smoothstep(0.38, 0.62, vRock + (ro.b - so.b) * 0.35 + (big - 0.5) * 0.35);
-          float rb = (1.0 - rk) * smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5);
+          float rb = (1.0 - rk) * max(steep, smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5));
           vec3 sc = mix(texture2D(sandC, su).rgb, texture2D(sandC, su2).rgb, 0.45) * 1.12;
           vec3 rc = triTex(reefrockC, rp, w).rgb * mix(0.75, 1.2, triTex(reefrockC, rp * 0.17, w).g);
+          if (close > 0.0) {
+            sc *= mix(1.0, 0.35 + 1.7 * texture2D(sandC, su * 5.3).g, close * 0.6);
+            rc *= mix(1.0, 0.5 + 3.7 * triTex(reefrockC, rp * 4.3, w).g, close * 0.6);
+          }
           // tảo và san hô vỏ loang lổ
           vec3 algae = mix(vec3(0.62, 0.55, 0.36), vec3(0.78, 0.5, 0.56), tNoise(vWPos.xz * 0.9 + 7.0));
           rc = mix(rc, rc * algae * 1.7, smoothstep(0.35, 0.8, big) * 0.75);
-          vec3 bc = texture2D(rubbleC, su * 1.8).rgb;
+          vec3 bc = triTex(rubbleC, bp, w).rgb;
           diffuseColor.rgb = mix(mix(sc, bc, rb), rc, rk) * mix(0.84, 1.1, big);
           float tAO = mix(mix(so.r, bo.r, rb), ro.r, rk);
-          diffuseColor.rgb *= mix(0.55, 1.0, tAO);`,
+          // mép đá tối nhẹ cho đá như cắm vào cát
+          diffuseColor.rgb *= mix(0.55, 1.0, tAO) * (1.0 - 0.9 * rk * (1.0 - rk));`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(so.g, bo.g, rb), ro.g, rk);')
         .replace(
           '#include <normal_fragment_maps>',
           /* glsl */ `
-          vec3 sn = triNormal(sandN, vWPos * 0.42, vec3(0.0, 1.0, 0.0), wn);
+          vec3 sn = triNormal(sandN, vWPos * 0.42, vec3(0.0, 1.0 - steep, 0.0), wn);
           vec3 rn = triNormal(reefrockN, rp, w * 1.5, wn);
-          vec3 bn = triNormal(rubbleN, vWPos * 0.756, vec3(0.0, 1.3, 0.0), wn);
+          vec3 bn = triNormal(rubbleN, bp, w * 1.3, wn);
           normal = normalize((viewMatrix * vec4(mix(mix(sn, bn, rb), rn, rk), 0.0)).xyz);`,
         )
     },
   })
   const group = new THREE.Group()
-  const createMesh = (cx: number, cz: number, segments: number) => {
-    const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
-    mesh.receiveShadow = true
-    mesh.renderOrder = 3 // vẽ sau đá và san hô, chỗ bị che khỏi tô
-    group.add(mesh)
-    return mesh
-  }
+  const floor = new Floor(material)
+  group.add(floor.mesh)
+  const addPiece = (cx: number, cz: number, segments: number) => floor.add(buildChunk(site, cx, cz, segments))
   const chunks: Chunk[] = []
   for (let cx = 0; cx < CHUNKS; cx++) {
     for (let cz = 0; cz < CHUNKS; cz++) {
@@ -241,8 +311,9 @@ export async function createTerrain(site: Site, quality: Quality) {
       const z = cz * CHUNK_SIZE - WORLD_SIZE / 2
       // người chơi không tới được vòng ngoài nên chỗ đó chỉ cần lưới thưa
       const inPlay = Math.abs(x + CHUNK_SIZE / 2) < 46 && z > -37 && z < 73
-      chunks.push({ near: inPlay ? createMesh(cx, cz, SEGMENTS[quality]) : null, far: createMesh(cx, cz, FAR_SEGMENTS), x, z })
+      chunks.push({ near: inPlay ? addPiece(cx, cz, SEGMENTS[quality]) : null, far: addPiece(cx, cz, FAR_SEGMENTS), x, z })
     }
   }
-  return { group, material, update: (camera: THREE.Vector3) => showChunks(chunks, camera) }
+  floor.seal()
+  return { group, material, update: (camera: THREE.Vector3) => floor.show(visiblePieces(chunks, camera)) }
 }
