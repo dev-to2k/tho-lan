@@ -13,7 +13,7 @@ import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
-import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
+import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
 const DENS: DenSpot[] = [
@@ -96,7 +96,7 @@ export class World {
     if (this.zone === 'zone_fjord') {
       this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
     } else if (this.zone === 'zone_wall') {
-      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0)
+      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0).map((spot) => ({ ...spot, yaw: openYaw(this.site, spot) }))
       this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
