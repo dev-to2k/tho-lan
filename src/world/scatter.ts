@@ -51,6 +51,8 @@ export interface Detail {
   shadowReach?: number
   /** bóng dùng một bản cho mọi khoảng cách: thêm ít tam giác, bớt một lượt vẽ mỗi loài */
   evenShadow?: boolean
+  /** loài ít cây: bản vừa dùng tới hết tầm nhìn, đỡ một lượt vẽ riêng cho bản xa */
+  skipFar?: boolean
 }
 
 const DETAIL: Record<Quality, Detail> = {
@@ -193,6 +195,12 @@ function createItem(matrix: THREE.Matrix4, box: THREE.Box3, detail: Detail, colo
   return { matrix, color, center, radius, distance: 0, limits, shadowLimits: shadowLimitsOf(radius, detail, limits) }
 }
 
+const CLIFF_DETAIL: Record<Quality, Detail> = {
+  low: { ...DETAIL.low, near: 1.3, middle: 2.6, lightShadow: true },
+  medium: { ...DETAIL.medium, near: 1.3, middle: 2.6, lightShadow: true },
+  high: { ...DETAIL.high, near: 1.6, skipFar: true },
+}
+
 const groupOf = (levels: THREE.InstancedMesh[][]) => {
   const group = new THREE.Group()
   levels.forEach((meshes) => meshes.forEach((mesh) => group.add(mesh)))
@@ -211,6 +219,7 @@ export function buildCells(
   const node = root.getObjectByName(name)
   if (!node || matrices.length === 0) return []
   const nodes = [node, root.getObjectByName(`${name}_lod1`), root.getObjectByName(`${name}_lod2`)].filter((n) => n !== undefined)
+  if (detail.skipFar) nodes.splice(2)
   const levels = nodes.map((n, i) => instanced(n, matrices.length, prepare, i))
   // máy mạnh không vẽ tới bản _lod3 nhưng bóng thì dùng được
   const lightest = root.getObjectByName(`${name}_lod3`)
@@ -319,8 +328,14 @@ function chooseLevel(item: Item, now: number, isJump: boolean) {
   return wanted
 }
 
-const isWorthFading = ({ radius, level, before }: Item) =>
-  radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
+/** Vật to hiện ra hay mất đi ở cuối tầm nhìn: nước còn giữ 1% tương phản, tan dần cũng không ai thấy */
+const isLostInWater = ({ level = -1, before = -1, distance }: Item) => Math.min(level, before) < 0 && distance / detailScale > REACH_LIMIT
+
+const isWorthFading = (item: Item) => {
+  const { radius, level, before } = item
+  if (isLostInWater(item)) return false
+  return radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
+}
 
 /** Vẽ cây đang đổi mức bằng hai bản tan vào nhau. false: cây này vẽ bình thường */
 function addFading(fades: FadeLayer[][], item: Item, now: number) {
@@ -494,10 +509,21 @@ interface RockLook {
   scan: number
 }
 
+/** Đá rạn dựng trong Blender (tools/env/ran): màu, khe, hải miên đã nướng sẵn, chỉ cần thêm vân sát mắt và ánh cát hắt lên */
+interface BakedLook {
+  sandLine: number
+  footing: number
+  /** độ gắt của vân nắng, 1 là như mọi vật khác */
+  glint?: number
+  /** vách to: rêu xanh phủ mặt ngửa, tảo hồng loang ở mặt đứng */
+  overgrown?: boolean
+}
+
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
 export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
-export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
+const CLIFF_BAKED: BakedLook = { sandLine: CLIFF_SINK, footing: 0.5, glint: 0.5, overgrown: true }
+export const DEN_LOOK: BakedLook = { sandLine: 0, footing: 0.16 }
 
 export async function loadGrain(): Promise<RockGrain> {
   const [color, normal] = await Promise.all([loadTexture('textures/reefrock_color.webp', true), loadTexture('textures/reefrock_normal.webp', false)])
@@ -572,6 +598,79 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
     })
 }
 
+const OVERGROWTH = /* glsl */ `
+              float rockLight = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+              float mossSpots = texture2D(uGrainC, vWPos.xz * 0.19 + vWPos.y * 0.07).g * 6.8;
+              float pinkSpots = texture2D(uGrainC, vec2(vWPos.x + vWPos.z, vWPos.y * 1.3) * 0.16 + 0.4).g * 6.8;
+              float moss = smoothstep(0.05, 0.75, rockN.y + (mossSpots - 1.0) * 0.6);
+              float pink = (1.0 - moss) * smoothstep(0.85, 1.25, pinkSpots);
+              diffuseColor.rgb = mix(diffuseColor.rgb, rockLight * vec3(0.9, 0.98, 0.52), moss * 0.6);
+              diffuseColor.rgb = mix(diffuseColor.rgb, rockLight * vec3(1.5, 0.84, 1.02), pink * 0.8);`
+
+/** Vật liệu cho đá dựng sẵn. Mặt úp xuống và lòng hang nhận ánh nắng dội từ cát nên khuất mà vẫn đọc được vân */
+export function bakedRock(key: string, grain: RockGrain, { sandLine, footing, glint = 1, overgrown = false }: BakedLook) {
+  return (material: THREE.MeshStandardMaterial) =>
+    once(material, key, (copy) =>
+      underwater(copy, {
+        key: `baked-${key}`,
+        patch: (shader) => {
+          shader.uniforms.uGrainC = { value: grain.color }
+          shader.uniforms.uGrainN = { value: grain.normal }
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRockN; varying float vTone; varying float vRise; varying float vFoot;')
+            .replace(
+              '#include <begin_vertex>',
+              /* glsl */ `#include <begin_vertex>
+              mat4 rockMatrix = modelMatrix;
+              #ifdef USE_INSTANCING
+                rockMatrix = modelMatrix * instanceMatrix;
+              #endif
+              vRockN = mat3(rockMatrix) * normal;
+              vTone = fract(sin(dot(rockMatrix[3].xz, vec2(12.99, 78.23))) * 437.5);
+              vRise = max(position.y - ${sandLine.toFixed(3)}, 0.0) * length(rockMatrix[1].xyz);
+              vFoot = smoothstep(${(sandLine - 0.02).toFixed(3)}, ${(sandLine + footing).toFixed(3)}, position.y);`,
+            )
+          shader.fragmentShader = shader.fragmentShader
+            .replace('exp(-uwDepth * 0.05))', `exp(-uwDepth * 0.05) * ${glint.toFixed(2)})`)
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRockN; varying float vTone; varying float vRise; varying float vFoot;\nuniform sampler2D uGrainC, uGrainN;')
+            .replace(
+              '#include <map_fragment>',
+              /* glsl */ `#include <map_fragment>
+              vec3 rockN = normalize(vRockN);
+              vec3 rockW = pow(abs(rockN), vec3(4.0)); rockW /= rockW.x + rockW.y + rockW.z;
+              vec3 grainAt = vWPos * ${overgrown ? '0.75' : '2.3'};
+              vec3 grain = texture2D(uGrainC, grainAt.zy).rgb * rockW.x + texture2D(uGrainC, grainAt.xz).rgb * rockW.y + texture2D(uGrainC, grainAt.xy).rgb * rockW.z;
+              // đứng sát thì ảnh nướng bị phóng to: vân mịn hiện dần từ 4 m trở lại
+              vec3 fineAt = vWPos * 7.9 + 0.37;
+              float fine = dot(vec3(texture2D(uGrainC, fineAt.zy).g, texture2D(uGrainC, fineAt.xz).g, texture2D(uGrainC, fineAt.xy).g), rockW) * 6.8;
+              float close = smoothstep(4.0, 0.9, length(vViewPosition));
+              diffuseColor.rgb *= mix(1.0, clamp(fine, 0.25, 1.9), 0.55 * close);
+              diffuseColor.rgb *= mix(vec3(1.0), grain * vec3(5.4, 6.8, 9.9), ${overgrown ? '0.7' : '0.38'}) * mix(vec3(0.9, 0.93, 0.95), vec3(1.08, 1.02, 0.94), vTone);
+${overgrown ? OVERGROWTH : ''}
+              // bụi cát dồn ở chân đá
+              diffuseColor.rgb = mix(vec3(0.42, 0.36, 0.26) * mix(1.0, grain.g * 6.8, 0.5), diffuseColor.rgb, mix(0.5, 1.0, vFoot));`,
+            )
+            .replace(
+              '#include <normal_fragment_maps>',
+              /* glsl */ `#include <normal_fragment_maps>
+              vec3 gx = texture2D(uGrainN, grainAt.zy).xyz * 2.0 - 1.0;
+              vec3 gy = texture2D(uGrainN, grainAt.xz).xyz * 2.0 - 1.0;
+              vec3 gz = texture2D(uGrainN, grainAt.xy).xyz * 2.0 - 1.0;
+              vec3 bump = vec3(0.0, gx.y, gx.x) * rockW.x + vec3(gy.x, 0.0, -gy.y) * rockW.y + vec3(gz.x, gz.y, 0.0) * rockW.z;
+              normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz * ${overgrown ? '1.1' : 'mix(0.45, 0.7, close)'});`,
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              /* glsl */ `#include <emissivemap_fragment>
+              // nắng dội từ cát: mạnh ở mặt úp xuống và sát đáy, tắt dần lên cao
+              float facing = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+              totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.56, 0.44) * sunAtDepth(max(-vWPos.y, 0.0)) * facing * mix(0.35, 1.0, exp(-vRise * 1.1));`,
+            )
+        },
+      }),
+    )
+}
+
 // Chỗ ốc hương nằm (SHELLS trong world.ts) và lạch cát trước thuyền: không được mọc gì đè lên
 const CLEARINGS: [number, number][] = [
   [2.2, 4.2], [3.4, 5.6], [1.2, 6.4], [4.1, 6.9], [-3.1, 6.2], [-4.4, 8.1], [7.9, 12.45], [-8.3, 14.7],
@@ -643,8 +742,17 @@ export function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstac
   })
 }
 
-/** Các file _lod0, _lod1 và bản xa gom về một root, tên theo lối <name>, <name>_lod1, dùng chung vật liệu bản gần */
-async function loadRock(name: string, file: string, far: THREE.Object3D | undefined) {
+/** Đá dựng riêng cho rạn: ba bản trong một cặp file, mỗi bản giữ vật liệu riêng vì UV khác nhau */
+async function loadReefStone(name: string) {
+  const [near, far] = await Promise.all([0, 1].map((level) => loadOptional(`env/rock/ran_${name}_lod${level}.glb`)))
+  const root = new THREE.Group()
+  if (near) root.add(...near.scene.children)
+  if (far) root.add(...far.scene.children)
+  return root
+}
+
+/** Các file _lod0, _lod1 gom về một root, tên theo lối <name>, <name>_lod1, dùng chung vật liệu bản gần */
+async function loadRock(name: string, file: string) {
   const files = await Promise.all([0, 1].map((level) => loadOptional(`env/rock/${file}_lod${level}.glb`)))
   const root = new THREE.Group()
   const nodes = files.map((gltf) => gltf?.scene).filter((node) => node !== undefined)
@@ -652,7 +760,6 @@ async function loadRock(name: string, file: string, far: THREE.Object3D | undefi
     node.name = level === 0 ? name : `${name}_lod1`
     root.add(node)
   })
-  if (nodes.length > 0) addFarLevel(root, far?.getObjectByName(`${name}_lod2`))
   return root
 }
 
@@ -798,6 +905,43 @@ function createRockTops(site: Site, rocks: THREE.Mesh[]) {
   }
 }
 
+/** Vật nằm trọn trong lòng vách thì không ai thấy: gốc và ngọn đều ở trong khối kín */
+function createBuriedTest(cliff: THREE.Object3D, matrices: THREE.Matrix4[]) {
+  const rocks = probes(cliff.getObjectByName('cliff_lod2'), matrices)
+  const solidRock = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  rocks.forEach((rock) => (rock.material = solidRock))
+  const ray = new THREE.Raycaster()
+  const up = new THREE.Vector3(0, 1, 0)
+  const isInside = (point: THREE.Vector3) => {
+    ray.set(point, up)
+    return rocks.some((rock) => ray.intersectObject(rock, false).length % 2 === 1)
+  }
+  return (matrix: THREE.Matrix4, height: number) =>
+    [0.1, height].every((y) => isInside(new THREE.Vector3(0, y, 0).applyMatrix4(matrix)))
+}
+
+/** Đá vụn lở xuống chân vách, dồn thành từng đám */
+function placeScree(random: Random, dens: DenSpot[]): Boulder[] {
+  return CLIFFS.flatMap(([x, z, scale, yaw]) =>
+    Array.from({ length: 6 }, () => random() * 6.28).flatMap((heap) =>
+      Array.from({ length: 4 }, (): Boulder => {
+        const angle = heap + (random() - 0.5) * 0.5
+        const out = 1.02 + random() * 0.18
+        const side = Math.cos(angle) * 10 * out * scale
+        const front = (Math.sin(angle) * 3.6 * out - 1.1) * scale
+        return {
+          x: x + Math.cos(yaw) * side + Math.sin(yaw) * front,
+          z: z - Math.sin(yaw) * side + Math.cos(yaw) * front,
+          size: 0.16 + random() ** 2 * 0.7,
+          yaw: random() * 6.28,
+          tall: 0.7 + random() * 0.4,
+          kind: REEF_STONE,
+        }
+      }),
+    ),
+  ).filter(({ x, z }) => isClear(x, z, 0.1, dens))
+}
+
 interface ClusterSpot {
   x: number
   z: number
@@ -867,28 +1011,29 @@ async function loadCorals(quality: Quality) {
 async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
-  const far = (await loadOptional('env/reef_far.glb'))?.scene
   const [stoneSet, lighter, cliff, corals, grain, grassModel] = await Promise.all([
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/reef-lod.glb'),
-    loadRock('cliff', 'rock_cliff_02', far),
+    loadReefStone('cliff'),
     loadCorals(quality),
     loadGrain(),
     loadOptional('env/seagrass.glb'),
   ])
   const boulders = placeBoulders(site, random, dens)
-  const stones = boulders.map((stone) => boulderMatrix(site, stone))
-  const bigStones = (minSize: number) => stones.filter((_, i) => boulders[i].size > minSize)
-  const pebbles = stones.filter((_, i) => boulders[i].size <= PEBBLE_SIZE)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
+  const isBuried = createBuriedTest(cliff, cliffs)
+  const stones = boulders.map((stone) => ({ size: stone.size, matrix: boulderMatrix(site, stone) })).filter(({ matrix }) => !isBuried(matrix, 1))
+  const bigStones = (minSize: number) => stones.filter(({ size }) => size > minSize).map(({ matrix }) => matrix)
+  const scree = placeScree(seeded(44), dens).map((stone) => boulderMatrix(site, stone))
+  const pebbles = [...stones.filter(({ size }) => size <= PEBBLE_SIZE).map(({ matrix }) => matrix), ...scree.filter((matrix) => !isBuried(matrix, 1))]
   const cells = [
     ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, { ...detail, middle: quality === 'high' ? detail.middle : STONE_MIDDLE }),
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
-    ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
+    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, CLIFF_DETAIL[quality]),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
-  const planted = placeCorals(site, random, boulders, topOf, dens)
+  const planted = placeCorals(site, random, boulders, topOf, dens).filter(({ matrix }) => !isBuried(matrix, 0.5))
   CORALS.forEach(({ name, soft, reach = CORAL_REACH }, kind) => {
     const root = corals[kind]
     if (!root) return
@@ -899,7 +1044,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true, shadow: !(soft && quality === 'low') }))
   })
   // cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính
-  const grass = placeGrass(site, random, dens)
+  const grass = placeGrass(site, random, dens).filter((matrix) => !isBuried(matrix, 0.4))
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
   if (grassModel) cells.push(...buildCells(grassModel.scene, 'grass', grass, blades, undefined, { ...detail, near: DETAIL.high.near, shadow: false }))
 
@@ -915,7 +1060,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
 async function createColdFloor(site: Site, quality: Quality) {
   const random = seeded(91)
   const detail = DETAIL[quality]
-  const [boulder, kelp, grain] = await Promise.all([loadRock('boulder', 'rock_boulder_05', undefined), loadOptional('env/kelp.glb'), loadGrain()])
+  const [boulder, kelp, grain] = await Promise.all([loadRock('boulder', 'rock_boulder_05'), loadOptional('env/kelp.glb'), loadGrain()])
   const spread = { halfWidth: 45, from: -12, to: 60 }
   const stones = pickSpots(site, random, { ...spread, count: 150, accept: (_x, _z, mask) => mask > 0.3 || random() < 0.12 }).map(([x, z]) =>
     boulderMatrix(site, { x, z, size: 0.4 + random() ** 2 * 3, yaw: random() * 6.28, tall: 1 + random() * 0.6, kind: PEBBLE }),

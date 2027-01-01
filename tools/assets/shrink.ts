@@ -135,7 +135,9 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
-  if (profile.simplifyError && !FULL_MESH.test(source)) {
+  // đá rạn đã có bản nhẹ dựng riêng, giảm thêm là viền gãy thành góc
+  const hasOwnLevels = /env.(rocks|rock.ran_)/.test(source)
+  if (profile.simplifyError && !hasOwnLevels && !FULL_MESH.test(source)) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }
