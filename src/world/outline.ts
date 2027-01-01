@@ -57,24 +57,25 @@ export function setOutlineZone(zone: ZoneId) {
   material.uniforms.uFade.value.set(...FADE[zone])
 }
 
-function createOutline(source: THREE.Mesh) {
+function createOutline(source: THREE.Mesh, skin?: THREE.SkinnedMesh) {
   if (source instanceof THREE.InstancedMesh) {
     const outline = new THREE.InstancedMesh(source.geometry, material, source.count)
     outline.instanceMatrix = source.instanceMatrix
     return outline
   }
   if (source instanceof THREE.SkinnedMesh) {
-    const outline = new THREE.SkinnedMesh(source.geometry, material)
-    outline.bind(source.skeleton, source.bindMatrix)
+    const shape = skin ?? source
+    const outline = new THREE.SkinnedMesh(shape.geometry, material)
+    outline.bind(shape.skeleton, shape.bindMatrix)
     outline.boundingSphere = source.boundingSphere
     return outline
   }
   return new THREE.Mesh(source.geometry, material)
 }
 
-/** Viền là con của lưới gốc nên ẩn hiện theo mức chi tiết */
-export function addOutline(source: THREE.Mesh) {
-  const outline = createOutline(source)
+/** Viền là con của lưới gốc nên ẩn hiện theo mức chi tiết. skin: lưới nhẹ cùng bộ xương, chỉ cần đúng dáng ngoài */
+export function addOutline(source: THREE.Mesh, skin?: THREE.SkinnedMesh) {
+  const outline = createOutline(source, skin)
   outline.name = OUTLINE_NAME
   outline.frustumCulled = source.frustumCulled
   outline.renderOrder = OUTLINE_ORDER

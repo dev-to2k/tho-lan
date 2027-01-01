@@ -16,11 +16,11 @@ export function landmark(id: string) {
   return { x: toGameX(mark.x), z: toGameZ(mark.z) }
 }
 
-const PROFILE = zone.depthProfile.map(([z, depth]) => [toGameZ(z), -depth])
-const LIP_Z = landmark('lm_lip').z
+export const PROFILE = zone.depthProfile.map(([z, depth]) => [toGameZ(z), -depth])
+export const LIP_Z = landmark('lm_lip').z
 /** Chân vách, nơi đáy hết rơi và bắt đầu thoải ra khơi */
 export const FOOT_Z = PROFILE.find(([z]) => z > LIP_Z)![0]
-const CRACK = landmark('lm_crack')
+export const CRACK = landmark('lm_crack')
 const CRACK_HALF_WIDTH = 1.4
 const CRACK_DEPTH = 3.2
 

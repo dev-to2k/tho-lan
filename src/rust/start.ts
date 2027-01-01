@@ -1,19 +1,27 @@
 import type { Obstacle } from '../engine/player'
+import type { ZoneId } from '../game/types'
 import type { School } from '../world/fish'
 import type { Cell } from '../world/scatter'
-import type { Site } from '../world/terrain'
+import type { RustCore } from './drive'
 
 /** Link artifact không truyền tham số nên dùng #rust; trên web riêng dùng ?engine=rust */
 const wanted = location.hash === '#rust' || new URLSearchParams(location.search).get('engine') === 'rust'
 
 /** null: dùng bản JavaScript. Máy không chạy được WebAssembly SIMD thì cũng quay về bản JavaScript */
-export async function startRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
-  if (!wanted) return null
+async function orJavaScript<T>(run: () => Promise<T>) {
   try {
-    const { driveWithRust } = await import('./drive')
-    return await driveWithRust(cells, schools, site, obstacles)
+    return await run()
   } catch (error) {
     console.warn('Không bật được lõi Rust, dùng bản JavaScript', error)
     return null
   }
+}
+
+/** Nạp lõi trước khi dựng cảnh, vì cảnh hỏi hình đáy biển rất nhiều lần */
+export async function openRust(zone: ZoneId) {
+  return wanted ? orJavaScript(async () => (await import('./drive')).openCore(zone)) : null
+}
+
+export async function startRust(rust: RustCore | null, cells: Cell[], schools: School[], obstacles: Obstacle[]) {
+  return rust && orJavaScript(async () => (await import('./drive')).driveWithRust(rust, cells, schools, obstacles))
 }
