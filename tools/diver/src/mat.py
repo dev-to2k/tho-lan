@@ -46,7 +46,7 @@ def soft(P):
     """Chỗ vuốt phẳng cho trẻ: bọng dưới mắt, rãnh cạnh mũi"""
     x, y, z = np.abs(P[:, 0]), P[:, 1] - EYE[1], P[:, 2] - EYE[2]
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 4 - ((y - cy) / ry) ** 4) * (z > -.05)
-    return np.clip(g(.032, -.026, .022, .009) + g(.034, -.050, .012, .018), 0, 1)
+    return np.clip(g(.032, -.026, .026, .012) + g(.034, -.050, .014, .020), 0, 1)
 
 
 def lower(hi, target):
@@ -93,16 +93,22 @@ def eyeballs():
 
 
 def lid_rims(m):
-    """Mép mí trên của hai mắt trên lưới da dày: chỉ số đỉnh, xếp từ khoé trong ra khoé ngoài"""
-    b = np.flatnonzero(m.border() & (np.abs(np.abs(m.P[:, 0]) - EYE[0]) < .024) & (np.abs(m.P[:, 1] - EYE[1]) < .014) & (m.P[:, 2] > EYE[2] - .03))
+    """Mép mí trên nhìn từ trước của hai mắt, 24 điểm từ khoé trong ra khoé ngoài: nơi da mí vừa hết, tròng mắt bắt đầu lộ"""
+    near = np.flatnonzero((np.abs(m.P[m.Q].mean(1) - EYE * [0, 1, 1]) < [.06, .03, .05]).all(1))
+    eye, skin = m.take(near), eyeballs()
+    lid, ball = B.bvh(eye.P, eye.tri()[0]), B.bvh(skin.P, skin.tri()[0])
+    depth = lambda tree, x, y: (lambda hit: -1. if hit is None else hit[2])(tree.ray_cast((x, y, 1.), (0, 0, -1))[0])
     out = []
     for s in (1, -1):
-        e = b[m.P[b, 0] * s > 0]
-        x, y = np.abs(m.P[e, 0]), m.P[e, 1]
-        ends = e[[x.argmin(), x.argmax()]]
-        line = np.interp(x, np.sort(x[[x.argmin(), x.argmax()]]), m.P[ends, 1])
-        up = e[y >= line - 1e-6]
-        out.append(up[np.argsort(np.abs(m.P[up, 0]))])
+        rim = []
+        for x in np.linspace(EYE[0] - .022, EYE[0] + .024, 70):
+            ys = np.arange(EYE[1] + .014, EYE[1] - .012, -.00025)
+            z = np.array([(depth(lid, s * x, y), depth(ball, s * x, y)) for y in ys])
+            bare = np.flatnonzero(z[:, 1] > z[:, 0])
+            if len(bare) and bare[0]:
+                rim.append([s * x, ys[bare[0] - 1], z[bare[0] - 1, 0]])
+        rim = np.array(rim)
+        out.append(np.stack([np.interp(np.linspace(0, 1, 24), np.linspace(0, 1, len(rim)), c) for c in rim.T], 1))
     return out
 
 

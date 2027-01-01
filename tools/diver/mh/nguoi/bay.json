@@ -12,8 +12,8 @@
    ["hai:cheek/cheek-volume-decr", 0.2],
    ["nose/nose-width3-decr", 0.45],
    ["nose/nose-greek-incr", 0.15],
-   ["eyebrows/eyebrows-trans-down", 0.4],
-   ["eyebrows/eyebrows-trans-forward", 0.5],
+   ["eyebrows/eyebrows-trans-down", 0.2],
+   ["eyebrows/eyebrows-trans-forward", 0.3],
    ["hai:eyes/eye-corner2-up", 0.45],
    ["mouth/mouth-angles-up", 0.42],
    ["head/head-scale-horiz-decr", 0.5],
@@ -22,13 +22,12 @@
    ["hai:eyes/eye-height2-incr", 0.75],
    ["nose/nose-scale-vert-decr", 0.25],
    ["nose/nose-width2-decr", 0.35],
-   ["nose/nose-width1-decr", 0.35],
-   ["nose/nose-point-width-decr", 0.7],
+   ["nose/nose-width1-decr", 0.2],
+   ["nose/nose-point-width-decr", 0.25],
    ["mouth/mouth-scale-horiz-decr", 0.1],
    ["chin/chin-triangle", 0.2],
    ["head/head-square", 0.3],
    ["neck/neck-double-decr", 0.8],
-   ["hai:eyes/eye-bag-decr", 0.2],
    ["mouth/mouth-lowerlip-volume-decr", 0.5],
    ["mouth/mouth-trans-backward", 0.7],
    ["hai:eyes/eye-height1-incr", 0.05],
@@ -38,17 +37,18 @@
    ["nose/nose-flaring-decr", 0.5],
    ["mouth/mouth-cupidsbow-incr", 0.25],
    ["mouth/mouth-philtrum-volume-incr", 0.4],
-   ["hai:expression/units/asian/eye-@-closure", 0.06],
-   ["hai:expression/units/asian/eyebrows-@-down", 0.1]
+   ["hai:expression/units/asian/eye-@-closure", 0.13],
+   ["hai:eyes/eye-bag-in", 0.3]
   ],
   "sculpt": [
-   [0, -0.02, 0.276, 0.14, 0, 0, 0.05],
-   [0, -0.16, 0.296, 0.11, 0, 0, 0.03],
+   [0, -0.02, 0.277, 0.18, 0, 0, 0.045],
+   [0, -0.16, 0.297, 0.14, 0, 0, 0.03],
    [0.14, 0.05, 0.077, 0.07, 0, 0, -0.015],
    [0.36, -1.18, -0.653, 0.2, -0.04, 0.05, -0.05],
    [0, -0.37, 0.377, 0.09, 0, 0.024, 0.012],
    [0.56, -0.82, -0.784, 0.16, 0.03, -0.01, 0],
-   [0.46, -0.85, -0.354, 0.2, -0.045, 0, 0]
+   [0.46, -0.85, -0.354, 0.2, -0.045, 0, 0],
+   [0, -0.36, 0.4, 0.075, 0, 0, 0.02]
   ],
   "zoom": {
    "eye": {
@@ -57,12 +57,12 @@
    },
    "nose": {
     "at": [0, -0.33, 0.18],
-    "scale": [0.84, 0.95, 0.99],
+    "scale": [0.9, 0.95, 0.99],
     "r": [0.17, 0.34]
    },
    "mouth": {
     "at": [0, -0.7, 0.16],
-    "scale": [1.12, 0.84, 0.94],
+    "scale": [1.08, 0.84, 0.94],
     "r": [0.24, 0.42]
    }
   },
