@@ -476,8 +476,8 @@ def fins():
     return parts + [p.mirrored() for p in parts]
 
 
-BELT_Y = .088
-CLEAR = .0145      # khoảng từ da tới giữa dây đai: 14,5 mm khi mặc áo rộng; cởi trần thì khoảng .004
+BELT_Y = .056         # nằm trên cạp quần
+CLEAR = .0085         # khoảng từ da tới giữa dây đai: đủ cho cạp quần và bộ đồ neoprene
 
 
 def belt_ring(angles, offset):
@@ -578,8 +578,8 @@ def tank():
         parts.append(box(A([0, yb, zc]) + k * (R + .0065), [np.cross(y, k), y, k], (.024, .0235, .0042), steel('93989b', 167, .45), W, small=True, key='tank_buckle'))
     # quai vai: theo áo ở vai nên lấy trọng số của thân gần đó, không chỉ xương ngực
     harness = lambda p: skin_near(p, ('chest', 'spine', 'shoulder_l', 'shoulder_r'))
-    # áo rộng phồng ở sườn: khoảng hở đo trên lưới áo của body.py, cộng bề dày dây
-    loose = A([24, 34, 43, 43, 34, 26, 20, 18, 18, 20, 25, 27, 33, 44, 50, 51, 51, 49, 46]) / 1000
+    # ôm bộ đồ neoprene: cơ, bề dày vải và bề dày dây; hai đầu hở vì dây rời thân vào tấm lưng
+    loose = A([22, 20, 18, 16, 15, 15, 15, 15, 15, 15, 15, 15, 16, 17, 18, 19, 20, 22, 24]) / 1000
     path, out = hug(spline([(.066, .47, -.085), (.090, .530, -.045), (.103, .540, .02), (.108, .49, .09), (.114, .42, .135), (.128, .33, .140), (.155, .255, .09), (.150, .215, .0), (.100, .175, -.060)], 19), loose[:, None])
     path[0], path[-1] = (.062, .425, -.110), (.080, .165, -.104)
     path = gaussian_filter1d(path, .6, axis=0, mode='nearest')

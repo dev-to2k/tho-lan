@@ -44,7 +44,10 @@ const SHOTS = {
       const real = view.update
       view.update = () => {
         view.diver.root.visible = true
-        for (const part of ['snorkel', 'fins', 'tank']) view.diver.root.getObjectByName(part).visible = gear.includes(part)
+        const on = { snorkel: 1, mask: 1, fins: 1, tank: 1, belt: 1, bag: 1, suit: 1, gloves: 1 }
+        for (const part in on) on[part] = gear.includes(part)
+        Object.assign(on, { skin: !on.suit, shorts: !on.suit, hands: !on.suit && !on.gloves, gloves: on.gloves && !on.suit })
+        for (const part in on) { const node = view.diver.root.getObjectByName(part); if (node) node.visible = on[part] }
         const p = new V(from[0], from[1], from[2]).applyAxisAngle(new V(0, 1, 0), 0.6).add(player.position)
         camera.position.copy(p)
         const mid = new V(0, aim, 0).add(player.position)

@@ -1,0 +1,23 @@
+<!doctype html><style>body{margin:0;background:#789}</style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+// view.html?f=/đường/dẫn.glb&show=body,skin&clip=idle&t=1&views=0,180&h=1.9&y=-0.1
+const q = new URLSearchParams(location.search), views = (q.get('views') || '0,180').split(',').map(Number)
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement)
+r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true); r.shadowMap.enabled = true
+const s = new THREE.Scene(); s.background = new THREE.Color('#5f7f8c'); s.add(new THREE.HemisphereLight('#dff4ff', '#a89878', 1.6))
+const show = q.get('show')?.split(',')
+const file = await new GLTFLoader().loadAsync(q.get('f')); const root = file.scene; s.add(root)
+root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; if (show) o.visible = show.includes(o.name) } })
+if (q.get('clip')) { const m = new THREE.AnimationMixer(root); m.clipAction(file.animations.find((c) => c.name === q.get('clip'))).play(); m.setTime(+(q.get('t') || 0)) }
+const h = +(q.get('h') || 1.9), y = +(q.get('y') || 0), w = innerWidth / views.length
+const sun = new THREE.DirectionalLight('#fff4e0', 3.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .01; Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5 }); s.add(sun, sun.target)
+views.forEach((deg, i) => {
+  const a = deg * Math.PI / 180, c = new THREE.PerspectiveCamera(20, w / innerHeight, .05, 50), d = h / 2 / Math.tan(Math.PI / 18)
+  c.position.set(Math.sin(a) * d, y + d * .06, Math.cos(a) * d); c.lookAt(0, y, 0)
+  sun.position.set(Math.sin(a - .8) * 3, 3 + y, Math.cos(a - .8) * 3); sun.target.position.y = y
+  r.setViewport(i * w, 0, w, innerHeight); r.setScissor(i * w, 0, w, innerHeight); r.render(s, c)
+})
+document.title = 'xong'
+</script>

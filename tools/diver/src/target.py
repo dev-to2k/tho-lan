@@ -8,12 +8,12 @@ import numpy as np
 both = lambda group, name, w: [(f'{group}/{s}-{name}', w) for s in 'lr']
 BODY = [('macrodetails/asian-male-young', 1), ('macrodetails/universal-male-young-maxmuscle-averageweight', .7),
         ('macrodetails/universal-male-young-maxmuscle-minweight', .3),
-        ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', .15),
-        ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', .55),
-        ('torso/torso-vshape-incr', .45), ('torso/torso-muscle-pectoral-incr', .45), ('torso/torso-muscle-dorsi-incr', .45),
+        ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', .25),
+        ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', .7),
+        ('torso/torso-vshape-incr', .6), ('torso/torso-muscle-pectoral-incr', .6), ('torso/torso-muscle-dorsi-incr', .55),
         ('stomach/stomach-tone-incr', 1.), ('hip/hip-scale-horiz-decr', .15)]
-BODY += both('armslegs', 'upperarm-shoulder-muscle-incr', .5) + both('armslegs', 'upperarm-muscle-incr', .45)
-BODY += both('armslegs', 'lowerarm-muscle-incr', .4) + both('armslegs', 'upperleg-muscle-incr', .25) + both('armslegs', 'lowerleg-muscle-incr', .3)
+BODY += both('armslegs', 'upperarm-shoulder-muscle-incr', .7) + both('armslegs', 'upperarm-muscle-incr', .65)
+BODY += both('armslegs', 'lowerarm-muscle-incr', .5) + both('armslegs', 'upperleg-muscle-incr', .4) + both('armslegs', 'lowerleg-muscle-incr', .3)
 
 
 def read(path):
