@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
 import { DIVE, FJORD, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
-import type { Quality, ZoneId } from '../game/types'
+import type { Phase, Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
@@ -12,7 +12,10 @@ import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
 import { PostPipeline } from './post'
+import { endVoyage, getDay, shiftSeconds } from '../game/day'
 import { SafetyStop } from './ascent'
+import { Shore } from './shore'
+import { Voyage } from './voyage'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
@@ -35,6 +38,9 @@ export class Game {
   private hands = new Hands()
   private view = new View()
   private safetyStop = new SafetyStop(false)
+  /** bến, chỉ có khi đang ở bờ */
+  private shore: Shore | null = null
+  private voyage = new Voyage()
   private quality: Quality
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
@@ -103,8 +109,31 @@ export class Game {
     const { day, zone, phase } = getState()
     const before = this.seen
     this.seen = { day, zone, phase }
-    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
+    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
+    if (phase === 'shore') void this.goAshore(before.phase, day !== before.day)
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) void this.enterZone(zone)
+  }
+
+  /** Lên bến: nạp cảnh bến rồi giấu biển đi. Rời vựa hay hết tạm dừng thì đứng nguyên chỗ cũ. */
+  private async goAshore(from: Phase, isNewDay: boolean) {
+    if (this.shore && (from === 'market' || from === 'paused') && !isNewDay) return
+    const shore = this.shore ?? (await Shore.create(this.quality))
+    const { phase } = getState()
+    if (phase === 'surface' || phase === 'title' || (this.shore && this.shore !== shore)) return
+    this.shore = shore
+    shore.enter()
+    this.scene.add(shore.group)
+    this.world.group.visible = false
+  }
+
+  private leaveShore() {
+    this.world.group.visible = true
+    if (!this.shore) return
+    this.scene.remove(this.shore.group)
+    this.shore.dispose()
+    this.shore = null
   }
 
   async enterZone(zone: ZoneId) {
@@ -130,7 +159,7 @@ export class Game {
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
     this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
-    this.shiftLeft = DIVE.shiftTimeSec
+    this.shiftLeft = shiftSeconds() ?? DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0
@@ -365,12 +394,15 @@ export class Game {
       this.view.hide()
       this.cinematic(elapsed)
     }
-    const swimming = this.isPlaying() || this.freeze
+    if (this.shore && phase === 'shore' && !this.freeze) this.shore.update(dt, this.camera)
+    else this.shore?.animate(0, this.camera)
+    if (phase === 'voyage' && this.voyage.update(dt, this.camera, getDay().part === 'evening')) endVoyage()
+    const swimming = (this.isPlaying() || this.freeze) && !this.shore
     this.hands.root.visible = swimming && !this.player.atSurface && this.view.showsHands
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
-    this.world.update(elapsed, dt, this.camera.position)
+    if (!this.shore) this.world.update(elapsed, dt, this.camera.position)
     // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
     const isBay = this.world.zone === 'zone_fjord'
     this.lamp.decay = isBay ? 1.1 : 1.6

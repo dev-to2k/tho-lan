@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getDay, nextStep, setNear, type SpotId } from '../game/day'
+import { getDay, nextStep, setNear, todayPlan, type SpotId } from '../game/day'
 import { interact, spotLabel } from '../game/dayActions'
 import { getState, setState } from '../game/store'
 import type { Quality } from '../game/types'
@@ -50,8 +50,9 @@ export class Shore {
 
   /** Sáng thì ở nhà. Chiều thì ở chỗ vừa lên bờ. */
   enter() {
-    const isMorning = getDay().part === 'morning'
-    this.standAt(isMorning ? layout.spawn.morning : layout.spawn.landing)
+    const { morning, landing, beach } = layout.spawn
+    if (getDay().part === 'morning') this.standAt(morning)
+    else this.standAt(todayPlan().go === 'wade' ? beach : landing)
   }
 
   standAt({ at: [x, z], yaw }: { at: number[]; yaw: number }) {
