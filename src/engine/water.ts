@@ -142,9 +142,7 @@ vec3 scatter(float fromY, vec3 dir, float d) {
   // ánh sáng trong nước dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần (theo ảnh lặn thật)
   float up = uCamY < 0.0 ? dir.y : 0.0;
   phase *= max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up;
-  // ngang mắt và phía dưới ngả lam đậm, ngước lên mới về màu gốc, để nền nước không thành một mảng phẳng
-  vec3 deep = uCamY < 0.0 ? mix(vec3(0.5, 0.7, 0.92), vec3(1.0), smoothstep(-0.25, 0.4, dir.y)) : vec3(1.0);
-  return uWaterCol * deep * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
+  return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
 }
 
 // Nước nhìn theo một hướng cho tới mặt nước hoặc tới vô tận
