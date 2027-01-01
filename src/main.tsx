@@ -6,6 +6,7 @@ import { getState, setState } from './game/store'
 import type { Quality } from './game/types'
 import { attachInput } from './input/input'
 import { installQa } from './qa'
+import { startStory } from './story/director'
 import { GameUI } from './ui/GameUI'
 import { setLoadingProgress } from './ui/uiState'
 
@@ -28,6 +29,7 @@ async function boot() {
   attachInput(canvas)
   if (params.has('qa') || location.hash === '#qa') installQa(game)
   setState({ phase: 'title' })
+  startStory(game)
 }
 
 void boot()

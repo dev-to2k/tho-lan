@@ -140,7 +140,7 @@ const BUBBLE_LIFE = 14
 /** Bong bóng thở ra: bám camera rồi nổi lên, to dần khi áp suất giảm */
 export class Bubbles {
   mesh: THREE.Mesh
-  private buffers = instanced(new THREE.SphereGeometry(1, 14, 10), MAX_BUBBLES)
+  private buffers = instanced(new THREE.SphereGeometry(1, 10, 7), MAX_BUBBLES)
   private life = new Float32Array(MAX_BUBBLES)
   private positions = Array.from({ length: MAX_BUBBLES }, () => new THREE.Vector3())
   private sizes = new Float32Array(MAX_BUBBLES)
