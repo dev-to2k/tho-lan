@@ -1,0 +1,83 @@
+import data from './data/poc.json' with { type: 'json' }
+import type { CatchItem, GameState, SpeciesId, UpgradeId } from './types.ts'
+
+export const REEF = data.zone
+export const DIVE = data.dive
+export const PLAYER = data.player
+export const FJORD = data.stretch.zone_fjord_preview
+export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
+
+export const SPECIES = {
+  top_shell: data.species.top_shell,
+  green_lobster: data.species.green_lobster,
+  king_crab: FJORD.king_crab,
+}
+
+interface Upgrade {
+  id: UpgradeId
+  name: string
+  price: number
+  effect: { swimSpeed: number }
+}
+
+export const UPGRADES = data.upgrades as Upgrade[]
+
+/** Cân nặng ngẫu nhiên, lệch về con nhỏ. */
+export function rollWeight(species: SpeciesId, random = Math.random) {
+  const { kgMin, kgMax } = SPECIES[species]
+  const kg = kgMin + (kgMax - kgMin) * random() ** 1.6
+  return Math.round(kg * 100) / 100
+}
+
+const pricePerKg = (item: CatchItem) =>
+  SPECIES[item.species].pricePerKg * (item.damaged ? SPECIES.green_lobster.damagedMult : 1)
+
+/** Làm tròn tới 1.000đ. */
+export function priceOf(item: CatchItem) {
+  return Math.round((pricePerKg(item) * item.weightKg) / 1000) * 1000
+}
+
+export function bagWeight(bag: CatchItem[]) {
+  return bag.reduce((sum, item) => sum + item.weightKg, 0)
+}
+
+export function bagValue(bag: CatchItem[]) {
+  return bag.reduce((sum, item) => sum + priceOf(item), 0)
+}
+
+/** Bỏ dần con rẻ nhất theo kg cho tới khi vừa túi. null khi không đáng đổi. */
+export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number) {
+  const limit = capacityKg + 1e-6
+  const kept = [...bag].sort((a, b) => pricePerKg(b) - pricePerKg(a))
+  while (kept.length > 0 && bagWeight(kept) + item.weightKg > limit) kept.pop()
+  const next = bag.filter((old) => kept.includes(old)).concat(item)
+  const isWorthIt = bagWeight(next) <= limit && bagValue(next) > bagValue(bag)
+  return isWorthIt ? next : null
+}
+
+export function initialState(): GameState {
+  return {
+    zone: 'zone_reef',
+    phase: 'loading',
+    money: PLAYER.startCash,
+    debt: PLAYER.startDebt,
+    day: 1,
+    totalEarned: 0,
+    oxygen: DIVE.airMaxSec,
+    oxygenMax: DIVE.airMaxSec,
+    depth: 0,
+    shiftLeft: DIVE.shiftTimeSec,
+    bag: [],
+    bagCapacityKg: PLAYER.bagKg,
+    upgrades: [],
+    saleMult: 1,
+    prompt: null,
+    grabProgress: null,
+    alert: null,
+    action: null,
+    boatBearing: null,
+    lightOn: false,
+    quality: 'medium',
+    muted: false,
+  }
+}

@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import {
+  addCatch, buyUpgrade, continueGame, finishDive, formatMoney, handleBlackout, newDay, newGame, readSave, saleAmount,
+  sellAll, startBay, startDive, swimSpeed,
+} from '../src/game/actions.ts'
+import { bagWeight, priceOf, rollWeight, SPECIES } from '../src/game/balance.ts'
+import { getState, setState } from '../src/game/store.ts'
+
+const memory = new Map<string, string>()
+let storageBlocked = false
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  get() {
+    if (storageBlocked) throw new Error('SecurityError')
+    return { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => memory.set(key, value) }
+  },
+})
+
+beforeEach(() => {
+  memory.clear()
+  storageBlocked = false
+  newGame()
+})
+
+test('bán đúng từng đồng, bấm hai lần không cộng hai lần', () => {
+  addCatch('green_lobster', 0.5)
+  addCatch('green_lobster', 0.5, true)
+  finishDive()
+  assert.equal(sellAll(), 750_000)
+  assert.equal(sellAll(), 0)
+  assert.equal(getState().money, 750_000)
+})
+
+test('túi chật: đổi con rẻ lấy con đắt, từ chối con không đáng', () => {
+  for (let i = 0; i < 8; i++) assert.ok(addCatch('top_shell', 0.5))
+  assert.ok(addCatch('green_lobster', 0.9))
+  assert.ok(bagWeight(getState().bag) <= getState().bagCapacityKg)
+  setState({ bag: Array.from({ length: 4 }, (_, id) => ({ id, species: 'green_lobster' as const, weightKg: 1, damaged: false })) })
+  assert.equal(addCatch('top_shell', 0.3), false)
+})
+
+test('thiếu đúng một đồng thì không mua được', () => {
+  setState({ money: 799_999 })
+  assert.equal(buyUpgrade('fins_basic'), false)
+  setState({ money: 800_000 })
+  assert.equal(buyUpgrade('fins_basic'), true)
+  assert.equal(buyUpgrade('fins_basic'), false)
+  assert.equal(getState().money, 0)
+  assert.equal(swimSpeed(), 1.9)
+})
+
+test('ngất: giữ đủ con, nửa tiền, phí cứu không làm âm tiền', () => {
+  setState({ money: 50_000 })
+  startDive()
+  addCatch('green_lobster', 0.8)
+  handleBlackout()
+  assert.equal(getState().money, 0)
+  finishDive()
+  assert.equal(saleAmount(), 400_000)
+  sellAll()
+  assert.equal(getState().saleMult, 1)
+})
+
+test('một lượt lặn là một ngày, kể cả khi engine tự đổi phase', () => {
+  newDay()
+  assert.equal(getState().day, 1)
+  setState({ phase: 'diving' })
+  finishDive()
+  newDay()
+  assert.equal(getState().day, 2)
+})
+
+test('tắt trang giữa lượt thì mất hàng và trả phí', () => {
+  setState({ money: 500_000 })
+  startDive()
+  addCatch('green_lobster', 0.8)
+  continueGame()
+  assert.equal(getState().money, 300_000)
+  assert.equal(getState().bag.length, 0)
+})
+
+test('save hỏng, sai phiên bản hay bị chặn đều vào được ván mới', () => {
+  for (const bad of ['{hong', '{"version":99}', '{"version":1}', '{"version":1,"money":null,"bag":[]}']) {
+    memory.set('tho-lan.save', bad)
+    assert.equal(readSave(), null)
+    continueGame()
+    assert.equal(getState().phase, 'surface')
+  }
+  storageBlocked = true
+  newGame()
+  continueGame()
+  assert.equal(getState().money, 0)
+})
+
+test('Vịnh Sương không đụng tới ván chính, cua to nhất vẫn vừa túi', () => {
+  setState({ money: 900_000 })
+  finishDive()
+  startBay()
+  assert.ok(addCatch('king_crab', SPECIES.king_crab.kgMax))
+  handleBlackout()
+  finishDive()
+  assert.equal(getState().phase, 'title')
+  assert.equal(getState().money, 900_000)
+  assert.equal(getState().zone, 'zone_reef')
+})
+
+test('mua được chân vịt sau chuyến đầu với sản lượng khiêm tốn', () => {
+  let total = 0
+  for (let i = 0; i < 1000; i++) {
+    const shells = [1, 2, 3, 4].map(() => priceOf({ id: 0, species: 'top_shell', weightKg: rollWeight('top_shell'), damaged: false }))
+    const lobster = priceOf({ id: 0, species: 'green_lobster', weightKg: rollWeight('green_lobster'), damaged: false })
+    total += shells.reduce((a, b) => a + b, 0) + lobster
+  }
+  const average = total / 1000
+  assert.ok(average > 800_000, `trung bình ${average}`)
+})
+
+test('tiền hiển thị kiểu Việt Nam', () => {
+  assert.equal(formatMoney(0), '0đ')
+  assert.equal(formatMoney(1_240_000), '1.240.000đ')
+  assert.equal(formatMoney(12_000_000_000), '12.000.000.000đ')
+})

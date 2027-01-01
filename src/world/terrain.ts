@@ -1,0 +1,173 @@
+import * as THREE from 'three'
+import { loadTexture } from '../engine/assets'
+import { underwater } from '../engine/water'
+import { fbm, noise2 } from './noise'
+import type { Quality, ZoneId } from '../game/types'
+
+export const WORLD_SIZE = 180
+
+const smooth = THREE.MathUtils.smoothstep
+
+export interface Site {
+  height(x: number, z: number): number
+  /** Độ nhô của dải rạn đá, 0 là lạch cát */
+  mask(x: number, z: number): number
+  normal(x: number, z: number, target: THREE.Vector3): THREE.Vector3
+}
+
+interface SiteShape {
+  base(x: number, z: number): number
+  relief: number
+  ceiling: number
+}
+
+const SHAPES: Record<ZoneId, SiteShape> = {
+  // Thuyền ở giữa cạnh nông (0,0), đáy dốc đều về phía +Z
+  zone_reef: {
+    base: (x, z) => -3.4 - smooth(z, 0, 58) * 5.6 - smooth(z, 55, 90) * 9 - smooth(Math.abs(x), 34, 80) * 4 + smooth(-z, 4, 60) * 0.6,
+    relief: 1,
+    ceiling: -1.6,
+  },
+  zone_fjord: {
+    base: (x, z) => -17 - smooth(z, 0, 60) * 4 + smooth(Math.hypot(x, z), 30, 90) * 6,
+    relief: 0.75,
+    ceiling: -12,
+  },
+}
+
+export function createSite(zone: ZoneId): Site {
+  const shape = SHAPES[zone]
+  const mask = (x: number, z: number) => {
+    const warpX = x + fbm(x * 0.03, z * 0.03, 2) * 16
+    const ridge = 1 - noise2(warpX * 0.045, z * 0.02 + 3.1) ** 2 * 3.4
+    const clearing = smooth(Math.hypot(x, z - 3), 2, 9) // bãi cát thoáng dưới thuyền
+    return smooth(ridge + fbm(x * 0.07 + 9, z * 0.07, 3) * 0.5, 0.25, 0.75) * clearing
+  }
+  const height = (x: number, z: number) => {
+    const m = mask(x, z)
+    const ridge = m * (0.7 + 0.9 * (noise2(x * 0.08, z * 0.08 + 40) * 0.5 + 0.5)) * shape.relief
+    const rough = fbm(x * 0.3, z * 0.3, 4) * (0.1 + m * 0.6)
+    const ripples = Math.sin(x * 0.5 + fbm(x * 0.05, z * 0.05, 2) * 9 + z * 0.25) * 0.05 * (1 - m)
+    return Math.min(shape.base(x, z) + ridge + rough + ripples, shape.ceiling)
+  }
+  const normal = (x: number, z: number, target: THREE.Vector3) => {
+    const e = 0.3
+    return target
+      .set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e))
+      .normalize()
+  }
+  return { height, mask, normal }
+}
+
+const SEGMENTS: Record<Quality, number> = { low: 48, medium: 76, high: 110 }
+const CHUNKS = 5
+
+function buildChunk(site: Site, cx: number, cz: number, segments: number) {
+  const size = WORLD_SIZE / CHUNKS
+  const geometry = new THREE.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2)
+  geometry.translate((cx + 0.5) * size - WORLD_SIZE / 2, 0, (cz + 0.5) * size - WORLD_SIZE / 2)
+  const position = geometry.attributes.position
+  const normal = geometry.attributes.normal
+  const rock = new Float32Array(position.count)
+  const n = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    position.setY(i, site.height(x, z))
+    site.normal(x, z, n)
+    normal.setXYZ(i, n.x, n.y, n.z)
+    rock[i] = THREE.MathUtils.clamp(site.mask(x, z) * 1.15 + (1 - n.y) * 2.2 - 0.18, 0, 1)
+  }
+  geometry.setAttribute('aRock', new THREE.BufferAttribute(rock, 1))
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+const LAYERS = ['sand', 'reefrock', 'rubble'] as const
+
+export async function createTerrain(site: Site, quality: Quality) {
+  const maps = await Promise.all(
+    LAYERS.map(async (name) => ({
+      color: await loadTexture(`textures/${name}_color.webp`, true),
+      normal: await loadTexture(`textures/${name}_normal.webp`, false),
+      orh: await loadTexture(`textures/${name}_orh.webp`, false),
+    })),
+  )
+  const material = underwater(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+    key: 'terrain',
+    patch: (shader) => {
+      LAYERS.forEach((name, i) => {
+        shader.uniforms[`${name}C`] = { value: maps[i].color }
+        shader.uniforms[`${name}N`] = { value: maps[i].normal }
+        shader.uniforms[`${name}O`] = { value: maps[i].orh }
+      })
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock; varying vec3 vWN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock; vWN = normal;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `#include <common>
+          varying float vRock; varying vec3 vWN;
+          ${LAYERS.map((name) => `uniform sampler2D ${name}C, ${name}N, ${name}O;`).join('\n')}
+          float tHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+          float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+            return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
+          // đá chiếu theo trục trội để vách dốc không bị kéo giãn
+          vec4 triTex(sampler2D s, vec3 p, vec3 w){
+            return texture2D(s, p.zy) * w.x + texture2D(s, p.xz) * w.y + texture2D(s, p.xy) * w.z; }
+          vec3 triNormal(sampler2D s, vec3 p, vec3 w, vec3 n){
+            vec3 a = texture2D(s, p.zy).xyz * 2.0 - 1.0;
+            vec3 b = texture2D(s, p.xz).xyz * 2.0 - 1.0;
+            vec3 c = texture2D(s, p.xy).xyz * 2.0 - 1.0;
+            return normalize(vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, -b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z + n); }`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          /* glsl */ `
+          vec3 wn = normalize(vWN);
+          vec3 w = pow(abs(wn), vec3(5.0)); w /= w.x + w.y + w.z;
+          float big = tNoise(vWPos.xz * 0.23) * 0.6 + tNoise(vWPos.xz * 0.71) * 0.4;
+          vec2 su = vWPos.xz * 0.42;
+          vec2 su2 = vec2(su.y, -su.x) * 0.31;
+          vec3 rp = vWPos * 0.72;
+          vec4 so = texture2D(sandO, su);
+          vec4 ro = triTex(reefrockO, rp, w);
+          vec4 bo = texture2D(rubbleO, su * 1.8);
+          // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
+          float rk = smoothstep(0.38, 0.62, vRock + (ro.b - so.b) * 0.35 + (big - 0.5) * 0.35);
+          float rb = (1.0 - rk) * smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5);
+          vec3 sc = mix(texture2D(sandC, su).rgb, texture2D(sandC, su2).rgb, 0.45) * 1.12;
+          vec3 rc = triTex(reefrockC, rp, w).rgb * mix(0.75, 1.2, triTex(reefrockC, rp * 0.17, w).g);
+          // tảo và san hô vỏ loang lổ
+          vec3 algae = mix(vec3(0.62, 0.55, 0.36), vec3(0.78, 0.5, 0.56), tNoise(vWPos.xz * 0.9 + 7.0));
+          rc = mix(rc, rc * algae * 1.7, smoothstep(0.35, 0.8, big) * 0.75);
+          vec3 bc = texture2D(rubbleC, su * 1.8).rgb;
+          diffuseColor.rgb = mix(mix(sc, bc, rb), rc, rk) * mix(0.84, 1.1, big);
+          float tAO = mix(mix(so.r, bo.r, rb), ro.r, rk);
+          diffuseColor.rgb *= mix(0.55, 1.0, tAO);`,
+        )
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(so.g, bo.g, rb), ro.g, rk);')
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          vec3 sn = triNormal(sandN, vWPos * 0.42, vec3(0.0, 1.0, 0.0), wn);
+          vec3 rn = triNormal(reefrockN, rp, w * 1.5, wn);
+          vec3 bn = triNormal(rubbleN, vWPos * 0.756, vec3(0.0, 1.3, 0.0), wn);
+          normal = normalize((viewMatrix * vec4(mix(mix(sn, bn, rb), rn, rk), 0.0)).xyz);`,
+        )
+    },
+  })
+  const group = new THREE.Group()
+  for (let cx = 0; cx < CHUNKS; cx++) {
+    for (let cz = 0; cz < CHUNKS; cz++) {
+      // vùng chơi lưới dày, vòng ngoài chìm trong nước đục nên lưới thưa
+      const inPlay = cx >= 1 && cx <= 3 && cz >= 2
+      const segments = inPlay ? SEGMENTS[quality] : Math.round(SEGMENTS[quality] / 3)
+      const mesh = new THREE.Mesh(buildChunk(site, cx, cz, segments), material)
+      mesh.receiveShadow = true
+      group.add(mesh)
+    }
+  }
+  return group
+}

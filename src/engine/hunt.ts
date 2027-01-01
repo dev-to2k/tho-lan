@@ -1,0 +1,222 @@
+import * as THREE from 'three'
+import { PLAYER } from '../game/balance'
+import { emit, getState } from '../game/store'
+import type { GameState, SpeciesId } from '../game/types'
+import { input } from '../input/input'
+import type { Creature } from '../world/creatures'
+import { distanceTo, grabPrey, pokePrey, scare, updatePrey } from '../world/prey'
+import type { World } from '../world/world'
+import type { Hands } from './hands'
+import type { Player } from './player'
+
+const TOUCH = window.matchMedia('(pointer: coarse)').matches
+const LABELS = {
+  sneak: TOUCH ? 'Đẩy cần nhẹ tay để áp sát' : 'Giữ chuột phải để áp sát',
+  poke: TOUCH ? 'Chạm Que để dụ tôm ra' : 'Q: chọc que dụ tôm ra',
+  pokeAgain: TOUCH ? 'Chọc thêm một lần' : 'Q: chọc thêm một lần',
+  above: 'Ngoi cao hơn, bắt từ trên lưng',
+  grabLobster: TOUCH ? 'Giữ Bắt: chộp từ trên lưng' : 'Giữ E: chộp từ trên lưng',
+  pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
+  behind: 'Vòng ra sau lưng cua',
+  grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
+  board: TOUCH ? 'Giữ Bắt để lên thuyền' : 'Giữ E để lên thuyền',
+}
+
+export interface HuntResult {
+  prompt: string | null
+  progress: number | null
+  alert: number | null
+  airLost: number
+  action: GameState['action']
+}
+
+type TryCatch = (species: SpeciesId, weightKg: number, damaged: boolean) => boolean
+
+/** Nối người chơi với con mồi: nhắm, chọc que, bắt */
+export class Hunt {
+  private world: World
+  private camera: THREE.Camera
+  private hands: Hands
+  /** con vừa bắt, còn giãy trên tay */
+  private trophy: { creature: Creature; left: number } | null = null
+  private rod: THREE.Mesh
+  private held = 0
+  private pokeCooldown = 0
+  private grabLocked = false
+  private eye = new THREE.Vector3()
+  private aim = new THREE.Vector3()
+  private toPrey = new THREE.Vector3()
+
+  constructor(world: World, camera: THREE.Camera, hands: Hands) {
+    this.world = world
+    this.camera = camera
+    this.hands = hands
+    this.rod = createRod()
+    camera.getObjectByName('rod')?.removeFromParent()
+    camera.add(this.rod)
+  }
+
+  label(key: keyof typeof LABELS) {
+    return LABELS[key]
+  }
+
+  private nearest(player: Player) {
+    let best: Creature | null = null
+    let bestScore = 6
+    for (const creature of this.world.creatures) {
+      if (!creature.visible || creature.prey.state === 'flee' || creature.prey.state === 'grabbed') continue
+      const distance = distanceTo(creature.prey, player.position)
+      const angle = this.angleTo(creature, player)
+      const score = distance + angle * 1.5
+      if (angle < 1.2 && score < bestScore) {
+        best = creature
+        bestScore = score
+      }
+    }
+    return best
+  }
+
+  /** Góc lệch giữa tia nhìn và con vật, radian */
+  private angleTo(creature: Creature, player: Player) {
+    const { position } = creature.prey
+    this.toPrey.set(position.x, position.y + 0.08, position.z).sub(player.position)
+    const cosPitch = Math.cos(player.pitch)
+    this.aim.set(-Math.sin(player.yaw) * cosPitch, Math.sin(player.pitch), -Math.cos(player.yaw) * cosPitch)
+    return this.aim.angleTo(this.toPrey)
+  }
+
+  private updateCreatures(dt: number, player: Player) {
+    const { lightOn } = getState()
+    for (const creature of this.world.creatures) {
+      const lampOnPrey = lightOn && this.angleTo(creature, player) < 0.3
+      const before = creature.prey.alert
+      const fled = updatePrey(creature.prey, { position: player.position, speed: player.speed, lampOnPrey }, dt)
+      if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
+      if (fled) emit({ type: 'escaped', species: creature.species, reason: 'Bơi nhanh quá, nó giật mình chạy mất' })
+    }
+  }
+
+  private poke(creature: Creature, player: Player) {
+    const { params } = creature.prey
+    const inRange =
+      distanceTo(creature.prey, player.position) < (params.lureRangeM ?? 0) &&
+      this.angleTo(creature, player) < THREE.MathUtils.degToRad(params.lureAngleDeg ?? 0)
+    this.pokeCooldown = 0.8
+    emit({ type: 'poke' })
+    if (inRange) pokePrey(creature.prey)
+  }
+
+  private promptFor(creature: Creature, distance: number, player: Player): string | null {
+    const { prey, species } = creature
+    const inReach = distance < PLAYER.reachM
+    if (species === 'top_shell') return inReach ? LABELS.pickup : null
+    if (species === 'king_crab') {
+      if (!inReach) return distance < 5 ? LABELS.behind : null
+      return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
+    }
+    if (prey.state === 'lured') {
+      if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
+      return inReach ? LABELS.grabLobster : null
+    }
+    if (distance < (prey.params.lureRangeM ?? 0)) return prey.pokes > 0 ? LABELS.pokeAgain : LABELS.poke
+    return LABELS.sneak
+  }
+
+  /** Đủ thời gian giữ: xét kết quả bắt */
+  private finishGrab(creature: Creature, player: Player, tryCatch: TryCatch): number {
+    this.held = 0
+    this.grabLocked = true
+    const { prey, species } = creature
+    const result = grabPrey(prey, player.position)
+    if (result === 'unavailable') return 0
+    if (result === 'too_low' || result === 'pinched') {
+      scare(prey)
+      const pinched = result === 'pinched'
+      emit({ type: 'escaped', species, reason: pinched ? 'Bắt từ phía trước nên bị kẹp' : 'Bắt thấp quá, phải chộp từ trên lưng' })
+      if (pinched) emit({ type: 'hurt' })
+      return pinched ? 8 : 0
+    }
+    if (!tryCatch(species, creature.weightKg, result === 'damaged')) return 0
+    prey.state = 'grabbed'
+    this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }
+    return 0
+  }
+
+  /** Con vật nằm trên tay trước mắt một lúc rồi mới vào túi */
+  private updateTrophy(dt: number) {
+    if (!this.trophy) return
+    const { creature } = this.trophy
+    this.trophy.left -= dt
+    if (this.trophy.left <= 0) {
+      creature.prey.state = 'caught'
+      this.trophy = null
+      return
+    }
+    const big = creature.species === 'king_crab'
+    const place = new THREE.Vector3(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    creature.object.position.copy(this.camera.localToWorld(place))
+    this.camera.getWorldQuaternion(creature.object.quaternion)
+    creature.object.rotateX(0.55)
+  }
+
+  private poseHands(target: Creature | null, player: Player, distance: number) {
+    if (this.trophy) return this.hands.setPose('hold')
+    if (this.rod.visible) return this.hands.setPose('hold_rod')
+    if (this.held > 0) return this.hands.setPose('grab')
+    if (target && distance < 1.5) return this.hands.setPose('reach')
+    this.hands.setPose(player.speed > 0.5 ? 'swim' : 'idle')
+  }
+
+  update(dt: number, player: Player, air: number, canGrab: boolean, tryCatch: TryCatch): HuntResult {
+    this.updateCreatures(dt, player)
+    this.eye.copy(player.position)
+    this.pokeCooldown = Math.max(0, this.pokeCooldown - dt)
+    if (!input.grab) {
+      this.held = 0
+      this.grabLocked = false
+    }
+    const target = this.nearest(player)
+    this.animateRod(target, player)
+    this.updateTrophy(dt)
+    this.poseHands(target, player, target ? distanceTo(target.prey, player.position) : Infinity)
+    if (input.poke) {
+      input.poke = false
+      if (target && this.pokeCooldown === 0) this.poke(target, player)
+    }
+    if (!target) return { prompt: null, progress: null, alert: null, airLost: 0, action: null }
+
+    const distance = distanceTo(target.prey, player.position)
+    const alert = target.prey.params.senseRadius && distance < 6 ? target.prey.alert : null
+    let airLost = 0
+    let progress: number | null = null
+    if (input.grab && !this.grabLocked && canGrab && air > 0 && distance < PLAYER.reachM) {
+      this.held += dt
+      progress = Math.min(1, this.held / target.prey.params.holdTime)
+      if (progress >= 1) airLost = this.finishGrab(target, player, tryCatch)
+    }
+    return { prompt: this.promptFor(target, distance, player), progress, alert, airLost, action: this.actionFor(target, distance) }
+  }
+
+  private actionFor({ prey, species }: Creature, distance: number): GameState['action'] {
+    const canPoke = species === 'green_lobster' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
+    if (canPoke) return 'poke'
+    return distance < PLAYER.reachM ? 'grab' : null
+  }
+
+  /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
+  private animateRod(target: Creature | null, player: Player) {
+    const ready = target?.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
+    this.rod.visible = ready
+    this.rod.position.set(0.2, -0.2, -0.55 - thrust)
+  }
+}
+
+function createRod() {
+  const material = new THREE.MeshStandardMaterial({ color: '#6b4f2c', roughness: 0.75 })
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, 1.3, 8), material)
+  rod.name = 'rod'
+  rod.rotation.set(-Math.PI / 2 + 0.16, 0, 0.12)
+  rod.visible = false
+  return rod
+}

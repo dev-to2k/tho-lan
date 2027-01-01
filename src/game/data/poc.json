@@ -1,0 +1,124 @@
+{
+  "version": 3,
+  "note": "Số tối thiểu cho demo POC. Đơn vị: m, m/s, giây, kg, đồng. Bản ra mắt dùng economy.json, species.json, zones.json. POC: marketMult=1, không uy tín, không con ôm trứng, không luật bán dồn, nợ chỉ hiển thị.",
+  "zone": {
+    "id": "zone_reef",
+    "sizeM": [
+      60,
+      60
+    ],
+    "depthM": [
+      2,
+      8
+    ],
+    "visibilityM": 18,
+    "boat": "giữa cạnh nông",
+    "edgeFadeM": 5
+  },
+  "dive": {
+    "airMaxSec": 45,
+    "airRefillSec": 3,
+    "shiftTimeSec": 300,
+    "sprintAirMult": 1.8,
+    "warnAt": [
+      0.3,
+      0.15
+    ],
+    "blackoutGraceSec": 5,
+    "blackoutFee": 200000,
+    "blackoutSaleMult": 0.5,
+    "blackoutSwimSpeed": 1.0,
+    "blackoutSprint": false,
+    "depthAirFactor": 0
+  },
+  "player": {
+    "swimSpeed": 1.4,
+    "sprintMult": 1.6,
+    "sneakSpeed": 0.6,
+    "reachM": 1.2,
+    "bagKg": 4,
+    "startCash": 0,
+    "startDebt": 20000000,
+    "startTools": [
+      "tool_lure"
+    ]
+  },
+  "species": {
+    "top_shell": {
+      "name": "Ốc hương",
+      "catchType": "pickup",
+      "count": 10,
+      "kgMin": 0.2,
+      "kgMax": 0.5,
+      "pricePerKg": 250000,
+      "holdTime": 0.5
+    },
+    "green_lobster": {
+      "name": "Tôm hùm xanh",
+      "catchType": "lure",
+      "count": 5,
+      "kgMin": 0.3,
+      "kgMax": 0.9,
+      "pricePerKg": 1000000,
+      "senseRadius": 4,
+      "alertRate": 1.0,
+      "alertDecay": 0.2,
+      "facingMultFront": 1.5,
+      "facingMultBack": 1.1,
+      "lurePokes": 2,
+      "luredOutSec": 4,
+      "holdTime": 0.3,
+      "fleeSpeed": 3.5,
+      "fleeDurationSec": 1.2,
+      "hideTimeSec": 12,
+      "damagedMult": 0.5,
+      "lureRangeM": 1.8,
+      "lureAngleDeg": 25,
+      "lureCooldownSec": 0.8,
+      "lureAlertPerPoke": 0,
+      "luredCrawlM": 0.8,
+      "luredCrawlSec": 1,
+      "grabMinHeightM": 0.3,
+      "alertSignAt": 0.5
+    }
+  },
+  "upgrades": [
+    {
+      "id": "fins_basic",
+      "name": "Chân vịt thường",
+      "price": 800000,
+      "effect": {
+        "swimSpeed": 1.9
+      }
+    }
+  ],
+  "respawn": "đầy lại mỗi ngày mới",
+  "stretch": {
+    "zone_fjord_preview": {
+      "depthM": [
+        15,
+        20
+      ],
+      "visibilityM": 12,
+      "airMaxSec": 240,
+      "airRefill": false,
+      "reward": null,
+      "king_crab": {
+        "name": "King crab (cua hoàng đế)",
+        "catchType": "back_grab",
+        "count": 1,
+        "kgMin": 2.0,
+        "kgMax": 5.5,
+        "pricePerKg": 2200000,
+        "backAngleDeg": 110,
+        "holdTime": 1.5,
+        "senseRadius": 4,
+        "alertRate": 0.8,
+        "alertSignAt": 0.5,
+        "fleeSpeed": 0.8,
+        "fleeDurationSec": 4,
+        "pinchAirLossSec": 8
+      }
+    }
+  }
+}

@@ -1,0 +1,314 @@
+import * as THREE from 'three'
+import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
+import { DIVE, FJORD, PLAYER } from '../game/balance'
+import { emit, getState, setState, subscribe } from '../game/store'
+import type { Quality, ZoneId } from '../game/types'
+import { input } from '../input/input'
+import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
+import { waveHeight } from '../world/surface'
+import { World } from '../world/world'
+import { loadCaustics, loadTexture } from './assets'
+import { Hands } from './hands'
+import { Hunt } from './hunt'
+import { Player } from './player'
+import { PostPipeline } from './post'
+import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
+
+const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
+const SHADOW_RANGE = 17
+const HUD_INTERVAL = 0.1
+
+export class Game {
+  player = new Player()
+  world!: World
+  renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(72, 1, 0.04, 2500)
+  private post: PostPipeline
+  private sun = new THREE.DirectionalLight('#fff3dc', 6.5)
+  private lamp = new THREE.SpotLight('#fff0d8', 0, 26, 0.42, 0.55, 1.6)
+  private hunt!: Hunt
+  private hands = new Hands()
+  private quality: Quality
+  private air = DIVE.airMaxSec
+  private shiftLeft = DIVE.shiftTimeSec
+  private graceLeft = DIVE.blackoutGraceSec
+  private wetLens = 0
+  private wasUnder = false
+  private hudTimer = 0
+  private breathTimer = 0
+  private last = 0
+  private boardHold = 0
+  private frameTimes: number[] = []
+  /** Kiểm thử đặt camera cố định */
+  freeze = false
+
+  private constructor(canvas: HTMLCanvasElement, quality: Quality) {
+    this.quality = quality
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    this.renderer.toneMapping = THREE.NoToneMapping
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+    this.renderer.info.autoReset = false
+    this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.post = new PostPipeline(this.renderer, quality)
+    this.setupLights()
+    window.addEventListener('resize', this.resize)
+    this.resize()
+  }
+
+  static async create(canvas: HTMLCanvasElement, quality: Quality, zone: ZoneId) {
+    const game = new Game(canvas, quality)
+    const [caustics, waves, sky] = await Promise.all([
+      loadCaustics(),
+      loadTexture('water/waves_n.webp', false),
+      loadTexture('textures/sky.jpg', true),
+    ])
+    waterUniforms.uCaustics.value = caustics
+    waterUniforms.uWavesN.value = waves
+    waterUniforms.uSky.value = sky
+    sky.mapping = THREE.EquirectangularReflectionMapping
+    const pmrem = new THREE.PMREMGenerator(game.renderer)
+    game.scene.environment = pmrem.fromEquirectangular(sky).texture
+    game.scene.environmentIntensity = 0.75
+    pmrem.dispose()
+    await Promise.all([game.enterZone(zone), game.hands.load()])
+    game.camera.add(game.hands.root)
+    game.renderer.setAnimationLoop(game.frame)
+    subscribe(game.followStore)
+    return game
+  }
+
+  private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
+
+  /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
+  private followStore = () => {
+    const { day, zone, phase } = getState()
+    const before = this.seen
+    this.seen = { day, zone, phase }
+    const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
+    if (starts || zone !== before.zone) void this.enterZone(zone)
+  }
+
+  async enterZone(zone: ZoneId) {
+    if (this.world?.zone !== zone) {
+      if (this.world) {
+        this.scene.remove(this.world.group)
+        this.world.dispose()
+      }
+      this.world = await World.create(zone, this.quality)
+      this.scene.add(this.world.group)
+    } else {
+      await this.world.respawn()
+    }
+    this.hunt = new Hunt(this.world, this.camera, this.hands)
+    this.resetDive()
+  }
+
+  private resetDive() {
+    const cold = this.world.zone === 'zone_fjord'
+    this.player.velocity.set(0, 0, 0)
+    this.player.position.set(0.8, cold ? -14.5 : 0.1, 2.2)
+    this.player.yaw = Math.PI
+    this.player.pitch = -0.25
+    this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
+    this.shiftLeft = DIVE.shiftTimeSec
+    this.graceLeft = DIVE.blackoutGraceSec
+    this.boardHold = 0
+  }
+
+  private setupLights() {
+    const size = SHADOW_SIZE[this.quality]
+    this.sun.castShadow = size > 0
+    this.sun.shadow.mapSize.set(size, size)
+    Object.assign(this.sun.shadow.camera, {
+      left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 70,
+    })
+    this.sun.shadow.bias = -0.0006
+    this.sun.shadow.normalBias = 0.03
+    this.sun.shadow.radius = 3
+    this.lamp.position.set(0.18, 0.12, 0)
+    this.lamp.target.position.set(0, 0, -6)
+    this.camera.add(this.lamp, this.lamp.target)
+    this.scene.add(this.camera, this.sun, this.sun.target)
+  }
+
+  private resize = () => {
+    const width = window.innerWidth
+    const height = window.innerHeight
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+    this.renderer.setSize(width, height, false)
+    const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
+    this.post.setSize(buffer.x, buffer.y)
+    this.camera.aspect = width / height
+    // màn hình dọc cần góc rộng hơn để không thấy chật
+    this.camera.fov = width > height ? 68 : 82
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** Vùng bóng đi theo người chơi, khóa theo texel để bóng không rung */
+  private followShadow() {
+    const texel = (SHADOW_RANGE * 2) / Math.max(this.sun.shadow.mapSize.x, 1)
+    const snap = (value: number) => Math.round(value / (texel * 8)) * texel * 8
+    const ahead = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(9)
+    this.sun.target.position.set(snap(this.camera.position.x + ahead.x), snap(this.camera.position.y - 2), snap(this.camera.position.z + ahead.z))
+    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
+  }
+
+  private breathe(dt: number) {
+    const scuba = this.world.zone === 'zone_fjord'
+    if (this.player.atSurface && !scuba) {
+      this.air = Math.min(DIVE.airMaxSec, this.air + (DIVE.airMaxSec / DIVE.airRefillSec) * dt)
+      this.graceLeft = DIVE.blackoutGraceSec
+      return
+    }
+    const sprinting = input.sprint && this.player.speed > 0.5
+    this.air = Math.max(0, this.air - dt * (sprinting ? DIVE.sprintAirMult : 1))
+    this.breathTimer += dt
+    const interval = scuba ? 4.2 : 9
+    if (this.breathTimer > interval) {
+      this.breathTimer = 0
+      emit({ type: 'breath', phase: 'out' })
+      const mouth = this.camera.localToWorld(new THREE.Vector3(0.05, -0.22, -0.18))
+      this.world.bubbles.emit(mouth, scuba ? 34 : 8, 0.16)
+    }
+    if (this.air > 0) return
+    this.graceLeft -= dt
+    if (this.graceLeft > 0) return
+    setState({ phase: 'diving' })
+    handleBlackout()
+  }
+
+  private swimStats() {
+    const faint = this.air <= 0
+    return {
+      swimSpeed: faint ? DIVE.blackoutSwimSpeed : swimSpeed(),
+      sprintMult: faint ? 1 : PLAYER.sprintMult,
+      sneakSpeed: PLAYER.sneakSpeed,
+    }
+  }
+
+  private nearBoat() {
+    return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
+  }
+
+  /** Nổi cạnh thuyền và giữ E thì lên bờ bán hàng */
+  private updateBoarding(dt: number) {
+    const ready = this.player.atSurface && this.nearBoat() && this.world.zone === 'zone_reef'
+    this.boardHold = ready && input.grab ? this.boardHold + dt : 0
+    if (this.boardHold < 0.8) return ready
+    this.boardHold = 0
+    finishDive()
+    return ready
+  }
+
+  private simulate(dt: number, time: number) {
+    const { player, world } = this
+    player.look(input)
+    player.move(input, this.swimStats(), dt)
+    const { halfWidth, length } = world.bounds
+    player.keepInside(halfWidth, length, dt)
+    const wave = waveHeight(player.position.x, player.position.z, time)
+    player.float(wave, dt)
+    player.collide(world.site.height, world.obstacles, wave)
+
+    const under = player.position.y < wave - 0.02
+    if (under !== this.wasUnder) {
+      emit({ type: under ? 'enterWater' : 'exitWater' })
+      if (under) world.bubbles.emit(player.position, 60, 0.7)
+      else this.wetLens = 1
+      this.wasUnder = under
+    }
+    this.breathe(dt)
+    this.shiftLeft -= dt
+    const boarding = this.updateBoarding(dt)
+    const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0, (species, weight, damaged) => addCatch(species, weight, damaged))
+    this.air = Math.max(0, this.air - hunt.airLost)
+    if (this.shiftLeft < 0 && player.atSurface && world.zone === 'zone_reef') finishDive()
+
+    this.hudTimer += dt
+    if (this.hudTimer < HUD_INTERVAL || !this.isPlaying()) return
+    this.hudTimer = 0
+    setState({
+      phase: player.atSurface ? 'surface' : 'diving',
+      oxygen: this.air,
+      oxygenMax: world.zone === 'zone_fjord' ? FJORD.airMaxSec : DIVE.airMaxSec,
+      depth: Math.max(0, -player.position.y),
+      prompt: boarding ? this.hunt.label('board') : hunt.prompt,
+      grabProgress: boarding && this.boardHold > 0 ? this.boardHold / 0.8 : hunt.progress,
+      alert: hunt.alert,
+      action: boarding ? 'grab' : hunt.action,
+      shiftLeft: Math.max(0, this.shiftLeft),
+    })
+  }
+
+  /** Độ cao mắt so với mặt sóng ngay tại đó, tránh để mặt nước cắt ngang ống kính */
+  private cameraHeight(time: number) {
+    const { position } = this.camera
+    const wave = waveHeight(position.x, position.z, time)
+    const gap = position.y - wave
+    if (Math.abs(gap) < 0.07) position.y = wave + (gap < 0 ? -0.07 : 0.07)
+    this.camera.updateMatrixWorld()
+    return position.y - wave
+  }
+
+  private isPlaying() {
+    const { phase } = getState()
+    return phase === 'surface' || phase === 'diving'
+  }
+
+  /** Camera lướt chậm qua rạn khi ở menu */
+  private cinematic(time: number) {
+    const cold = this.world.zone === 'zone_fjord'
+    const t = time * 0.045
+    const x = Math.sin(t) * 3.2 + 1.5
+    const z = 2.5 + Math.sin(t * 0.7) * 2
+    const y = Math.max(cold ? -14 : -2.1, this.world.site.height(x, z) + 1.1)
+    this.camera.position.set(x, y, z)
+    this.camera.lookAt(x * 0.3 + 1.5, y - 0.35 + Math.sin(t * 1.3) * 0.2, 14)
+  }
+
+  private frame = (now: number) => {
+    const elapsed = now / 1000
+    const dt = Math.min(elapsed - this.last, 0.05)
+    this.frameTimes.push(elapsed - this.last)
+    if (this.frameTimes.length > 60) this.frameTimes.shift()
+    this.last = elapsed
+    const { phase, lightOn } = getState()
+    waterUniforms.uTime.value = elapsed
+    if (this.isPlaying() && !this.freeze) {
+      this.simulate(dt, elapsed)
+      this.player.applyTo(this.camera, elapsed, 0)
+    } else if (this.freeze) {
+      this.player.applyTo(this.camera, 0, 0)
+    } else if (phase === 'title' || phase === 'loading') {
+      this.cinematic(elapsed)
+    }
+    const swimming = this.isPlaying() || this.freeze
+    this.hands.root.visible = swimming && !this.player.atSurface
+    this.hands.update(dt, this.player.speed)
+    this.camera.updateMatrixWorld()
+    updateWaterForDepth(this.cameraHeight(elapsed))
+    this.world.update(elapsed, dt, this.camera.position)
+    this.lamp.intensity = lightOn ? 46 : 0
+    this.followShadow()
+    this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
+    const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1
+    this.post.setLens(this.wetLens, faint)
+    this.renderer.info.reset()
+    this.post.render(this.scene, this.camera, lightOn ? 1 : 0)
+  }
+
+  stats() {
+    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
+    const { render, memory } = this.renderer.info
+    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures }
+  }
+
+  destroy() {
+    this.renderer.setAnimationLoop(null)
+    window.removeEventListener('resize', this.resize)
+    this.post.dispose()
+    this.renderer.dispose()
+  }
+}
