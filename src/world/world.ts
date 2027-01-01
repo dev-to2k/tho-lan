@@ -135,6 +135,11 @@ export class World {
     void this.props.load()
   }
 
+  /** Gọi khi người chơi đã lặn xuống, để lần tải đầu nhẹ; gọi lại nhiều lần cũng được */
+  loadFarProps() {
+    return this.props?.loadFar()
+  }
+
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     const turn = ++this.spawnTurn

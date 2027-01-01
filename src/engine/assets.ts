@@ -53,9 +53,21 @@ async function unzip(buffer: ArrayBuffer) {
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
+const downloads = new Map<string, Promise<ArrayBuffer>>()
+
+/** Mỗi file model chỉ tải một lần: sang ngày mới hay quay lại vùng cũ thì dựng lại từ bản đã tải */
+function download(path: string) {
+  const saved = downloads.get(path)
+  if (saved) return saved
+  const file = fileLoader.loadAsync(`${ROOT}/${path}`) as Promise<ArrayBuffer>
+  downloads.set(path, file)
+  // rớt mạng thì lần sau được tải lại
+  file.catch(() => downloads.delete(path))
+  return file
+}
+
 export async function loadModel(path: string): Promise<GLTF> {
-  const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
-  const gltf = await gltfLoader.parseAsync(await unzip(buffer), '')
+  const gltf = await gltfLoader.parseAsync(await unzip(await download(path)), '')
   if (compressor) await compressModel(gltf, compressor)
   return gltf
 }
