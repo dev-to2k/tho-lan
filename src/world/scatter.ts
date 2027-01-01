@@ -805,9 +805,10 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
     cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, ...CORAL_DETAIL[quality], reach, lightShadow: true }))
   })
+  // cỏ gần mắt thì điện thoại cũng dùng bản đẹp như máy tính
   const grass = placeGrass(site, random, dens)
   const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
-  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
+  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, near: DETAIL.high.near, shadow: false }))
 
   const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [
