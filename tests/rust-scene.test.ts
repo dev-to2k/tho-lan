@@ -16,12 +16,15 @@ function readGlb(name: string) {
   const start = 20 + length + 8
   const floats = (index: number) => {
     const accessor = json.accessors[index]
-    assert.equal(accessor.componentType, 5126, 'bài này chỉ đọc số f32')
+    const isShort = accessor.componentType === 5122 && accessor.normalized === true
+    assert.ok(isShort || accessor.componentType === 5126, 'bài này chỉ đọc số f32, và số i16 chuẩn hóa của góc quay')
+    const width = isShort ? 2 : 4
+    const read = (at: number) => (isShort ? Math.max(file.readInt16LE(at) / 32767, -1) : file.readFloatLE(at))
     const view = json.bufferViews[accessor.bufferView]
     const size = SIZES[accessor.type]
-    const step = view.byteStride ?? size * 4
+    const step = view.byteStride ?? size * width
     const at = start + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
-    return Float32Array.from({ length: accessor.count * size }, (_, i) => file.readFloatLE(at + Math.floor(i / size) * step + (i % size) * 4))
+    return Float32Array.from({ length: accessor.count * size }, (_, i) => read(at + Math.floor(i / size) * step + (i % size) * width))
   }
   return { json, floats }
 }

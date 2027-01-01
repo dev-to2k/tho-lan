@@ -18,7 +18,7 @@ const WORN: Record<string, Part> = {
 }
 
 /** Món có hình riêng trong gear-pro.glb, tên node trùng mã món; món đứng trước là món xịn hơn */
-export const PRO = ['fins_pro', 'suit_dry', 'tank_twin', 'tank_big']
+export const PRO = ['fins_pro', 'suit_dry', 'tank_twin', 'tank_big', 'bag_lift', 'bag_crate']
 
 /** Phần nào của người mặc hình xịn nào, mỗi phần chỉ món xịn nhất */
 export function proParts(owned: readonly string[]): Map<Part, string> {

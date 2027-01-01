@@ -157,6 +157,9 @@ const LOBSTER = {
   fleeScale: 0.45,
   /** Chân quạt nhanh hơn mức này thì nhìn như tua phim */
   maxStride: 4,
+  /** Con ở ngoài hang: búng lùi ngắn hơn khoảng trống sau lưng ngần này, hết sợ thì bò về */
+  spareM: 0.25,
+  returnSec: 4,
 }
 
 /** Quãng đường (0..1) sau t giây: mỗi cú búng vọt nhanh rồi trôi chậm */
@@ -174,12 +177,18 @@ export function flipProgress(seconds: number, duration: number, flipSec = LOBSTE
 
 /** Tôm hùm: râu dựng khi nghi, bò ra, búng đuôi lùi về hang */
 export class LobsterMotion implements Motion {
-  drawWhenHidden = false
+  drawWhenHidden: boolean
   private walkSpeed: number
+  private fleeM: number
 
-  /** walkSpeed: mét mỗi giây mà clip walk bước khi timeScale = 1 */
-  constructor(walkSpeed: number) {
+  /**
+   * walkSpeed: mét mỗi giây mà clip walk bước khi timeScale = 1.
+   * roomM: khoảng trống quanh con ở ngoài hang. Không có là ở trong hang, lùi vào thì khuất.
+   */
+  constructor(walkSpeed: number, roomM?: number) {
     this.walkSpeed = walkSpeed
+    this.drawWhenHidden = roomM !== undefined
+    this.fleeM = roomM === undefined ? Infinity : Math.max(0, roomM - LOBSTER.spareM)
   }
 
   update(prey: Prey, _world: MotionWorld, _dt: number): Pose {
@@ -193,6 +202,8 @@ export class LobsterMotion implements Motion {
         return restPose(prey, 'walk', -Math.min(LOBSTER.maxStride, crawlM / this.walkSpeed))
       case 'flee':
         return this.flee(prey)
+      case 'hidden':
+        return this.comeBack(prey)
       case 'grabbed':
       case 'caught':
         return restPose(prey, 'grabbed')
@@ -203,11 +214,29 @@ export class LobsterMotion implements Motion {
 
   private flee(prey: Prey): Pose {
     const duration = prey.params.fleeDurationSec ?? 1
-    const back = -(prey.params.fleeSpeed ?? 1) * duration * LOBSTER.fleeScale * flipProgress(prey.timer, duration)
-    prey.position.x = prey.home.x + Math.sin(prey.yaw) * back
-    prey.position.z = prey.home.z + Math.cos(prey.yaw) * back
+    this.placeBehind(prey, flipProgress(prey.timer, duration))
     const flips = Math.max(1, Math.round(duration / LOBSTER.flipSec))
     return { ...restPose(prey, 'flee', (flips * LOBSTER.flipSec) / duration), kicksSand: prey.timer < 0.15 }
+  }
+
+  /** Quãng búng lùi khi bỏ chạy, mét */
+  private fleeLength({ params }: Prey) {
+    return Math.min(this.fleeM, (params.fleeSpeed ?? 1) * (params.fleeDurationSec ?? 1) * LOBSTER.fleeScale)
+  }
+
+  /** share: phần quãng đường bỏ chạy, 0 là đang ở nhà */
+  private placeBehind(prey: Prey, share: number) {
+    const back = this.fleeLength(prey) * share
+    prey.position.x = prey.home.x - Math.sin(prey.yaw) * back
+    prey.position.z = prey.home.z - Math.cos(prey.yaw) * back
+  }
+
+  /** Con ở ngoài hang không biến mất: dựng râu canh chừng rồi bò về chỗ cũ, tới nơi thì luật coi là hết trốn */
+  private comeBack(prey: Prey): Pose {
+    const left = (prey.params.hideTimeSec ?? 12) - prey.timer
+    this.placeBehind(prey, clamp01(left / LOBSTER.returnSec))
+    if (left > LOBSTER.returnSec) return restPose(prey, 'alert', 1.2)
+    return restPose(prey, 'walk', Math.min(LOBSTER.maxStride, this.fleeLength(prey) / LOBSTER.returnSec / this.walkSpeed))
   }
 }
 

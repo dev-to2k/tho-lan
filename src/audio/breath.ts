@@ -29,7 +29,7 @@ function cloudBuffer(ctx: BaseAudioContext) {
 }
 
 /** Dựng một lần cho mỗi bộ trộn, các tiếng sau chỉ cắt đoạn ngẫu nhiên ra dùng. */
-function cloudOf(mixer: Mixer) {
+export function cloudOf(mixer: Mixer) {
   const cloud = clouds.get(mixer) ?? cloudBuffer(mixer.ctx)
   clouds.set(mixer, cloud)
   return cloud
@@ -56,7 +56,7 @@ interface Flow {
 }
 
 /** Luồng hơi hoặc đám bọt: cắt một đoạn ngẫu nhiên, lọc, rồi nắn độ to theo `shape`. */
-function flow({ ctx, direct }: Mixer, { buffer, shape, volume, seconds, delay = 0, rate = 1, filters }: Flow) {
+export function flow({ ctx, direct }: Mixer, { buffer, shape, volume, seconds, delay = 0, rate = 1, filters }: Flow) {
   const at = ctx.currentTime + delay
   const source = ctx.createBufferSource()
   source.buffer = buffer

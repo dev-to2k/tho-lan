@@ -38,11 +38,14 @@ export function Legal() {
           <p>
             {t('Ván chơi và cài đặt chỉ nằm trong trình duyệt này, không gửi đi đâu. Xóa dữ liệu trang web là mất ván.')}
           </p>
+          <p>
+            {t('Game gửi cho nhóm làm game vài số liệu không kèm tên hay mã người chơi: lúc mở và rời trang, lần bắt và bán đầu tiên, lúc hết hơi, loại máy, mức đồ họa và lỗi, để biết chỗ cần sửa.')}
+          </p>
           <p>{t('Nơi đặt trang web thấy địa chỉ IP của bạn khi trang được tải, như mọi trang web khác.')}</p>
 
           <h3>{t('Hình ảnh')}</h3>
           <p>
-            {t('Đá, cát, gỗ, bầu trời và cá mập dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.')}
+            {t('Đá, cát, gỗ và bầu trời dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của MakeHuman. Cả ba đều là CC0.')}
           </p>
 
           <h3>{t('Âm thanh')}</h3>

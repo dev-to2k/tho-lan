@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Quality } from '../game/types'
-import { showCells, type DenSpot } from '../world/scatter'
+import { adopt, showCells, type Cell, type DenSpot } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { createCloseUp } from './closeup'
 import { createDressing } from './dressing'
@@ -10,17 +10,19 @@ import { growSkin } from './skin'
 const GROTTO_SIZE = new THREE.Vector3(0.95, 0.5, 0.95)
 const SMALL_REACH = 9
 
+const nameOf = ({ levels }: Cell) => levels[0][0].name
+
 /** Khối rạn có hang tôm ở mỗi chỗ trong dens: đá, san hô, vật bám và ánh sáng lòng hang */
 export async function createReefBlocks(site: Site, quality: Quality, dens: DenSpot[]) {
   const spots = dens.map(({ x, z, yaw }) => ({ position: new THREE.Vector3(x, site.height(x, z), z), yaw }))
   const places = spots.map(({ position, yaw }) => new THREE.Matrix4().makeRotationY(yaw - Math.PI).setPosition(position))
   const [{ cells, small, rockMaterials, obstacles }, rockGrain] = await Promise.all([
     createDressing(site, quality, places),
-    createCloseUp('reefrock', { repeat: 2.6, strength: 1.1, bump: 1.1 }),
+    createCloseUp('reefrock', { repeat: 2.6, strength: 1, bump: 1.1, calm: 1 }),
   ])
   rockMaterials.forEach((material) => {
-    growSkin(material)
     rockGrain(material)
+    growSkin(material)
   })
   const group = new THREE.Group()
   cells.forEach((cell) => {
@@ -32,6 +34,14 @@ export async function createReefBlocks(site: Site, quality: Quality, dens: DenSp
   return {
     group,
     obstacles,
+    solids: cells.flatMap((cell) => cell.solids),
+    /** Nhận luôn cây cùng loài mọc quanh rạn, để mỗi loài chỉ vẽ một lượt. Đá tảng ngoài rạn sẫm màu hơn nên để riêng */
+    gather(around: Cell[]) {
+      cells.forEach((cell) => {
+        const same = around.findIndex((other) => nameOf(other) === nameOf(cell) && nameOf(cell) !== 'tang_a')
+        if (same >= 0) adopt(cell, around.splice(same, 1)[0])
+      })
+    },
     update(camera: THREE.Vector3) {
       showCells(cells, camera)
       small.forEach(({ meshes, center }) => meshes.forEach((mesh) => (mesh.visible = center.distanceTo(camera) < SMALL_REACH)))

@@ -6,6 +6,7 @@ import {
 } from './day.ts'
 import { emit, getState, setState } from './store.ts'
 import { signal } from '../story/director.ts'
+import { t } from '../i18n/i18n.ts'
 
 function openPanel(panel: Panel) {
   setPanel(panel)
@@ -16,6 +17,9 @@ export function closePanel() {
   setPanel(null)
   resume()
 }
+
+/** Mở lại bảng việc ở bất cứ đâu, cả lúc đang lặn. */
+export const openJob = () => openPanel('job')
 
 /** Chưa có túi thì kệ chỉ bày món kế tiếp, mở bảng nhỏ ngay trên bến. */
 function openShop() {
@@ -38,7 +42,7 @@ function goToSea() {
 
 const USE: Record<SpotId, () => void> = {
   scale: atScale,
-  board: () => openPanel('job'),
+  board: openJob,
   shop: openShop,
   tu: () => signal('talk', 'npc_tu'),
   may: () => signal('talk', 'npc_may'),
@@ -56,6 +60,7 @@ export const interact = (spot: SpotId) => USE[spot]()
 export function arrive(spot: SpotId) {
   const { carrying, job, isBack, settled, part, plan } = getDay()
   if (carrying) return
+  if (spot === 'scale' && isBack && !settled && getState().bag.length > 0) signal('chapter_enter', 'ch0')
   if (spot === 'board' && !job) {
     if (plan.id === 'job_day1' && getState().day > 1) signal('job_repeat', null)
     else if (plan.id === 'job_day1') signal('opening', 'board')
@@ -68,8 +73,8 @@ export function arrive(spot: SpotId) {
 
 function scaleLabel() {
   const { carrying, isBack, settled } = getDay()
-  if (carrying) return 'đặt giỏ cá lên cân'
-  return isBack && !settled ? 'cân hàng' : 'nói chuyện với chị Ba Ngân'
+  if (carrying) return t('đặt giỏ cá lên cân')
+  return isBack && !settled ? t('cân hàng') : t('nói chuyện với chị Ba Ngân')
 }
 
 /** Lời nhắc ở chỗ đang đứng, null khi lúc này không làm gì được ở đó. */
@@ -80,16 +85,16 @@ export function spotLabel(spot: SpotId): string | null {
   const { go } = todayPlan()
   const canLeave = job !== null && !isBack
   const labels: Record<Exclude<SpotId, 'scale'>, string | null> = {
-    board: isBack ? null : 'xem bảng việc',
-    shop: 'xem kệ đồ nghề',
-    tu: 'nói chuyện với ông Tư',
+    board: isBack ? null : t('xem bảng việc'),
+    shop: t('xem kệ đồ nghề'),
+    tu: t('nói chuyện với ông Tư'),
     // Mây đứng sát cửa: tối về thì ưu tiên vào nhà
-    may: isBack && settled ? null : 'nói chuyện với Mây',
-    hai: 'nói chuyện với anh Hải',
-    boat: canLeave && go === 'boat' ? 'lên thuyền ra khơi' : null,
-    beach: canLeave && go === 'wade' ? 'hít hơi, lặn xuống' : null,
+    may: isBack && settled ? null : t('nói chuyện với Mây'),
+    hai: t('nói chuyện với anh Hải'),
+    boat: canLeave && go === 'boat' ? t('lên thuyền ra khơi') : null,
+    beach: canLeave && go === 'wade' ? t('hít hơi, lặn xuống') : null,
     father_boat: null,
-    home: isBack && settled ? 'vào nhà ăn tối' : null,
+    home: isBack && settled ? t('vào nhà ăn tối') : null,
   }
   return labels[spot]
 }
