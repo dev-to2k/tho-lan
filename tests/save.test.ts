@@ -55,7 +55,7 @@ test('ngất túi rỗng: lượt sau bán đủ giá', () => {
   assert.equal(saleAmount(), 800_000)
 })
 
-test('ngất, tải lại rồi bỏ dở lượt kế, hàng đã mất: lượt sau bán đủ giá', { todo: 'lỗi đang mở: nửa giá còn dù hàng bị phạt đã mất' }, () => {
+test('ngất, tải lại rồi bỏ dở lượt kế, hàng đã mất: lượt sau bán đủ giá', () => {
   blackoutWith(1)
   reopen()
   startDive()
@@ -66,7 +66,7 @@ test('ngất, tải lại rồi bỏ dở lượt kế, hàng đã mất: lượ
 })
 
 test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và vẫn nửa giá', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('green_lobster', 0.8)
   handleBlackout()
@@ -78,7 +78,7 @@ test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và 
 })
 
 test('bỏ dở nhiều lượt liền: mỗi lượt trừ 200.000, dừng ở 0', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] })
   for (const expected of [300_000, 100_000, 0, 0]) {
     startDive()
     addCatch('top_shell', 0.3)
@@ -88,8 +88,21 @@ test('bỏ dở nhiều lượt liền: mỗi lượt trừ 200.000, dừng ở 
   }
 })
 
+test('chưa có kính: ngất hay bỏ dở đều không mất tiền, bỏ dở vẫn mất hàng', () => {
+  setState({ money: 150_000 })
+  blackoutWith(1)
+  assert.equal(getState().money, 150_000)
+  assert.equal(sellAll(), 400_000, 'ngất thì hàng vẫn chỉ bán nửa giá')
+  newDay()
+  startDive()
+  addCatch('top_shell', 0.3)
+  reopen()
+  assert.equal(getState().money, 550_000)
+  assert.equal(getState().bag.length, 0)
+})
+
 test('về màn hình chính giữa lượt: bị phạt đúng một lần', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('top_shell', 0.3)
   backToTitle()
@@ -105,7 +118,7 @@ test('mở lại sau khi bán rồi mua: tiền, nợ và đồ nghề còn nguy
   reopen()
   assert.equal(getState().money, 900_000)
   assert.equal(getState().totalEarned, 800_000)
-  assert.equal(getState().debt, 20_000_000)
+  assert.equal(getState().debt, 0)
   buyUpgrade('fins_basic')
   reopen()
   assert.equal(getState().money, 100_000)
@@ -113,7 +126,7 @@ test('mở lại sau khi bán rồi mua: tiền, nợ và đồ nghề còn nguy
   assert.equal(swimSpeed(), 1.9)
 })
 
-test('lặn xong tải lại ở chợ vẫn được tính là một ngày', { todo: 'lỗi đang mở: tải lại ở chợ thì số ngày đứng yên' }, () => {
+test('lặn xong tải lại ở chợ vẫn được tính là một ngày', () => {
   catchAndBoard()
   sellAll()
   reopen()
@@ -148,6 +161,7 @@ test('bấm ngẫu nhiên 5.000 lần: tiền luôn là số nguyên không âm'
   const actions = [
     startDive, handleBlackout, finishDive, sellAll, newDay, reopen,
     () => addCatch('top_shell', 0.37), () => addCatch('green_lobster', 0.55, true), () => buyUpgrade('fins_basic'),
+    () => buyUpgrade('mask_old'), () => buyUpgrade('bag_net'),
   ]
   let seed = 7
   for (let i = 0; i < 5000; i++) {
@@ -185,7 +199,7 @@ test('dữ liệu lưu mẫu không hỏng thì nhận', () => {
   assert.equal(readSave()?.money, 1)
 })
 
-test('bắt đầu ván mới không xóa mất bản lưu đọc không được', { todo: 'lỗi đang mở: bản lưu cũ bị ghi đè, không giữ bản sao' }, () => {
+test('bắt đầu ván mới không xóa mất bản lưu đọc không được', () => {
   const old = JSON.stringify({ ...good, version: 2, money: 9_000_000 })
   memory.set(SAVE, old)
   newGame()

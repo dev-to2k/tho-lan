@@ -11,7 +11,7 @@ afterEach(() => opened?.context.close())
 after(closeAll)
 
 const SAVE = 'tho-lan.save'
-const FRESH = { version: 1, money: 0, debt: 20_000_000, day: 1, totalEarned: 0, saleMult: 1, bag: [], upgrades: [], diving: false }
+const FRESH = { version: 1, money: 0, debt: 0, day: 1, totalEarned: 0, saleMult: 1, bag: [], upgrades: [], diving: false }
 const lobster = (id: number) => ({ id, species: 'green_lobster', weightKg: 0.5, damaged: false })
 
 // Không bài nào ở đây nhìn cảnh 3D, bỏ lệnh vẽ để tải lại trang nhanh gấp đôi.
@@ -61,7 +61,10 @@ async function visitMarket(session: Session) {
 
 /** Gõ dồn vào đúng một chỗ, kể cả khi nút đã biến mất. */
 async function hammer({ page, profile }: Session, label: RegExp) {
-  const box = await page.getByRole('button', { name: label }).boundingBox()
+  const button = page.getByRole('button', { name: label })
+  // danh sách đồ nghề dài hơn màn điện thoại, phải cuộn tới nút
+  await button.scrollIntoViewIfNeeded()
+  const box = await button.boundingBox()
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
   for (let i = 0; i < 5; i++) {
@@ -116,7 +119,7 @@ test('bấm dồn Bán hết và Mua, tải lại trang sau mỗi lần: phone',
 })
 
 test('tải lại trang giữa lượt lặn: mất hàng, trừ 200.000, không âm', async () => {
-  const session = await openWithSave('desktop', { money: 300_000, bag: [lobster(1)] })
+  const session = await openWithSave('desktop', { money: 300_000, bag: [lobster(1)], upgrades: ['mask_old'] })
   await enterSea(session, /Chơi tiếp/)
   for (const [money, label] of [[100_000, '100.000đ'], [0, '0đ']] as const) {
     await dive(session)
@@ -195,7 +198,7 @@ test('hết tiền, ngất túi rỗng: lượt sau vẫn lặn được và bá
   assert.equal(money, Math.round((bag[0].weightKg * 250_000) / 1000) * 1000, 'bán đủ giá')
 })
 
-test('hai tab: tab cũ không ghi đè tiền của tab mới', { todo: 'lỗi đang mở: tab cũ ghi đè số cũ' }, async () => {
+test('hai tab: tab cũ không ghi đè tiền của tab mới', async () => {
   const old = await openWithSave('desktop', { bag: [lobster(1)] })
   await enterSea(old, /Chơi tiếp/)
   await visitMarket(old)

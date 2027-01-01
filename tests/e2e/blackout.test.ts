@@ -13,7 +13,8 @@ test('ngất rồi sang ngày mới thì không ngất lại, không mất phí 
   for (let round = 1; round <= 8; round++) {
     await page.evaluate(() => {
       const { setState, place } = (window as any).__qa
-      setState({ money: 1_000_000 })
+      // có kính rồi thì mới bị lấy tiền cứu
+      setState({ money: 1_000_000, upgrades: ['mask_old'] })
       place(0.8, -3, 12, 0, 0, false)
     })
     await step(page, 51)
