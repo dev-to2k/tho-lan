@@ -13,6 +13,7 @@ import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface, waveHeight } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
+import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
 
 // Hang đặt tay (thiết kế mục 12): hai hang đầu cách thuyền 8-12 m. yaw là hướng cửa hang.
 const DENS: DenSpot[] = [
@@ -30,9 +31,18 @@ const SHELLS: Placement[] = [
   [5.5, 15.5], [-2.2, 17.4], [9.8, 23], [-10.5, 27], [14, 29], [3.4, 31.5],
 ].map(([x, z], i) => ({ x, z, yaw: i * 1.7 }))
 
+// species.json: countPerDive của tôm hùm xanh ở zone_wall
+const WALL_LOBSTER_COUNT = 6
+
 function pickSome<T>(list: T[], count: number, always: number) {
   const rest = list.slice(always).sort(() => Math.random() - 0.5)
   return [...list.slice(0, always), ...rest].slice(0, count)
+}
+
+function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
+  if (zone === 'zone_wall') return createWallScenery(site, quality)
+  if (zone === 'zone_fjord') return createFjordScenery(site, quality)
+  return createScenery(site, quality, DENS, false)
 }
 
 /** Một địa điểm lặn: dựng mọi thứ nhìn thấy, không giữ luật chơi */
@@ -61,11 +71,10 @@ export class World {
 
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
-    const cold = zone === 'zone_fjord'
     setWaterZone(zone)
     const [terrain, scenery, boat, fish] = await Promise.all([
       createTerrain(world.site, quality),
-      cold ? createFjordScenery(world.site, quality) : createScenery(world.site, quality, DENS, cold),
+      createZoneScenery(zone, world.site, quality),
       createBoat(),
       createFish(world.site, zone, quality),
     ])
@@ -86,6 +95,9 @@ export class World {
     const { height } = this.site
     if (this.zone === 'zone_fjord') {
       this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
+    } else if (this.zone === 'zone_wall') {
+      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0)
+      this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
     } else {
       // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
       const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
@@ -108,6 +120,7 @@ export class World {
   }
 
   get bounds() {
+    if (this.zone === 'zone_wall') return WALL_BOUNDS
     return this.zone === 'zone_fjord' ? { halfWidth: 30, length: 40 } : { halfWidth: REEF.sizeM[0] / 2, length: REEF.sizeM[1] }
   }
 

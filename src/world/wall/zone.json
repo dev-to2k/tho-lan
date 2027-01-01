@@ -1,0 +1,417 @@
+{
+ "sizeM": [
+  80,
+  60
+ ],
+ "depthProfile": [
+  [
+   30,
+   8
+  ],
+  [
+   10,
+   10
+  ],
+  [
+   6,
+   18
+  ],
+  [
+   0,
+   20
+  ],
+  [
+   -30,
+   25
+  ]
+ ],
+ "start": {
+  "x": 0,
+  "z": 22,
+  "object": "thuyền thúng, dây neo có cờ vàng ở 5 m"
+ },
+ "landmarks": [
+  {
+   "id": "lm_flag",
+   "nameVi": "Cờ vàng ở 5 m",
+   "x": 0,
+   "z": 22,
+   "note": "chỗ dừng giảm áp",
+   "bottomDepthM": 8.8
+  },
+  {
+   "id": "lm_lip",
+   "nameVi": "Mép vách",
+   "x": 0,
+   "z": 10,
+   "note": "đáy rơi từ 10 xuống 18 m",
+   "bottomDepthM": 10.0
+  },
+  {
+   "id": "lm_fan",
+   "nameVi": "Quạt san hô đỏ 2 m",
+   "x": -16,
+   "z": 7,
+   "note": "dãy hang tôm bông",
+   "bottomDepthM": 16.0
+  },
+  {
+   "id": "lm_crack",
+   "nameVi": "Khe nứt dọc",
+   "x": 14,
+   "z": 9,
+   "note": "tôm xanh, lối lên",
+   "bottomDepthM": 12.0
+  },
+  {
+   "id": "lm_boulder",
+   "nameVi": "Ba tảng đá chồng",
+   "x": 4,
+   "z": -14,
+   "note": "điểm sâu còn đáng tới",
+   "bottomDepthM": 22.3
+  }
+ ],
+ "spawnPoints": {
+  "green_lobster": [
+   {
+    "id": "green_lobster_01",
+    "x": 12,
+    "z": 10,
+    "bottomDepthM": 10.0,
+    "facingDeg": -45
+   },
+   {
+    "id": "green_lobster_02",
+    "x": 15,
+    "z": 10,
+    "bottomDepthM": 10.0,
+    "facingDeg": -51
+   },
+   {
+    "id": "green_lobster_03",
+    "x": 18,
+    "z": 11,
+    "bottomDepthM": 9.9,
+    "facingDeg": -59
+   },
+   {
+    "id": "green_lobster_04",
+    "x": -24,
+    "z": 10,
+    "bottomDepthM": 10.0,
+    "facingDeg": 63
+   },
+   {
+    "id": "green_lobster_05",
+    "x": -28,
+    "z": 11,
+    "bottomDepthM": 9.9,
+    "facingDeg": 69
+   },
+   {
+    "id": "green_lobster_06",
+    "x": 8,
+    "z": 12,
+    "bottomDepthM": 9.8,
+    "facingDeg": -39
+   },
+   {
+    "id": "green_lobster_07",
+    "x": 25,
+    "z": 10,
+    "bottomDepthM": 10.0,
+    "facingDeg": -64
+   },
+   {
+    "id": "green_lobster_08",
+    "x": -10,
+    "z": 11,
+    "bottomDepthM": 9.9,
+    "facingDeg": 42
+   },
+   {
+    "id": "green_lobster_09",
+    "x": 30,
+    "z": 9,
+    "bottomDepthM": 12.0,
+    "facingDeg": -67
+   }
+  ],
+  "ornate_lobster": [
+   {
+    "id": "ornate_lobster_01",
+    "x": -12,
+    "z": 6,
+    "bottomDepthM": 18.0,
+    "facingDeg": 37
+   },
+   {
+    "id": "ornate_lobster_02",
+    "x": -16,
+    "z": 6,
+    "bottomDepthM": 18.0,
+    "facingDeg": 45
+   },
+   {
+    "id": "ornate_lobster_03",
+    "x": -20,
+    "z": 5,
+    "bottomDepthM": 18.3,
+    "facingDeg": 50
+   },
+   {
+    "id": "ornate_lobster_04",
+    "x": -25,
+    "z": 4,
+    "bottomDepthM": 18.7,
+    "facingDeg": 54
+   },
+   {
+    "id": "ornate_lobster_05",
+    "x": -6,
+    "z": 5,
+    "bottomDepthM": 18.3,
+    "facingDeg": 19
+   },
+   {
+    "id": "ornate_lobster_06",
+    "x": 6,
+    "z": 5,
+    "bottomDepthM": 18.3,
+    "facingDeg": -19
+   },
+   {
+    "id": "ornate_lobster_07",
+    "x": 20,
+    "z": 4,
+    "bottomDepthM": 18.7,
+    "facingDeg": -48
+   },
+   {
+    "id": "ornate_lobster_08",
+    "x": 25,
+    "z": 3,
+    "bottomDepthM": 19.0,
+    "facingDeg": -53
+   },
+   {
+    "id": "ornate_lobster_09",
+    "x": 2,
+    "z": -13,
+    "bottomDepthM": 22.2,
+    "facingDeg": -3
+   },
+   {
+    "id": "ornate_lobster_10",
+    "x": 6,
+    "z": -16,
+    "bottomDepthM": 22.7,
+    "facingDeg": -9
+   },
+   {
+    "id": "ornate_lobster_11",
+    "x": 8,
+    "z": -12,
+    "bottomDepthM": 22.0,
+    "facingDeg": -13
+   },
+   {
+    "id": "ornate_lobster_12",
+    "x": -8,
+    "z": -10,
+    "bottomDepthM": 21.7,
+    "facingDeg": 14
+   },
+   {
+    "id": "ornate_lobster_13",
+    "x": 18,
+    "z": -8,
+    "bottomDepthM": 21.3,
+    "facingDeg": -31
+   },
+   {
+    "id": "ornate_lobster_14",
+    "x": -18,
+    "z": -6,
+    "bottomDepthM": 21.0,
+    "facingDeg": 33
+   },
+   {
+    "id": "ornate_lobster_15",
+    "x": 30,
+    "z": 2,
+    "bottomDepthM": 19.3,
+    "facingDeg": -56
+   }
+  ],
+  "abalone": [
+   {
+    "id": "abalone_01",
+    "x": -4,
+    "z": 14,
+    "bottomDepthM": 9.6
+   },
+   {
+    "id": "abalone_02",
+    "x": 5,
+    "z": 13,
+    "bottomDepthM": 9.7
+   },
+   {
+    "id": "abalone_03",
+    "x": -14,
+    "z": 14,
+    "bottomDepthM": 9.6
+   },
+   {
+    "id": "abalone_04",
+    "x": 20,
+    "z": 14,
+    "bottomDepthM": 9.6
+   },
+   {
+    "id": "abalone_05",
+    "x": -20,
+    "z": 13,
+    "bottomDepthM": 9.7
+   },
+   {
+    "id": "abalone_06",
+    "x": 10,
+    "z": 15,
+    "bottomDepthM": 9.5
+   },
+   {
+    "id": "abalone_07",
+    "x": 26,
+    "z": 13,
+    "bottomDepthM": 9.7
+   },
+   {
+    "id": "abalone_08",
+    "x": -8,
+    "z": 17,
+    "bottomDepthM": 9.3
+   }
+  ],
+  "moray_eel": [
+   {
+    "id": "moray_eel_01",
+    "x": -20,
+    "z": 5,
+    "bottomDepthM": 18.3,
+    "holeId": "ornate_lobster_03"
+   },
+   {
+    "id": "moray_eel_02",
+    "x": 25,
+    "z": 3,
+    "bottomDepthM": 19.0,
+    "holeId": "ornate_lobster_08"
+   },
+   {
+    "id": "moray_eel_03",
+    "x": 6,
+    "z": -16,
+    "bottomDepthM": 22.7,
+    "holeId": "ornate_lobster_10"
+   },
+   {
+    "id": "moray_eel_04",
+    "x": -24,
+    "z": 10,
+    "bottomDepthM": 10.0,
+    "holeId": "green_lobster_04"
+   }
+  ],
+  "jellyfish": [
+   {
+    "id": "jellyfish_01",
+    "x": -6,
+    "z": 16,
+    "bottomDepthM": 9.4,
+    "depthM": 4.7
+   },
+   {
+    "id": "jellyfish_02",
+    "x": 8,
+    "z": 18,
+    "bottomDepthM": 9.2,
+    "depthM": 4.6
+   },
+   {
+    "id": "jellyfish_03",
+    "x": 0,
+    "z": 8,
+    "bottomDepthM": 14.0,
+    "depthM": 7.0
+   },
+   {
+    "id": "jellyfish_04",
+    "x": -16,
+    "z": 12,
+    "bottomDepthM": 9.8,
+    "depthM": 4.9
+   },
+   {
+    "id": "jellyfish_05",
+    "x": 18,
+    "z": 14,
+    "bottomDepthM": 9.6,
+    "depthM": 4.8
+   },
+   {
+    "id": "jellyfish_06",
+    "x": -24,
+    "z": 6,
+    "bottomDepthM": 18.0,
+    "depthM": 9.0
+   },
+   {
+    "id": "jellyfish_07",
+    "x": 26,
+    "z": 8,
+    "bottomDepthM": 14.0,
+    "depthM": 7.0
+   },
+   {
+    "id": "jellyfish_08",
+    "x": 4,
+    "z": 0,
+    "bottomDepthM": 20.0,
+    "depthM": 10
+   }
+  ],
+  "fish_school": [
+   {
+    "id": "fish_school_01",
+    "x": -16,
+    "z": 4,
+    "bottomDepthM": 18.7,
+    "depthM": 9.3
+   },
+   {
+    "id": "fish_school_02",
+    "x": 14,
+    "z": 6,
+    "bottomDepthM": 18.0,
+    "depthM": 9.0
+   },
+   {
+    "id": "fish_school_03",
+    "x": 4,
+    "z": -10,
+    "bottomDepthM": 21.7,
+    "depthM": 10
+   },
+   {
+    "id": "fish_school_04",
+    "x": -4,
+    "z": 8,
+    "bottomDepthM": 14.0,
+    "depthM": 7.0
+   }
+  ]
+ }
+}
