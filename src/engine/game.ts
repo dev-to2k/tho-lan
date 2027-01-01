@@ -1,9 +1,15 @@
 import * as THREE from 'three'
-import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
-import { DIVE, FJORD, PLAYER } from '../game/balance'
+import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
+import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
+import { bodySpec } from '../game/physics'
+import { getCareer } from '../game/career/career'
+import { isCareer, isTrialBay } from '../game/save'
 import { input } from '../input/input'
+import { screenSize } from '../input/landscape'
+import { loadBody } from '../rust/body'
+import { showToast } from '../ui/uiState'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -11,14 +17,21 @@ import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
+import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
 import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
-const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
+const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 2048 }
+/** Điện thoại vẽ lại bóng mỗi ba khung. Nắng đứng yên nên bóng đá không đổi, chỉ cá và tay trễ một chút */
+const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
+/** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
+const LONGEST_FRAME = 0.1
+/** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
+const BACKDROP_FRAME = 1 / 32
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
 
@@ -30,12 +43,13 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(72, 1, 0.04, 2500)
   private post: PostPipeline
   private sun = new THREE.DirectionalLight('#fff3dc', 6.5)
-  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.5, 0.95, 1.6)
+  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.8, 1, 1.6)
   private hunt!: Hunt
   private hands = new Hands()
   private view = new View()
   private safetyStop = new SafetyStop(false)
   private quality: Quality
+  /** đồ nghề và vùng lặn quyết định, game.ts chỉ đọc từ store */
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
   private graceLeft = DIVE.blackoutGraceSec
@@ -47,6 +61,9 @@ export class Game {
   private boardHold = 0
   private bayEnding = 0
   private frameTimes: number[] = []
+  private resolution: AdaptiveResolution
+  private ahead = new THREE.Vector3()
+  private frameCount = 0
   /** Kiểm thử đặt camera cố định */
   freeze = false
 
@@ -58,7 +75,9 @@ export class Game {
     this.renderer.info.autoReset = false
     this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
     this.post = new PostPipeline(this.renderer, quality)
+    this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
     this.setupLights()
     window.addEventListener('resize', this.resize)
     this.resize()
@@ -75,16 +94,26 @@ export class Game {
     waterUniforms.uWavesN.value = waves
     waterUniforms.uSky.value = sky
     sky.mapping = THREE.EquirectangularReflectionMapping
-    const pmrem = new THREE.PMREMGenerator(game.renderer)
-    game.scene.environment = pmrem.fromEquirectangular(sky).texture
-    game.scene.environmentIntensity = 0.75
-    pmrem.dispose()
-    await Promise.all([game.enterZone(zone), game.hands.load()])
+    game.lightFromSky(sky)
+    // điện thoại hay thu lại card đồ họa khi chuyển ứng dụng: ánh sáng trời là ảnh tự vẽ nên phải vẽ lại
+    canvas.addEventListener('webglcontextrestored', () => game.lightFromSky(sky))
+    await Promise.all([game.enterZone(zone), game.loadBody()])
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     subscribe(game.followStore)
     return game
+  }
+
+  private async loadBody() {
+    this.player.body = await loadBody()
+  }
+
+  private lightFromSky(sky: THREE.Texture) {
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromEquirectangular(sky).texture
+    this.scene.environmentIntensity = 0.75
+    pmrem.dispose()
   }
 
   /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
@@ -94,7 +123,6 @@ export class Game {
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
   }
 
-  private renderScale = 1
   private hasDived = false
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
@@ -104,21 +132,41 @@ export class Game {
     const before = this.seen
     this.seen = { day, zone, phase }
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
-    if (starts || zone !== before.zone) void this.enterZone(zone)
+    if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
   }
 
+  /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
+  private targetZone: ZoneId | null = null
+  private entering = Promise.resolve()
+  private isBuilding = false
+
   async enterZone(zone: ZoneId) {
-    if (this.world?.zone !== zone) {
-      if (this.world) {
-        this.scene.remove(this.world.group)
-        this.world.dispose()
-      }
-      this.world = await World.create(zone, this.quality)
-      this.scene.add(this.world.group)
-    }
+    this.targetZone = zone
+    this.entering = this.entering.then(() => this.openZone(zone))
+    await this.entering
+    if (this.targetZone === zone) await this.world.respawn()
+  }
+
+  private async openZone(zone: ZoneId) {
+    if (this.targetZone !== zone) return
+    const handsReady = this.hands.load(zone, (model) => this.renderer.compileAsync(model, this.camera, this.scene))
+    if (this.world?.zone !== zone) await this.buildWorld(zone)
+    await handsReady
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await this.world.respawn()
+  }
+
+  /** Bỏ vùng cũ trước khi dựng vùng mới, điện thoại không đủ bộ nhớ cho cả hai */
+  private async buildWorld(zone: ZoneId) {
+    if (this.isPlaying()) showToast('Đang ra chỗ lặn, chờ chút nhé')
+    this.isBuilding = true
+    if (this.world) {
+      this.scene.remove(this.world.group)
+      this.world.dispose()
+    }
+    this.world = await World.create(zone, this.quality)
+    this.scene.add(this.world.group)
+    this.isBuilding = false
   }
 
   private resetDive() {
@@ -129,13 +177,15 @@ export class Game {
     this.player.pitch = -0.25
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
-    this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
-    this.shiftLeft = DIVE.shiftTimeSec
+    this.air = breathingKit().airMaxSec
+    this.shiftLeft = breathingKit().shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
     this.bayEnding = 0
     if (cold) setState({ lightOn: true })
     this.hasDived = false
+    this.wasUnder = false
+    this.wetLens = 0
   }
 
   private setupLights() {
@@ -154,20 +204,9 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
-  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
-  private keepSmooth() {
-    if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
-    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
-    this.frameTimes.length = 0
-    if (mean < 1 / 38) return
-    this.renderScale = Math.max(0.5, this.renderScale - 0.12)
-    this.resize()
-  }
-
   private resize = () => {
-    const width = window.innerWidth
-    const height = window.innerHeight
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio) * this.renderScale)
+    const { width, height } = screenSize()
+    this.renderer.setPixelRatio(this.resolution.value)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -181,15 +220,16 @@ export class Game {
   private followShadow() {
     const texel = (SHADOW_RANGE * 2) / Math.max(this.sun.shadow.mapSize.x, 1)
     const snap = (value: number) => Math.round(value / (texel * 8)) * texel * 8
-    const ahead = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(9)
+    const ahead = this.camera.getWorldDirection(this.ahead).multiplyScalar(9)
     this.sun.target.position.set(snap(this.camera.position.x + ahead.x), snap(this.camera.position.y - 2), snap(this.camera.position.z + ahead.z))
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
   }
 
   private breathe(dt: number) {
-    const scuba = this.world.zone === 'zone_fjord'
-    if (this.player.atSurface && !scuba) {
-      this.air = Math.min(DIVE.airMaxSec, this.air + (DIVE.airMaxSec / DIVE.airRefillSec) * dt)
+    const { airMaxSec, hasTank: scuba, restsAtSurface } = breathingKit()
+    if (this.player.atSurface && restsAtSurface) {
+      // Bình hơi không nạp lại giữa lượt, ngoi lên chỉ là thôi hao.
+      if (!scuba) this.air = Math.min(airMaxSec, this.air + (airMaxSec / DIVE.airRefillSec) * dt)
       this.graceLeft = DIVE.blackoutGraceSec
       return
     }
@@ -217,6 +257,12 @@ export class Game {
       sprintMult: faint ? 1 : PLAYER.sprintMult,
       sneakSpeed: PLAYER.sneakSpeed,
     }
+  }
+
+  /** Vịnh Sương chơi thử thì thuyền cho mượn đủ đồ lặn bình */
+  private gear(): readonly string[] {
+    if (isTrialBay()) return ['suit_dry', 'tank_twin']
+    return isCareer() ? getCareer().gear : getState().upgrades
   }
 
   private nearBoat() {
@@ -247,7 +293,8 @@ export class Game {
     if (boarding) return this.hunt.label('board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
-    return this.view.blocksCatch ? this.hunt.label('closer') : huntPrompt
+    if (!this.view.blocksCatch) return huntPrompt
+    return this.hunt.label(getState().autoView ? 'sneak' : 'closer')
   }
 
   private updateBayEnding(dt: number) {
@@ -260,6 +307,7 @@ export class Game {
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
+    player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
     player.keepInside(halfWidth, length, dt)
@@ -277,7 +325,8 @@ export class Game {
     if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
     this.safetyStop.update(dt, -player.position.y)
-    this.shiftLeft -= dt
+    // Có bình thì hơi chính là đồng hồ, không tính giờ ca.
+    if (!breathingKit().hasTank) this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
     if (this.view.blocksCatch) input.poke = false
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0 && !this.view.blocksCatch, (species, weight, damaged) => addCatch(species, weight, damaged))
@@ -291,7 +340,7 @@ export class Game {
     setState({
       phase: player.atSurface ? 'surface' : 'diving',
       oxygen: this.air,
-      oxygenMax: world.zone === 'zone_fjord' ? FJORD.airMaxSec : DIVE.airMaxSec,
+      oxygenMax: breathingKit().airMaxSec,
       depth: Math.max(0, -player.position.y),
       prompt: this.promptFor(boarding, hunt.prompt),
       grabProgress: boarding && this.boardHold > 0 ? this.boardHold / 0.8 : hunt.progress,
@@ -331,9 +380,10 @@ export class Game {
     return position.y - wave
   }
 
+  /** Vùng lặn đang dựng thì chưa chơi: chưa trừ hơi, chưa bắt được gì */
   private isPlaying() {
     const { phase } = getState()
-    return phase === 'surface' || phase === 'diving'
+    return !this.isBuilding && (phase === 'surface' || phase === 'diving')
   }
 
   /** Camera lướt chậm qua rạn khi ở menu */
@@ -349,12 +399,14 @@ export class Game {
 
   private frame = (now: number) => {
     const elapsed = now / 1000
-    const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(elapsed - this.last)
-    if (this.frameTimes.length > 60) this.frameTimes.shift()
-    this.keepSmooth()
-    this.last = elapsed
     const { phase, lightOn } = getState()
+    const isBackdrop = phase === 'paused' || phase === 'market' || phase === 'blackout'
+    if (isBackdrop && elapsed - this.last < BACKDROP_FRAME) return
+    const dt = Math.min(elapsed - this.last, 0.05)
+    if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
+    if (this.frameTimes.length > 60) this.frameTimes.shift()
+    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) this.resize()
+    this.last = elapsed
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
       this.simulate(dt, elapsed)
@@ -376,7 +428,10 @@ export class Game {
     this.lamp.decay = isBay ? 1.1 : 1.6
     const lampPower = isBay ? 70 : 46
     this.lamp.intensity = lightOn ? lampPower : 0
-    this.followShadow()
+    if (this.frameCount++ % SHADOW_EVERY[this.quality] === 0) {
+      this.followShadow()
+      this.renderer.shadowMap.needsUpdate = true
+    }
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1
     this.post.setLens(this.wetLens, faint)
@@ -387,7 +442,7 @@ export class Game {
   stats() {
     const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
     const { render, memory } = this.renderer.info
-    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures }
+    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures, resolution: `${this.renderer.domElement.width}x${this.renderer.domElement.height}` }
   }
 
   destroy() {

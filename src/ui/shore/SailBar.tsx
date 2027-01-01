@@ -1,6 +1,6 @@
 import type { CareerZone, Offer } from '../../game/career/types.ts'
 import { initAudio } from '../../audio/audio.ts'
-import { sail, useCareer, zoneOffer } from '../../game/career/career.ts'
+import { nextRepeatMult, sail, useCareer, zoneOffer } from '../../game/career/career.ts'
 import { ZONE_NAMES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { requestLook } from '../../input/input.ts'
@@ -10,10 +10,11 @@ import { formatShortMoney } from './money.ts'
 const ZONES = Object.keys(ZONE_NAMES) as CareerZone[]
 
 /** Ghi chú dưới tên vùng. */
-function zoneNote(offer: Offer) {
+function zoneNote(offer: Offer, repeat: number) {
   if (offer.kind === 'locked') return offer.reason
   if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
-  return offer.kind === 'ready' && offer.price > 0 ? `Phí ${formatShortMoney(offer.price)}` : 'Miễn phí'
+  const cost = offer.kind === 'ready' && offer.price > 0 ? `Phí ${formatShortMoney(offer.price)}` : 'Miễn phí'
+  return repeat < 1 ? `Khách ngán, ${cost.toLowerCase()}` : cost
 }
 
 /** Phải chạy ngay trong thao tác bấm: trình duyệt chỉ cho mở tiếng và khóa chuột lúc đó. */
@@ -30,15 +31,21 @@ export function SailBar() {
   useGame((state) => state)
   const chosen = useUi((state) => state.shoreZone)
   const zone = zoneOffer(chosen).kind === 'ready' ? chosen : 'zone_reef'
+  const repeat = nextRepeatMult(zone)
   return (
     <footer className="sail">
+      {repeat < 1 && (
+        <p className="bored">
+          Khách ngán hàng {ZONE_NAMES[zone]}: tiền làm ăn còn {Math.round(repeat * 100)}%
+        </p>
+      )}
       <div className="zones" role="group" aria-label="Chọn vùng lặn">
         {ZONES.map((id) => {
           const offer = zoneOffer(id)
           return (
             <button key={id} disabled={offer.kind !== 'ready'} aria-pressed={id === zone} onClick={() => setUi({ shoreZone: id })}>
               {ZONE_NAMES[id]}
-              <small>{zoneNote(offer)}</small>
+              <small>{zoneNote(offer, nextRepeatMult(id))}</small>
             </button>
           )
         })}

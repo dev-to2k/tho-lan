@@ -34,7 +34,9 @@ async function boot() {
   onLoadingProgress(setLoadingProgress)
   const game = await Game.create(canvas, getState().quality, 'zone_reef')
   attachInput(canvas)
-  if (params.has('qa') || location.hash === '#qa') installQa(game)
+  // Trang thật dựng bằng `npm run build -- --mode site` thì không có cửa kiểm thử
+  const allowsQa = import.meta.env.MODE !== 'site'
+  if (allowsQa && (params.has('qa') || location.hash === '#qa')) installQa(game)
   setState({ phase: 'title' })
   startStory(game)
 }

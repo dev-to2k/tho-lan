@@ -1,6 +1,7 @@
 import type { InputState } from '../game/types.ts'
 import { isPlaying, pause, toggleLight, toggleView } from '../game/actions.ts'
 import { getState, subscribe } from '../game/store.ts'
+import { pointOnScreen, screenSize } from './landscape.ts'
 
 /** Engine đọc mỗi frame, tự đặt lại lookDX, lookDY về 0 và poke về false. */
 export const input: InputState = {
@@ -132,14 +133,16 @@ export function bindStick(element: HTMLElement | null) {
 
 function startStick(event: PointerEvent) {
   stick.id = event.pointerId
-  stick.startX = event.clientX
-  stick.startY = event.clientY
+  const { x, y } = pointOnScreen(event)
+  stick.startX = x
+  stick.startY = y
   drawStick()
 }
 
 function moveStick(event: PointerEvent) {
-  const dx = (event.clientX - stick.startX) / STICK_RADIUS
-  const dy = (event.clientY - stick.startY) / STICK_RADIUS
+  const { x, y } = pointOnScreen(event)
+  const dx = (x - stick.startX) / STICK_RADIUS
+  const dy = (y - stick.startY) / STICK_RADIUS
   const length = Math.max(1, Math.hypot(dx, dy))
   stick.x = dx / length
   stick.y = -dy / length
@@ -159,13 +162,14 @@ function releaseStick() {
 
 function startLook(event: PointerEvent) {
   look.id = event.pointerId
-  look.x = event.clientX
-  look.y = event.clientY
+  const { x, y } = pointOnScreen(event)
+  look.x = x
+  look.y = y
 }
 
 function onPointerDown(event: PointerEvent) {
   if (!isPlaying()) return
-  const isLeftSide = event.clientX < window.innerWidth * 0.45
+  const isLeftSide = pointOnScreen(event).x < screenSize().width * 0.45
   if (isTouch() && isLeftSide && stick.id === -1) startStick(event)
   else if (look.id === -1) startLook(event)
   if (!isLocked()) canvas?.setPointerCapture(event.pointerId)
@@ -188,9 +192,10 @@ function onPointerMove(event: PointerEvent) {
   if (event.pointerId === stick.id) moveStick(event)
   if (event.pointerId !== look.id) return
   const scale = isTouch() ? TOUCH_LOOK_SCALE : 1
-  addLook((event.clientX - look.x) * scale, (event.clientY - look.y) * scale)
-  look.x = event.clientX
-  look.y = event.clientY
+  const { x, y } = pointOnScreen(event)
+  addLook((x - look.x) * scale, (y - look.y) * scale)
+  look.x = x
+  look.y = y
 }
 
 function onPointerUp(event: PointerEvent) {

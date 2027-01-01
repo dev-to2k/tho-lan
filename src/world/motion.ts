@@ -155,6 +155,8 @@ const LOBSTER = {
   powerTime: 0.3,
   /** Lùi trong hang, không dài bằng lúc bơi ngoài */
   fleeScale: 0.45,
+  /** Chân quạt nhanh hơn mức này thì nhìn như tua phim */
+  maxStride: 4,
 }
 
 /** Quãng đường (0..1) sau t giây: mỗi cú búng vọt nhanh rồi trôi chậm */
@@ -186,9 +188,9 @@ export class LobsterMotion implements Motion {
     const crawlSec = params.luredCrawlSec ?? 1
     switch (prey.state) {
       case 'lured':
-        return prey.timer < crawlSec ? restPose(prey, 'walk', crawlM / crawlSec / this.walkSpeed) : restPose(prey, 'idle', 1.4)
+        return prey.timer < crawlSec ? restPose(prey, 'walk', Math.min(LOBSTER.maxStride, crawlM / crawlSec / this.walkSpeed)) : restPose(prey, 'idle', 1.4)
       case 'retreat':
-        return restPose(prey, 'walk', -crawlM / this.walkSpeed)
+        return restPose(prey, 'walk', -Math.min(LOBSTER.maxStride, crawlM / this.walkSpeed))
       case 'flee':
         return this.flee(prey)
       case 'grabbed':
@@ -206,5 +208,33 @@ export class LobsterMotion implements Motion {
     prey.position.z = prey.home.z + Math.cos(prey.yaw) * back
     const flips = Math.max(1, Math.round(duration / LOBSTER.flipSec))
     return { ...restPose(prey, 'flee', (flips * LOBSTER.flipSec) / duration), kicksSand: prey.timer < 0.15 }
+  }
+}
+
+// ---------- Cua hoàng đế ----------
+/** Mét mỗi giây mà clip flee bước khi timeScale = 1 */
+const CLIP_FLEE_SPEED = 0.5
+
+/** Cua hoàng đế: nặng, chỉ bước ngang chậm */
+export class KingCrabMotion implements Motion {
+  drawWhenHidden = false
+
+  update(prey: Prey, _world: MotionWorld, _dt: number): Pose {
+    if (prey.state === 'grabbed' || prey.state === 'caught') return restPose(prey, 'grabbed')
+    if (prey.state !== 'flee') return restPose(prey, 'idle', 1 + prey.alert * 2.5)
+    const duration = prey.params.fleeDurationSec ?? 1
+    const along = (prey.params.fleeSpeed ?? 1) * duration * clamp01(prey.timer / duration)
+    prey.position.x = prey.home.x + Math.sin(prey.yaw + Math.PI / 2) * along
+    prey.position.z = prey.home.z + Math.cos(prey.yaw + Math.PI / 2) * along
+    return restPose(prey, 'flee', (prey.params.fleeSpeed ?? 1) / CLIP_FLEE_SPEED)
+  }
+}
+
+/** Ốc nằm yên */
+export class StillMotion implements Motion {
+  drawWhenHidden = false
+
+  update(prey: Prey): Pose {
+    return restPose(prey, 'idle')
   }
 }

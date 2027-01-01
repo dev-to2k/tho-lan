@@ -1,31 +1,86 @@
 import * as THREE from 'three'
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { careerStore, isCareer } from '../game/save'
+import type { ZoneId } from '../game/types'
 import { loadOptional } from './assets'
+import { wornParts } from './outfit'
 import { underwater } from './water'
 
 export type HandPose = 'idle' | 'swim' | 'reach' | 'grab' | 'hold' | 'hold_rod'
 const ONE_SHOT: HandPose[] = ['reach', 'grab']
 
-/** Hai tay đeo găng, dựng sẵn trong hệ tọa độ camera */
+/** Ba bộ tay cùng xương, cùng clip, chỉ khác đồ đang mặc */
+function pickFile(zone: ZoneId) {
+  const worn = wornParts(isCareer() ? careerStore.getState().gear : [], zone === 'zone_fjord')
+  if (worn.has('suit')) return 'hands/diver-hands.glb'
+  if (worn.has('gloves')) return 'hands/diver-hands-gloves.glb'
+  return 'hands/diver-hands-start.glb'
+}
+
+function disposeModel(model: THREE.Object3D) {
+  model.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh
+    if (!mesh.isMesh) return
+    const material = mesh.material as THREE.MeshStandardMaterial
+    Object.values(material).forEach((value) => value instanceof THREE.Texture && value.dispose())
+    material.dispose()
+    mesh.geometry.dispose()
+    mesh.skeleton?.dispose()
+  })
+}
+
+/** Hai tay theo đồ đang có, dựng sẵn trong hệ tọa độ camera */
 export class Hands {
   root = new THREE.Group()
+  private file: string | null = null
+  private model: THREE.Object3D | null = null
   private mixer: THREE.AnimationMixer | null = null
   private actions = new Map<string, THREE.AnimationAction>()
   private pose: HandPose | null = null
   private rod: THREE.Object3D | null = null
 
-  async load() {
-    const [gltf, rod] = await Promise.all([loadOptional('hands/diver-hands.glb'), loadOptional('tools/lure_rod.glb')])
-    if (!gltf) return
-    gltf.scene.traverse((node) => {
-      const mesh = node as THREE.Mesh
-      if (!mesh.isMesh) return
-      mesh.frustumCulled = false
-      mesh.receiveShadow = true
-      underwater(mesh.material as THREE.MeshStandardMaterial)
-    })
-    this.root.add(gltf.scene)
-    this.mixer = new THREE.AnimationMixer(gltf.scene)
-    gltf.animations.forEach((clip) => {
+  /** Gọi mỗi lần bắt đầu lặn, chỉ tải khi đồ đã đổi. warmUp dịch shader trước để lúc thay không khựng */
+  async load(zone: ZoneId, warmUp: (model: THREE.Object3D) => Promise<unknown>) {
+    const file = pickFile(zone)
+    if (file === this.file) return
+    this.file = file
+    const [gltf] = await Promise.all([loadOptional(file), this.loadRod()])
+    if (gltf) {
+      gltf.scene.traverse((node) => {
+        const mesh = node as THREE.Mesh
+        if (!mesh.isMesh) return
+        mesh.frustumCulled = false
+        mesh.receiveShadow = true
+        underwater(mesh.material as THREE.MeshStandardMaterial)
+      })
+      await warmUp(gltf.scene)
+    }
+    // trong lúc tải lại đổi đồ tiếp thì bỏ bộ này
+    if (this.file !== file) return gltf && disposeModel(gltf.scene)
+    // tải hỏng thì giữ tay cũ, lần lặn sau thử lại
+    if (!gltf) this.file = null
+    else this.wear(gltf)
+  }
+
+  private async loadRod() {
+    if (this.rod) return
+    const rod = await loadOptional('tools/lure_rod.glb')
+    const mesh = rod?.scene.getObjectByName('lure_rod') as THREE.Mesh | undefined
+    if (!mesh || this.rod) return
+    underwater(mesh.material as THREE.MeshStandardMaterial)
+    mesh.frustumCulled = false
+    mesh.visible = false
+    this.rod = mesh
+  }
+
+  private wear({ scene, animations }: GLTF) {
+    const old = this.model
+    const pose = this.pose ?? 'idle'
+    this.model = scene
+    this.mixer?.stopAllAction()
+    this.mixer = new THREE.AnimationMixer(scene)
+    this.actions.clear()
+    animations.forEach((clip) => {
       const action = this.mixer!.clipAction(clip)
       if (ONE_SHOT.includes(clip.name as HandPose)) {
         action.setLoop(THREE.LoopOnce, 1)
@@ -33,14 +88,14 @@ export class Hands {
       }
       this.actions.set(clip.name, action)
     })
-    this.setPose('idle')
-    const mesh = rod?.scene.getObjectByName('lure_rod') as THREE.Mesh | undefined
-    if (!mesh) return
-    underwater(mesh.material as THREE.MeshStandardMaterial)
-    mesh.frustumCulled = false
-    mesh.visible = false
-    gltf.scene.getObjectByName('grip_r')?.add(mesh)
-    this.rod = mesh
+    this.pose = null
+    this.setPose(pose)
+    // que chuyển sang tay mới trước khi hủy tay cũ
+    if (this.rod) scene.getObjectByName('grip_r')?.add(this.rod)
+    this.root.add(scene)
+    if (!old) return
+    this.root.remove(old)
+    disposeModel(old)
   }
 
   get rodVisible() {

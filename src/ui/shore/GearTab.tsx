@@ -2,56 +2,44 @@ import type { Gear, GearGroup, GearId } from '../../game/career/types.ts'
 import { buyGear, gearOffer, useCareer } from '../../game/career/career.ts'
 import { GEAR } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
-import { describeGear, GROUPS } from './gearText.ts'
+import { describeGear, LADDERS } from './gearText.ts'
+import { GearPicture } from '../pictures.tsx'
 import { OfferButton } from './OfferButton.tsx'
 
 const byTier = (a: Gear, b: Gear) => a.tier - b.tier
 const listGroup = (group: GearGroup) => GEAR.filter((gear) => gear.group === group).sort(byTier)
 
-function GearOffer({ gear, current }: { gear: Gear; current?: Gear }) {
+/** Một món đứng trên kệ, thẻ giá treo dưới mép kệ. */
+function GearItem({ gear, current, ownedText }: { gear: Gear; current?: Gear; ownedText: string }) {
   return (
-    <div className="deal">
+    <li>
       <div>
-        <h4>{gear.name}</h4>
+        <h3>{gear.name}</h3>
         <p>{describeGear(gear, current)}</p>
       </div>
-      <OfferButton
-        offer={gearOffer(gear.id)}
-        ownedText="Đang dùng"
-        label={`Mua ${gear.name}`}
-        onBuy={() => buyGear(gear.id)}
-      />
-    </div>
+      <GearPicture key={gear.id} id={gear.id} />
+      <div className="tag-hook">
+        <OfferButton
+          offer={gearOffer(gear.id)}
+          ownedText={ownedText}
+          label={`Mua ${gear.name}`}
+          onBuy={() => buyGear(gear.id)}
+        />
+      </div>
+    </li>
   )
 }
 
-/** Đồ thay nhau theo cấp: món đang dùng rồi tới món kế tiếp. */
-function LadderGroup({ group, title, owned }: { group: GearGroup; title: string; owned: GearId[] }) {
+/** Đồ thay nhau theo cấp: bày món kế tiếp, hết cấp thì bày món đang dùng. */
+function LadderItem({ group, owned }: { group: GearGroup; owned: GearId[] }) {
   const ladder = listGroup(group)
   const current = ladder.findLast((gear) => owned.includes(gear.id))
-  const next = ladder.find((gear) => gear.launch && gear.tier > (current?.tier ?? -1))
-  return (
-    <li className="card">
-      <h3>{title}</h3>
-      <p className="using">
-        {current ? <>Đang dùng: <b>{current.name}</b>. {describeGear(current)}</> : 'Chưa có'}
-      </p>
-      {next && <GearOffer gear={next} current={current} />}
-      {!next && <p className="maxed">Đã là món tốt nhất</p>}
-    </li>
-  )
-}
-
-/** Dụng cụ dùng cùng lúc, nên liệt kê hết. */
-function ToolGroup({ title }: { title: string }) {
-  return (
-    <li className="card">
-      <h3>{title}</h3>
-      {listGroup('tool').filter((gear) => gear.launch).map((gear) => (
-        <GearOffer key={gear.id} gear={gear} />
-      ))}
-    </li>
-  )
+  const better = ladder.find((gear) => gear.launch && gear.tier > (current?.tier ?? -1))
+  // Thuyền của cha phải sửa từng phần rồi mới hạ thủy
+  const repair = better?.id === 'boat_wood' ? listGroup('boat_repair').find((gear) => !owned.includes(gear.id)) : undefined
+  const next = repair ?? better
+  if (next) return <GearItem gear={next} current={current} ownedText="" />
+  return current && <GearItem gear={current} ownedText="Món tốt nhất" />
 }
 
 export function GearTab() {
@@ -59,11 +47,13 @@ export function GearTab() {
   useCareer((state) => state.chapter)
   useGame((state) => state.money)
   return (
-    <ul className="cards">
-      {GROUPS.map(([group, title]) => {
-        if (group === 'tool') return <ToolGroup key={group} title={title} />
-        return <LadderGroup key={group} group={group} title={title} owned={owned} />
-      })}
+    <ul className="rack">
+      {LADDERS.map((group) => (
+        <LadderItem key={group} group={group} owned={owned} />
+      ))}
+      {listGroup('tool').filter((gear) => gear.launch).map((gear) => (
+        <GearItem key={gear.id} gear={gear} ownedText="Đang dùng" />
+      ))}
     </ul>
   )
 }
