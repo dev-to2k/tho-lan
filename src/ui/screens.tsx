@@ -153,8 +153,10 @@ export function TitleScreen() {
           </button>
         </nav>
         {!canSave() && <p className="note">{t('Trình duyệt này không cho lưu, tắt trang là mất ván chơi.')}</p>}
-        <button className="lang" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}>{lang === 'vi' ? 'English' : 'Tiếng Việt'}</button>
-        <Legal />
+        <div className="title-links">
+          <button className="lang" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}>{lang === 'vi' ? 'English' : 'Tiếng Việt'}</button>
+          <Legal />
+        </div>
       </div>
       <Controls />
     </main>
