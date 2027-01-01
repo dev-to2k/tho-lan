@@ -1,8 +1,9 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
 import type { ZoneId } from '../types.ts'
-import type { BizId, CareerZone, GearId, Offer, Requires } from './types.ts'
+import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
 import { careerStore, save, session } from '../save.ts'
+import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, GEAR, initialCareer, meetsContract,
@@ -24,9 +25,16 @@ function settle() {
   save()
 }
 
+/** Số đồ nghề của lượt này. Đơn của ngày tập có thể rút ngắn ca lặn. */
+export function careerKit() {
+  const { gear, order } = getCareer()
+  const stats = diveStats(gear)
+  return { ...stats, shiftTimeSec: order?.shiftTimeSec ?? stats.shiftTimeSec }
+}
+
 /** Hơi đầy và túi theo đồ đang có. */
 export function diveSetup() {
-  const { airMaxSec, bagKg, shiftTimeSec } = diveStats(getCareer().gear)
+  const { airMaxSec, bagKg, shiftTimeSec } = careerKit()
   return { oxygen: airMaxSec, oxygenMax: airMaxSec, bagCapacityKg: bagKg, shiftLeft: shiftTimeSec, depth: 0 }
 }
 
@@ -95,18 +103,45 @@ export function payDebt(amount: number) {
 
 export const careerSaleAmount = () => Math.round(quoteBag(getState().bag, getCareer()).total * getState().saleMult)
 
+/** Tiền thưởng của đơn, còn chờ tới lúc bán. */
+export const pendingReward = () => (getCareer().orderPaid ? 0 : orderReward(getCareer()))
+
+/** Trả về tiền hàng, chưa gồm tiền thưởng của đơn: thưởng cộng riêng, không tính vào điểm thương hiệu. */
 export function sellCareerBag() {
   const { bag, money, totalEarned } = getState()
   if (bag.length === 0) return 0
   const amount = careerSaleAmount()
+  const income = amount + pendingReward()
   const { diveRevenue, soldToday } = getCareer()
   const sold = { ...soldToday }
   for (const { species } of bag) sold[species] = (sold[species] ?? 0) + 1
-  setCareer({ soldToday: sold, diveRevenue: diveRevenue + amount })
-  setState({ bag: [], saleMult: 1, money: money + amount, totalEarned: totalEarned + amount })
+  setCareer({ soldToday: sold, diveRevenue: diveRevenue + amount, orderPaid: true })
+  setState({ bag: [], saleMult: 1, money: money + income, totalEarned: totalEarned + income })
   settle()
   emit({ type: 'sold', amount })
   return amount
+}
+
+// --- Đơn hàng ---
+
+/** Nhận đơn ở bảng, trước khi ra khơi. Nhận đơn khác thì thay đơn cũ. */
+export function takeOrder(order: Order) {
+  setCareer({ order, orderResult: null, orderPaid: false })
+  if (order.marketMult === 1) setCareer({ market: {} })
+  save()
+}
+
+/** Chấm đơn lúc lên thuyền. Ngất hoặc đi vùng khác là trượt, không mất gì ngoài một mức. */
+export function checkOrder(airLeft: number) {
+  const { order, blackedOut, diveZone, orderLevel, lastOrderSpecies } = getCareer()
+  if (!order) return
+  const isValid = !blackedOut && diveZone === order.zone
+  const orderResult = isValid ? judgeOrder(order, { bag: getState().bag, airLeft }) : { main: false, bonus: false }
+  setCareer({
+    orderResult,
+    orderLevel: { ...orderLevel, [order.zone]: nextOrderLevel(orderLevel[order.zone], orderResult.main) },
+    lastOrderSpecies: { ...lastOrderSpecies, [order.zone]: order.main.species },
+  })
 }
 
 // --- Hợp đồng và ra khơi ---
@@ -136,7 +171,7 @@ function tripOffer(zone: CareerZone, budget: number): Offer {
 }
 
 /** Đi vùng này được không, xét cả tiền hàng và tiền làm ăn sắp nhận. Dùng với sail(). */
-export const zoneOffer = (zone: CareerZone) => tripOffer(zone, getState().money + careerSaleAmount() + todayPayout().amount)
+export const zoneOffer = (zone: CareerZone) => tripOffer(zone, getState().money + careerSaleAmount() + pendingReward() + todayPayout().amount)
 
 /** Đi vùng này được không với số tiền đang có, sau khi đã sang ngày. Dùng với depart(). */
 export const departOffer = (zone: CareerZone) => tripOffer(zone, getState().money)
@@ -163,7 +198,7 @@ export function endDay() {
   sellCareerBag()
   const { money, day, totalEarned } = getState()
   session.hasDived = false
-  setCareer({ market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, lastPayout: payout })
+  setCareer({ market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, order: null, orderResult: null, orderPaid: false, lastPayout: payout })
   setState({ day: day + 1, money: money + payout.amount, totalEarned: totalEarned + payout.amount })
   settle()
   return payout

@@ -53,7 +53,7 @@ test('thiếu đúng một đồng thì không mua được', () => {
 })
 
 test('ngất: giữ đủ con, nửa tiền, phí cứu không làm âm tiền', () => {
-  setState({ money: 50_000 })
+  setState({ money: 50_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('green_lobster', 0.8)
   handleBlackout()
@@ -90,7 +90,7 @@ test('một lượt lặn là một ngày, kể cả khi engine tự đổi phas
 })
 
 test('tắt trang giữa lượt thì mất hàng và trả phí', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('green_lobster', 0.8)
   continueGame()

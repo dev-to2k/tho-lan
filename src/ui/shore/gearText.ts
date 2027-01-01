@@ -20,7 +20,7 @@ function formatAir(seconds: number) {
 /** Đồ không có con số nào trong effect thì nói bằng lời. */
 function describeWithoutNumbers(gear: Gear) {
   if (gear.id === 'tool_lure') return 'Dụ tôm ra khỏi hang'
-  if (gear.group === 'mask') return gear.effect.clearVision ? 'Nhìn rõ dưới nước' : 'Nhìn mờ từ 3 mét trở ra'
+  if (gear.group === 'mask') return gear.effect.clearVision ? 'Nhìn rõ dưới nước' : 'Rìa mắt nhòe khi ở dưới nước'
   if (gear.group === 'boat_repair') return 'Góp một phần để thuyền của cha ra khơi lại'
   return 'Đi biển được xa hơn'
 }
@@ -32,7 +32,7 @@ export function describeGear(gear: Gear, current?: Gear) {
   const hired = BUSINESSES.find((business) => business.requires.gear?.includes(gear.id))
   const lines = [
     airMaxSec && `Ở dưới nước ${formatAir(airMaxSec)}`,
-    bagKg && `Đựng được ${bagKg} kg`,
+    bagKg && `Đựng được ${bagKg.toLocaleString('vi-VN')} kg`,
     swimSpeed && !currentSpeed && `Bơi ${swimSpeed.toLocaleString('vi-VN')} mét mỗi giây`,
     swimSpeed && currentSpeed && `Bơi nhanh hơn ${toPercent(swimSpeed / currentSpeed - 1)}%`,
     lightRangeM && `Soi sáng xa ${lightRangeM} mét`,

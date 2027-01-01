@@ -2,6 +2,7 @@
 import economy from '../data/economy.json' with { type: 'json' }
 import speciesData from '../data/species.json' with { type: 'json' }
 import { pinchLoss } from '../balance.ts'
+import { orderBrandAdd } from './orders.ts'
 import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
   SaleLine,
@@ -40,6 +41,11 @@ export const initialCareer = (): CareerState => ({
   pastZones: [],
   blackedOut: false,
   contractsDone: [],
+  order: null,
+  orderResult: null,
+  orderPaid: false,
+  orderLevel: { zone_reef: 1, zone_wall: 1, zone_fjord: 1 },
+  lastOrderSpecies: {},
   lastPayout: null,
 })
 
@@ -107,7 +113,7 @@ export function repeatMult(career: CareerState) {
 export function brandMult(career: CareerState) {
   const { min, maxByZone } = economy.brand
   const score = tripScore(career.diveRevenue, career.diveZone)
-  return (min + (maxByZone[career.diveZone] - min) * score) * repeatMult(career)
+  return (min + (maxByZone[career.diveZone] - min) * score) * repeatMult(career) + orderBrandAdd(career)
 }
 
 // --- Chợ ---

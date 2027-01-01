@@ -1,6 +1,6 @@
 import type { CatchItem, UpgradeId, ZoneId } from './types.ts'
-import type { CareerCatch, CareerState, GearId } from './career/types.ts'
-import { demoStats, DIVE, FOV, SPECIES, UPGRADES } from './balance.ts'
+import type { CareerCatch, CareerState, CareerZone, GearId } from './career/types.ts'
+import { demoStats, FOV, rescueFee, SPECIES, UPGRADES } from './balance.ts'
 import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
 import { createStore, getState, setState } from './store.ts'
 
@@ -101,6 +101,13 @@ const isSpeciesTable = (value: unknown) =>
   typeof value === 'object' &&
   Object.entries(value).every(([id, amount]) => SPECIES_IDS.some((known) => known === id) && isAmount(amount))
 
+/** Bản lưu trước khi có đơn hàng thì chưa có các trường này. */
+function isOrderData({ order, orderLevel }: CareerState) {
+  const isKnown = (id: unknown) => SPECIES_IDS.some((known) => known === id)
+  const isOrder = !order || (Object.hasOwn(ZONE_NAMES, order.zone) && isKnown(order.main?.species) && isAmount(order.main.cash))
+  return isOrder && (orderLevel === undefined || Object.keys(ZONE_NAMES).every((zone) => isIndex(orderLevel[zone as CareerZone])))
+}
+
 const isPayout = (value: CareerState['lastPayout'] | undefined) =>
   value === null || (!!value && isAmount(value.amount) && isAmount(value.brand))
 
@@ -112,6 +119,7 @@ function isCareerData(value: unknown) {
   if (!data.biz || !BUSINESSES.every(({ id, maxLevel }) => isIndex(data.biz[id]) && data.biz[id] <= maxLevel)) return false
   if (!Array.isArray(data.pastZones) || !data.pastZones.every((id) => Object.hasOwn(ZONE_NAMES, id))) return false
   if (!isAmount(data.reputation) || !isAmount(data.diveRevenue) || typeof data.blackedOut !== 'boolean') return false
+  if (!isOrderData(data)) return false
   return isSpeciesTable(data.market) && isSpeciesTable(data.soldToday) && isPayout(data.lastPayout)
 }
 
@@ -125,7 +133,7 @@ function isCareerSave(value: unknown): value is CareerSave {
 /** Bỏ dở chuyến lặn: mất hàng, trả phí cứu, về bờ. Ngày cộng khi ra khơi lần sau, cùng lúc với tiền làm ăn. */
 function settleAbandonedCareer(data: CareerSave): CareerSave {
   if (!data.diving) return data
-  return { ...data, diving: false, ashore: true, bag: [], saleMult: 1, money: Math.max(0, data.money - DIVE.blackoutFee) }
+  return { ...data, diving: false, ashore: true, bag: [], saleMult: 1, money: Math.max(0, data.money - rescueFee(data.career.gear)) }
 }
 
 /** Bản lưu từ thời còn nợ: kính, túi 4 kg và que lúc đó có sẵn. */
@@ -158,7 +166,9 @@ function saveCareer(diving: boolean) {
 function loadCareer() {
   const data = readCareerSave()
   if (!data) return false
-  const { money, debt, day, totalEarned, saleMult, bag, career } = data
+  const { active: _, ...blank } = initialCareer()
+  const { money, debt, day, totalEarned, saleMult, bag } = data
+  const career = { ...blank, ...data.career }
   // Bộ đồ ban đầu có thể đổi giữa các bản: thiếu món nào thì bù, không thì hơi và túi bằng 0
   // Bản lưu trước khi có kính: người đó vẫn nhìn rõ như cũ
   const hadMask: GearId[] = career.gear.includes('mask_none') ? [] : ['mask_old']
@@ -176,7 +186,7 @@ function loadCareer() {
 function settleAbandonedDive(data: SaveData): SaveData {
   // Đã lên bờ rồi mới tắt trang: chơi tiếp là sang ngày mới, không mất gì
   if (!data.diving) return data.dived ? { ...data, dived: false, day: data.day + 1 } : data
-  const money = Math.max(0, data.money - DIVE.blackoutFee)
+  const money = Math.max(0, data.money - rescueFee(data.upgrades))
   return { ...data, diving: false, dived: false, bag: [], saleMult: 1, money, day: data.day + 1 }
 }
 

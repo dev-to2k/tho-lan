@@ -157,9 +157,10 @@
     }
   },
   "firstDay": {
-    "rule": "Không kính: nhìn mờ từ 3 m trở ra, gần hơn thì vừa đủ thấy. Lượt đầu chỉ cần 2-3 ổ ốc gần thuyền là đủ mua kính. Hai lượt đầu dài tối đa 90 giây, hết giờ thì lên.",
+    "rule": "Theo data/day.json, mục noMask: giữa màn hình rõ, chỉ rìa nhòe. Hai lượt đầu tối đa 90 giây, chỉ cần 2-3 ổ ốc gần thuyền là mua được kính. Ngất trước khi có kính không trừ tiền.",
     "shiftTimeSecFirst2Dives": 90,
     "nearTopShell": 4,
-    "nearWithinM": 8
+    "nearWithinM": 8,
+    "nearestTopShellM": 2
   }
 }
