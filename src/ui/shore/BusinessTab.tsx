@@ -1,6 +1,6 @@
 import type { Business } from '../../game/career/types.ts'
 import { bizOffer, buyBiz, useCareer } from '../../game/career/career.ts'
-import { bizProfit, brandMult, BUSINESSES, dailyProfit } from '../../game/career/rules.ts'
+import { bizProfit, brandMult, BUSINESSES, dailyProfit, repeatMult, sameZoneDives, ZONE_NAMES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { formatMult, formatShortMoney } from './money.ts'
 import { OfferButton } from './OfferButton.tsx'
@@ -11,41 +11,50 @@ function profitUpTo(business: Business, level: number) {
   return levels.reduce((sum, profit) => sum + profit, 0)
 }
 
-function BusinessCard({ business, level }: { business: Business; level: number }) {
-  const canGrow = level < business.maxLevel
+function BusinessRow({ business, level }: { business: Business; level: number }) {
   return (
-    <li className="card">
-      <div className="deal">
-        <div>
-          <h3>{business.name}</h3>
-          <p>
-            Cấp {level}/{business.maxLevel}
-            {level > 0 && <>, lời <b>{formatShortMoney(profitUpTo(business, level))}</b> mỗi ngày</>}
-          </p>
-          {canGrow && (
-            <p className="gain">
-              Lên cấp {level + 1}: lời thêm {formatShortMoney(bizProfit(business.id, level + 1))}
-            </p>
-          )}
-        </div>
-        <OfferButton
-          offer={bizOffer(business.id)}
-          ownedText="Đã lớn nhất"
-          label={`Mua ${business.name} cấp ${level + 1}`}
-          onBuy={() => buyBiz(business.id)}
-        />
+    <li>
+      <div className="biz-name">
+        <h3>{business.name}</h3>
+        <p>
+          Cấp {level}/{business.maxLevel}
+        </p>
       </div>
+      <div className="biz-profit">
+        {level > 0 && (
+          <p>
+            <b>{formatShortMoney(profitUpTo(business, level))}</b> mỗi ngày
+          </p>
+        )}
+        {level < business.maxLevel && (
+          <p>
+            Cấp {level + 1} lời thêm <span>{formatShortMoney(bizProfit(business.id, level + 1))}</span>
+          </p>
+        )}
+      </div>
+      <OfferButton
+        offer={bizOffer(business.id)}
+        ownedText="Đã lớn nhất"
+        label={`Mua ${business.name} cấp ${level + 1}`}
+        onBuy={() => buyBiz(business.id)}
+      />
     </li>
   )
 }
 
-function CompanySummary() {
+function CompanyLedger() {
   const career = useCareer((state) => state)
   const profit = dailyProfit(career.biz)
   const brand = brandMult(career)
+  const repeat = repeatMult(career)
   return (
-    <div className="company">
-      <dl className="sums">
+    <section className="ledger">
+      <h2>Sổ làm ăn</h2>
+      <p className="ledger-big">
+        Sáng mai nhận
+        <strong>{formatShortMoney(profit * brand)}</strong>
+      </p>
+      <dl>
         <div>
           <dt>Lời mỗi ngày</dt>
           <dd>{formatShortMoney(profit)}</dd>
@@ -54,19 +63,21 @@ function CompanySummary() {
           <dt>Thương hiệu</dt>
           <dd>{formatMult(brand)}</dd>
         </div>
-        <div>
-          <dt>Sáng mai nhận</dt>
-          <dd className="gold">{formatShortMoney(profit * brand)}</dd>
-        </div>
+        {career.lastPayout && (
+          <div>
+            <dt>Ngày vừa qua</dt>
+            <dd>{formatShortMoney(career.lastPayout.amount)}</dd>
+          </div>
+        )}
       </dl>
-      <p>Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.</p>
-      {career.lastPayout && (
-        <p>
-          Ngày vừa qua công ty đưa về <b>{formatShortMoney(career.lastPayout.amount)}</b>, thương hiệu{' '}
-          {formatMult(career.lastPayout.brand)}.
+      {repeat < 1 && (
+        <p className="ledger-warn">
+          {career.pastZones.length + 1} lượt gần đây có {sameZoneDives(career)} lượt ở {ZONE_NAMES[career.diveZone]} nên khách
+          ngán, thương hiệu nhân {formatMult(repeat)}. Mai đổi vùng khác đi.
         </p>
       )}
-    </div>
+      <p className="ledger-tip">Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.</p>
+    </section>
   )
 }
 
@@ -74,13 +85,13 @@ export function BusinessTab() {
   const levels = useCareer((state) => state.biz)
   useGame((state) => state.money)
   return (
-    <>
-      <CompanySummary />
-      <ul className="cards">
+    <div className="stall books">
+      <CompanyLedger />
+      <ul className="stall-side businesses">
         {BUSINESSES.map((business) => (
-          <BusinessCard key={business.id} business={business} level={levels[business.id]} />
+          <BusinessRow key={business.id} business={business} level={levels[business.id]} />
         ))}
       </ul>
-    </>
+    </div>
   )
 }

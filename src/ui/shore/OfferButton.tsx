@@ -10,7 +10,7 @@ interface Props {
 }
 
 function offerNote(offer: Offer) {
-  if (offer.kind === 'poor') return `thiếu ${formatShortMoney(offer.missing)}`
+  if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
   if (offer.kind === 'locked') return offer.reason
   return 'Mua'
 }
@@ -18,7 +18,7 @@ function offerNote(offer: Offer) {
 /** Nút mua: giá ở trên, lý do chưa mua được ở dưới. */
 export function OfferButton({ offer, ownedText, label, onBuy }: Props) {
   if (offer.kind === 'owned') return <span className="offer-owned">{ownedText}</span>
-  const price = formatShortMoney(offer.price)
+  const price = offer.price > 0 ? formatShortMoney(offer.price) : 'Quà'
   const note = offerNote(offer)
   return (
     <button

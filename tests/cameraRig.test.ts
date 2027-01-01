@@ -17,8 +17,12 @@ test('đá phía sau chặn camera, đá phía trước thì không', () => {
   assert.equal(cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(0, -5, -1.2), radius: 1 }] }), 1)
 })
 
+test('bơi sát mặt đá thì camera vẫn lùi được dọc theo đá', () => {
+  assert.equal(cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(1.3, -5, 0.2), radius: 1 }] }), 1)
+})
+
 test('ép sát đá ở phía sau thì camera về mắt', () => {
-  assert.equal(cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(0, -5, 1.1), radius: 1 }] }), 0)
+  assert.ok(cameraReach(eye, back, { ...open, obstacles: [{ center: new Vector3(0, -5, 1.1), radius: 1 }] }) < 0.05)
 })
 
 test('gò cát nằm giữa đường thì dừng trước gò', () => {

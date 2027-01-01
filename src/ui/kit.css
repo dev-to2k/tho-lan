@@ -1,0 +1,183 @@
+/* Bộ dùng chung: màu, chữ, ván gỗ sơn, giấy, nút. Các màn chỉ ráp lại, không tự đặt màu. */
+@import '@fontsource-variable/phudu/wght.css';
+@import '@fontsource/be-vietnam-pro/latin-500.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-500.css';
+@import '@fontsource/be-vietnam-pro/latin-700.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-700.css';
+
+.ui {
+  --cream: #f8ecd0;
+  --ink: #2b1c12;
+  --gold: #ffe08a;
+  --red: #b3331c;
+  --orange: #f2622a;
+  --teal: #0e6670;
+  --paper: #f2e0b8;
+  --body: 'Be Vietnam Pro', system-ui, sans-serif;
+  --display: 'Phudu Variable', 'Be Vietnam Pro', sans-serif;
+
+  /* Hình dựng bằng Blender (tools/ui/build.py). Mỗi khung chừa 20px cho bóng đổ,
+     số đầu là lề cắt trong hình, số sau là lề trên màn hình. */
+  --red-plank: url('/assets/ui/khung/nut-do.webp') 63 fill / 42px / 20px;
+  --red-plank-down: url('/assets/ui/khung/nut-do-nhan.webp') 63 fill / 42px / 20px;
+  --brown-plank: url('/assets/ui/khung/nut-nau.webp') 63 fill / 42px / 20px;
+  --brown-plank-down: url('/assets/ui/khung/nut-nau-nhan.webp') 63 fill / 42px / 20px;
+  --locked-plank: url('/assets/ui/khung/nut-khoa.webp') 63 fill / 42px / 20px;
+  --tag: url('/assets/ui/khung/the-vang.webp') 48 fill / 32px / 20px;
+  --tag-down: url('/assets/ui/khung/the-vang-nhan.webp') 48 fill / 32px / 20px;
+  --tag-locked: url('/assets/ui/khung/the-khoa.webp') 48 fill / 32px / 20px;
+  --plate: url('/assets/ui/khung/o-chim.webp') 48 fill / 32px / 20px;
+  --blue-board: url('/assets/ui/khung/bang-xanh.webp') 59 fill / 45px / 20px;
+  --cabinet: url('/assets/ui/khung/tu-hang.webp') 54 fill / 42px / 20px;
+  --slip: url('/assets/ui/khung/giay.webp') 52 fill / 40px / 20px;
+  --shelf: url('/assets/ui/khung/ke.webp') center / 104% 100% no-repeat;
+  --beam: url('/assets/ui/khung/dau-trang.webp') center / cover;
+  --harbor: url('/assets/ui/harbor.webp') 72% 50% / cover;
+
+  /* tên màu cũ, màn bến và thoại còn dùng */
+  --deep: #10201f;
+  --foam: var(--cream);
+  --dim: #dccba6;
+  --hose: var(--gold);
+  --buoy: #ff7a4d;
+}
+
+/* --- Nút: ván gỗ có đinh. Nhấn xuống thì đổi sang hình ván lún và chữ lún theo. --- */
+
+.ui button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 12px;
+  min-height: 52px;
+  padding: 8px 28px;
+  border: 0 solid transparent;
+  border-image: var(--brown-plank);
+  border-radius: 7px;
+  background: none;
+  color: var(--cream);
+  font: 800 20px/1.15 var(--display);
+  text-align: center;
+  text-shadow: 0 2px 2px rgb(0 0 0 / 0.65);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ui button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.ui button:active:not(:disabled) {
+  border-image: var(--brown-plank-down);
+  filter: none;
+  translate: 1px 3px;
+}
+
+.ui button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ui button small {
+  font: 500 14px/1.25 var(--body);
+}
+
+.ui button:is(.primary, .sell, .danger) {
+  border-image: var(--red-plank);
+}
+
+.ui button:is(.primary, .sell, .danger):active:not(:disabled) {
+  border-image: var(--red-plank-down);
+}
+
+.ui button:disabled {
+  border-image: var(--locked-plank);
+  cursor: default;
+}
+
+/* Tấm nhỏ không đinh: lựa chọn và thẻ. Đang chọn thì thành thẻ vàng. */
+.ui :is(.segments, .shore-tabs, .zones, .payments) button {
+  border-image: var(--plate);
+}
+
+.ui button:is(.price, .offer),
+.ui button:is([aria-pressed='true'], [aria-selected='true']):not(.round) {
+  border-image: var(--tag);
+  color: #3a1a04;
+  text-shadow: none;
+}
+
+.ui button:is(.price, .offer):active:not(:disabled) {
+  border-image: var(--tag-down);
+}
+
+.ui button:is(.price, .offer):disabled {
+  border-image: var(--tag-locked);
+}
+
+/* Viết border-image-source vì bản build bỏ mất chữ none của border-image.
+   Nút tròn khi lặn: cột là biểu tượng, hàng dưới là lúc nhấn hoặc đang bật */
+.ui .round {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  border-image-source: none;
+  border-radius: 50%;
+}
+
+.ui .round::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  background: url('/assets/ui/khung/nut-tron.webp') calc(var(--picture) * 20%) 0 / 600% 200%;
+}
+
+.ui .round:is(:active, [aria-pressed='true'])::before {
+  background-position-y: 100%;
+}
+
+.ui .round:active:not(:disabled) {
+  border-image-source: none;
+}
+
+/* Tải sẵn hình lúc nhấn để nút không chớp ở lần bấm đầu */
+.ui::after {
+  content: url('/assets/ui/khung/nut-do-nhan.webp') url('/assets/ui/khung/nut-nau-nhan.webp')
+    url('/assets/ui/khung/the-vang-nhan.webp') url('/assets/ui/khung/dong-ho-do.webp');
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* --- Mặt phẳng --- */
+
+.board {
+  border: 0 solid transparent;
+  border-image: var(--blue-board);
+  color: var(--cream);
+}
+
+.sheet {
+  border: 0 solid transparent;
+  border-image: var(--slip);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

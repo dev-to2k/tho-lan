@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  addCatch, buyUpgrade, continueGame, finishDive, formatMoney, handleBlackout, newDay, newGame, readSave, saleAmount,
+  addCatch, buyUpgrade, continueGame, finishDive, formatMoney, handleBlackout, newDay, newGame, pause, readSave, save, saleAmount,
   sellAll, startBay, startDive, swimSpeed,
 } from '../src/game/actions.ts'
 import { bagWeight, priceOf, rollWeight, SPECIES } from '../src/game/balance.ts'
+import { session } from '../src/game/save.ts'
 import { getState, setState } from '../src/game/store.ts'
 
 const memory = new Map<string, string>()
@@ -33,6 +34,8 @@ test('bán đúng từng đồng, bấm hai lần không cộng hai lần', () =
 })
 
 test('túi chật: đổi con rẻ lấy con đắt, từ chối con không đáng', () => {
+  setState({ money: 150_000 })
+  assert.ok(buyUpgrade('bag_net'))
   for (let i = 0; i < 8; i++) assert.ok(addCatch('top_shell', 0.5))
   assert.ok(addCatch('green_lobster', 0.9))
   assert.ok(bagWeight(getState().bag) <= getState().bagCapacityKg)
@@ -51,7 +54,7 @@ test('thiếu đúng một đồng thì không mua được', () => {
 })
 
 test('ngất: giữ đủ con, nửa tiền, phí cứu không làm âm tiền', () => {
-  setState({ money: 50_000 })
+  setState({ money: 50_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('green_lobster', 0.8)
   handleBlackout()
@@ -87,17 +90,49 @@ test('một lượt lặn là một ngày, kể cả khi engine tự đổi phas
   assert.equal(getState().day, 2)
 })
 
-test('tắt trang giữa lượt thì mất hàng và trả phí', () => {
-  setState({ money: 500_000 })
+test('đang lặn mà tắt trang: mở lại đúng túi, đúng hơi, đúng chỗ, không trừ tiền', () => {
+  setState({ money: 500_000, upgrades: ['mask_old'] })
+  startDive()
+  session.readPose = () => [1, -4, 6, 2, 0]
+  setState({ oxygen: 12, shiftLeft: 40 })
+  addCatch('green_lobster', 0.8)
+  session.readPose = () => null
+  assert.equal(readSave()?.diving, true)
+  continueGame()
+  assert.equal(getState().money, 500_000)
+  assert.equal(getState().bag.length, 1)
+  assert.equal(getState().day, 1)
+  assert.deepEqual(session.resume, { oxygen: 12, shiftLeft: 40, pose: [1, -4, 6, 2, 0] })
+  // cảnh chưa dựng xong đã lưu tiếp thì không mất chỗ cũ
+  pause()
+  assert.deepEqual(JSON.parse(memory.get('tho-lan.save')!).dive, session.resume)
+})
+
+test('bản lưu cũ đang lặn dở mà không ghi chỗ đứng thì lặn lại từ thuyền, giữ túi', () => {
   startDive()
   addCatch('green_lobster', 0.8)
+  const { dive: _, ...old } = JSON.parse(memory.get('tho-lan.save')!)
+  memory.set('tho-lan.save', JSON.stringify(old))
   continueGame()
-  assert.equal(getState().money, 300_000)
-  assert.equal(getState().bag.length, 0)
+  assert.equal(session.resume, null)
+  assert.equal(getState().bag.length, 1)
+})
+
+test('bản lưu mới nhất hỏng thì lấy bản trước', () => {
+  setState({ money: 70_000 })
+  save()
+  setState({ money: 90_000 })
+  save()
+  memory.set('tho-lan.save', '{hong')
+  assert.equal(readSave()?.money, 70_000)
+  save()
+  memory.set('tho-lan.save', '{"version":1,"bag":[],"dive":{"pose":[1]}}')
+  assert.equal(readSave()?.money, 70_000)
 })
 
 test('save hỏng, sai phiên bản hay bị chặn đều vào được ván mới', () => {
   for (const bad of ['{hong', '{"version":99}', '{"version":1}', '{"version":1,"money":null,"bag":[]}']) {
+    memory.delete('tho-lan.save.prev')
     memory.set('tho-lan.save', bad)
     assert.equal(readSave(), null)
     continueGame()
@@ -136,4 +171,20 @@ test('tiền hiển thị kiểu Việt Nam', () => {
   assert.equal(formatMoney(0), '0đ')
   assert.equal(formatMoney(1_240_000), '1.240.000đ')
   assert.equal(formatMoney(12_000_000_000), '12.000.000.000đ')
+})
+
+test('demo bắt đầu từ số không, hai ngày đầu lặn ca ngắn; bản lưu còn nợ giữ đồ và nợ cũ', () => {
+  const { money, debt, bagCapacityKg, shiftLeft, upgrades } = getState()
+  assert.deepEqual([money, debt, bagCapacityKg, shiftLeft, upgrades.length], [0, 0, 1.2, 90, 0])
+  setState({ day: 3 })
+  newDay()
+  assert.equal(getState().shiftLeft, 300)
+
+  startDive()
+  finishDive()
+  const old = JSON.parse(memory.get('tho-lan.save')!)
+  memory.set('tho-lan.save', JSON.stringify({ ...old, debt: 20_000_000, upgrades: ['fins_basic'] }))
+  continueGame()
+  assert.deepEqual([getState().debt, getState().bagCapacityKg], [20_000_000, 4])
+  assert.deepEqual([...getState().upgrades].sort(), ['bag_net', 'fins_basic', 'mask_old', 'tool_lure'])
 })

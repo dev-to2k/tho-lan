@@ -11,7 +11,7 @@ async function main() {
   await page.waitForFunction('window.__ready', null, { timeout: 120000 })
   const result = await page.evaluate(async () => {
     const { input } = await import('/src/input/input.ts')
-    const { WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } = await import('/src/world/wall.ts')
+    const { openYaw, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } = await import('/src/world/wall.ts')
     const qa = window.__qa
     const { game } = qa
     const { player, world } = game
@@ -37,12 +37,14 @@ async function main() {
     qa.setState({ zone: 'zone_wall', phase: 'surface' })
     await new Promise((done) => setTimeout(done, 1500))
     // bơi tới trước cửa hang 1 m, từ phía cửa
-    const reach = [...WALL_LOBSTER_SPOTS, ...WALL_ORNATE_SPOTS].map(({ x, z, yaw }, i) => {
+    const reach = [...WALL_LOBSTER_SPOTS, ...WALL_ORNATE_SPOTS].map((spot, i) => {
+      const { x, z } = spot
+      const yaw = openYaw(world.site, spot)
       const outX = x + Math.sin(yaw) * 4
       const outZ = z + Math.cos(yaw) * 4
       player.position.set(outX, world.site.height(outX, outZ) + 2, outZ)
       player.velocity.set(0, 0, 0)
-      return [i, swimTo(x, world.site.height(x, z) + 0.5, z, 12)]
+      return [i, Math.round(((yaw - spot.yaw) * 180) / Math.PI), swimTo(x, world.site.height(x, z) + 0.5, z, 12)]
     })
     player.position.set(0.8, -1, 2)
     const down = swimTo(0, -16, 26, 60)
@@ -55,7 +57,7 @@ async function main() {
     input.grab = true
     game.advance(2)
     input.grab = false
-    return { blocked: reach.filter(([, left]) => left > 1.2), down, deepest, crack, home, phase: qa.getState().phase }
+    return { blocked: reach.filter(([, , left]) => left > 1.2), turned: reach.filter(([, turn]) => turn !== 0).map(([i, turn]) => `${i}:${turn}`), down, deepest, crack, home, phase: qa.getState().phase }
   })
   console.log(JSON.stringify(result))
   await browser.close()

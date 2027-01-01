@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
+import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality, ZoneId } from '../game/types'
 import { Flock, type FlockSpec } from './flock'
 import { seeded } from './noise'
+import { avoidRocks, rocksNear } from './rocks'
 import type { Site } from './terrain'
 
 interface SchoolSpec extends FlockSpec {
@@ -13,6 +15,13 @@ interface SchoolSpec extends FlockSpec {
 
 const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
   zone_reef: [
+    // cá màu dạn người, ở ngay quanh hang và dưới thuyền để ngắm được gần
+    { file: 'anthias', count: 60, length: 0.1, center: [4.6, -2.7, 8.4], roam: 0, spread: 1.3, speed: 0.26, align: 0.25, shy: 0.9 },
+    { file: 'anthias', count: 50, length: 0.1, center: [-5.4, -2.9, 10.6], roam: 0, spread: 1.3, speed: 0.26, align: 0.25, shy: 0.9 },
+    { file: 'sergeant_major', count: 18, length: 0.16, center: [1, -2, 5], roam: 2, spread: 1.2, speed: 0.4, align: 0.5, shy: 0.8 },
+    { file: 'moorish_idol', count: 3, length: 0.2, center: [6, -3, 11], roam: 2.5, spread: 0.5, speed: 0.3, align: 0.6, shy: 1 },
+    { file: 'blue_tang', count: 9, length: 0.22, center: [-3, -3.3, 12], roam: 2.5, spread: 1, speed: 0.4, align: 0.6, shy: 1 },
+    { file: 'blue_tang', count: 7, length: 0.22, center: [11, -3.8, 18], roam: 2.5, spread: 1, speed: 0.4, align: 0.6, shy: 1 },
     { file: 'fish_a', count: 64, length: 0.24, center: [4, -2.6, 15], roam: 7, spread: 1.8, speed: 0.8, align: 0.9 },
     { file: 'fish_a', count: 40, length: 0.2, center: [-16, -4, 30], roam: 9, spread: 1.5, speed: 0.85, align: 0.9 },
     { file: 'fish_b', count: 18, length: 0.15, center: [-5, -3.2, 9], roam: 2.5, spread: 1.6, speed: 0.35, align: 0.4 },
@@ -39,9 +48,11 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
 
 const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
 /** Trong khoảng này mới dùng bản đầy đủ, mét */
-const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 7 }
+const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 4.5 }
 /** Xa hơn nữa thì nước đã nuốt mất */
-const DRAW_DISTANCE = 26
+const DRAW_DISTANCE = 24
+/** Cá rạn đi lên xuống vẫn giữ thân gần ngang, không dựng đứng như cái lá */
+const MAX_PITCH = THREE.MathUtils.degToRad(25)
 /** Cá nhỏ xa hơn ngần này lần thân thì chỉ còn một chấm, khỏi vẽ */
 const DRAW_LENGTHS: Record<Quality, number> = { low: 55, medium: 80, high: 110 }
 
@@ -54,6 +65,15 @@ const SWIM_VERTEX = /* glsl */ `
   float side = sin(wave) * amp + curve * tail * tail;
   float slope = -4.2 * cos(wave) * amp + sin(wave) * 0.15 * tail + curve * 2.0 * tail;`
 
+/** Nắng lọt qua vây mỏng, sườn ánh bạc loé khi cá nghiêng mình. vThin: 1 ở vây, 0 ở thân. */
+const FISH_LIGHT = /* glsl */ `
+  vec3 fishSun = normalize((viewMatrix * vec4(uSunW, 0.0)).xyz);
+  float throughFin = 0.35 + 0.65 * max(0.0, -dot(geometryNormal, fishSun));
+  reflectedLight.directDiffuse += diffuseColor.rgb * uwDown * vThin * throughFin;
+  float flash = pow(max(0.0, dot(geometryNormal, normalize(fishSun + geometryViewDir))), 28.0);
+  reflectedLight.directSpecular += vec3(0.75, 0.9, 0.95) * uwSun * flash * 0.7 * (1.0 - vThin);
+  #include <lights_fragment_end>`
+
 function swimMaterial(source: THREE.MeshStandardMaterial) {
   const material = source.clone()
   material.side = THREE.DoubleSide
@@ -61,9 +81,12 @@ function swimMaterial(source: THREE.MeshStandardMaterial) {
     key: 'school',
     patch: (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aSwim;')
+        .replace('#include <common>', '#include <common>\nattribute vec2 aSwim;\nattribute vec2 uv1;\nvarying float vThin;')
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${SWIM_VERTEX}\nobjectNormal.z += slope * objectNormal.x;`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += side;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += side;\nvThin = uv1.x;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vThin;')
+        .replace('#include <lights_fragment_end>', FISH_LIGHT)
     },
   })
 }
@@ -72,19 +95,31 @@ function swimMaterial(source: THREE.MeshStandardMaterial) {
 class Level {
   mesh: THREE.InstancedMesh
   private swim: THREE.InstancedBufferAttribute
+  /** Khung bao cả đàn, để không vẽ đàn ở sau lưng */
+  private bounds = new THREE.Box3()
+  private point = new THREE.Vector3()
+  private fishLength: number
 
-  constructor(source: THREE.Mesh, count: number, castShadow: boolean) {
+  constructor(source: THREE.Mesh, { count, length }: SchoolSpec, castShadow: boolean) {
+    this.fishLength = length
     const geometry = source.geometry.clone()
     this.swim = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute('aSwim', this.swim)
     this.mesh = new THREE.InstancedMesh(geometry, swimMaterial(source.material as THREE.MeshStandardMaterial), count)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.mesh.frustumCulled = false
+    // flush() thu khung lại; lõi Rust không gọi flush nên mặc định phải là luôn vẽ
+    this.mesh.boundingSphere = new THREE.Sphere(undefined, Infinity)
     this.mesh.castShadow = castShadow
     this.mesh.count = 0
   }
 
+  clear() {
+    this.mesh.count = 0
+    this.bounds.makeEmpty()
+  }
+
   add(matrix: THREE.Matrix4, beat: number, bend: number) {
+    this.bounds.expandByPoint(this.point.setFromMatrixPosition(matrix))
     this.mesh.setMatrixAt(this.mesh.count, matrix)
     this.swim.setXY(this.mesh.count, beat, bend)
     this.mesh.count += 1
@@ -92,24 +127,34 @@ class Level {
 
   flush() {
     this.mesh.visible = this.mesh.count > 0
+    if (!this.mesh.visible) return
+    this.bounds.getBoundingSphere(this.mesh.boundingSphere!)
+    this.mesh.boundingSphere!.radius += this.fishLength
     this.mesh.instanceMatrix.needsUpdate = true
     this.swim.needsUpdate = true
   }
 }
 
-class School {
+export class School {
   flock: Flock
   levels: Level[]
-  private detailDistance: number
-  private drawDistance: number
+  seed: number
+  detailDistance: number
+  drawDistance: number
+  private rocks: Obstacle[] = []
   private dummy = new THREE.Object3D()
 
   constructor(spec: SchoolSpec, meshes: THREE.Mesh[], quality: Quality, seed: number) {
+    this.seed = seed
     this.flock = new Flock(spec, seeded(seed))
-    this.levels = meshes.map((mesh, i) => new Level(mesh, spec.count, i === 0 && spec.length > 0.15))
+    this.levels = meshes.map((mesh, i) => new Level(mesh, spec, i === 0 && spec.length > 0.3))
     this.detailDistance = DETAIL_DISTANCE[quality]
     this.drawDistance = Math.min(DRAW_DISTANCE, spec.length * DRAW_LENGTHS[quality])
     this.dummy.rotation.order = 'YXZ'
+  }
+
+  setRocks(rocks: Obstacle[]) {
+    this.rocks = rocksNear(this.flock.spec, rocks)
   }
 
   update(time: number, dt: number, site: Site, player: THREE.Vector3) {
@@ -121,14 +166,15 @@ class School {
       return
     }
     flock.update(time, dt, { ground: site.height, diver: player })
-    levels.forEach((level) => (level.mesh.count = 0))
+    avoidRocks(flock, this.rocks, dt)
+    levels.forEach((level) => level.clear())
     for (let i = 0; i < flock.spec.count; i++) {
       dummy.position.fromArray(flock.position, i * 3)
       const distance = dummy.position.distanceTo(player)
       if (distance > this.drawDistance) continue
       const [vx, vy, vz] = flock.velocity.subarray(i * 3, i * 3 + 3)
       // nghiêng mình vào phía trong khi quay đầu
-      dummy.rotation.set(-Math.atan2(vy, Math.hypot(vx, vz)), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
+      dummy.rotation.set(-THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -MAX_PITCH, MAX_PITCH), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
       dummy.scale.setScalar(flock.spec.length * flock.size[i])
       dummy.updateMatrix()
       const level = distance > this.detailDistance ? levels[levels.length - 1] : levels[0]
@@ -165,6 +211,7 @@ export async function createFish(site: Site, zone: ZoneId, quality: Quality) {
   return {
     group,
     schools,
+    setRocks: (rocks: Obstacle[]) => schools.forEach((school) => school.setRocks(rocks)),
     update(time: number, dt: number, player: THREE.Vector3) {
       schools.forEach((school) => school.update(time, dt, site, player))
     },

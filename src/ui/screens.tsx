@@ -1,10 +1,12 @@
+import type { PointerEvent, ReactNode } from 'react'
 import type { Quality } from '../game/types.ts'
-import { bagWeight, DIVE, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
+import { bagWeight, FOV, PLAYER, priceOf, SPECIES, UPGRADES } from '../game/balance.ts'
 import {
   backToTitle,
   buyUpgrade,
   canSave,
   continueGame,
+  currentRescueFee,
   finishDive,
   formatKg,
   formatMoney,
@@ -15,22 +17,28 @@ import {
   resume,
   saleAmount,
   sellAll,
+  setBareEyeBlur,
+  setCameraShake,
+  setFov,
   setQuality,
   startBay,
   toggleMute,
   toggleAutoView,
 } from '../game/actions.ts'
+import { isTrialBay } from '../game/save.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
-import { Icon } from './icons.tsx'
+import { enterLandscape } from '../input/landscape.ts'
 import { Legal } from './Legal.tsx'
+import { CatchPicture, GearPicture } from './pictures.tsx'
 import { setUi, useUi } from './uiState.ts'
 
 /** Mọi nút vào game đều là thao tác của người chơi: mở tiếng và khóa chuột tại đây. */
 function enter(action: () => void) {
   return () => {
     initAudio()
+    void enterLandscape()
     action()
     setUi({ confirmingNewGame: false, lastSale: null })
     requestLook()
@@ -65,9 +73,21 @@ function Controls() {
   )
   return (
     <>
-      <dl className="controls for-mouse">{KEYS.map(row)}</dl>
-      <dl className="controls for-touch">{GESTURES.map(row)}</dl>
+      <dl className="controls sheet for-mouse">{KEYS.map(row)}</dl>
+      <dl className="controls sheet for-touch">{GESTURES.map(row)}</dl>
     </>
+  )
+}
+
+/** Bảng hiệu treo từ mép trên màn hình; chữ thêm vào thì sơn trên hai ván cuối. */
+function Sign({ children }: { children?: ReactNode }) {
+  return (
+    <header className="sign">
+      <h1>
+        <img src="./assets/ui/khung/bang-hieu.webp" width="1088" height="816" alt="Thợ Lặn" />
+      </h1>
+      {children}
+    </header>
   )
 }
 
@@ -75,11 +95,13 @@ export function LoadingScreen() {
   const percent = useUi((state) => Math.round(state.loading * 100))
   return (
     <main className="screen loading">
-      <h1>Thợ Lặn</h1>
+      <Sign />
+      <p>
+        Đang ra khơi <b>{percent}%</b>
+      </p>
       <div className="loading-bar" role="progressbar" aria-valuenow={percent}>
-        <i style={{ scale: `${percent / 100} 1` }} />
+        <i style={{ clipPath: `inset(-20px ${100 - percent}% -20px -20px)` }} />
       </div>
-      <p>Đang ra khơi, {percent}%</p>
     </main>
   )
 }
@@ -87,21 +109,31 @@ export function LoadingScreen() {
 function NewGameButton({ hasSave }: { hasSave: boolean }) {
   const confirming = useUi((state) => state.confirmingNewGame)
   if (!hasSave) return <button className="primary" onClick={enter(newGame)}>Bắt đầu</button>
-  if (confirming) return <button className="danger" onClick={enter(newGame)}>Xóa ván cũ và chơi lại</button>
-  return <button onClick={() => setUi({ confirmingNewGame: true })}>Ván mới</button>
+  if (!confirming) return <button onClick={() => setUi({ confirmingNewGame: true })}>Ván mới</button>
+  // Nút giữ nằm đúng chỗ nút Ván mới, bấm đúp không xóa nhầm ván
+  return (
+    <>
+      <button onClick={() => setUi({ confirmingNewGame: false })}>Giữ ván cũ</button>
+      <button className="danger" onClick={enter(newGame)}>Xóa ván cũ và chơi lại</button>
+    </>
+  )
 }
 
 export function TitleScreen() {
   const saved = readSave()
   return (
     <main className="screen title">
-      <div className="title-body">
-        <h1>Thợ Lặn</h1>
-        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
+      <Sign>
+        <p className="tagline">
+          <span>Hôm qua còn vác tôm thuê.</span>
+          <span>Hôm nay hai bàn tay trắng, tự xuống nước.</span>
+        </p>
+      </Sign>
+      <div className="title-menu">
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
-              Chơi tiếp
+              {saved.diving ? 'Tiếp tục lặn' : 'Chơi tiếp'}
               <small>
                 Ngày {saved.day}, {formatMoney(saved.money)}
               </small>
@@ -118,6 +150,27 @@ export function TitleScreen() {
       </div>
       <Controls />
     </main>
+  )
+}
+
+const BUYING = ['green_lobster', 'top_shell'] as const
+
+/** Túi trống thì phiếu ghi giá thu mua, để biết xuống nước bắt con gì. */
+function BuyingPrices() {
+  return (
+    <div className="buying">
+      <h3>Chị Ba Ngân thu mua</h3>
+      <ul>
+        {BUYING.map((species) => (
+          <li key={species}>
+            <CatchPicture species={species} />
+            <span>{SPECIES[species].name}</span>
+            <span>mỗi kg</span>
+            <b>{formatMoney(SPECIES[species].pricePerKg)}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -139,18 +192,22 @@ function Receipt() {
           <strong>{formatMoney(lastSale)}</strong>
         </p>
       )}
-      <ul>
-        {bag.map((item) => (
-          <li key={item.id}>
-            <span>
-              {SPECIES[item.species].name}
-              {item.damaged && <em>gãy râu</em>}
-            </span>
-            <span>{item.weightKg.toFixed(2).replace('.', ',')} kg</span>
-            <b>{formatMoney(priceOf(item))}</b>
-          </li>
-        ))}
-      </ul>
+      {isEmpty && <BuyingPrices />}
+      {!isEmpty && (
+        <ul>
+          {bag.map((item) => (
+            <li key={item.id}>
+              <CatchPicture species={item.species} />
+              <span>
+                {SPECIES[item.species].name}
+                {item.damaged && <em>gãy râu</em>}
+              </span>
+              <span>{item.weightKg.toFixed(2).replace('.', ',')} kg</span>
+              <b>{formatMoney(priceOf(item))}</b>
+            </li>
+          ))}
+        </ul>
+      )}
       {saleMult < 1 && !isEmpty && <p className="receipt-note">Ngất dưới nước: mất nửa tiền hàng.</p>}
       {!isEmpty && (
         <button className="sell" onClick={sellAll}>
@@ -161,22 +218,35 @@ function Receipt() {
   )
 }
 
+function describeUpgrade({ effect, gift }: (typeof UPGRADES)[number]) {
+  if (gift) return 'Dụ tôm ra khỏi hang'
+  if (effect.clearVision) return 'Nhìn rõ dưới nước'
+  if (effect.bagKg) return `Đựng ${effect.bagKg} kg thay vì ${PLAYER.bagKg.toLocaleString('vi-VN')} kg`
+  return `Bơi nhanh hơn ${Math.round(((effect.swimSpeed ?? 0) / PLAYER.swimSpeed - 1) * 100)}%`
+}
+
 function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
   const money = useGame((state) => state.money)
   const owned = useGame((state) => state.upgrades.includes(upgrade.id))
   const missing = upgrade.price - money
-  const gain = Math.round((upgrade.effect.swimSpeed / PLAYER.swimSpeed - 1) * 100)
   return (
     <li>
       <div>
         <h3>{upgrade.name}</h3>
-        <p>Bơi nhanh hơn {gain}%</p>
+        <p>{describeUpgrade(upgrade)}</p>
       </div>
-      {owned && <span className="owned">Đang dùng</span>}
-      {!owned && (
-        <button className="primary" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
+      <GearPicture id={upgrade.id} />
+      {owned && <p className="owned">Đang dùng</p>}
+      {!owned && upgrade.gift && (
+        <p className="owned">
+          Quà ông Tư
+          <small>khi có kính và túi</small>
+        </p>
+      )}
+      {!owned && !upgrade.gift && (
+        <button className="price" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
-          {missing > 0 && <small>còn thiếu {formatMoney(missing)}</small>}
+          <small>{missing > 0 ? `Thiếu ${formatMoney(missing)}` : 'Mua'}</small>
         </button>
       )}
     </li>
@@ -185,16 +255,14 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
 
 export function MarketScreen() {
   const money = useGame((state) => state.money)
-  const debt = useGame((state) => state.debt)
   const day = useGame((state) => state.day)
   return (
     <main className="screen market">
       <header className="market-head">
-        <p>Ngày {day}</p>
         <p className="money" key={money}>
           {formatMoney(money)}
         </p>
-        <p>Còn nợ {formatMoney(debt)}</p>
+        <p className="market-day">Ngày {day}</p>
       </header>
       <Receipt />
       <section className="shop">
@@ -220,45 +288,104 @@ const QUALITIES: [Quality, string][] = [
   ['high', 'Đẹp'],
 ]
 
+/** Cài đặt đã lưu được nhưng máy dựng hình chưa dùng tới. Nối xong cái nào thì bật cái đó lên. */
+const ENGINE_USES = { fov: false, cameraShake: false, bareEyeBlur: false }
+
+function OnOff({ on, toggle }: { on: boolean; toggle: () => void }) {
+  return (
+    <div className="segments">
+      <button aria-pressed={!on} onClick={() => on && toggle()}>Tắt</button>
+      <button aria-pressed={on} onClick={() => !on && toggle()}>Bật</button>
+    </div>
+  )
+}
+
+/** Cầm dọc thì cả trang xoay 90 độ, trình duyệt không nhận ra cú kéo ngang nên tự tính theo tọa độ trong thanh. */
+function dragFov({ buttons, currentTarget, nativeEvent }: PointerEvent<HTMLInputElement>) {
+  if (buttons === 0) return
+  const knob = currentTarget.clientHeight
+  const ratio = (nativeEvent.offsetX - knob / 2) / (currentTarget.clientWidth - knob)
+  setFov(FOV.min + ratio * (FOV.max - FOV.min))
+}
+
+function FovSlider() {
+  const fov = useGame((state) => state.fov)
+  return (
+    <label className="setting">
+      <span>
+        Góc nhìn <output>{fov}°</output>
+      </span>
+      <input
+        type="range"
+        min={FOV.min}
+        max={FOV.max}
+        value={fov}
+        onChange={(event) => setFov(event.target.valueAsNumber)}
+        onPointerDown={dragFov}
+        onPointerMove={dragFov}
+      />
+    </label>
+  )
+}
+
+function QuitButton() {
+  return (
+    <button className="quit" onClick={backToTitle}>
+      Về màn hình chính
+      {isMidDive() && <small>Lần sau vào lặn tiếp từ đây</small>}
+    </button>
+  )
+}
+
 export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
   const autoView = useGame((state) => state.autoView)
+  const cameraShake = useGame((state) => state.cameraShake)
+  const bareEyeBlur = useGame((state) => state.bareEyeBlur)
+  const frameReport = useUi((state) => state.frameReport)
   return (
     <main className="screen pause">
-      <div className="pause-main">
+      <div className="pause-main board">
         <h2>Tạm dừng</h2>
         <button className="primary" onClick={enter(resume)}>
           Lặn tiếp
         </button>
-        <div className="setting">
-          <span>Đồ họa</span>
-          <div className="segments">
-            {QUALITIES.map(([value, label]) => (
-              <button key={value} aria-pressed={quality === value} onClick={() => setQuality(value)}>
-                {label}
-              </button>
-            ))}
+        <div className="settings">
+          <div className="setting">
+            <span>Đồ họa</span>
+            <div className="segments">
+              {QUALITIES.map(([value, label]) => (
+                <button key={value} aria-pressed={quality === value} onClick={() => setQuality(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="setting">
+            <span>Âm thanh</span>
+            <OnOff on={!muted} toggle={toggleMute} />
+          </div>
+          {ENGINE_USES.fov && <FovSlider />}
+          {ENGINE_USES.cameraShake && (
+            <div className="setting">
+              <span>Rung hình</span>
+              <OnOff on={cameraShake} toggle={() => setCameraShake(!cameraShake)} />
+            </div>
+          )}
+          {ENGINE_USES.bareEyeBlur && (
+            <div className="setting">
+              <span>Nhòe rìa khi chưa có kính</span>
+              <OnOff on={bareEyeBlur} toggle={() => setBareEyeBlur(!bareEyeBlur)} />
+            </div>
+          )}
+          <div className="setting">
+            <span>Tự nhìn gần khi bắt</span>
+            <OnOff on={autoView} toggle={toggleAutoView} />
           </div>
         </div>
-        <small>Đồ họa đổi khi mở lại trò chơi.</small>
-        <div className="setting">
-          <span>Âm thanh</span>
-          <button className="sound" aria-pressed={!muted} onClick={toggleMute}>
-            <Icon name={muted ? 'soundOff' : 'soundOn'} />
-            {muted ? 'Đang tắt' : 'Đang bật'}
-          </button>
-        </div>
-        <div className="setting">
-          <span>Tự nhìn gần khi bắt</span>
-          <button className="sound" aria-pressed={autoView} onClick={toggleAutoView}>
-            {autoView ? 'Đang bật' : 'Đang tắt'}
-          </button>
-        </div>
-        <button className="quit" onClick={backToTitle}>
-          Về màn hình chính
-          {isMidDive() && <small>Mất hàng trong túi, trừ {formatMoney(DIVE.blackoutFee)} tiền cứu</small>}
-        </button>
+        {frameReport && <small className="frame-report">{frameReport}</small>}
+        <QuitButton />
       </div>
       <Controls />
     </main>
@@ -266,18 +393,20 @@ export function PauseScreen() {
 }
 
 export function BlackoutScreen() {
-  const inReef = useGame((state) => state.zone === 'zone_reef')
+  const isTrial = isTrialBay()
+  const fee = currentRescueFee()
+  const blackoutText = fee > 0 ? ` và mất ${formatMoney(fee)} tiền cứu` : '. Lần này Ông Tư không lấy tiền cứu'
   return (
     <main className="screen blackout">
       <h2>Bạn ngất vì hết hơi</h2>
-      {inReef && (
+      {!isTrial && (
         <p>
-          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá và mất {formatMoney(DIVE.blackoutFee)} tiền cứu.
+          Ông Tư kéo bạn lên kịp. Hàng còn đủ, nhưng chỉ bán được nửa giá{blackoutText}.
         </p>
       )}
-      {!inReef && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}
+      {isTrial && <p>Nước lạnh và sâu ngốn hơi nhanh lắm. Lần sau nổi lên sớm hơn nhé.</p>}
       <button className="primary" onClick={finishDive}>
-        {inReef ? 'Lên thuyền' : 'Về màn hình chính'}
+        {isTrial ? 'Về màn hình chính' : 'Lên thuyền'}
       </button>
     </main>
   )

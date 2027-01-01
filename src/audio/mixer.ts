@@ -1,6 +1,6 @@
 import { envelope, noiseBuffer } from './synth.ts'
 
-const SAMPLES = ['surface', 'bubbles', 'bubble', 'splash-in', 'splash-out', 'coin'] as const
+const SAMPLES = ['surface', 'bubble', 'splash-in', 'splash-out', 'coin'] as const
 type SampleName = (typeof SAMPLES)[number]
 
 export const MASTER_VOLUME = 0.9

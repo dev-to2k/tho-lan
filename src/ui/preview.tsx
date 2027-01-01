@@ -3,7 +3,7 @@ import type { CareerCatch, CareerSpecies, ChapterId, GearId } from '../game/care
 import type { CatchItem, GameState, Phase } from '../game/types.ts'
 import { attachInput, input } from '../input/input.ts'
 import { addCatch, startBay } from '../game/actions.ts'
-import { getCareer, setCareer } from '../game/career/career.ts'
+import { getCareer, PLAYABLE_ZONES, setCareer } from '../game/career/career.ts'
 import { BUSINESSES, GEAR, initialCareer, rollMarket } from '../game/career/rules.ts'
 import { emit, getState, setState } from '../game/store.ts'
 import { GameUI } from './GameUI.tsx'
@@ -11,6 +11,7 @@ import { setLoadingProgress } from './uiState.ts'
 
 // Trang thử giao diện: ui-preview.html?phase=diving&oxygen=8&caught=1
 const params = new URLSearchParams(location.search)
+const promptAction = params.has('grab') ? 'grab' : 'poke'
 const fakeState: Partial<GameState> = {
   phase: (params.get('phase') ?? 'title') as Phase,
   oxygen: Number(params.get('oxygen') ?? 32),
@@ -18,7 +19,7 @@ const fakeState: Partial<GameState> = {
   depth: 4.6,
   boatBearing: 0.9,
   prompt: params.get('prompt'),
-  action: params.get('prompt') ? 'poke' : null,
+  action: params.get('prompt') ? promptAction : null,
   alert: params.has('alert') ? Number(params.get('alert')) : null,
   grabProgress: params.has('grab') ? Number(params.get('grab')) : null,
   shiftLeft: Number(params.get('shift') ?? 200),
@@ -56,12 +57,14 @@ function fakeCareer() {
     biz: Object.fromEntries(BUSINESSES.map(({ id, maxLevel }) => [id, Math.min(level, maxLevel)])) as typeof fresh.biz,
     market: rollMarket(),
     diveRevenue: Number(params.get('dive') ?? 0),
+    pastZones: Array(Number(params.get('repeat') ?? 1) - 1).fill('zone_reef'),
     contractsDone: params.has('done') ? [params.get('done') as ChapterId] : [],
     lastPayout: level > 0 ? { amount: 850_000_000, brand: 1.4 } : null,
   })
   // types.ts chung chưa có hai loài mới
-  setState({ bag: bag as CatchItem[], debt: Number(params.get('debt') ?? 20_000_000), day: Number(params.get('day') ?? 3) })
+  setState({ bag: bag as CatchItem[], debt: Number(params.get('debt') ?? 0), day: Number(params.get('day') ?? 3) })
 }
+if (params.has('zones')) PLAYABLE_ZONES.push('zone_wall', 'zone_fjord')
 if (params.get('full') === '1') fakeCareer()
 if (params.has('escaped')) emit({ type: 'escaped', species: 'green_lobster', reason: 'Bơi nhanh quá, giữ chuột phải để áp sát' })
 attachInput(document.querySelector('canvas')!)

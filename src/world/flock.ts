@@ -13,6 +13,8 @@ export interface FlockSpec {
   speed: number
   /** 0: con nào con nấy bơi; 1: cả đàn cùng hướng */
   align: number
+  /** Thợ lặn vào trong khoảng này thì cá né, mét; cá dạn thì nhỏ */
+  shy?: number
 }
 
 export interface FlockWorld {
@@ -120,7 +122,7 @@ export class Flock {
     const scareY = p[a + 1] - world.diver.y
     const scareZ = p[a + 2] - world.diver.z
     const diver = Math.hypot(scareX, scareY, scareZ) || 1e-3
-    const danger = Math.max(0, 1 - diver / FEAR_RADIUS)
+    const danger = Math.max(0, 1 - diver / (spec.shy ?? FEAR_RADIUS))
     // giật mình tức thì, nguôi từ từ
     this.fear[i] = Math.max(danger, this.fear[i] - dt * 0.5)
 

@@ -1,9 +1,12 @@
 // Luật thuần: không đọc store, không đụng trình duyệt. Mọi con số lấy từ economy.json và species.json.
 import economy from '../data/economy.json' with { type: 'json' }
 import speciesData from '../data/species.json' with { type: 'json' }
+import treasureData from '../data/treasures.json' with { type: 'json' }
+import { pinchLoss } from '../balance.ts'
+import { orderBrandAdd } from './orders.ts'
 import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
-  SaleLine,
+  SaleLine, Treasure,
 } from './types.ts'
 
 const CHAPTER_NAMES: Record<ChapterId, string> = {
@@ -19,6 +22,7 @@ export const ZONE_REQUIRES: Record<CareerZone, Requires> = {
 
 export const SPECIES_IDS: CareerSpecies[] = ['top_shell', 'blue_crab', 'green_lobster', 'ornate_lobster', 'king_crab']
 export const GEAR = (economy.gear as Gear[]).filter((item) => item.launch)
+export const TREASURES = (treasureData as Treasure[]).filter((item) => item.launch)
 export const BUSINESSES = economy.business.items as Business[]
 export const CHAPTERS = economy.chapters.map((item) => ({ ...item, name: CHAPTER_NAMES[item.id as ChapterId] })) as Chapter[]
 export const CONTRACTS = economy.contracts.items as Contract[]
@@ -30,14 +34,21 @@ export const initialCareer = (): CareerState => ({
   active: false,
   chapter: 'ch0',
   gear: [...economy.start.gear] as GearId[],
+  treasures: [],
   biz: { biz_diver: 0, biz_cage: 0, biz_depot: 0, biz_fleet: 0, biz_plant: 0, biz_chain: 0, biz_export: 0 },
   reputation: 0,
   market: {},
   soldToday: {},
   diveRevenue: 0,
   diveZone: 'zone_reef',
+  pastZones: [],
   blackedOut: false,
   contractsDone: [],
+  order: null,
+  orderResult: null,
+  orderPaid: false,
+  orderLevel: { zone_reef: 1, zone_wall: 1, zone_fjord: 1 },
+  lastOrderSpecies: {},
   lastPayout: null,
 })
 
@@ -83,17 +94,33 @@ export function dailyProfit(biz: CareerState['biz']) {
 
 export const companyValue = (biz: CareerState['biz']) => dailyProfit(biz) * economy.business.valuationDays
 
+export const treasureValue = (owned: string[]) =>
+  TREASURES.filter((item) => owned.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
+
 export const gearValue = (gear: GearId[]) =>
   GEAR.filter((item) => gear.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
 
+/** Món sắm tính đủ giá mua, để sắm nhà xe không làm lùi mục tiêu tài sản. */
 export const netWorth = (money: number, debt: number, career: CareerState) =>
-  money + gearValue(career.gear) + companyValue(career.biz) - debt
+  money + gearValue(career.gear) + treasureValue(career.treasures) + companyValue(career.biz) - debt
+
+/** Điểm chuyến từ 0 tới 1: bán đủ mục tiêu của vùng là trọn điểm. */
+export const tripScore = (revenue: number, zone: CareerZone) => Math.min(1, revenue / economy.brand.zoneTarget[zone])
+
+/** Trong mấy lượt gần nhất có bao nhiêu lượt ở vùng này, tính cả lượt này. */
+export const sameZoneDives = ({ pastZones, diveZone }: CareerState) => 1 + pastZones.filter((zone) => zone === diveZone).length
+
+/** Lặn mãi một vùng thì khách ngán. */
+export function repeatMult(career: CareerState) {
+  const steps = economy.brand.repeatMult
+  return steps[Math.min(sameZoneDives(career), steps.length) - 1]
+}
 
 /** Vùng càng khó thì trần càng cao, để lặn mãi bãi cạn không giàu nhanh bằng Vịnh Sương. */
-export function brandMult({ diveRevenue, diveZone }: CareerState) {
-  const { min, maxByZone, zoneTarget } = economy.brand
-  const score = Math.min(1, diveRevenue / zoneTarget[diveZone])
-  return min + (maxByZone[diveZone] - min) * score
+export function brandMult(career: CareerState) {
+  const { min, maxByZone } = economy.brand
+  const score = tripScore(career.diveRevenue, career.diveZone)
+  return (min + (maxByZone[career.diveZone] - min) * score) * repeatMult(career) + orderBrandAdd(career)
 }
 
 // --- Chợ ---
@@ -133,8 +160,9 @@ export function meetsContract(bag: CareerCatch[], { species, minKg, allowDamaged
 /** chặng cao nhất đạt được lúc này, không bao giờ thấp hơn career.chapter */
 export function reachedChapter(money: number, debt: number, career: CareerState): ChapterId {
   const worth = netWorth(money, debt, career)
-  const isReached = ({ id, debtPaid, netWorth: target }: Chapter) =>
+  const isReached = ({ id, debtPaid, netWorth: target, gear = [] }: Chapter) =>
     (!debtPaid || debt === 0) &&
+    gear.every((item) => career.gear.includes(item)) &&
     worth >= (target ?? -Infinity) &&
     (career.contractsDone.includes(id) || !CONTRACTS.some((contract) => contract.chapter === id))
   let rank = chapterRank(career.chapter)
@@ -151,20 +179,30 @@ export function openContract({ chapter, contractsDone }: CareerState): Contract 
 
 // --- Đồ nghề ---
 
+/** Món được tặng ngay khi đủ điều kiện. */
+export const dueGifts = (career: CareerState) =>
+  GEAR.filter((item) => item.gift && !career.gear.includes(item.id) && !missingRequirement(item.requires, career)).map(({ id }) => id)
+
+/** Món sắm được tặng khi lên chặng. */
+export const dueTreasures = (career: CareerState) =>
+  TREASURES.filter(({ id, gift, chapter }) => gift && !career.treasures.includes(id) && !missingRequirement({ chapter }, career)).map(({ id }) => id)
+
 /** số đồ nghề đang dùng, engine đọc */
 export function diveStats(gear: GearId[]) {
   const effects = GEAR.filter((item) => gear.includes(item.id)).map((item) => item.effect)
-  const best = (key: 'airMaxSec' | 'bagKg' | 'swimSpeed' | 'tankAirMult') => Math.max(...effects.map((effect) => effect[key] ?? 0))
+  const best = (key: 'airMaxSec' | 'bagKg' | 'swimSpeed' | 'tankAirMult' | 'shiftTimeSec') => Math.max(...effects.map((effect) => effect[key] ?? 0))
   const hasTank = GEAR.some((item) => item.group === 'tank' && item.tier > 0 && gear.includes(item.id))
   const airMaxSec = best('airMaxSec') * (hasTank ? best('tankAirMult') || 1 : 1)
-  const { sec, ratio } = economy.airPenalty.crab
   const pinchMult = effects.find((effect) => effect.pinchMult !== undefined)?.pinchMult ?? 1
   return {
     airMaxSec,
     hasTank,
     bagKg: best('bagKg'),
     swimSpeed: best('swimSpeed'),
+    hasLure: effects.some((effect) => effect.canLure),
     hasLight: effects.some((effect) => effect.lightRangeM !== undefined),
-    pinchAirLossSec: Math.max(sec, ratio * airMaxSec) * pinchMult,
+    clearVision: effects.some((effect) => effect.clearVision),
+    shiftTimeSec: best('shiftTimeSec'),
+    pinchAirLossSec: pinchLoss(economy.airPenalty.crab, airMaxSec) * pinchMult,
   }
 }
