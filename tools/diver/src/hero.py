@@ -6,7 +6,9 @@ Dùng lại công cụ của body.py. Lưới dày có cơ tạc bằng muscle.p
 from dataclasses import replace
 import numpy as np, bpy
 import body as B
+import da_mat
 import mat
+import mat_cau
 import muscle
 import skeleton as S
 import suit
@@ -15,6 +17,7 @@ from bakelib import fbm, lin, mix, noise, ss
 
 J, EYE, unit, lerp = B.J, B.J_EYE, B.unit, B.lerp
 SKIN = 2048
+NGUOI = mat.person('bay')
 KY = muscle.KY
 ARMPIT = np.array([.155 / muscle.KX, .395 / KY])
 
@@ -32,16 +35,22 @@ def make_skin(where=True):
     m = B.region(skin_region() & where)
     dent = ss(.05, .02, np.abs(m.P[:, 0])) * ss(-.0, -.02, m.P[:, 2]) * ss(.09, .12, m.P[:, 1]) * ss(.27, .23, m.P[:, 1])
     m.P = lerp(m.P, m.smooth(m.P, 10), dent[:, None])                     # target cơ để lại một hố ở thắt lưng
+    m.P = lerp(m.P, m.smooth(m.P, 3), mat.soft(m.P)[:, None])
     m = B.subdivide(m, 2)
     n = unit(m.smooth(m.normals(), 6))
     h = m.smooth(muscle.sculpt(m.P, n, m.A['W'], 1.3), 1)
     m.A['crease'] = np.clip((m.smooth(h, 14) - h) / 3, -1, 1)           # dương: khe, âm: gồ
     tuck = ss(B.SHORTS_TOP + .012, B.SHORTS_TOP - .006, m.P[:, 1]) * (m.P[:, 1] > B.SHORTS_TOP - .2) * ss(.5, .3, m.A['arm'].max(1))
     m.P = m.P + n * (h * .001 * (1 - tuck) - .010 * tuck)[:, None]         # da chui vào trong cạp quần
-    m.A['hair'], m.A['top'] = (m.smooth(k, 1) for k in toc.zones(m.P))
-    m.A['lash'] = toc.near_lash(m.P)
+    m.A['hair'], m.A['top'], m.A['cap'] = (m.smooth(k, 1) for k in toc.zones(m.P, NGUOI['toc']))
+    rims = mat.lid_rims(m)
+    m.A['lash'] = ss(.0021, .0006, m.distance(np.isin(np.arange(len(m.P)), np.concatenate(rims))))
+    mouth = m.border() & (np.abs(m.P[:, 0]) < .026) & (np.abs(m.P[:, 1] - EYE[1] + .066) < .02) & (m.P[:, 2] > EYE[2] - .02)
+    m.A['slit'] = ss(.0032, .0008, m.distance(mouth)) if mouth.any() else m.A['lash'] * 0
+    print('khe miệng', mouth.sum())
+    m.rims = [m.P[r] for r in rims]
     m.A['scalp'], m.A['scalp_n'] = m.P.copy(), m.smooth(m.normals(), 4)
-    m.P = m.P + m.normals() * (m.A['top'] * toc.volume(m.P) * .55 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
+    m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * .85 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
     return m
 
 
@@ -51,7 +60,7 @@ def paint_skin(p, n, at):
     big, mid, fine = fbm(p * 9, 4, 41), fbm(p * 52, 4, 42), fbm(p * 330, 3, 43)
     ao, crease = at['ao'][:, 0], at['crease'][:, 0]
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
-    c = mix(lin('e3bba1'), lin('c48c6c'), sun * .85)
+    c = mix(lin(NGUOI['mau']['da']), lin(NGUOI['mau']['da_nang']), sun * .85)
     c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .22)          # máu dưới da
     c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
@@ -80,14 +89,14 @@ def paint_skin(p, n, at):
     legs, rl, hl = B.paint_legs(p * [1, 1 / (-J['foot_l'][1] / .857), 1], n, c, wet, h)
     c, wet, h = mix(c, legs, low), lerp(wet, rl, low), lerp(h, hl, low)
     face = at['headw'][:, 0]
-    fc, fr, fh = mat.paint(p, c * (1.02 + .05 * (big - .5))[:, None], wet + .04, h * .5, at, fine)   # da mặt mịn hơn da thân
+    fc, fr, fh = da_mat.paint(p, c * (1.02 + .05 * (big - .5))[:, None], wet + .04, h * .5, at, fine, NGUOI)   # da mặt mịn hơn da thân
     return mix(c, fc, face), lerp(wet, fr, face), lerp(h, fh, face)
 
 
 def paint(name, p, n, at):
     if name == 'strips':
         return B.paint_strip(at)
-    return mat.paint_eye(p, at) if name == 'eyes' else paint_skin(p, n, at)
+    return mat_cau.paint(p, at, NGUOI) if name == 'eyes' else paint_skin(p, n, at)
 
 
 def make_parts():
@@ -120,7 +129,7 @@ def split_head(skin, eyes, strips, baked, tris=15000):
     """'body' là đầu và tóc, luôn hiện; 'skin' là da từ cổ tới cổ tay và chân, tắt khi mặc đồ lặn; 'hands' tắt khi đeo găng. Chung một bộ ảnh."""
     head = skin.A['headw'] > .5
     tree = B.bvh(skin.P, skin.tri()[0])
-    hair = toc.hair(skin.A['scalp'][head], skin.A['scalp_n'][head], strips) + toc.brows(tree, strips) + toc.lashes(strips)
+    hair = toc.hair(skin.A['scalp'][head], skin.A['scalp_n'][head], strips, NGUOI['toc']) + mat.brows(tree, strips, NGUOI['long_may']) + mat.lashes(skin.rims, strips)
     hair = [tuple(np.concatenate([h[k] for h in hair]) if k != 3 else np.concatenate([h[3] + n for h, n in zip(hair, np.cumsum([0] + [len(h[0]) for h in hair]))]) for k in range(5)) + (True,)]
     hair = hair[0]
     part = B.finish('body', B.lower(skin, tris, keep=skin.A['headw']) + B.lower(eyes, 360) + [hair], baked, flat=[strips])

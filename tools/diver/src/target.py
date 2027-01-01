@@ -1,6 +1,6 @@
 """Gộp các target MakeHuman (CC0) và khuôn mặt thành một file hình dáng của Bảy. Chạy: target.py <thư mục targets của MakeHuman>
 
-Mặt nằm ở mh/mat.json, đơn vị dm, toạ độ [ngang, lên, ra trước] tính từ tâm nhãn cầu (ngang tính từ giữa mặt). Áp theo thứ tự:
+Mặt nằm ở mục "dang" của mh/nguoi/bay.json, đơn vị dm, toạ độ [ngang, lên, ra trước] tính từ tâm nhãn cầu (ngang tính từ giữa mặt). Áp theo thứ tự:
 - targets: [tên, trọng số]; 'hai:' là áp cho cả hai bên, @ thay bằng left/right.
 - sculpt: [ngang, lên, trước, bán kính, dời ngang, dời lên, dời trước], đối xứng hai bên.
 - zoom: phóng quanh tâm, hết tác dụng dần từ bán kính trong ra bán kính ngoài.
@@ -77,7 +77,7 @@ def shape(folder, body, face, neck=True):
 
 
 if __name__ == '__main__':
-    face = json.load(open(os.path.join(MH, 'mat.json')))
+    face = json.load(open(os.path.join(MH, 'nguoi', 'bay.json')))['dang']
     total = shape(sys.argv[1], BODY, face) - base()[0]
     lips = np.zeros(len(total))
     for name in ('mouth/mouth-upperlip-volume-incr', 'mouth/mouth-lowerlip-volume-incr'):
@@ -87,6 +87,6 @@ if __name__ == '__main__':
     with open(os.path.join(MH, 'moi.txt'), 'w') as f:            # vùng môi để tô màu
         f.writelines('%d %.2f\n' % (i, lips[i]) for i in np.flatnonzero(lips > .05))
     with open(os.path.join(MH, 'bay.target'), 'w') as f:
-        f.write('# Hình dáng Bảy, gộp từ các target MakeHuman CC0 và mh/mat.json bằng src/target.py\n')
+        f.write('# Hình dáng Bảy, gộp từ các target MakeHuman CC0 và mh/nguoi/bay.json bằng src/target.py\n')
         for i in np.flatnonzero(np.abs(total).max(1) > 5e-4):
             f.write('%d %.3f %.3f %.3f\n' % (i, *total[i]))

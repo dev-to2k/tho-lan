@@ -10,6 +10,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
+import target
 from bakelib import fbm, fill, frames, height_normal, img, interp, lin, mix, noise, raster, srgb, ss, vnormals
 
 SIZE = 1024
@@ -143,9 +144,9 @@ def decimate(m, target, keep=None):
     mod = o.modifiers.new('d', 'DECIMATE')
     if keep is not None:
         g = o.vertex_groups.new(name='keep')
-        for i, k in enumerate(1 - .88 * keep):
+        for i, k in enumerate(1 - .6 * keep):
             g.add([i], float(k), 'REPLACE')
-        mod.vertex_group, mod.vertex_group_factor = 'keep', 1
+        mod.vertex_group, mod.vertex_group_factor = 'keep', .1
     mod.ratio = min(1, target / len(m.tri()[0]))
     r = from_bpy(o)
     drop(o)
@@ -313,12 +314,19 @@ def weight_of(*names):
     return BW[:, [S.NAMES.index(n) for n in names]].sum(1)
 
 
+def raw_head():
+    """Vị trí đỉnh trên base.obj gốc, mét, tính từ giữa hai mắt"""
+    V, eyes = target.base()
+    V = V * .1
+    return V - [0, *np.mean([(V[e].max(0) + V[e].min(0)) / 2 for e in eyes], 0)[1:]]
+
+
 W_ARM = {s: weight_of(*(n + s for n in ('upperarm_', 'forearm_', 'hand_', 'fingers_'))) for s in 'lr'}
 W_HEAD = weight_of('head')
 W_LEG = np.maximum(*(weight_of('thigh_' + s, 'shin_' + s, 'foot_' + s) for s in 'lr'))
 CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
-LIP = np.zeros(len(BP))
+LIP, GOC = np.zeros(len(BP)), raw_head()
 for _k, _v in np.loadtxt(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh', 'moi.txt')):
     LIP[int(_k)] = _v
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
@@ -327,7 +335,7 @@ HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
-    return Mesh(P, BF, S.VT[BUV], W=BW, lip=LIP, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
+    return Mesh(P, BF, S.VT[BUV], W=BW, lip=LIP, goc=GOC, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
 
 
 def make_shirt(body_tree, colliders, shorts):
