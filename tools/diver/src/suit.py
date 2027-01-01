@@ -58,7 +58,58 @@ def make_suit():
     return m
 
 
+def crease(s, gap, seed, p):
+    """Nếp gập sắc trong cao su: lưng nếp tròn, đáy nếp nhọn. s: mét, cắt ngang nếp; gap: bước nếp. -> 0 lưng, 1 đáy"""
+    wob = (fbm(p * 26, 3, seed) - .5) * 1.5 + (fbm(p * 9, 2, seed + 1) - .5) * 1.2
+    cut = 1 - np.abs(np.sin((s / gap + wob) * np.pi))
+    return cut ** 1.9 * ss(.22, .48, fbm(p * 19, 2, seed + 2))               # đứt quãng, không chạy vòng kín
+
+
+def wrinkles(p, n):
+    """Nếp dồn ở kheo chân, khuỷu tay, eo, bẹn, cổ chân. -> đáy nếp 0..1, độ sâu mm"""
+    low, deep = np.zeros(len(p)), np.zeros(len(p))
+
+    def add(c, w, mm):
+        nonlocal low, deep
+        low, deep = np.maximum(low, c * w), np.maximum(deep, w * mm)
+    x, y, z = p.T
+    for k, s in enumerate('lr'):
+        sg = 1 if s == 'l' else -1
+        here = x * sg > 0
+        knee = J['shin_' + s]
+        q, back = y - knee[1], ss(.25, -.45, n[:, 2])
+        side = (x - knee[0]) / .055
+        fan = (q - .004) * (1 - .45 * np.clip(side, -1, 1) ** 2)              # nếp chụm lại hai bên kheo
+        w = here * np.exp(-(q / .070) ** 2)
+        add(crease(fan, .0210, 301 + k, p), w * (.25 + .75 * back), 5.0)
+        t, elbow = B.arm_t(p, s), J['forearm_' + s]
+        along = (t - 1) * np.linalg.norm(J['forearm_' + s] - J['upperarm_' + s])
+        on = here * ss(.25, .32, t) * (x * sg > .19)
+        inner = ss(-.55, .35, n[:, 2])
+        add(crease(along + .010 * n[:, 1], .0195, 311 + k, p), on * np.exp(-(along / .060) ** 2) * (.5 + .5 * inner), 5.0)
+        add(crease(along, .012, 321 + k, p), on * np.exp(-((t - 1.84) / .09) ** 2) * .7, 2.4)
+        ankle = y - J['foot_' + s][1] - .055
+        add(crease(ankle + .25 * (z - knee[2]), .013, 331 + k, p), here * np.exp(-(ankle / .035) ** 2) * (y < -.6) * .8, 2.8)
+        groin = (y + .035) + .55 * (x * sg - .09)                            # nếp bẹn chạy chéo từ hông vào trong
+        add(crease(groin, .019, 341 + k, p), here * np.exp(-(groin / .030) ** 2) * ss(.2, .6, n[:, 2]) * (x * sg < .17) * (x * sg > .03) * .8, 3.4)
+    trunk = (np.abs(x) < .19) * np.exp(-((y - .135) / .060) ** 2)
+    sag = y + .35 * np.abs(x) * np.sign(n[:, 2]) * .4                          # bụng trước võng xuống, lưng võng lên
+    add(crease(sag, .0240, 351, p), trunk * (.55 + .45 * ss(.3, .8, np.abs(n[:, 0]))), 5.0)
+    return np.clip(low, 0, 1), deep
+
+
+def salt(p, n, y):
+    """Vết muối khô: vệt viền mảnh loang theo mép nước đã bay hơi, nhạt, chỉ ở vai, ngực, đùi."""
+    f = fbm(p * 8.5, 4, 361)
+    tide = sum(np.exp(-((f - k) / .008) ** 2) * a for k, a in ((.545, .30), (.572, .12)))
+    film = ss(.548, .60, f) * .22 * ss(.35, .65, fbm(p * 90, 3, 362))
+    where = ss(.50, .66, fbm(p * 3.2, 2, 363)) * ss(.45, .65, fbm(p * 30, 2, 364) + .1) * ss(-.40, -.30, y)
+    return np.clip(tide * .8 + film, 0, 1) * where
+
+
 def paint_suit(p, n, at):
+    low, deep = wrinkles(p, n)
+    at['ao'] = at['ao'] * (1 - .70 * low)[:, None]                             # bake() đọc lại at['ao'] sau khi vẽ
     ao, mid, fine = at['ao'][:, 0], fbm(p * 46, 4, 52), fbm(p * 420, 2, 53)
     x, y = np.abs(p[:, 0]), p[:, 1]
     base = mix(lin('3a3e44'), lin('4b5158'), ss(.3, .8, fbm(p * 9, 3, 51)) * .6)
@@ -97,9 +148,13 @@ def paint_suit(p, n, at):
     c, h = mix(c, lin('d6dcd8'), worn * .85), h + worn * .3
     cuff = ss(.012, .010, at['edge'][:, 0])
     c, h = mix(c, lin('24282c'), cuff * .8), h + cuff * .7
+    h = h - deep * low
+    c = c * (1 - .48 * low)[:, None]
+    dry = salt(p, n, y)
+    c = mix(c, lin('aeb4b2'), dry * .32)
     c = mix(c, c * 1.6, ss(.60, .80, fbm(p * 160, 3, 57)) * ss(.5, .9, mid) * .35)            # chỗ cọ xước, mịn
     c = c * (.80 + .22 * ao)[:, None] * (.94 + .12 * fine)[:, None]
-    return c, .56 + .14 * mid + .08 * (fine - .5) + .10 * stitch, h + (noise(p * 1500, 59) - .5) * .30
+    return c, .47 + .14 * mid + .08 * (fine - .5) + .10 * stitch + .14 * dry, h + (noise(p * 1500, 59) - .5) * .30
 
 
 def paint_glove(side, p, n, at):
