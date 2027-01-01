@@ -763,21 +763,21 @@ def paint_eye(p):
 def paint_legs(p, n, skin, r, h):
     y = p[:, 1]
     bony = np.exp(-((y + .42) / .05) ** 2) * ss(0, .8, n[:, 2]) + np.exp(-((y + .86) / .03) ** 2)
-    skin = mix(skin, lin('cf8c70'), np.clip(bony * .4, 0, 1))
+    skin = mix(skin, lin('bd7659'), np.clip(bony * .4, 0, 1))
     shin = ss(-.45, -.55, y) * ss(-.84, -.76, y)
     skin = mix(skin, lin('4a3226'), ss(.70, .78, noise(p * [700, 90, 700], 51)) * shin * .14)
     skin = mix(skin, lin('b0735a'), ss(.72, .78, fbm(p * 55, 3, 77)) * ss(-.40, -.50, y) * .18)           # vết trầy cũ
     sole = ss(-.5, -.85, n[:, 1]) * ss(-.88, -.90, y)
-    skin = mix(skin, lin('efcdb6'), sole * .7)
+    skin = mix(skin, lin('dfb79e'), sole * .7)
     return skin, r + .05, h
 
 
 def paint_head(p, skin, r, h, hair, fine):
     x, y, z = np.abs(p[:, 0]), p[:, 1] - J_EYE[1], p[:, 2] - J_EYE[2]
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2) * (z > -.03)
-    skin = mix(skin, lin('d98f78'), np.clip(g(.045, -.032, .022, .016) + g(0, -.045, .014, .012), 0, 1) * .4)
+    skin = mix(skin, lin('cc7d64'), np.clip(g(.045, -.032, .022, .016) + g(0, -.045, .014, .012), 0, 1) * .4)
     lips = ss(.9, .55, np.hypot(x / .0235, (y + .0705) / .0085)) * (z > -.01)
-    skin = mix(skin, lin('b8645a'), lips * .75)
+    skin = mix(skin, lin('a8574c'), lips * .75)
     beard = (ss(1.2, .5, np.hypot(x / .032, (y + .066) / .020)) + ss(1.2, .5, np.hypot(x / .03, (y + .098) / .018))) * (1 - lips) * (z > -.03)
     skin = mix(skin, lin('3a2a22'), np.clip(beard, 0, 1) * .05 * (.6 + .8 * fine))
     brow = ss(1, .6, np.hypot((x - .031) / .021, (y - .019 - .12 * (x - .031) + 9 * (x - .031) ** 2) / .0052)) * (z > -.03)

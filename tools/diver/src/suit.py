@@ -44,12 +44,12 @@ def make_suit():
     for k, s in enumerate('lr'):
         arm = m.A['W'][:, [S.NAMES.index(f'{b}_{s}') for b in ('upperarm', 'forearm')]].sum(1)
         ta = B.arm_t(m.P, s)
-        h = h + ss(.4, .8, arm) * (3.2 * folds(m.P, ta, 1.0, .20, 9, 11 + k) + 2.0 * folds(m.P, ta, .18, .14, 8, 15 + k) + 1.8 * folds(m.P, ta, 1.85, .12, 11, 19 + k))
+        h = h + ss(.4, .8, arm) * (6.0 * folds(m.P, ta, 1.0, .22, 8, 11 + k) + 4.2 * folds(m.P, ta, .16, .15, 7, 15 + k) + 3.0 * folds(m.P, ta, 1.85, .12, 11, 19 + k))
         leg = m.A['W'][:, [S.NAMES.index(f'{b}_{s}') for b in ('thigh', 'shin', 'foot')]].sum(1)
         tl = np.where(y > J['shin_' + s][1], axis_t(m.P, J['thigh_' + s], J['shin_' + s]), 1 + axis_t(m.P, J['shin_' + s], J['foot_' + s]))
-        h = h + ss(.4, .8, leg) * (3.4 * folds(m.P, tl, 1.0, .17, 11, 23 + k) + 2.4 * folds(m.P, tl, .12, .12, 9, 27 + k) + 2.8 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
+        h = h + ss(.4, .8, leg) * (7.0 * folds(m.P, tl, 1.0, .19, 9, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
     waist = ss(.6, .9, 1 - m.A['arm'].max(1)) * ss(.5, .3, x / .3)
-    h = h + 2.0 * waist * folds(m.P, y, .15, .05, 26, 35)
+    h = h + 4.5 * waist * folds(m.P, y, .14, .07, 20, 35)
     m.P = m.P + n * (m.smooth(h, 1) * .001)[:, None]
     b = m.border()
     m.A['edge'] = m.distance(b)
@@ -66,14 +66,16 @@ def paint_suit(p, n, at):
     ty = np.where(p[:, 0] > 0, B.arm_t(p, 'l'), B.arm_t(p, 'r'))
     # mảng xanh biển: hông sườn, vai và ngoài cẳng tay; viền chỉ may sáng
     side_line = np.interp(y, [-.95, -.5, -.05, .10, .25, .40, .52], [.9, .9, .125, .105, .112, .135, .150])
-    d_side = np.minimum(np.minimum(x - side_line, (.45 - arm) * .12), (y + .055) * .8)
+    hole = (x - J['upperarm_l'][0]) * .9 + (y - J['upperarm_l'][1]) * .43                         # mặt phẳng nách áo
+    d_side = np.minimum(np.minimum(x - side_line, -hole - .01), (y + .055) * .8)
     d_arm = np.minimum((ty - .42) * .3, (arm - .8) * .2)
     blue = np.clip(ss(-.001, .001, d_side) + ss(-.001, .001, d_arm) * ss(1.52, 1.50, ty), 0, 1)
     c = mix(base, mix(lin('1e5a78'), lin('2f7c98'), mid), blue)
     seam = np.minimum(np.abs(d_side), np.minimum(np.abs(d_arm), np.abs(ty - 1.51) * .25 + 9 * (arm < .5)))
-    stitch = np.exp(-(seam / .0013) ** 2)
-    h = (fine - .5) * .22 + (mid - .5) * .35 - stitch * .8 + .5 * np.exp(-((seam - .004) / .0016) ** 2)
-    c = mix(c, lin('c9d2d4'), stitch * .35)
+    dash = ss(-.2, .2, np.sin((p[:, 0] + p[:, 1] * 1.3 + p[:, 2]) * 900))                     # chỉ may đôi, đứt đoạn
+    stitch = np.maximum(np.exp(-(seam / .0011) ** 2), np.exp(-((seam - .0042) / .0008) ** 2) * dash)
+    h = (fine - .5) * .22 + (mid - .5) * .35 - np.exp(-(seam / .0016) ** 2) * 1.4 + .9 * np.exp(-((seam - .0042) / .0022) ** 2)
+    c = mix(c, lin('c9d2d4'), stitch * .6)
     # miếng chống mòn ở gối và đế giày
     for s in 'lr':
         k = J['shin_' + s]
@@ -88,11 +90,16 @@ def paint_suit(p, n, at):
     teeth = ss(.0035, .002, x) * (n[:, 2] < -.2) * ss(.10, .12, y)
     c = mix(mix(c, lin('0e1012'), zipper * .9), lin('8d9499') * (.5 + .5 * np.sign(np.sin(y * 1500)))[:, None], teeth * .8)
     h = h + zipper * .8 + teeth * .7
+    # phù hiệu tự thiết kế trên ngực trái: vòng tròn và con sóng, mòn
+    lx, ly = p[:, 0] - .088, y - .455
+    ring = np.exp(-((np.hypot(lx, ly) - .021) / .0016) ** 2) + np.exp(-((ly - .006 * np.sin(lx * 300)) / .0018) ** 2) * (np.hypot(lx, ly) < .020)
+    worn = np.clip(ring, 0, 1) * (n[:, 2] > .2) * ss(.30, .55, fbm(p * 130, 3, 58))
+    c, h = mix(c, lin('d6dcd8'), worn * .85), h + worn * .3
     cuff = ss(.012, .010, at['edge'][:, 0])
     c, h = mix(c, lin('121416'), cuff * .8), h + cuff * .7
-    c = mix(c, lin('9fb0b0'), ss(.56, .85, fbm(p * 26 + 3, 4, 57)) * .10)                     # vệt muối
+    c = mix(c, c * 1.6, ss(.60, .80, fbm(p * 160, 3, 57)) * ss(.5, .9, mid) * .35)            # chỗ cọ xước, mịn
     c = c * (.80 + .22 * ao)[:, None] * (.94 + .12 * fine)[:, None]
-    return c, .60 + .14 * mid - .06 * blue + .05 * (fine - .5), h
+    return c, .36 + .16 * mid + .10 * (fine - .5) + .15 * stitch, h + (noise(p * 1500, 59) - .5) * .12
 
 
 def paint_glove(side, p, n, at):
@@ -125,4 +132,5 @@ def cuts(m):
     ax = np.abs(c[:, 0])
     line = np.interp(ax, [J['upperarm_l'][0], J['forearm_l'][0], J['hand_l'][0]], [J[k][1] for k in ('upperarm_l', 'forearm_l', 'hand_l')])
     label = np.where(arm, 6 + (c[:, 1] > line) + 2 * left, label)
-    return np.where(foot, 10 + (up > -.35) + 2 * left, label)
+    inner = ax < J['foot_l'][0]
+    return np.where(foot, 10 + np.where(up > -.35, 1 + inner, 0) + 3 * left, label)

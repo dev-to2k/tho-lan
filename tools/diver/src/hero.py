@@ -59,9 +59,9 @@ def paint_skin(p, n, at):
     big, mid, fine = fbm(p * 9, 4, 41), fbm(p * 52, 4, 42), fbm(p * 330, 3, 43)
     ao, crease = at['ao'][:, 0], at['crease'][:, 0]
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
-    c = mix(lin('e8c3a8'), lin('d2a081'), sun * .7)
-    c = mix(c, lin('d08a70'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .35)          # máu dưới da
-    c = mix(c, lin('c48d72'), np.clip(crease, 0, 1) * .55)
+    c = mix(lin('e3bba1'), lin('c48c6c'), sun * .85)
+    c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .35)          # máu dưới da
+    c = mix(c, lin('ad7052'), np.clip(crease, 0, 1) * .55)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
     # quầng ngực
@@ -72,7 +72,11 @@ def paint_skin(p, n, at):
     spot = noise(p * 210, 91)
     c = mix(c, lin('b07a5c'), ss(.84, .9, spot) * ss(.4, .9, sun) * .15)
     c = mix(c, lin('6a4030'), ss(.98, .99, noise(p * 62, 97)) * .6)
-    wet = .40 + .16 * mid + .10 * (fine - .5)
+    for k in ('forearm', 'hand', 'fingers', 'shin', 'foot', 'upperarm'):                        # ửng hồng ở khớp
+        for s in 'lr':
+            if f'{k}_{s}' in J:
+                c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .045 ** 2) * .30)
+    wet = .25 + .20 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
     h = (fine - .5) * .16 + (mid - .5) * .30 + (noise(p * 760, 5) - .5) * .10
     h = h + 1.1 * ss(.0055, .003, d) * front
     low = ss(.0, -.1, p[:, 1]) * ss(.5, .7, at['leg'][:, 0])

@@ -120,7 +120,7 @@ def sculpt(P, N, W, amount=1.):
     warp = [(fbm(P * 9 + k, 2, 90 + k) - .5) * .020 for k in (0, 7)]                         # cơ thật không đối xứng tuyệt đối
     x, y = np.abs(P[:, 0] + warp[0] * ss(0, .03, np.abs(P[:, 0]))) * KX, (P[:, 1] + warp[1]) * KY
     torso = ss(.15, .6, w('hips', 'spine', 'chest', 'shoulder_l', 'shoulder_r') + .55 * w('upperarm_l', 'upperarm_r', 'neck')) * ss(.64, .58, y)
-    h = (front(x, y) * ss(-.02, .30, N[:, 2]) + back(x, y) * ss(.02, -.30, N[:, 2])) * torso
+    h = (front(x, y) * ss(-.02, .30, N[:, 2]) + 1.55 * back(x, y) * ss(.02, -.30, N[:, 2])) * torso
     for s in 'lr':
         arm, fore = J['forearm_' + s], J['hand_' + s]
         fwd = np.array([.25 * np.sign(arm[0]), .55, .8])
