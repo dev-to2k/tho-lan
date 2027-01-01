@@ -33,6 +33,7 @@ export async function createReefBlocks(site: Site, quality: Quality, dens: DenSp
   lightGrotto(group)
   return {
     group,
+    cells,
     obstacles,
     solids: cells.flatMap((cell) => cell.solids),
     /** Nhận luôn cây cùng loài mọc quanh rạn, để mỗi loài chỉ vẽ một lượt. Đá tảng ngoài rạn sẫm màu hơn nên để riêng */
