@@ -246,7 +246,8 @@
       "brand_low": "điểm chuyến tới 0,3",
       "sell_high_price": "marketMult trung bình của hàng bán từ 1,1",
       "sell_low_price": "marketMult trung bình tới 0,9",
-      "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây"
+      "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây",
+      "zone_repeat": "lên bờ sau lượt thứ ba liền ở cùng một vùng, và chỉ khi đã có cơ sở làm ăn"
     }
   },
   "scenes": [
@@ -1423,7 +1424,7 @@
         },
         {
           "speaker": "npc_ngan",
-          "text": "Mà đừng bỏ lặn. Chuyến nào em bán được nhiều, cả nhà lời theo. Về tay không là còn một phần năm."
+          "text": "Mà đừng bỏ lặn. Chuyến nào em bán được nhiều, cả nhà lời theo. Về tay không là gần như trắng tay."
         },
         {
           "speaker": "npc_hai",
@@ -1930,6 +1931,16 @@
         "Hụt thì thôi, có mất gì đâu. Mai làm lại.",
         "Chị đọc lại đề cho nghe, rồi bữa khác mình đi tiếp."
       ]
+    },
+    {
+      "id": "bark_zone_repeat",
+      "situation": "zone_repeat",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Ba bữa liền một thứ, khách ngán rồi. Mai em đổi vùng đi.",
+        "Nhà hàng hỏi có món khác hông. Đổi chỗ lặn là được giá lại liền."
+      ]
     }
   ],
   "objectives": [
@@ -1977,7 +1988,7 @@
       "target": "ch4",
       "text": "Gây dựng tới 50 tỷ đồng và lặn một chuyến đúng đề bài để ký hợp đồng đầu tiên.",
       "hints": [
-        "Tiền làm ăn nhân theo chuyến lặn: vùng càng sâu, trần càng cao. Vịnh Sương nhân tới gấp đôi.",
+        "Tiền làm ăn nhân theo chuyến lặn: Vịnh Sương nhân tới gấp đôi. Lặn mãi một vùng thì khách ngán, hệ số giảm.",
         "Ký hợp đồng sớm vẫn tính. Trượt thì làm lại, không mất gì."
       ]
     },
