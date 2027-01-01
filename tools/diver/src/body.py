@@ -392,6 +392,8 @@ def make_shorts(body_tree, colliders):
     b = hi.border()
     hi.A['hem'] = hi.distance(b & (hi.P[:, 1] < -.2))
     hi.A['side'] = hi.P[:, 2] - np.interp(hi.P[:, 1], [-.43, 0], [.035, .03])
+    gap = ss(.075, .02, np.abs(hi.P[:, 0])) * ss(.03, -.01, hi.P[:, 2]) * ss(SHORTS_TOP - .30, SHORTS_TOP - .20, hi.P[:, 1]) * ss(SHORTS_TOP, SHORTS_TOP - .03, hi.P[:, 1])
+    hi.P = lerp(hi.P, hi.smooth(hi.P, 260, gap < .01, .6), gap[:, None])      # vải căng qua mông, không lún vào khe
     start = hi.P.copy()
     rest = hi.P * [1, 1.10, 1]
     for s, sg in (('l', 1), ('r', -1)):

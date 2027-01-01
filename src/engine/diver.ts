@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { ZoneId } from '../game/types'
 import { leanAboveGround } from './cameraRig'
 import { loadOptional } from './assets'
 import { PARTS, wornParts } from './outfit'
@@ -69,9 +68,9 @@ export class Diver {
     this.height = this.eye.y - ankle.y + ANKLE_TO_SOLE
   }
 
-  /** Đồ trên người đổi theo vùng lặn và các món đang có */
-  dress(zone: ZoneId, owned: readonly string[]) {
-    const worn = wornParts(zone, owned)
+  /** Đồ trên người đổi theo các món đang có */
+  dress(owned: readonly string[], isTrial: boolean) {
+    const worn = wornParts(owned, isTrial)
     PARTS.forEach((part) => {
       const node = this.root.getObjectByName(part)
       if (node) node.visible = worn.has(part)

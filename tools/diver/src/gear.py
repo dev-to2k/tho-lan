@@ -256,7 +256,7 @@ def tank_paint(c):
     rim = ss(-.035, .0, wear - n) * (1 - chip)
     s = scratches(c, 230, .30, 43)
     streak = ss(.5, .8, fbm(P * [60, 5, 60], 3, 44)) * ss(.40, .55, fbm(P * 9, 2, 45))
-    paint = mix(lin('b98a24'), lin('c9b070'), ss(.3, .7, fbm(P * 8, 3, 46)))
+    paint = mix(lin('a87a1e'), lin('ae9458'), ss(.3, .7, fbm(P * 8, 3, 46)))
     bare = lin('84888a') * (.7 + .6 * fbm(P * 40, 3, 47)[..., None])
     rusty = ss(.52, .72, fbm(P * 50, 4, 48))
     bare = mix(bare, lin('6b3c20'), rusty * .8)

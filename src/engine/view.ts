@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { getCareer } from '../game/career/career'
+import { isCareer, isTrialBay } from '../game/save'
 import { getState } from '../game/store'
 import { input } from '../input/input'
 import { BOAT_POSITION } from '../world/boat'
@@ -13,7 +15,7 @@ import type { Player } from './player'
 const NEAR_PREY = 3
 const LEAVE_PREY = 4
 const RETURN_DELAY = 1
-const ROOM_DELAY = 1
+const ROOM_DELAY = 3
 /** Camera gần hơn chừng này (phần của SHOULDER) thì thân che hết màn hình: ẩn thân */
 const BODY_FROM = 0.28
 const HANDS_UNTIL = 0.06
@@ -21,6 +23,8 @@ const HANDS_UNTIL = 0.06
 const LAG = 0.04
 /** thợ lặn không lệch khỏi giữa khung hình quá góc này (radian) */
 const FRAME_TILT = 0.38
+
+const UP = new THREE.Vector3(0, 1, 0)
 
 const BOAT: Ball[] = [-1.1, 0, 1.1].map((along) => ({
   center: new THREE.Vector3(BOAT_POSITION.x + Math.sin(0.5) * along, 0, BOAT_POSITION.z + Math.cos(0.5) * along),
@@ -36,6 +40,8 @@ export class View {
   private reach = 0
   /** camera đang được nâng hay hạ để tránh mặt nước và đáy */
   private shift = 0
+  /** góc camera đang lách sang bên để tránh đá */
+  private swing = 0
   /** có tôm hay cua trong tầm */
   private nearPrey = false
   /** đang áp sát: nhìn gần để bắt */
@@ -68,6 +74,7 @@ export class View {
     this.sinceTight = ROOM_DELAY
     this.reach = 0
     this.shift = 0
+    this.swing = 0
     this.diver.snap(player)
   }
 
@@ -81,6 +88,8 @@ export class View {
     const around = { obstacles: this.balls, ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
+    this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))
+    this.offset.applyAxisAngle(UP, this.swing)
     this.offset.y += this.shift
     // hết chỗ thì vào mắt ngay, nhưng phải thoáng liên tục một lúc mới lùi ra, để góc nhìn không nhảy qua lại
     this.sinceTight = room.reach > BODY_FROM ? this.sinceTight + dt : 0
@@ -92,7 +101,7 @@ export class View {
     this.diver.root.visible = this.reach > BODY_FROM
     if (!this.diver.ready || this.reach === 0) return
     if (this.diver.root.visible) this.carryCatch(player, world)
-    this.diver.dress(world.zone, getState().upgrades)
+    this.diver.dress(isCareer() ? getCareer().gear : getState().upgrades, isTrialBay())
     this.diver.update(dt, player, input.sprint, world.site.height)
   }
 
