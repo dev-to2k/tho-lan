@@ -70,17 +70,17 @@ def tentacle(cv,r,x0,y0,L,ang,rad,z,c0,c1,curl=.5,taper=.45):
 def tex_plume():
     D=atlas(); r=np.random.default_rng(5)
     for v in range(8):      # 8 the xuc tu 256x320: bui day o goc, toe ra nhu long vu
-        w,h=256,320; cv=Cv(w,h,3); long=v>=4; n=88; cl=r.uniform(.66,1.,7); cl[r.integers(7)]=1.
+        w,h=256,320; cv=Cv(w,h,3); long=v>=4; n=50; cl=r.uniform(.5,1.,7); cl[r.integers(7)]=1.
         for i in range(n):
-            u=((i+.5)/n*7.13)%1; x=128+(u-.5)*(120 if long else 150)+r.normal(0,4); k=(x-128)/128; ang=k*.85+r.normal(0,.17); back=r.random(); L=(r.uniform(175,278) if not long else r.uniform(200,304))*(1-.30*k*k/.34)*cl[int(u*6.99)]*(1 if r.random()>.25 else .7)
-            b=.86+.14*back; tip=np.array([1.,.99,.965])*b; base=np.array([.93,.88,.80])*b*.90
-            tentacle(cv,r,x,h-4+r.uniform(-4,8),L,ang,r.uniform(2.0,2.9),(back*40,back*40+20),base,tip,.7 if long else .5,.6)
-        c,nn,a,z=cv.out(); yy=(np.arange(h)/h)[:,None]; ao=1-.22*ss(.6,1.,yy)*np.ones((1,w)); c=c*.79*(1-.10*ss(.7,1,yy))[...,None]
+            u=((i+.5)/n*7.13)%1; x=128+(u-.5)*(120 if long else 150)+r.normal(0,4); k=(x-128)/128; ang=k*.85+r.normal(0,.17); back=r.random(); L=(r.uniform(175,278) if not long else r.uniform(200,304))*(1-.30*k*k/.34)*cl[int(u*6.99)]*(1 if r.random()>.35 else r.uniform(.45,.8))
+            b=.80+.20*back; tip=np.array([1.,.99,.965])*b; base=np.array([.92,.86,.77])*b*.91
+            tentacle(cv,r,x,h-4+r.uniform(-4,8),L,ang,r.uniform(2.1,3.0),(back*40,back*40+20),base,tip,.7 if long else .5,.6)
+        c,nn,a,z=cv.out(); yy=(np.arange(h)/h)[:,None]; ao=1-.22*ss(.6,1.,yy)*np.ones((1,w)); c=c*(.79-.010*(v%4))*(1-.10*ss(.6,1,yy))[...,None]
         put(D,v%4*256,v//4*320,c,nn,ao,.6,a)
     for v in range(4):      # polyp san ho mem: cuong ngan, dau 8 canh long
         w,h=256,192; cv=Cv(w,h,3)
-        for i in range(13):
-            x=20+(i*.618%1)*216; L=r.uniform(70,140); a=(x-128)/128*.3+r.normal(0,.12); z=r.random()*30; X,Y=x+math.sin(a)*L,h-math.cos(a)*L; q=.82+.18*r.random(); cv.line([(x,h),(X,Y)],(6.5,5),(z,z+4),np.array([.72,.62,.48])*q,np.array([.93,.87,.76])*q)
+        for i in range(9):
+            x=30+(i*.618%1)*196; L=r.uniform(48,142); a=(x-128)/128*.3+r.normal(0,.12); z=(150-L)*.4+r.random()*8; X,Y=x+math.sin(a)*L,h-math.cos(a)*L; q=.84+.16*r.random(); cv.line([(x,h),(X,Y)],(4.5,5),(z-12,z+2),np.array([.82,.73,.60])*q,np.array([.95,.89,.79])*q)
             for j in range(8):
                 t=(j+.5)/8*math.pi*1.25-math.pi*.625+a+r.normal(0,.08); l=r.uniform(24,34); e=(X+math.sin(t)*l,Y-math.cos(t)*l*.85); cv.line([(X,Y),((X+e[0])/2,(Y+e[1])/2-3),e],(3.1,1.9),(z+5,z+9),np.array([.95,.90,.80])*q,np.array([1,.985,.94])*q)
                 for s in(.35,.5,.65,.8,.95):      # long nho hai ben canh
@@ -104,9 +104,9 @@ def tex_disc(D,r):
     """mat tan hai quy (cuc, r=s): giua tron, mieng, roi xuc tu day dan ra mep"""
     yy,xx=np.mgrid[0:512,0:512]; cv=Cv(512,512,2); dx,dy=(xx-255.5)/250,(yy-255.5)/250; rr=np.hypot(dx,dy); th=np.arctan2(dy,dx)
     for i in range(8200):
-        s=math.sqrt(r.uniform(.13**2,1.02)); t=r.uniform(0,TAU); L=r.uniform(13,26)*ss(.02,.30,s)+3; q=.84+.16*r.random(); a=t+r.normal(0,.6); p=np.array([256+math.cos(t)*s*250,256+math.sin(t)*s*250]); d=np.array([math.cos(a),math.sin(a)]); m=p+d*L*.5+r.normal(0,2,2); z=r.random()*26; cv.line([p,m,p+d*L],(2.5,1.4),(z,z+10),np.array([.84,.79,.71])*q,np.array([1,.985,.945])*q)
+        s=math.sqrt(r.uniform(.10**2,1.02)); t=r.uniform(0,TAU); L=r.uniform(13,26)*ss(.02,.30,s)+3; q=.84+.16*r.random(); a=t+r.normal(0,.6); p=np.array([256+math.cos(t)*s*250,256+math.sin(t)*s*250]); d=np.array([math.cos(a),math.sin(a)]); m=p+d*L*.5+r.normal(0,2,2); z=r.random()*26; cv.line([p,m,p+d*L],(2.5,1.4),(z,z+10),np.array([.84,.79,.71])*q,np.array([1,.985,.945])*q)
     c,n,a,z=cv.out(); f=fbm(512,512,10,3); rad=.5+.5*np.cos(th*36); e=np.hypot(dx*.75,dy*1.5)*2.1; disc=np.array([.86,.80,.69])*(.84+.10*rad*ss(.05,.12,rr)+.16*(f-.5))[...,None]; mouth=ss(.075,.03,e); lip=np.exp(-((e-.085)/.022)**2)
-    disc=disc*(1-.75*mouth[...,None])+np.array([.12,.06,.02])*lip[...,None]; A=a[...,None]; c=c*A+(1-A)*np.where((rr>.15)[...,None],np.array([.74,.69,.61]),disc); dn=h2n(blur(rad*3*ss(.05,.12,rr)+lip*8-mouth*8,1),.5); n=n*A+dn*(1-A); put(D,0,0,c*.80,n,np.clip(.78+.22*np.clip(z/26,0,1)*a+(1-a)*.2*(rr<.15),0,1),.6)
+    disc=disc*(1-.75*mouth[...,None])+np.array([.12,.06,.02])*lip[...,None]; A=a[...,None]; c=c*A+(1-A)*np.where((rr>.15)[...,None],np.array([.74,.69,.61]),disc); dn=h2n(blur(rad*3*ss(.05,.12,rr)+lip*8-mouth*8,1),.5); n=unit((n*A+dn*(1-A))*[.5,.5,1]); put(D,0,0,c*.80,n,np.clip(.78+.22*np.clip(z/26,0,1)*a+(1-a)*.2*(rr<.15),0,1),.6)
 def tex_star(D,r):
     """sao bien, khong gian canh THANG, nhin tu tren"""
     yy,xx=np.mgrid[0:512,0:512]; K=512/.33; X=(xx-256)/K; Y=(yy-256)/K; rr=np.hypot(X,Y); ph=(np.arctan2(Y,X)+TAU/10)%(TAU/5)-TAU/10; ax=rr*np.cos(ph)/STAR; ay=rr*np.sin(ph); w=np.maximum(star_w(np.clip(ax,0,1)),1e-4); e=np.clip(abs(ay)/w,0,1.3)
@@ -132,14 +132,14 @@ def tex_dead(D,r):
     yy,xx=np.mgrid[0:512,0:512]; cv=Cv(512,512,2,True); f=fbm(512,512,5,31); pts=np.zeros((0,2))
     for i in range(9000):
         p=np.array([r.uniform(0,512),r.uniform(0,455)]); d=abs(pts-p); d[:,0]=np.minimum(d[:,0],512-d[:,0])
-        if (np.sum(d*d,1)>21**2).all(): pts=np.r_[pts,p[None]]
+        if (np.sum(d*d,1)>18**2).all(): pts=np.r_[pts,p[None]]
     for p in pts:
         q=.80+.20*r.random(); L=r.uniform(10,14) if r.random()<.9 else 4; t0=r.random()*TAU; z=r.random()*5; cv.dot(*p,3.6,z,np.array([.80,.70,.55])*q)
         for j in range(8):
             t=t0+j*TAU/8; e=p+np.array([math.cos(t),math.sin(t)])*L; cv.line([p,e],(1.9,1.1),(z+2,z+4),np.array([.93,.87,.76])*q,np.array([1,.985,.94])*q)
             for s in(.45,.7,.95):
                 for sg in(-1,1): b=p+(e-p)*s; cv.line([b,b+np.array([math.cos(t+sg),math.sin(t+sg)])*3.6],(.75,.6),(z+1,z+2),np.array([.96,.92,.84])*q,np.array([1,.98,.93])*q)
-    c,n,a,z=cv.out(); g=fbm(512,512,30,32,4); base=np.array([.74,.60,.44])*(.72+.45*g+.25*(f-.5))[...,None]; A=a[...,None]; halo=np.clip(blur(a,3),0,1); c=c*A+base*(1-.35*halo)[...,None]*(1-A); c*=(1-.35*ss(.72,1,yy/512))[...,None]; put(D,0,512,c*.82,unit(n*A+h2n(g*5,.8,True)*(1-A)),np.clip(.75+.25*a,0,1)*(1-.3*ss(.7,1,yy/512)),.62)
+    c,n,a,z=cv.out(); g=fbm(512,512,30,32,4); base=np.array([.84,.73,.59])*(.72+.45*g+.25*(f-.5))[...,None]; A=a[...,None]; halo=np.clip(blur(a,3),0,1); c=c*A+base*(1-.35*halo)[...,None]*(1-A); c*=(1-.12*ss(.72,1,yy/512))[...,None]; put(D,0,512,c*.82,unit(n*A+h2n(g*5,.8,True)*(1-A)),np.clip(.75+.25*a,0,1)*(1-.3*ss(.7,1,yy/512)),.62)
 def tex_column(D):
     """than hai quy: tron, nep ngang mo, soc doc rat nhat, vanh co o tren"""
     h,w=256,512; y,x=np.mgrid[0:h,0:w]; v=y/h; f=fbm(w,h,5,42); g=fbm(w,h,60,43,3); wob=fbm(w,h,5,41)*34; fade=fbm(w,h,7,44); fold=np.sin((y+wob)*.33+2*np.sin(x/w*TAU*2))*ss(.4,.7,fade); st=np.cos(x/w*TAU*17+f*9)*ss(.45,.7,fbm(w,h,6,45)); pore=ss(.70,.80,fbm(w,h,70,46,2)); hgt=fold*(.25+.9*ss(.55,1,v))+st*.25+f*6+g*.7-pore*.5
@@ -179,11 +179,12 @@ class Mesh:
 def rect(x,y,w,h,pad=3): return lambda u,v:np.stack([(x+pad+np.asarray(u)*(w-2*pad))/S,(y+pad+np.asarray(v)*(h-2*pad))/S],-1)
 R_DISC=rect(0,0,512,512,0); R_STAR=rect(512,0,512,512,0); R_DEAD=rect(0,512,512,512,2); R_COL=rect(512,512,512,256,2); R_URCH=rect(512,768,448,256,2); R_SPIN=rect(960,768,64,256,2)
 card=lambda v:rect(v%4*256,v//4*320,256,320,2); pcard=lambda v:rect(v*256,640,256,192,2); scard=lambda v:rect(v*256,832,256,192,2)
-def cards(m,uv,P,D,W,wid,L,bend,nrm,a0,a1,seg=2):
+def cards(m,uv,P,D,W,wid,L,bend,nrm,a0,a1,seg=2,sw=1.):
     """the moc tu P theo huong D, ngang W, uon theo bend; nrm = phap tuyen mem. Mat truoc quay ra ngoai"""
-    fn=np.cross(W,D); fl=np.sum(fn*nrm,-1)<0; W=np.where(fl[:,None],-W,W); fn=np.where(fl[:,None],-fn,fn); n=len(P); t=np.linspace(0,1,seg+1); nx=unit(nrm+fn*.18); wid,L,a0,a1=[np.broadcast_to(x,n) for x in(wid,L,a0,a1)]; q=np.arange(seg)[:,None]*2; f=np.concatenate([q+[0,1,3],q+[0,3,2]])
+    # the dung: phap tuyen that (three.js lat mat sau van dung); the nam xuoi: phap tuyen mem
+    fn=unit(np.cross(W,D+bend)); fl=np.sum(fn*nrm,-1)<0; W=np.where(fl[:,None],-W,W); fn=np.where(fl[:,None],-fn,fn); n=len(P); t=np.linspace(0,1,seg+1); cf=np.clip(np.sum(fn*unit(nrm),1),0,1)[:,None]; cf=ss(.30,.55,cf)*np.broadcast_to(sw,(n,))[:,None]; nx=unit(fn*(1.02-cf)+nrm*(cf*1.3+.15)); wid,L,a0,a1=[np.broadcast_to(x,n) for x in(wid,L,a0,a1)]; q=np.arange(seg)[:,None]*2; f=np.concatenate([q+[0,1,3],q+[0,3,2]])
     for i in range(n):
-        c=P[i]+D[i]*L[i]*t[:,None]+bend[i]*(t**2)[:,None]*L[i]; w=W[i]*wid[i]/2; V=np.stack([c-w,c+w],1); U=uv(i)(np.tile([0.,1.],(seg+1,1)),np.repeat(1-t[:,None],2,1)); NN=unit(nx[i]+D[i]*(t[:,None]*.35))
+        c=P[i]+D[i]*L[i]*t[:,None]+bend[i]*(t**2)[:,None]*L[i]; w=W[i]*wid[i]/2; V=np.stack([c-w,c+w],1); U=uv(i)(np.tile([0.,1.],(seg+1,1)),np.repeat(1-t[:,None],2,1)); NN=unit(nx[i]+D[i]*(t[:,None]*.35*cf[i]))
         m.add('plume',V,np.repeat(NN[:,None],2,1),U,np.repeat((a0[i]+(a1[i]-a0[i])*t)[:,None],2,1),f)
 def sway(h): return .78*np.clip(h,0,1)**1.35
 
@@ -191,23 +192,23 @@ def crown_fn(r,R,Y0,lobes,deep):
     """mat tan chia thuy: P(s,theta), s=0 mieng, s=1 mep cup xuong"""
     th0=np.cumsum(r.uniform(.72,1.28,lobes)); th0=th0/th0[-1]*TAU; amp=r.uniform(.75,1.2,lobes); lift=r.uniform(-.6,1.,lobes); off=r.uniform(0,TAU)
     def f(s,t):
-        s,t=np.broadcast_arrays(np.asarray(s,float),np.asarray(t,float)); q=(t-off)%TAU; i=np.searchsorted(th0,q,'right')%lobes; lo=np.where(i==0,0,th0[i-1]); u=np.clip((q-lo)/(th0[i]-lo),0,1); L=np.sin(u*math.pi)**.55*amp[i]; bump=np.sin(u*math.pi)**2*lift[i]; g=ss(.28,.9,s); fi=s*math.radians(140)
-        rad=R*(np.sin(np.minimum(fi,math.pi/2))**.9-.20*ss(math.pi/2,math.radians(140),fi))*(1-deep*.72*g+deep*g*L+.05*g*np.sin(t*13+4*s)); y=Y0+R*(.58*np.cos(fi)*(1+.25*g*L)+.26*g*bump-.18*np.exp(-(s/.30)**2)-.16*g*(1-L))
+        s,t=np.broadcast_arrays(np.asarray(s,float),np.asarray(t,float)); q=(t-off)%TAU; i=np.searchsorted(th0,q,'right')%lobes; lo=np.where(i==0,0,th0[i-1]); u=np.clip((q-lo)/(th0[i]-lo),0,1); L=np.sin(u*math.pi)**.55*amp[i]; bump=np.sin(u*math.pi)**2*lift[i]; g=ss(.28,.9,s); fi=s*math.radians(124)
+        rad=R*(np.sin(np.minimum(fi,math.pi/2))**.9-.20*ss(math.pi/2,math.radians(124),fi))*(1-deep*.72*g+deep*g*L+.05*g*np.sin(t*13+4*s)); y=Y0+R*(.66*np.cos(fi)*(1+.25*g*L)+.30*g*bump*(deep>.15)-.05*np.exp(-(s/.16)**2)-.16*g*(1-L))
         return np.stack([np.cos(t)*rad,y,np.sin(t)*rad],-1)
     return f
 def fnormal(f,s,t,e=.02):
     a=f(np.minimum(s+e,1.05),t)-f(np.maximum(s-e,.005),t); b=f(s,t+e*2)-f(s,t-e*2); return unit(np.cross(b,a))
-def anemone(seed,H=.35,R=.122,col=.038,lean=(0,0),lobes=7,deep=.27,ncard=1340,seg=1,cs=20,cr=9,ds=(7,40),clen=.036,cwid=.032):
+def anemone(seed,H=.35,R=.136,col=.045,lean=(0,0),lobes=7,deep=.34,ncard=1340,seg=1,cs=20,cr=9,ds=(7,40),clen=.033,cwid=.030):
     """than tru tron + tan chia thuy + the xuc tu"""
-    r=np.random.default_rng(seed); m=Mesh(); top=H-R*.66; Ycol=top-R*.12; B=lambda y:np.stack([lean[0]*(np.maximum(y,0)/H)**1.7*H,0*y,lean[1]*(np.maximum(y,0)/H)**1.7*H],-1)
+    r=np.random.default_rng(seed); m=Mesh(); top=H-R*.74; Ycol=top-R*.12; B=lambda y:np.stack([lean[0]*(np.maximum(y,0)/H)**1.7*H,0*y,lean[1]*(np.maximum(y,0)/H)**1.7*H],-1)
     T,V=np.meshgrid(np.linspace(0,TAU,cs+1),np.linspace(0,1,cr)); pf=col*(1+.60*np.exp(-V/.07)+.18*np.exp(-((V-.25)/.25)**2)-.06*np.sin(V*9+seed)+.45*ss(.80,1.,V)); pf=pf*(1+.045*np.sin(T*3+V*5+seed)+.03*np.sin(T*5-V*11))*(1+.05*np.exp(-V/.05)*np.sin(T*5+seed)); y=V*Ycol; P=np.stack([np.cos(T)*pf,y,np.sin(T)*pf],-1)+B(y); m.grid('skin',P,R_COL(T/TAU,1-V),sway(y/H),flip=True)
-    f0=crown_fn(r,R,top,lobes,deep); f=lambda s,t:(lambda p:p+B(p[...,1]))(f0(s,t)); wt=lambda p:np.clip(.06+.78*np.clip(p[...,1]/H,0,1.1),.0,.88)
-    sr,sc=ds; s=np.r_[.0,np.linspace(.16,1,sr-1)]; t=np.linspace(0,TAU,sc+1); Sg,T=np.meshgrid(s,t,indexing='ij'); P=f(Sg,T); P[0]=P[0].mean(0); P[:,-1]=P[:,0]; m.grid('skin',P,R_DISC(.5+np.cos(T)*Sg*.48,.5+np.sin(T)*Sg*.48),wt(P),flip=False)
+    f0=crown_fn(r,R,top,lobes,deep); f=lambda s,t:(lambda p:p+B(p[...,1]))(f0(s,t)); wt=lambda p:np.clip(.20+.66*np.clip(p[...,1]/H,0,1.1),.54,.88)
+    sr,sc=ds; s=np.r_[.0,np.linspace(.16,1,sr-1)] if sr>5 else np.linspace(0,1,sr)**.85; t=np.linspace(0,TAU,sc+1); Sg,T=np.meshgrid(s,t,indexing='ij'); P=f(Sg,T); P[0]=P[0].mean(0); P[:,-1]=P[:,0]; m.grid('skin',P,R_DISC(.5+np.cos(T)*Sg*.48,.5+np.sin(T)*Sg*.48),wt(P),flip=False)
     k=2 if sr>5 else 1; rim=P[-1][::k]; tk=t[::k]; c=np.stack([np.cos(tk)*col*1.35,0*tk+Ycol-.002,np.sin(tk)*col*1.35],-1); c=c+B(c[:,1]); c[-1]=c[0]; Q=np.stack([rim,c]); U=np.stack([R_DISC(.5+np.cos(tk)*.47,.5+np.sin(tk)*.47),R_DISC(.5+np.cos(tk)*.34,.5+np.sin(tk)*.34)]); m.grid('skin',Q,U,wt(Q),flip=False)
-    # xuc tu: thua o giua, day o mep
-    n=ncard; i=np.arange(n)+.5; s=.15+.875*(i/n)**.66; t=i*2.399963+r.normal(0,.1,n); s=np.clip(s+r.normal(0,.012,n),.145,1.03); P=f(s,t); N=fnormal(f,s,t); rad=unit(f(np.minimum(s+.03,1.06),t)-f(s-.03,t)); rnd=unit(r.normal(0,1,(n,3))); g=ss(.4,1,s)[:,None]
-    D=unit(N*(1-.25*g)+rad*(.45+.25*g)+rnd*.42); W=unit(np.cross(D,N)+rnd[:,::-1]*.35); W=unit(W-np.sum(W*D,1)[:,None]*D); L=clen*(R/.118)*r.uniform(.75,1.15,n)*(1.12-.30*ss(.5,1,s)); var=r.integers(0,8,n); bend=np.stack([0*L,-.10-.34*g[:,0],0*L],-1)+rnd*.12; ax=P-f(0,0); ax[:,1]=0; soft=unit(unit(ax)*.75+N*.45+[0,.5,0])
-    cards(m,lambda i:card(var[i]),P-N*.004,D,W,cwid*(R/.118)*r.uniform(.85,1.15,n),L,bend,soft,wt(P),np.clip(wt(P)+.14,0,1),seg); return m
+    # xuc tu: thua o giua, day o mep. Nua tren cac the nga vao trong de mat truoc luon quay ra phia tho lan
+    n=ncard; i=np.arange(n)+.5; s=.09+.935*(i/n)**.62; t=i*2.399963+r.normal(0,.1,n); s=np.clip(s+r.normal(0,.012,n),.085,1.03); P=f(s,t); N=fnormal(f,s,t); rad=unit(f(np.minimum(s+.03,1.06),t)-f(s-.03,t)); rnd=unit(r.normal(0,1,(n,3))); g=ss(.4,1,s)[:,None]
+    ax=P-f(0,0); ax[:,1]=0; ax=unit(ax); soft=unit(N*.8+ax*.45+[0,.35,0]); up=(r.random(n)<np.where(s<.62,.48,.24) if sr>5 else r.random(n)<np.where(s<.5,.6,.2))[:,None]; D=unit(np.where(up,N-rad*.38+rnd*.42,np.where(s[:,None]<.56,N*.62-rad*.75,N*.34+rad*.85)+rnd*.28)); W=unit(np.where(up,np.cross(D,ax+rnd[:,::-1]*.5),np.cross(D,soft)+rnd[:,::-1]*.14)); W=unit(W-np.sum(W*D,1)[:,None]*D); L=clen*(R/.118)*r.uniform(.75,1.15,n)*(1.12-.30*ss(.5,1,s)); var=r.integers(0,8,n); bend=np.stack([0*L,-.10-.34*g[:,0],0*L],-1)+rnd*.12
+    cards(m,lambda i:card(var[i]),P-N*.004,D,W,cwid*(R/.118)*r.uniform(.85,1.15,n),L,bend,soft,wt(P),np.clip(wt(P)+.14,0,1),seg,np.where(up[:,0],0.,1.)); return m
 def blob(seed,H=.10,R=.055,ncard=46,cs=20,cr=9,seg=1,lean=(0,0)):
     """hai quy rut lai thanh cuc, dinh nhum, thoi lo it xuc tu"""
     r=np.random.default_rng(seed); m=Mesh(); T,V=np.meshgrid(np.linspace(0,TAU,cs+1),np.linspace(0,1,cr)); a=V*math.radians(166); rad=R*np.sin(np.clip(a+.55,0,math.pi))**.62; rad=np.where(V>=.999,R*.16,rad)*(1+.05*np.sin(T*4+seed)+.05*np.sin(T*9+V*4)*ss(.6,1,V)); y=H*np.sin(np.clip(V/.86,0,1)*math.pi/2)**.9-H*.16*ss(.86,1,V); rad=rad*(1+.28*np.exp(-V/.07))
@@ -215,8 +216,8 @@ def blob(seed,H=.10,R=.055,ncard=46,cs=20,cr=9,seg=1,lean=(0,0)):
     n=ncard; t=np.arange(n)*2.4; q=np.sqrt((np.arange(n)+.5)/n)*R*.30; O=np.stack([np.cos(t)*q+lean[0]*H,np.full(n,H*.86),np.sin(t)*q+lean[1]*H],-1); N=unit(np.stack([np.cos(t)*q/R*2.6,0*q+1,np.sin(t)*q/R*2.6],-1)); rnd=r.normal(0,.2,(n,3)); D=unit(N+rnd); W=unit(np.cross(D,rnd+[.01,0,0])); var=r.integers(0,8,n); cards(m,lambda i:card(var[i]),O,D,W,R*.62,R*r.uniform(.45,.75,n),rnd*.3,N,.62,.70,seg); return m
 def group(lod):
     """7 con: to nho, nghieng, 2 con rut lai"""
-    rows=[(0,-.02,.34,.112,.038,(.05,.03),7,720,3),(.20,-.15,.27,.094,.033,(.30,-.16),6,610,5),(-.22,-.10,.30,.098,.034,(-.30,-.04),6,640,11),(.11,.20,.20,.074,.027,(.18,.34),6,500,17),(-.14,.19,.155,.062,.024,(-.22,.30),5,390,23)]; m=Mesh(); full=not lod
-    for x,z,H,R,c,l,lb,n,sd in rows: m.merge(anemone(sd,H,R,c,l,lb,.25,n if full else n//9,1,14 if full else 5,8 if full else 4,(6,28) if full else (3,9),.038 if full else .050,.036 if full else .078),np.array([x,0,z]))
+    rows=[(0,-.02,.34,.126,.045,(.05,.03),7,720,3),(.20,-.15,.27,.104,.039,(.30,-.16),6,610,5),(-.22,-.10,.30,.108,.040,(-.30,-.04),6,640,11),(.11,.20,.20,.084,.032,(.18,.34),6,500,17),(-.14,.19,.155,.070,.028,(-.22,.30),5,390,23)]; m=Mesh(); full=not lod
+    for x,z,H,R,c,l,lb,n,sd in rows: m.merge(anemone(sd,H,R,c,l,lb,.32 if full else .10,n if full else n//10,1,14 if full else 5,8 if full else 4,(6,28) if full else (4,8),.034 if full else .044,.034 if full else .070),np.array([x,0,z]))
     for x,z,H,R,sd in((.31,.09,.085,.050,31),(-.32,.10,.065,.042,37)): m.merge(blob(sd,H,R,30 if full else 5,16 if full else 6,8 if full else 4,1),np.array([x,0,z]))
     return m
 def tube(m,path,rad,cs,uv,w,lump):
@@ -226,14 +227,14 @@ def tube(m,path,rad,cs,uv,w,lump):
 def deadman(lod):
     r=np.random.default_rng(4); m=Mesh(); H=.18; w=lambda P:np.clip(P[...,1]/H,0,1)**.8
     F=[(0,0,.178,.0235,.00,.02),(.040,-.012,.145,.0215,.35,-.10),(-.038,.010,.150,.0225,-.34,.10),(.010,.042,.118,.0215,.12,.55),(-.012,-.042,.126,.0205,-.10,-.50),(.058,.032,.088,.0200,.72,.42),(-.058,-.026,.082,.0200,-.78,-.34),(-.045,.046,.072,.0185,-.50,.60)]
-    n,cs=(11,10) if not lod else (5,6)
+    n,cs=(11,8) if not lod else (5,6)
     for i,(x,z,h,R,lx,lz) in enumerate(F if not lod else F[:6]):
         s=np.linspace(0,1,n)**(1 if not lod else .8); path=np.stack([x*(.55+.45*s)+lx*h*s**1.6*.55+.006*np.sin(s*5+i),h*s,z*(.55+.45*s)+lz*h*s**1.6*.55+.006*np.cos(s*4+i*2)],-1); rad=R*(1.0+.22*np.exp(-((s-.72)/.2)**2)-.05*np.sin(s*11+i))*np.sqrt(np.clip(1-np.clip((s-.80)/.20,0,1)**2,0,1)); rad[-1]=1e-7; rad*=1+.25*np.exp(-s/.10)
         sd=r.uniform(0,9); P,N=tube(m,path,rad,cs,R_DEAD,w,lambda s,T:1+.07*np.sin(T*2+sd+s*4)+.05*np.sin(T*3-s*9+sd))
-        k=int(h*R/.0035*(88 if not lod else 14)); a=r.uniform(.24,.99,k)**.8*(n-1); b=(np.arange(k)*.618%1)*cs; i0=np.minimum(a.astype(int),n-2); j0=np.minimum(b.astype(int),cs-1); fa=(a-i0)[:,None]; fb=(b-j0)[:,None]; mix=lambda Q:(Q[i0,j0]*(1-fa)+Q[i0+1,j0]*fa)*(1-fb)+(Q[i0,j0+1]*(1-fa)+Q[i0+1,j0+1]*fa)*fb; O=mix(P); NN=unit(mix(N)); ok=O[:,1]>.062; O,NN=O[ok],NN[ok]; rn=r.normal(0,1,O.shape); D=unit(NN+rn*.25+[0,.15,0]); W=unit(np.cross(D,rn)); var=r.integers(0,4,len(O)); cards(m,lambda i:pcard(var[i]),O-NN*.002,D,W,.024 if not lod else .040,.0125 if not lod else .016,rn*.1,NN,w(O),np.clip(w(O)+.05,0,1),1)
+        k=int(h*R/.0035*(135 if not lod else 14)); a=r.uniform(.24,.99,k)**.8*(n-1); b=(np.arange(k)*.618%1)*cs; i0=np.minimum(a.astype(int),n-2); j0=np.minimum(b.astype(int),cs-1); fa=(a-i0)[:,None]; fb=(b-j0)[:,None]; mix=lambda Q:(Q[i0,j0]*(1-fa)+Q[i0+1,j0]*fa)*(1-fb)+(Q[i0,j0+1]*(1-fa)+Q[i0+1,j0+1]*fa)*fb; O=mix(P); NN=unit(mix(N)); ok=O[:,1]>.062; O,NN=O[ok],NN[ok]; rn=r.normal(0,1,O.shape); D=unit(NN+rn*.35+[0,.1,0]); W=unit(np.cross(D,rn)); var=r.integers(0,4,len(O)); cards(m,lambda i:pcard(var[i]),O-NN*.002,D,W,.0165 if not lod else .036,.0105 if not lod else .015,rn*.1,NN,w(O),np.clip(w(O)+.05,0,1),1)
     TT,V=np.meshgrid(np.linspace(0,TAU,(18 if not lod else 9)+1),np.linspace(0,1,5 if not lod else 3)); rr=.074*np.cos(V*math.pi/2)**.7*(1+.12*np.sin(TT*3+1)+.07*np.sin(TT*5)); rr[-1]=0; P=np.stack([np.cos(TT)*rr*1.1,.030*np.sin(V*math.pi/2),np.sin(TT)*rr],-1); m.grid('skin',P,R_DEAD(TT/TAU,.99-.16*V),w(P),flip=True); return m
 def seastar(lod):
-    m=Mesh(); nx,ny=(13,8) if not lod else (6,4); curl=[.55,-.42,.30,.75,-.60]; und=[.5,1.7,3.1,4.4,5.5]; K=1/.33
+    m=Mesh(); nx,ny=(13,8) if not lod else (6,4); curl=[.50,.22,-.30,.28,-.34]; und=[.5,1.7,3.1,4.4,5.5]; K=1/.33
     def place(i,x,y,z):
         q=x/STAR; a=i*TAU/5+curl[i]*np.clip(q,0,1.1)**2.2; return np.stack([x*np.cos(a)-y*np.sin(a),z+.0045*(1+np.sin(q*4.5+und[i]))*q,x*np.sin(a)+y*np.cos(a)],-1)
     for i in range(5):
@@ -248,12 +249,12 @@ def seastar(lod):
 def urchin(lod):
     m=Mesh(); r=np.random.default_rng(2); R=.035; Hh=.0225; a,b=(9,20) if not lod else (5,8); T,V=np.meshgrid(np.linspace(0,TAU,b+1),np.linspace(0,1,a)); shp=lambda an,T:np.stack([np.sin(an)**.9*R*np.cos(T),Hh*.80+Hh*np.cos(an),np.sin(an)**.9*R*np.sin(T)],-1); nrm=lambda an,t:unit(np.stack([np.sin(an)*np.cos(t)/R,np.cos(an)/Hh,np.sin(an)*np.sin(t)/R],-1))
     m.grid('skin',shp((1-V)*math.radians(128),T),R_URCH(T/TAU,1-V),1.,flip=True)
-    n=390 if not lod else 48; i=np.arange(n)+.5; c=1-i/n*1.52; an=np.arccos(c); t=i*2.399963; O=shp(an,t); N=nrm(an,t); rn=r.normal(0,1,(n,3)); D=unit(N+rn*.20+[0,.12,0]); L=r.uniform(.0095,.0165,n); L=np.where((O+D*L[:,None])[:,1]<.0008,(.0008-O[:,1])/np.minimum(D[:,1],-1e-3),L); L=np.clip(L,.004,.0165); rd=.00075 if not lod else .0016; A=unit(np.cross(D,rn)); Bn=np.cross(D,A); ang=np.arange(3)*TAU/3
+    n=390 if not lod else 48; i=np.arange(n)+.5; c=1-(i/n)**1.12*1.52; an=np.arccos(c); t=i*2.399963; O=shp(an,t); N=nrm(an,t); rn=r.normal(0,1,(n,3)); D=unit(N+rn*(.20+.30*ss(.75,.95,c))[:,None]+[0,.12,0]); L=r.uniform(.0095,.0165,n); L=np.where((O+D*L[:,None])[:,1]<.0008,(.0008-O[:,1])/np.minimum(D[:,1],-1e-3),L); L=np.clip(L,.004,.0165); rd=.00075 if not lod else .0016; A=unit(np.cross(D,rn)); Bn=np.cross(D,A); ang=np.arange(3)*TAU/3
     for k in range(n):
         off=(np.cos(ang)[:,None]*A[k]+np.sin(ang)[:,None]*Bn[k])*rd; V4=np.r_[O[k]-N[k]*.001+off,[O[k]+D[k]*L[k]]]; NN=np.r_[unit(off)+N[k]*.5,[D[k]]]; m.add('skin',V4,NN,R_SPIN(np.array([0,.33,.66,.33]),np.array([1,1,1,1-r.uniform(.88,1)])),1.,[[0,1,3],[1,2,3],[2,0,3]])
     g=52 if not lod else 12; i=np.arange(g)+.5; an=np.arccos(1-i/g*1.45); t=i*2.4+1; O=shp(an,t); N=nrm(an,t); W=unit(np.cross(N,r.normal(0,1,(g,3)))); Lc=np.minimum(.0145,np.where(N[:,1]<0,(O[:,1]-.0005)/np.maximum(-N[:,1],.05),1)); cards(m,lambda i:scard(i%2),O-N*.001,N,W,.021 if not lod else .030,Lc,N*0,N,1.,1.,1); return m
 def build():
-    return dict(anemone=anemone(3),anemone_lod1=anemone(3,ncard=215,seg=1,cs=7,cr=4,ds=(5,14),clen=.046,cwid=.064),anemone_group=group(0),anemone_group_lod1=group(1),deadman=deadman(0),deadman_lod1=deadman(1),seastar=seastar(0),seastar_lod1=seastar(1),urchin=urchin(0),urchin_lod1=urchin(1))
+    return dict(anemone=anemone(3),anemone_lod1=anemone(3,deep=.12,ncard=215,seg=1,cs=7,cr=4,ds=(5,14),clen=.040,cwid=.058),anemone_group=group(0),anemone_group_lod1=group(1),deadman=deadman(0),deadman_lod1=deadman(1),seastar=seastar(0),seastar_lod1=seastar(1),urchin=urchin(0),urchin_lod1=urchin(1))
 
 # ============ GHI GLB ============
 def write(nodes):
@@ -269,7 +270,7 @@ def write(nodes):
     for mi,k in enumerate(('skin','plume')):
         for part,q in(('color',84 if k=='skin' else 80),('normal',80 if k=='skin' else 72),('orm',76)):
             b=io.BytesIO(); Image.open(f'{TMP}{k}_{part}.png').save(b,'WEBP',quality=q,method=6,alpha_quality=90); J['images'].append(dict(mimeType='image/webp',bufferView=view(b.getvalue()),name=f'life_{k}_{part}')); J['textures'].append(dict(sampler=0,extensions=dict(EXT_texture_webp=dict(source=len(J['images'])-1))))
-        t=mi*3; mt=dict(name='life_'+k,pbrMetallicRoughness=dict(baseColorTexture=dict(index=t),metallicRoughnessTexture=dict(index=t+2),metallicFactor=0.,roughnessFactor=1.),normalTexture=dict(index=t+1,scale=1. if k=='skin' else .7),occlusionTexture=dict(index=t+2))
+        t=mi*3; mt=dict(name='life_'+k,pbrMetallicRoughness=dict(baseColorTexture=dict(index=t),metallicRoughnessTexture=dict(index=t+2),metallicFactor=0.,roughnessFactor=1.),normalTexture=dict(index=t+1,scale=1. if k=='skin' else .4),occlusionTexture=dict(index=t+2))
         if k=='plume': mt.update(alphaMode='MASK',alphaCutoff=.4,doubleSided=True)
         J['materials'].append(mt)
     for i,(name,m) in enumerate(nodes.items()):
@@ -278,6 +279,7 @@ def write(nodes):
             q=m.p[k]
             if not q['P']: continue
             P,N,U,A,F=[np.concatenate(q[x]) for x in 'PNUAF']
+            if 'seastar' in name: P=P*.86      # sai canh ~0.25 m
             if 'seastar' not in name: P[:,1]=np.maximum(P[:,1],0)      # khong loi xuong duoi mat bam
             at=dict(POSITION=acc(P.astype('<f4'),5126,'VEC3',34962,mm=True),NORMAL=acc(np.c_[np.round(unit(N)*127),np.zeros(len(N))].astype('i1'),5120,'VEC3',34962,True,stride=4),TEXCOORD_0=acc((np.clip(U,0,1)*65535+.5).astype('<u2'),5123,'VEC2',34962,True))
             if soft: at['COLOR_0']=acc(np.c_[np.full((len(P),3),255),np.round(np.clip(A,0,1)*255)].astype('u1'),5121,'VEC4',34962,True)

@@ -215,6 +215,27 @@ const LIFE = {
   urchin: { count: 130, colors: PLAIN, size: [0.7, 1.4], slope: [0.1, 1], sway: 0 },
 } satisfies Record<string, LifeRule>
 
+/** Tua hải quỳ là các tấm mỏng: bẻ pháp tuyến về phía mắt, nếu không tấm nhìn nghiêng thành vệt đen */
+function fluffy(prepare: (material: THREE.MeshStandardMaterial) => THREE.Material) {
+  const softened = new Set<THREE.Material>()
+  return (source: THREE.MeshStandardMaterial) => {
+    const material = prepare(source)
+    if (source.name !== 'life_plume' || softened.has(material)) return material
+    softened.add(material)
+    const compile = material.onBeforeCompile
+    const key = material.customProgramCacheKey()
+    material.customProgramCacheKey = () => `${key}-fluffy`
+    material.onBeforeCompile = (shader, renderer) => {
+      compile(shader, renderer)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(normal + 0.6 * normalize(vViewPosition));',
+      )
+    }
+    return material
+  }
+}
+
 interface Perch {
   position: THREE.Vector3
   normal: THREE.Vector3
@@ -237,7 +258,7 @@ function createPercher(site: Site, source: THREE.Mesh, rocks: THREE.Matrix4[], r
       position.applyMatrix4(matrix)
       normal.transformDirection(matrix)
       const isAboveGround = position.y > site.height(position.x, position.z) + 0.12
-      if (isAboveGround && normal.y >= slope[0] && normal.y <= slope[1]) return { position, normal }
+      if (isAboveGround && normal.y >= slope[0] && normal.y <= slope[1]) return { position: position.addScaledVector(normal, -0.015), normal }
     }
     return null
   }
@@ -382,7 +403,7 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
       const size = rule.size[0] + random() * (rule.size[1] - rule.size[0])
       if (spot) matrices.push(perchMatrix(spot, size, random() * 6.28, rule.sway > 0 ? 0.35 : 0))
     }
-    const prepare = rule.sway > 0 ? swaying(rule.sway, 'aSway', name) : solid
+    const prepare = rule.sway > 0 ? fluffy(swaying(rule.sway, 'aSway', name)) : solid
     return paint(buildCells(life, name, matrices, prepare, undefined, detail), rule.colors)
   })
 }

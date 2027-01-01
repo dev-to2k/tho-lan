@@ -11,7 +11,7 @@ ROOT=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..
 OUT=ROOT+'public/assets/fjord/props.glb'; PRE=ROOT+'tools/fjord/previews/'; TEX=ROOT+'public/assets/textures/'; TMP='/home/user/bake/props/'
 os.makedirs(TMP,exist_ok=True); os.makedirs(PRE,exist_ok=True)
 C=bpy.context; D=bpy.data; A=np.array; pi=math.pi; F=np.float32
-Q=(74,72,66)                                                          # chat luong webp: mau, normal, orm
+Q=(84,82,74)                                                          # chat luong webp: mau, normal, orm
 
 # ---------------------------------------------------------------- nhieu
 def hsh(x,y,z,s=0):
@@ -70,7 +70,7 @@ class Part:
         else:
             lo=list(s.qv); f=[]
             for a,b in zip(lo[:-1],lo[1:]): f+=list(np.linspace(a,b,(sec[2]+1 if b-a>.06 else 1)+1)[:-1])
-            g=[(lo[i]+lo[i+1])/2 for i in range(1,len(lo)-1,2)]; s.cols=(f+[1.],g+[g[0]+1])
+            s.cols=(f+[1.],lo[::2])
         if size: s.L,s.W=size
         if M is not None: R,tr=M; s.C=s.C@R.T+tr; s.X=s.X@R.T; s.Y=s.Y@R.T
     def sub(s,a,b):
@@ -87,7 +87,7 @@ class Part:
     def lo(s,P):
         """meo mo lon: di vao luoi that"""
         if s.kind not in('iron','conc','pipein') or s.amp==0: return np.zeros(P.shape[:-1],F)
-        h=.008*fbm(P,3.1,2,1)+.0055*fbm(P,11,2,5)
+        h=.009*fbm(P,3.1,2,1)+.0085*fbm(P,9,2,5)+.007*np.maximum(fbm(P,17,1,8)-.25,0)
         if s.tag=='pipe': h=h*np.clip((3.-np.abs(P[...,1]))*4,0,1)
         return (h*s.amp).astype(F)
     def mesh(s,l,rect,S):
@@ -107,7 +107,7 @@ def detail(s,P,N):
     k=s.kind; z=np.zeros(P.shape[:-1],F); m=dict(barn=z,hole=z,crust=z,worm=z,edge=z,pit=z)
     if k in('iron','pipein'):
         a=fbm(P,9,5,11,.55); q=a*2.6+.35*fbm(P,42,2,17); st=np.floor(q); fr=q-st; plate=(st+ss(.38,.62,fr))*.0042           # lop ri bong tung tam
-        pit=ss(.25,.8,fbm(P,34,3,23)); fine=fbm(P,95,3,29); h=plate-.0042*pit+.0016*fine; m.update(a=a,pit=pit,fine=fine,edge=np.exp(-((fr-.5)/.16)**2))
+        pit=ss(.25,.8,fbm(P,34,3,23)); fine=fbm(P,95,3,29); h=(plate-.0042*pit+.0016*fine)*(1.5 if s.tag=='link' else 1); m.update(a=a,pit=pit,fine=fine,edge=np.exp(-((fr-.5)/.16)**2))
     elif k=='conc': fine=fbm(P,60,4,29); a=fbm(P,7,4,11); pit=ss(.5,.9,fbm(P,45,2,23)); h=.0014*fine-.005*pit+.003*a; m.update(a=a,pit=pit,fine=fine)
     elif k=='paint': a=fbm(P,38,4,11); fine=fbm(P,240,3,29); q=ss(.18,.26,a+.25*fine); h=.0003*fine-.0006*q; m.update(a=a,fine=fine,chip=q)
     elif k=='wire': a=fbm(P,70,3,11); fine=fbm(P,300,3,29); h=.0005*fine+.0005*a; m.update(a=a,fine=fine)
@@ -115,12 +115,12 @@ def detail(s,P,N):
     if k in('iron','conc'):
         cm=ss(.20,.34,fbm(P,5.2,4,41)+.25*fbm(P,30,2,44)); h=h*(1-.35*cm)+.0028*cm*(1+.6*fbm(P,55,2,45)); m['crust']=cm
         bm=fbm(P,2.6,3,51)+.35*fbm(P,11,2,53)+.25*np.clip(N[...,2],-.5,.6); B=z.copy(); H=z.copy()                              # ha: hai kich co, moc thanh dam
-        for f,sd,th in((27,61,.62),(44,67,.42),(74,69,.30)):
+        for f,sd,th in((27,61,.70),(44,67,.50),(74,69,.36)):
             k2=bm>th
             if not k2.any(): continue
             d,r=cells(P[k2],f,sd); t=d/(.30+.24*r); on=r>.25; b=np.clip(1.25-t*1.05,0,.62)/.62*(t<1.18)*on; ho=ss(.42,.26,t)*on*(r>.4); B[k2]=np.maximum(B[k2],ss(.05,.35,b)); H[k2]=np.maximum(H[k2],ho); hh=z.copy(); hh[k2]=(b*.34-ho*.16)/f; h=h+hh*1.1
         m['barn'],m['hole']=B,H
-        m['worm']=ss(.15,.45,fbm(P,3.7,2,73))*ss(.05,.018,np.abs(fbm(P,13,2,71))); h=h+.0025*m['worm']                          # ong giun voi trang
+        m['worm']=ss(.42,.62,fbm(P,3.7,2,73))*ss(.036,.012,np.abs(fbm(P,13,2,71))); h=h+.0025*m['worm']                          # ong giun voi trang
     return h.astype(F),m
 def colour(s,P,Nf,m,h,ground):
     k=s.kind; up=Nf[...,2]; g1=tri('darkrock',P,Nf,.9); g2=tri('sand',P,Nf,1.1); a,fine,pit=m['a'],m['fine'],m['pit']; O=lambda c:np.broadcast_to(c,(*P.shape[:-1],3)).astype(F)
@@ -136,11 +136,11 @@ def colour(s,P,Nf,m,h,ground):
     else: c=mix(O(col(112,96,66)),col(150,132,94),ss(-.5,.5,fine)); r=.9+0*fine
     c=c*(.62+.38*np.clip(g1,0,2.2))[...,None]*(1+.13*fine)[...,None]
     if k in('iron','conc'):
-        pk=mix(O(col(150,92,98)),col(178,126,122),ss(-.3,.5,fbm(P,24,3,91))); pk=mix(pk,col(122,112,78),ss(.05,.45,fbm(P,3.1,3,93))); pk=mix(pk,col(150,92,54),ss(.45,.6,fbm(P,4.3,3,95)))
-        c=mix(c,pk*(.8+.25*fine)[...,None],m['crust']*.78); r=r*(1-m['crust'])+.62*m['crust']
-        c=mix(c,col(166,156,136),np.clip(m['barn'],0,1)*.75); c=mix(c,col(52,44,40),m['hole']); c=mix(c,col(204,198,184),m['worm']*.9); r=r+(.7-r)*m['barn']
+        pk=mix(O(col(122,82,82)),col(150,112,104),ss(-.3,.5,fbm(P,24,3,91))); pk=mix(pk,col(122,112,78),ss(.05,.45,fbm(P,3.1,3,93))); pk=mix(pk,col(150,92,54),ss(.45,.6,fbm(P,4.3,3,95)))
+        c=mix(c,pk*(.8+.25*fine)[...,None],m['crust']*.66); r=r*(1-m['crust'])+.62*m['crust']
+        c=mix(c,col(166,156,136),np.clip(m['barn'],0,1)*.75); c=mix(c,col(52,44,40),m['hole']); c=mix(c,col(204,198,184),m['worm']*.7); r=r+(.7-r)*m['barn']
         tf=ss(.15,.6,fbm(P,7.5,5,97,.65)+.45*up-.1)*(1-.7*m['barn']); c=mix(c,col(84,76,50)*(.7+.5*np.clip(g2,0,2))[...,None],tf*.55); r=r+.1*tf
-    si=ss(.16,.72,up+.30*fbm(P,8,4,101)+.10*fine-.25*np.clip(h/.006,-1,1.5))*{'iron':.92,'conc':.95,'pipein':.95,'paint':.55,'wire':.35}.get(k,.12)*(1-.55*m['barn'])
+    si=ss(.12,.86,up+.30*fbm(P,8,4,101)+.12*fine-.13*np.clip(h/.006,-1,1.5))*(.62 if s.tag in('link','stud') else 1)*{'iron':.92,'conc':.95,'pipein':.95,'paint':.55,'wire':.35}.get(k,.12)*(1-.55*m['barn'])
     if ground: si=np.maximum(si,ss(.10,-.03,P[...,2]+.05*fbm(P,9,3,103))*.9)
     sl=mix(O(col(118,110,90)),col(96,92,78),ss(-.5,.5,fbm(P,15,3,105)))*(.55+.45*np.clip(g2,0,2))[...,None]; c=mix(c,sl,si); r=r*(1-si)+.97*si
     return np.clip(c,0,1),np.clip(r,.3,1),si
@@ -270,7 +270,7 @@ def links(r,start,N=18):
 def anchor():
     """khung rieng: than neo theo +X (dinh cong x=0 -> dau vong), hai tay trong mat XZ, ngang neo theo Y"""
     r=np.random.default_rng(7); RR=1.25; R=rot('z',-pi/2)@rot('y',math.radians(8.5))@rot('x',math.radians(-16)); t0=A([0,1.5,.55]); M=(R,t0); big=[]
-    big.append(Part('iron',lambda s:A([s,0,0]),[(-.06,.070,.10),(.25,.070,.112),(.9,.060,.096),(1.0,.060,.096),(1.02,.080,.116),(1.12,.080,.116),(1.14,.058,.092),(2.45,.048,.070),(2.56,.076,.098),(2.82,.076,.098),(2.90,.050,.078),(3.02,.045,.064),(3.05,.02,.03)],rrect(.17),d=(.16,.9),M=M))
+    big.append(Part('iron',lambda s:A([s,0,0]),[(-.06,.070,.10),(.25,.070,.112),(.9,.060,.096),(1.0,.060,.096),(1.02,.080,.116),(1.12,.080,.116),(1.14,.058,.092),(2.45,.048,.070),(2.56,.076,.098),(2.82,.076,.098),(2.90,.050,.078),(3.02,.045,.064),(3.05,.02,.03)],rrect(.17),d=(.13,.9),M=M))
     fa=lambda s:A([RR-RR*math.cos(s/RR)-.10*math.exp(-(s/RR/.16)**2),0,RR*math.sin(s/RR)]); am=math.radians(66)*RR
     big.append(Part('iron',fa,[(-1.0,.050,.062),(-.35,.070,.092),(0,.088,.135),(.35,.070,.092),(.85,.052,.066),(am-.1,.045,.048),(am,.036,.030),(am+.10,.012,.010)],rrect(.24),ref=(0,1,0),d=(.11,.42),M=M))
     def palm(s): q=RR-.085+.03*math.sin((s-.74)*5); return A([RR-q*math.cos(s/RR),0,q*math.sin(s/RR)])                              # luoi neo hinh xeng o mat trong tay neo
@@ -283,6 +283,7 @@ def anchor():
     big.append(Part('iron',st,ball(-1.32,.088,0,2.55)+[(-.9,.046,.046),(-.17,.056,.056),(-.165,.085,.085),(-.12,.085,.085),(-.115,.06,.06),(.14,.06,.06),(.9,.048,.048),(1.02,.046,.046),(1.27,.044,.044)]+ball(1.42,.082,.6,pi),circ(10),ref=(.02,.01,1),d=(.17,.6),n1=5,M=M))
     Rr=.17; cr=A([2.93+Rr*.86,0,-.02]); rt=rot('x',.35)@rot('y',.35); big.append(Part('iron',lambda s:cr+rt@A([Rr*math.cos(s/Rr),Rr*math.sin(s/Rr),0]),[(0,.034,.034),(2*pi*Rr,.034,.034)],circ(7),ref=rt@A([0,0,1.]),closed=True,d=(.068,.2),n1=3,M=M))
     ch=links(r,R@(cr+A([.20,0,0]))+t0); hi=lambda P,n:.15+.9*(P[2]>.55); gr=growth(big[:4],r,9,0,20,20,.12,hi,7)
+    for P,n in seed(big[:2],14,r,.3,lambda P,n:float(np.linalg.norm(P-t0)<.33)): gr+=lump(P,n,r,r.uniform(.9,1.5))                    # cum hau bam o chan tay neo
     for P,n in seed([p for p in ch if p.tag=='link'],9,r,.07): gr+=tuft(P,n,r,.8,5)
     return big+ch+gr
 
@@ -306,10 +307,10 @@ def pipe():
     r=np.random.default_rng(3); z=[-3,-2.97]+list(np.linspace(-2.6,2.6,11))+[2.97,3.]; sh=Part('iron',pax,[(a,RP,RP) for a in z],circ(18),d=(.55,1.55),n1=12,tag='pipe'); big=[sh.sub(0,.5),sh.sub(.5,1)]; q=RP-.022
     inn=Part('pipein',pax,[(-3,RP,RP),(-3.0,q,q),(-1.5,q,q),(1.5,q,q),(3,q,q)],circ(18),d=(3,3),n1=12,dens=.38,flip=True,amp=0)
     weld=Part('iron',pax,[(-1.918,RP-.003,RP-.003),(-1.9,RP+.010,RP+.010),(-1.882,RP-.003,RP-.003)],circ(18),d=(1,1),n1=6,amp=.3,tag='weld',dens=.8)
-    return big+[inn]+flange(3.)+collar(0)+[weld]+growth(big,r,4,0,6,6)
+    return big+[inn]+flange(3.)+collar(0)+[weld]+growth(big,r,2,0,5,6)
 def broken():
     """mep rach rang cua + 3 vet xe sau; vo ngoai va trong dung chung bien dang"""
-    r=np.random.default_rng(11); n=44; th=np.sort((np.arange(n)+r.uniform(-.3,.3,n))/n); g=lambda c,w:np.exp(-((th-c)/w)**2); ze=2.-np.where(np.arange(n)%2,1,0)*r.uniform(.03,.24,n)-g(.17,.055)*1.05-g(.62,.07)*.45-g(.40,.03)*.35
+    r=np.random.default_rng(11); n=44; th=np.sort((np.arange(n)+r.uniform(-.3,.3,n))/n); th-=th[0]; g=lambda c,w:np.exp(-((th-c)/w)**2); ze=2.-np.where(np.arange(n)%2,1,0)*r.uniform(.03,.24,n)-g(.17,.055)*1.05-g(.62,.07)*.45-g(.40,.03)*.35
     bend=.11*np.sin(th*2*pi*2+1)+.07*np.sin(th*2*pi*5+.3)+r.normal(0,.02,n); tt=np.r_[th-1,th,th+1]; E=lambda v,a:np.interp(v,tt,np.tile(a,3))
     def ev(off):
         def f(u,v):
@@ -323,7 +324,8 @@ def broken():
     for x in[sh,inn]+rs: x.cols=(co,co1)
     big=[sh.sub(0,.28),sh.sub(.28,1)]
     plate=Part('iron',lambda s:A([.50+.05*math.sin(s*7),-1.55-s*.9,.035+.06*math.sin(s*5+.5)]),[(0,.09,.008),(.02,.16,.010),(.22,.19,.010),(.25,.11,.010),(.42,.14,.010),(.46,.04,.007)],rrect(.1,1),ref=(.25,.1,1),d=(.1,1),amp=.9)     # manh thep rach roi
-    return big+[inn]+rs+collar(-.88,1.0)+[plate]+growth(big,r,4,0,6,6)
+    plug=Part('pipein',pax,[(-1.3,RP-.018,RP-.018),(-1.25,.15,.15),(-1.28,.004,.004)],circ(12),d=(1,1),dens=.4,amp=0)               # bun lap long ong: nhin vao luon toi
+    return big+[inn,plug]+rs+collar(-.88,1.0)+[plate]+growth(big,r,4,0,6,6)
 
 # ---------------------------------------------------------------- den + day
 def lamp():
@@ -345,16 +347,13 @@ def glass(g,L):
 def rope():
     """3 tao, 10 vong xoan/m; texture va hinh lap theo Y"""
     W,H=128,1024; R=.015; r=np.random.default_rng(5); jj,ii=np.mgrid[0:H,0:W]; u=(ii+.5)/W; y=1-(jj+.5)/H; P=np.stack([np.cos(2*pi*u)*R,np.sin(2*pi*u)*R,y],-1); k=ss(.75,1,y); per=lambda f,o,s:fbm(P,f,o,s)*(1-k)+fbm(P-A([0,0,1]),f,o,s)*k
-    s=(u*3+y*30)%1.; st=np.sqrt(np.clip(1-(2*s-1)**2,0,1)); ya=np.abs(np.sin(pi*(u*15-y*60))); fz=per(260,3,3); al=ss(-.25,.45,per(9,4,7)+.35*fz); h=st*.0042+.0007*ya*st+.0011*al*fz+.0006*al; gy,gx=np.gradient(np.pad(h,1,'wrap')); gx,gy=gx[1:-1,1:-1]/(2*pi*R/W),gy[1:-1,1:-1]*H; n=unit(np.stack([-gx,gy,np.ones_like(gx)],-1)); O=np.ones((H,W,3),F)
+    s=(u*3+y*30)%1.; st=np.sqrt(np.clip(1-(2*s-1)**2,0,1)); ya=np.abs(np.sin(pi*(u*15-y*60))); fz=per(260,3,3); al=ss(-.3,.4,per(13,4,7)+.45*fz); h=st*.0042+.0007*ya*st+.0017*al*fz+.0006*al; gy,gx=np.gradient(np.pad(h,1,'wrap')); gx,gy=gx[1:-1,1:-1]/(2*pi*R/W),gy[1:-1,1:-1]*H; n=unit(np.stack([-gx,gy,np.ones_like(gx)],-1)); O=np.ones((H,W,3),F)
     c=mix(O*col(168,140,72),col(122,100,56),ss(-.5,.5,per(30,3,11)))*(.35+.65*ss(0,.7,st))[...,None]*(.86+.2*ya)[...,None]; c=mix(c,O*col(88,84,48)*(.8+.35*fz)[...,None],al*.85); mt=D.materials.new('rope'); mt.use_nodes=True; save(mt,'rope',c,n*.5+.5,np.stack([.35+.65*ss(0,.75,st),.72+.25*al,0*al],-1),(78,80,70))
-    V=[];f=[];uv=[]; K=6; m=10
+    V=[];f=[];uv=[]; K=6; m=16; bump=r.uniform(-.0012,.0032,(m,K))*(r.random((m,K))>.35)                # got rong bam lam vien day xu xi; hang dau = hang cuoi
     for i in range(m+1):
-        for j in range(K): t=2*pi*j/K; V.append((math.cos(t)*R*1.06+.0008*math.sin(4*pi*i/m),math.sin(t)*R*1.06+.0008*math.sin(6*pi*i/m),i/m))
+        for j in range(K): t=2*pi*j/K; q=R*1.04+bump[i%m,j]; V.append((math.cos(t)*q+.0022*math.sin(4*pi*i/m),math.sin(t)*q+.0018*math.sin(6*pi*i/m),i/m))
     for i in range(m):
         for j in range(K): a,b=i*K+j,i*K+(j+1)%K; f.append([a,b,b+K,a+K]); uv+=[(j/K,i/m),((j+1)/K,i/m),((j+1)/K,(i+1)/m),(j/K,(i+1)/m)]
-    for _ in range(26):                                               # soi tao ngan: chop 3 mat
-        t=r.uniform(0,2*pi); z=r.uniform(.03,.97); d=A([math.cos(t),math.sin(t),r.uniform(-1.6,.2)]); e=A([-math.sin(t),math.cos(t),0]); up=A([0,0,1.]); w=r.uniform(.0009,.0016); b=A([math.cos(t),math.sin(t),0])*R*.85+up*z; i0=len(V); V+=[tuple(x) for x in(b+e*w,b-e*w*.5+up*w,b-e*w*.5-up*w,b+d*r.uniform(.008,.019))]; q=t/2/pi
-        for x in((0,1,3),(1,2,3),(2,0,3)): f.append([i0+k for k in x]); uv+=[(q,z),(q+.05,z),(q+.02,z+.02)]
     return obj('rope',V,f,uv,mt)
 
 # ---------------------------------------------------------------- xuat, kiem tra
@@ -393,7 +392,7 @@ def shot(name,show,loc,tgt,lens=30,pw=260,lo=(.55,.1,.35),ground=True,place={}):
 NEAR=(.3,.05,.2); ROW=[(0,0,0),(0,-6,0),(0,6,0)]
 SH={'anchor':(['anchor'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'anchor_back':(['anchor'],(-2.1,.0,1.0),(0,.75,.5),25,420),'anchor_close':(['anchor'],(1.15,.25,1.1),(.0,1.0,.75),28,120,NEAR),'chain':(['anchor'],(1.75,-3.0,.75),(.55,-2.75,.02),28,110,NEAR),
  'pipe':(['pipe'],(2.2,1.5,1.15),(0,-.7,.25),24,650,(.55,.1,.35),True,{'pipe':ROW}),'flange':(['pipe'],(1.1,-3.9,.75),(.1,-2.9,.28),30,160,NEAR),'broken':(['pipe_broken'],(1.25,-3.3,.85),(.05,-1.35,.28),28,420,(.45,.05,.25)),'broken_in':(['pipe_broken'],(.35,-3.1,.5),(0,-1.4,.25),30,170,NEAR),
- 'lamp':(['lamp'],(.55,-.62,-.05),(0,0,-.17),50,14,(.25,0,.15),False,{'rope':[(-.02,.02,-.6),(-.02,.02,.4)]}),'lod_anchor':(['anchor_lod1'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'lod_pipe':(['pipe_lod1'],(2.2,1.5,1.15),(0,-.7,.25),24,650)}
+ 'lamp':(['lamp'],(.55,-.62,-.05),(0,0,-.17),50,14,(.25,0,.15),False,{'rope':[(-.02,.02,-.6),(-.02,.02,.4)]}),'rope':(['rope'],(.16,-.20,.56),(0,0,.5),40,2.2,(.15,0,.1),False),'anchor_side':(['anchor'],(3.1,1.3,1.0),(0,.55,.55),24,650),'lod_anchor':(['anchor_lod1'],(2.7,-1.0,1.25),(.0,.40,.62),24,700),'lod_pipe':(['pipe_lod1'],(2.2,1.5,1.15),(0,-.7,.25),24,650)}
 if __name__=='__main__':
     a=sys.argv[1:]
     if a[:1]==['preview']: [shot(n,*SH[n]) for n in a[1:] or SH]
