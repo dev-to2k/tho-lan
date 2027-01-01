@@ -33,7 +33,7 @@ function createHeroSite(): Site {
 }
 
 // Đàn cá đặt theo toạ độ vùng rạn của game, dời về quanh hang
-const FISH_SHIFT = new THREE.Vector3(-4.9, 0.1, -8.6)
+const FISH_SHIFT = new THREE.Vector3(-5.4, 0.15, -10.2)
 
 const DEN = { x: 0, z: 0, yaw: Math.PI }
 
@@ -55,7 +55,7 @@ export async function createReefScene(quality: Quality) {
   })
   const near = new THREE.Group()
   near.add(terrain, ...dressing.fixed, lobster.object)
-  lobster.object.position.set(0.02, GROUND + 0.005, -0.02)
+  lobster.object.position.set(0.02, GROUND + 0.005, -0.3)
   lobster.object.rotation.y = DEN.yaw - 0.28
   dressing.cells.forEach((cell) => {
     near.add(cell.near)

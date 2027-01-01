@@ -15,8 +15,8 @@ interface Shot {
 
 // Độ cao tính từ mặt cát trước cửa hang
 const SHOTS: Record<string, Shot> = {
-  face: { eye: [0.14, 0.2, -0.62], look: [0.0, 0.1, 0], fov: 50 },
-  den: { eye: [0.42, 0.5, -1.55], look: [0.02, 0.3, 0.1], fov: 60 },
+  face: { eye: [0.16, 0.2, -0.95], look: [0.0, 0.13, -0.25], fov: 50 },
+  den: { eye: [0.38, 0.4, -1.75], look: [0.02, 0.42, 0.1], fov: 60 },
   wide: { eye: [1.5, 1.05, -4.2], look: [-0.1, 0.65, 0.6], fov: 68 },
 }
 const SHADOW = { high: 2048, medium: 1024, low: 0 }

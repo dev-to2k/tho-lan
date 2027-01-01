@@ -53,6 +53,8 @@ interface ColonyRule {
   facing: [number, number]
   follow: number
   tints: string[]
+  /** phần chân chìm vào đá, tính theo cỡ */
+  sink?: number
 }
 
 // Màu: nền vàng nâu ô liu, vài cụm hồng, tím, vàng nghệ, đỏ cam cho rạn có nhịp
@@ -61,7 +63,7 @@ const RULES: ColonyRule[] = [
   { kind: 'plate_coral', count: 34, spacing: 0.34, size: [0.35, 0.8], facing: [0.05, 0.9], follow: 0.5, tints: ['#d0a050', '#9f7fc0', '#d98a70'] },
   { kind: 'staghorn', count: 90, spacing: 0.17, size: [0.35, 0.85], facing: [0.3, 1], follow: 0.4, tints: ['#e0a850', '#d0905a', '#a58fd8', '#d8c070'] },
   { kind: 'sea_fan', count: 20, spacing: 0.4, size: [0.35, 0.75], facing: [-0.3, 0.55], follow: 0.45, tints: ['#e04a2c', '#a83fa0', '#f09a28'] },
-  { kind: 'brain_coral', count: 80, spacing: 0.13, size: [0.08, 0.36], facing: [0, 1], follow: 0.8, tints: ['#c9a04c', '#8fb07a', '#d98a6a'] },
+  { kind: 'brain_coral', count: 60, spacing: 0.15, size: [0.08, 0.32], facing: [0.1, 1], follow: 0.9, tints: ['#b0a060', '#8a9a78', '#a88468'], sink: 0.22 },
   { kind: 'soft_coral', count: 130, spacing: 0.12, size: [0.25, 0.7], facing: [-0.3, 0.95], follow: 0.6, tints: ['#f08aa8', '#e8c860', '#c080d8', '#f0a070'] },
   { kind: 'tube_sponge', count: 46, spacing: 0.14, size: [0.2, 0.55], facing: [-0.3, 0.7], follow: 0.5, tints: ['#c060d8', '#f0b020', '#e85a3a'] },
 ]
@@ -238,9 +240,9 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
 
   const perches = createPerches(pieces, random)
   KINDS.forEach((kind, i) => {
-    const { count, spacing, size: [small, large], facing: [low, high], follow, tints } = RULES.find((rule) => rule.kind === kind)!
+    const { count, spacing, size: [small, large], facing: [low, high], follow, tints, sink } = RULES.find((rule) => rule.kind === kind)!
     const spots = perches(count, spacing, (perch) => isSeen(perch, ground) && !coversMouth(perch, large * 0.35, ground) && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, i, -0.05))
-    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 1.5 * (large - small), random() * 6.28, follow))
+    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 1.5 * (large - small), random() * 6.28, follow, sink))
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
     addFarLevel(corals[i].scene, kind, far.scene)
     cells.push(...buildCells(corals[i].scene, kind, matrices, prepare, random, { ...detail, palette: tints.map(lighten) }))

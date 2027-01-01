@@ -11,7 +11,7 @@ export async function createLobster() {
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
     const material = mesh.material as THREE.MeshStandardMaterial
-    material.color.setScalar(1.15)
+    material.color.setScalar(1.9)
     underwater(material, { key: 'hero-lobster' })
   })
   const mixer = new THREE.AnimationMixer(object)

@@ -78,9 +78,9 @@ export function perchMatrix({ point, normal }: Perch, size: number, yaw: number,
 
 /** Một nhúm tảo sợi, cao 1 đơn vị */
 function turfTuft(random: () => number) {
-  const blades = Array.from({ length: 7 }, () => {
+  const blades = Array.from({ length: 5 }, () => {
     const height = 0.55 + random() * 0.45
-    const blade = new THREE.PlaneGeometry(0.13, height, 1, 1).translate(0, height / 2, 0)
+    const blade = new THREE.PlaneGeometry(0.17, height, 1, 1).translate(0, height / 2, 0)
     const { position, normal } = blade.attributes
     const colors = new Float32Array(position.count * 3)
     const bend = 0.15 + random() * 0.5
