@@ -45,13 +45,13 @@ interface DepthKey {
 
 const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
   zone_reef: [
-    { depth: 0, ext: [0.4, 0.2, 0.17], color: [0.085, 0.325, 0.345] },
-    { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.06, 0.265, 0.31] },
+    { depth: 0, ext: [0.4, 0.2, 0.17], color: [0.055, 0.37, 0.35] },
+    { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.045, 0.295, 0.305] },
     { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
-    { depth: 0, ext: [0.42, 0.25, 0.27], color: [0.03, 0.125, 0.165] },
-    { depth: 35, ext: [0.42, 0.25, 0.27], color: [0.025, 0.105, 0.15] },
+    { depth: 0, ext: [0.42, 0.25, 0.27], color: [0.028, 0.13, 0.18] },
+    { depth: 35, ext: [0.42, 0.25, 0.27], color: [0.022, 0.108, 0.165] },
   ],
 }
 /** tắt dần của nắng theo độ sâu, 1/m */
@@ -125,6 +125,9 @@ vec3 scatter(float fromY, vec3 dir, float d) {
   float mu = max(dot(dir, uSunW), 0.0);
   float mu2 = mu * mu;
   float phase = 0.78 + 1.1 * mu2 * mu2 * mu + 1.4 * pow(mu, 40.0);
+  // ánh sáng trong nước dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần (theo ảnh lặn thật)
+  float up = uCamY < 0.0 ? dir.y : 0.0;
+  phase *= max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up;
   return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
 }
 
