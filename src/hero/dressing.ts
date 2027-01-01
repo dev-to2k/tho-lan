@@ -449,7 +449,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  if (debris) cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settleHeap(site, place, local))), solid, undefined, { near: 5, middle: 30, reach: 45, shadow: false, skipFar: true }))
+  if (debris) cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settleHeap(site, place, local))), solid, undefined, { near: 5, middle: light ? 16 : 30, reach: 45, shadow: false, skipFar: !light }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
   cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 

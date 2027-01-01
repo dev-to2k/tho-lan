@@ -1021,7 +1021,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const cells = [
     ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
-    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, { ...detail, near: 1.6, skipFar: true }),
+    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, { ...detail, near: quality === 'high' ? 1.6 : 1.3, skipFar: true }),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật
