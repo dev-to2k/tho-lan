@@ -54,9 +54,9 @@ beforeEach(() => {
 
 // --- Luật thuần ---
 
-test('mặc định không bật bản đầy đủ, và chỉ Bãi Rạn là dựng xong', () => {
+test('mặc định không bật bản đầy đủ, và Vịnh Sương chưa mở', () => {
   assert.equal(initialCareer().active, false)
-  assert.deepEqual(builtZones, ['zone_reef'])
+  assert.deepEqual(builtZones, ['zone_reef', 'zone_wall'])
 })
 
 test('món chưa ra mắt không bán', () => {
