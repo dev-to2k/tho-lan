@@ -121,18 +121,18 @@ export function createSurface() {
       vec4 fromBelow(vec3 V, float dist) {
         // còn dưới 0,4% ánh sáng tới mắt thì chỉ thấy màu nước
         if (min(uExt.g, uExt.b) * dist > 5.5) return vec4(scatter(uCamY, V, dist), 1.0);
-        vec3 g = waveSlope(vW.xz, dist, 0.016, 4.3, 0.014);
+        vec3 g = waveSlope(vW.xz, dist, 0.016, 4.3, 0.005);
         // xa thì gợn thấp dần, không thành vân kéo giãn
         g.xy *= mix(1.4, 0.7, smoothstep(5.0, 22.0, dist));
         // mép vùng trời chỉ theo sóng lớn nên lượn mềm; gợn mảnh dành cho trời, bóng soi và đốm nắng
         vec2 fine = texture2D(uWavesN, vec2(0.34 * vW.x - 0.94 * vW.z, 0.94 * vW.x + 0.34 * vW.z) / 1.9 + uTime * vec2(0.06, -0.045)).xy
           + texture2D(uWavesN, vW.xz / 3.1 + uTime * vec2(-0.04, 0.05)).xy - 1.0;
-        vec2 slope = g.xy + fine * 0.3 * (1.0 - 0.8 * smoothstep(3.0, 14.0, dist));
+        vec2 slope = g.xy + fine * 0.36 * (1.0 - 0.8 * smoothstep(3.0, 14.0, dist));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), Nf = normalize(vec3(-slope.x, 1.0, -slope.y));
         float cosI = max(dot(V, N), 0.0);
         // k < 0 là phản xạ toàn phần; chuyển dần trong vài độ
         float k = 1.0 - 1.777 * (1.0 - cosI * cosI);
-        float soft = 0.045 + dist * 0.004;
+        float soft = 0.07 + dist * 0.004;
         float cosT = sqrt(0.5 * (k + sqrt(k * k + soft * soft)));
         float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
         // ngoài vùng trời thì trần nước chỉ soi lại nước, chỉ lọt chút ánh trời
@@ -144,7 +144,7 @@ export function createSurface() {
         // gợn nhỏ hội tụ ánh trời thành đốm nắng lấp lánh trong vùng trời
         float spark = pow(smoothstep(1.25, 1.9, lit), 3.0);
         vec3 sky = skyMap(R, 4.5) * (0.9 + 0.8 * lit) + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.6 + pow(s, 5.0) * 0.6 + spark * 2.5);
-        vec3 color = mix(sky, mirrorColor(reflect(V, Nf)) * lit * (0.8 + 0.8 * smoothstep(1.2, 1.9, lit)), fres);
+        vec3 color = mix(sky, mirrorColor(reflect(V, Nf)) * lit * (0.9 + 1.3 * smoothstep(1.1, 1.8, lit)), fres);
         // xuống sâu thì gợn sóng và mây nhòe dần, chỉ còn quầng sáng
         color *= 1.0 - 0.8 * smoothstep(5.0, 15.0, -uCamY);
         return vec4(color * exp(-uExt * dist) + scatter(uCamY, V, dist), 1.0);
