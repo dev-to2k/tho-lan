@@ -37,6 +37,10 @@ export interface TutorialStep {
   hint: string
   hintTouch?: string
   voice?: string
+  /** ai nói voice, không ghi thì là npc_tu */
+  speaker?: SpeakerId
+  /** món phải có thì bước mới hiện */
+  needs?: string
 }
 
 /** Nút cần làm nổi ở màn bán hàng */
