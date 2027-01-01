@@ -272,7 +272,7 @@ def paint(name, c, m, p, n, at, ao):
         wood, lead = ss(.054, .056, u[:, 0]), ss(.066, .068, u[:, 0])
         return mix(mix(np.tile(lin(worn['but_chi'].get('color', 'a8452e')), (len(p), 1)), lin('c9a673'), wood), lin('2a2826'), lead), .5 + 0 * ao, 0 * ao
     if name.startswith('khan') or name == 'mask':
-        return checks(worn.get('khan_dau') or worn['mask'], u, p, n, at, ao)
+        return checks(worn['mask'] if name == 'mask' else worn['khan_dau'], u, p, n, at, ao)
     if name == 'strap':
         return G.fabric(dict(color=worn['non_la']['strap'], fade=.6, thread=.0014), p, u, n, ao, 61)[:3]
     if 'non_la' in worn:

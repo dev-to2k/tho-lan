@@ -9,7 +9,13 @@ def use(name):
     """Thay hình dáng của skeleton.py bằng hình dáng người này. -> cấu hình trong chars/<name>.py"""
     import mhload
     load = mhload.original = mhload.load
-    mhload.load = lambda: load(((f'../../npc/mh/{name}.target', 1.),))
+    import hands
+
+    def relaxed():
+        loaded = load(((f'../../npc/mh/{name}.target', 1.),))
+        hands.relax(loaded[0], *loaded[4:])                # khép và cong sẵn ngón tay
+        return loaded
+    mhload.load = relaxed
     import skeleton
     import rig
     to_bone = skeleton.mh_to_bone
