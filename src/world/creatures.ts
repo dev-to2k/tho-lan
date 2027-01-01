@@ -42,8 +42,6 @@ const SAND_LIMIT = 0.35
 /** King crab dang chân rộng: nghiêng theo mặt đáy dưới các bàn chân, không theo một điểm dưới bụng, mét */
 const STANCE = 0.35
 const STANCE_SHIFT = 0.06
-/** Viền sáng của king crab khi nhìn từ xa trong vịnh tối. Cao quá thì vỏ bạc màu */
-const RIM_STRENGTH = 0.5
 
 const UP = new THREE.Vector3(0, 1, 0)
 const slope = new THREE.Vector3()
@@ -193,19 +191,8 @@ function rollWeight(min: number, max: number) {
   return Math.round((min + (max - min) * Math.random() ** 2) * 100) / 100
 }
 
-/** Ánh vàng của dây đèn viền quanh mai và chân, chỉ rõ dần khi ở xa để cua không chìm vào đá */
-const rimPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <emissivemap_fragment>',
-    /* glsl */ `#include <emissivemap_fragment>
-    float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.0);
-    totalEmissiveRadiance += vec3(1.0, 0.4, 0.2) * (0.25 + rim) * smoothstep(1.5, 5.0, length(vViewPosition)) * ${RIM_STRENGTH.toFixed(3)};`,
-  )
-}
-
 function prepareMaterial(mesh: THREE.Mesh, species: SpeciesId) {
   const material = mesh.material as THREE.MeshStandardMaterial
-  if (species === 'king_crab') return underwater(material, { key: 'crab-rim', patch: rimPatch })
   if (species !== 'green_lobster' && species !== 'ornate_lobster') return underwater(material)
   markAntennae(mesh as THREE.SkinnedMesh)
   return underwater(material, { key: 'antennae', patch: antennaPatch })
