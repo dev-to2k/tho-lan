@@ -22,7 +22,7 @@ const VIEWS = {
 
 const DEVICES = {
   'may-tinh': { quality: 'high', page: { viewport: { width: 1920, height: 1080 } } },
-  'dien-thoai': { quality: 'low', page: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } },
+  'dien-thoai': { quality: 'low', page: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
 }
 
 async function main() {

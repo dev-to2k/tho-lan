@@ -16,6 +16,7 @@ export class Material extends EventDispatcher {
     super();
     this.isMaterial = true;
     this.id = nextId++;
+    this.uuid = crypto.randomUUID();
     this.name = '';
     this.side = FrontSide;
     this.blending = NormalBlending;
@@ -53,7 +54,7 @@ export class Material extends EventDispatcher {
   /** Như three: không chép onBeforeCompile, bản sao phải tự gắn lại. */
   copy(source) {
     for (const key of Object.keys(source)) {
-      if (['id', 'version', '_listeners', 'onBeforeCompile', 'customProgramCacheKey'].includes(key)) continue;
+      if (['id', 'uuid', 'version', '_listeners', 'onBeforeCompile', 'customProgramCacheKey'].includes(key)) continue;
       const value = source[key];
       if (this[key]?.isColor || this[key]?.isVector2) this[key].copy(value);
       else this[key] = key === 'userData' ? structuredClone(value) : value;

@@ -306,6 +306,11 @@ impl Skeletons {
         self.rigs.len() - 1
     }
 
+    /// Bỏ mọi con vật, giữ các bộ clip
+    pub fn forget_animators(&mut self) {
+        *self = Self { rigs: std::mem::take(&mut self.rigs), ..Self::default() };
+    }
+
     /// Một con vật có node gốc là `root`, tư thế hiện tại trong `scene` là tư thế gốc. Trả về mã con vật.
     pub fn add_animator(&mut self, rig: usize, root: u32, scene: &Scene) -> usize {
         let rest: Vec<_> = self.rigs[rig].props.iter().map(|(node, path)| scene.get(root + node, *path)).collect();

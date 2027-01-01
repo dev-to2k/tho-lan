@@ -158,7 +158,11 @@
         "has": "tool_lure",
         "notCaught": "green_lobster"
       },
-      "partOfDay": "morning"
+      "partOfDay": "morning",
+      "spawn": {
+        "green_lobster": 5,
+        "why": "Con tôm đầu tiên phải dễ gặp. Xong bước này thì về số trong species.json."
+      }
     }
   ],
   "orders": {
@@ -183,7 +187,7 @@
           1,
           1,
           2,
-          3
+          2
         ]
       },
       "zone_wall": {
@@ -234,7 +238,8 @@
         "text": "Thêm một con nữa cùng loài",
         "add": 1
       }
-    }
+    },
+    "spawnRule": "Số con sinh ra mỗi lượt lấy từ species.json countPerDive. Nếu vùng đang có ít con hơn đơn đòi thì sinh thêm cho đủ số đơn cộng 1, không tính con ôm trứng."
   },
   "activities": {
     "breath": {
