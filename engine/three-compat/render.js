@@ -2,7 +2,7 @@
 // Mỗi khung: duyệt cây Object3D thành danh sách lượt vẽ, mượn thẳng matrixWorld và mảng đỉnh, không dựng cây Node thứ hai.
 // Bóng đổ và program mượn của engine (src/renderer.js); khung đích và hậu kỳ do game điều khiển như với three.
 import { Renderer } from '../src/renderer.js';
-import { finishProgram, programReady, startProgram } from '../src/gl.js';
+import { finishProgram, programReady, startProgram, uniform1f, uniform1fv, uniform1i, uniform2f, uniform3f, uniform3fv, uniform4f, uniform4fv, uniformMatrix3fv, uniformMatrix4fv } from '../src/gl.js';
 import { AdditiveBlending, BackSide, CustomBlending, DoubleSide, FrontSide, ShaderMaterial, NoBlending, NoToneMapping, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, SrcAlphaFactor, ZeroFactor } from './materials.js';
 import { Frustum, Matrix4, Sphere, Vector3 } from './math.js';
 import { compressTexture } from '../src/texture-compress.js';
@@ -21,7 +21,8 @@ const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcS
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 const ATTRIBUTES = { aPosition: 'position', aNormal: 'normal', aUv: 'uv', aColor: 'color', aJoints: 'skinIndex', aWeights: 'skinWeight' };
-const nearFirst = (a, b) => a.order - b.order || a.distance - b.distance;
+// Cùng thứ tự thì shader riêng của game vẽ sau vật thường
+const nearFirst = (a, b) => a.order - b.order || !!a.material.isShaderMaterial - !!b.material.isShaderMaterial || a.distance - b.distance;
 const farFirst = (a, b) => a.order - b.order || b.distance - a.distance;
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 4));
 const _m = new Matrix4(), _v = new Vector3();
@@ -43,7 +44,6 @@ class CompatRenderer extends Renderer {
     screen.setAttribute('uv', new BufferAttribute(new Float32Array([0, 2, 0, 0, 2, 0]), 2));
     this.quad = { mesh: {}, geometry: screen, material: null, world: IDENTITY, mirrored: false, states: new Map() };
     this.backdrop = [];
-    this.opaqueRaw = [];
     this.lights = [];
     this.sun = null;
     this.skyData = new Float32Array(27);
@@ -51,7 +51,7 @@ class CompatRenderer extends Renderer {
     this.spotCount = 0;
     this.shadowRange = 1;
     this.shadowSoft = this.shadowNormalBias = 0;
-    this.lifted = this.covering = this.shadowDue = false;
+    this.shadowDue = false;
   }
 
   initGL() {
@@ -63,7 +63,7 @@ class CompatRenderer extends Renderer {
     this.shaderCache = new Map(); // nguồn -> program, vật liệu cùng mã dùng chung
     this.packed = new WeakMap(); // Texture -> bản nén, chỉ dùng cho ảnh bề mặt của vật liệu
     this.textureCount = 0;
-    this.bound = new Array(16).fill(null);
+    this.resetState();
     this.blank2D = uploadTexture(gl, new DataTexture(new Uint8Array([255, 255, 255, 255])), 1).handle;
     this.blankArray = uploadTexture(gl, new DataArrayTexture(new Uint8Array(4)), 1).handle;
   }
@@ -91,7 +91,7 @@ class CompatRenderer extends Renderer {
     }
     g = { ...uploadTexture(gl, texture, this.qualityName === 'low' ? 2 : 8), version: texture.version };
     this.uploads.set(texture, g);
-    this.bound.fill(null);
+    this.forgetTextures();
     return g;
   }
 
@@ -113,7 +113,7 @@ class CompatRenderer extends Renderer {
       const source = { source: texture.image, srgb: texture.colorSpace === SRGBColorSpace, repeat: texture.wrapS === RepeatWrapping };
       g = { handle: compressTexture(gl, source, { kind, alpha: opaque ? false : undefined, anisotropy: 8 }), version: texture.version, opaque };
       this.packed.set(texture, g);
-      this.bound.fill(null);
+      this.forgetTextures();
     }
     return g.handle ?? this.threeTexture(texture).handle;
   }
@@ -175,7 +175,7 @@ class CompatRenderer extends Renderer {
   /** Shader của vật liệu: mã game chèn được gọi một lần cho mỗi vật liệu, mã giống nhau thì chung program. */
   program(item, shadow) {
     const { mesh, material } = item, raw = material.isShaderMaterial;
-    let flags = raw ? (mesh.isInstancedMesh ? 1 : 0) : this.flags(mesh, material, mesh.geometry);
+    let flags = raw ? (mesh.isInstancedMesh ? 1 : 0) | (mesh.isSkinnedMesh ? 2 : 0) : this.flags(mesh, material, mesh.geometry);
     if (shadow) flags = (raw ? this.flags(mesh, material, mesh.geometry) : flags) & SHADOW_FLAGS;
     let entry = this.compiled.get(material);
     if (!entry || entry.version !== material.version) this.compiled.set(material, (entry = { version: material.version, variants: new Map() }));
@@ -184,7 +184,7 @@ class CompatRenderer extends Renderer {
     if (variant) return variant;
     const defines = Object.fromEntries(FLAGS.filter((name) => flags & F[name]).map((name) => [name, 1]));
     const { sources, uniforms } = shadow ? shadowShader(defines)
-      : raw ? rawShader(material, flags === 1, this.owner) : standardShader(material, { ...defines, ...(this.compress ? { PACKED_NORMAL: 1 } : {}) }, this.owner);
+      : raw ? rawShader(material, flags & 1, flags & 2, this.owner) : standardShader(material, { ...defines, ...(this.compress ? { PACKED_NORMAL: 1 } : {}) }, this.owner);
     const text = JSON.stringify(sources);
     let program = this.shaderCache.get(text);
     if (!program) this.shaderCache.set(text, (program = startProgram(this.gl, ...sources)));
@@ -199,6 +199,7 @@ class CompatRenderer extends Renderer {
     const gl = this.gl;
     finishProgram(gl, p);
     gl.useProgram(p.program);
+    this.current = null;
     p.attributes = [];
     for (let i = 0, n = gl.getProgramParameter(p.program, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
       const { name } = gl.getActiveAttrib(p.program, i), location = gl.getAttribLocation(p.program, name);
@@ -241,9 +242,14 @@ class CompatRenderer extends Renderer {
   bind(unit, target, handle) {
     if (this.bound[unit] === handle) return;
     this.bound[unit] = handle;
-    const gl = this.gl;
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(target, handle);
+    this.selectUnit(unit);
+    this.gl.bindTexture(target, handle);
+  }
+
+  selectUnit(unit) {
+    if (this.unit === unit) return;
+    this.unit = unit;
+    this.gl.activeTexture(this.gl.TEXTURE0 + unit);
   }
 
   /** Gán các uniform có trong `values` ({ tên: { value } }); tên engine tự lo thì không có ở đó. */
@@ -257,14 +263,14 @@ class CompatRenderer extends Renderer {
         const layered = type === gl.SAMPLER_2D_ARRAY;
         const g = v?.isTexture && !!v.isDataArrayTexture === layered ? this.threeTexture(v) : null;
         this.bind(unit, layered ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, g?.handle ?? (layered ? this.blankArray : this.blank2D));
-      } else if (type === gl.FLOAT) typeof v === 'number' ? gl.uniform1f(location, v) : gl.uniform1fv(location, v);
-      else if (type === gl.INT || type === gl.BOOL) gl.uniform1i(location, v);
-      else if (v.isColor) gl.uniform3f(location, v.r, v.g, v.b);
-      else if (type === gl.FLOAT_VEC2) v.x === undefined ? gl.uniform2fv(location, v) : gl.uniform2f(location, v.x, v.y); // như three: Vector, {x, y} trơn hoặc mảng số
-      else if (type === gl.FLOAT_VEC3) v.x === undefined ? gl.uniform3fv(location, v) : gl.uniform3f(location, v.x, v.y, v.z);
-      else if (type === gl.FLOAT_VEC4) v.x === undefined ? gl.uniform4fv(location, v) : gl.uniform4f(location, v.x, v.y, v.z, v.w);
-      else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(location, false, v.elements ?? v);
-      else if (type === gl.FLOAT_MAT3) gl.uniformMatrix3fv(location, false, v.elements ?? v);
+      } else if (type === gl.FLOAT) typeof v === 'number' ? uniform1f(gl, location, v) : uniform1fv(gl, location, v);
+      else if (type === gl.INT || type === gl.BOOL) uniform1i(gl, location, v);
+      else if (v.isColor) uniform3f(gl, location, v.r, v.g, v.b);
+      else if (type === gl.FLOAT_VEC2) v.x === undefined ? gl.uniform2fv(location, v) : uniform2f(gl, location, v.x, v.y); // như three: Vector, {x, y} trơn hoặc mảng số
+      else if (type === gl.FLOAT_VEC3) v.x === undefined ? uniform3fv(gl, location, v) : uniform3f(gl, location, v.x, v.y, v.z);
+      else if (type === gl.FLOAT_VEC4) v.x === undefined ? uniform4fv(gl, location, v) : uniform4f(gl, location, v.x, v.y, v.z, v.w);
+      else if (type === gl.FLOAT_MAT4) uniformMatrix4fv(gl, location, v.elements ?? v);
+      else if (type === gl.FLOAT_MAT3) uniformMatrix3fv(gl, location, v.elements ?? v);
       else throw new Error(`three-compat: chưa gán được uniform ${name}`);
     }
   }
@@ -292,30 +298,24 @@ class CompatRenderer extends Renderer {
     this.startDrawing();
     this.placeShadow();
     this.collect();
-    gl.disable(gl.BLEND);
-    gl.depthFunc(gl.LEQUAL);
     this.renderShadow();
 
     this.useTarget();
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(true);
-    this.resetState();
+    this.toggle(gl.BLEND, false);
+    this.toggle(gl.DEPTH_TEST, true);
+    this.writeDepth(true);
     for (const item of this.solid) this.drawSeen(item);
-    for (const item of this.opaqueRaw) this.drawSeen(item);
     // Vòm nền ép về xa nhất, chỉ vẽ chỗ chưa có gì nên không tốn công như three
     gl.depthRange(1, 1);
-    gl.depthMask(false);
+    this.writeDepth(false);
     for (const item of this.backdrop) this.drawSeen(item);
     gl.depthRange(0, 1);
     if (this.glass.length) {
-      gl.enable(gl.BLEND);
-      this.resetState();
+      this.toggle(gl.BLEND, true);
       for (const item of this.glass) {
-        gl[item.material.depthTest ? 'enable' : 'disable'](gl.DEPTH_TEST);
+        this.toggle(gl.DEPTH_TEST, item.material.depthTest);
         this.drawSeen(item);
       }
-      gl.enable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
     }
     this.endDrawing();
   }
@@ -326,28 +326,22 @@ class CompatRenderer extends Renderer {
     this.startDrawing();
     this.useTarget();
     if (this.owner.autoClear) gl.clear(gl.COLOR_BUFFER_BIT); // như three; card điện thoại khỏi nạp lại ảnh cũ
-    gl.disable(gl.DEPTH_TEST);
-    gl.depthMask(false);
-    if (material.transparent) gl.enable(gl.BLEND);
+    this.toggle(gl.DEPTH_TEST, false); // không dò độ sâu thì cũng không ghi
+    this.toggle(gl.BLEND, !!material.transparent);
     quad.material = material;
     this.drawItem(quad, false);
-    gl.disable(gl.BLEND);
     this.endDrawing();
   }
 
   startDrawing() {
     this.frame++;
     this.stats.drawCalls = this.stats.triangles = 0;
-    this.resetState();
+    this.material = null; // game đổi giá trị uniform giữa hai lượt
   }
 
-  /** Trả trạng thái về mặc định, gộp mẫu khử răng cưa. */
+  /** Gộp mẫu khử răng cưa. */
   endDrawing() {
     const gl = this.gl, g = this.target && this.targetOf(this.target);
-    gl.bindVertexArray(null);
-    gl.disable(gl.CULL_FACE);
-    gl.frontFace(gl.CCW);
-    gl.depthMask(true);
     if (!g || g.fb === g.drawFb) return;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, g.drawFb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.fb);
@@ -368,7 +362,7 @@ class CompatRenderer extends Renderer {
       this.uploads.get(target)?.free();
       for (const x of [target, texture, depthTexture]) if (x) this.uploads.delete(x);
     });
-    this.bound.fill(null);
+    this.forgetTextures();
     return g;
   }
 
@@ -387,7 +381,7 @@ class CompatRenderer extends Renderer {
   clear() {
     const gl = this.gl;
     this.useTarget();
-    gl.depthMask(true);
+    this.writeDepth(true);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
@@ -440,7 +434,7 @@ class CompatRenderer extends Renderer {
   }
 
   collect() {
-    for (const list of [this.draws, this.solid, this.glass, this.opaqueRaw, this.backdrop]) list.length = 0;
+    for (const list of [this.draws, this.solid, this.glass, this.backdrop]) list.length = 0;
     const shadows = this.shadowDue;
     for (const item of this.found) {
       const { mesh, material, sphere } = item, { center, radius } = sphere;
@@ -454,7 +448,7 @@ class CompatRenderer extends Renderer {
       if (!item.ready) { item.ready = true; this.program(item, false); if (cast) this.program(item, true); } // dịch shader song song
       if (material.transparent) this.glass.push(item);
       else if (!material.depthTest && !material.depthWrite) this.backdrop.push(item);
-      else (material.isShaderMaterial ? this.opaqueRaw : this.solid).push(item);
+      else this.solid.push(item);
     }
     this.solid.sort(nearFirst);
     this.glass.sort(farFirst);
@@ -482,6 +476,7 @@ class CompatRenderer extends Renderer {
     if (this.shadow.size !== shadow.mapSize.x) {
       this.quality.shadowSize = shadow.mapSize.x;
       this.initShadow();
+      this.forgetTextures();
     }
     camera.updateProjectionMatrix(); // như three: game đổi left, right, far mà không tự gọi
     shadow.updateMatrices(sun);
@@ -498,10 +493,9 @@ class CompatRenderer extends Renderer {
     const gl = this.gl, s = this.shadow;
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     gl.viewport(0, 0, s.size, s.size);
-    gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
+    this.toggle(gl.DEPTH_TEST, true);
+    this.writeDepth(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.resetState();
     for (const item of this.draws) {
       if (!item.shadow) continue;
       const { mesh, material } = item, { owner, camera, sun } = this, args = [owner, mesh, camera, sun.shadow.camera, mesh.geometry, material, null];
@@ -514,15 +508,43 @@ class CompatRenderer extends Renderer {
   setShadowUniforms(u) {
     const gl = this.gl, s = this.shadow;
     if (u.uShadow) this.bind(SHADOW_UNIT, gl.TEXTURE_2D, s.tex);
-    gl.uniformMatrix4fv(u.uShadowMatrix, false, s.texMatrix);
-    gl.uniform3f(u.uShadowInfo, this.shadowSoft, this.shadowNormalBias, this.shadowOn ? 1 : 0);
+    uniformMatrix4fv(gl, u.uShadowMatrix, s.texMatrix);
+    uniform3f(gl, u.uShadowInfo, this.shadowSoft, this.shadowNormalBias, this.shadowOn ? 1 : 0);
   }
 
   // ---------- Vẽ ----------
+  // Trạng thái card được nhớ từ lượt này sang lượt khác, chỉ gọi gl khi đổi.
+  /** Quên hết những gì đã nhớ. Ai gọi thẳng gl thì gọi hàm này sau đó, như renderer.resetState() của three. */
   resetState() {
     super.resetState();
-    this.bound.fill(null);
-    this.culling = -1;
+    this.forgetTextures();
+    this.vao = this.depthWrite = this.cull = this.front = this.blendFrom = this.blendTo = undefined;
+    this.switches = {};
+    this.gl.depthFunc(this.gl.LEQUAL);
+  }
+
+  forgetTextures() {
+    this.bound = new Array(16).fill(undefined);
+    this.unit = -1;
+  }
+
+  toggle(feature, on) {
+    if (this.switches[feature] === on) return;
+    this.switches[feature] = on;
+    if (on) this.gl.enable(feature);
+    else this.gl.disable(feature);
+  }
+
+  writeDepth(on) {
+    if (this.depthWrite === on) return;
+    this.depthWrite = on;
+    this.gl.depthMask(on);
+  }
+
+  useVertexArray(vao) {
+    if (this.vao === vao) return;
+    this.vao = vao;
+    this.gl.bindVertexArray(vao);
   }
 
   /** VAO còn đúng không: nhiều lưới có thể dùng chung bộ đệm, lưới khác dispose thì bộ đệm đã đổi. Tiện tay gửi dữ liệu mới. */
@@ -541,7 +563,7 @@ class CompatRenderer extends Renderer {
     const gl = this.gl, { mesh, geometry } = item;
     if (state) gl.deleteVertexArray(state.vao);
     state = { vao: gl.createVertexArray(), buffers: [], index: null };
-    gl.bindVertexArray(state.vao);
+    this.useVertexArray(state.vao);
     for (const { name, location } of p.attributes) {
       const attribute = attributeOf(item, name);
       if (!attribute) continue; // như three: lưới thiếu thuộc tính (bản xa không có _sway) thì shader nhận 0
@@ -575,17 +597,16 @@ class CompatRenderer extends Renderer {
         data = item.jointData ??= new Float32Array(data.length);
         for (let i = 0; i < data.length; i += 16) _m.fromArray(skeleton.boneMatrices, i).multiply(bindMatrix).toArray(data, i);
       }
-      gl.activeTexture(gl.TEXTURE0 + JOINT_UNIT);
+      this.selectUnit(JOINT_UNIT);
       if (!item.jointTex) {
         item.jointTex = gl.createTexture();
-        this.watch(skeleton, () => { gl.deleteTexture(item.jointTex); item.jointTex = null; this.bound.fill(null); });
-        gl.bindTexture(gl.TEXTURE_2D, item.jointTex);
+        this.watch(skeleton, () => { gl.deleteTexture(item.jointTex); item.jointTex = null; this.forgetTextures(); });
+        this.bind(JOINT_UNIT, gl.TEXTURE_2D, item.jointTex);
         gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, data.length / 4, 1);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      } else gl.bindTexture(gl.TEXTURE_2D, item.jointTex);
+      } else this.bind(JOINT_UNIT, gl.TEXTURE_2D, item.jointTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, data.length / 4, 1, gl.RGBA, gl.FLOAT, data);
-      this.bound[JOINT_UNIT] = item.jointTex;
     }
     this.bind(JOINT_UNIT, gl.TEXTURE_2D, item.jointTex);
   }
@@ -593,19 +614,19 @@ class CompatRenderer extends Renderer {
   /** Uniform chung, nằm lại trong program nên mỗi khung chỉ gán một lần. */
   frameUniforms(p, shadow) {
     const gl = this.gl, u = p.uniforms, { cam, spotData } = this;
-    gl.uniformMatrix4fv(u.uViewProjection, false, shadow ? this.shadow.matrix : cam.viewProjection);
+    uniformMatrix4fv(gl, u.uViewProjection, shadow ? this.shadow.matrix : cam.viewProjection);
     if (shadow) return;
-    gl.uniformMatrix4fv(u.uView ?? u.viewMatrix, false, cam.view);
-    gl.uniformMatrix4fv(u.projectionMatrix, false, cam.projection);
-    gl.uniform3f(u.uEye ?? u.cameraPosition, cam.eye.x, cam.eye.y, cam.eye.z);
-    gl.uniform3fv(u.uSunDir, this.sunDirection);
-    gl.uniform3fv(u.uSunColor, this.sunColor);
-    gl.uniform3fv(u.uSkyLight, this.skyData);
-    gl.uniform1i(u.uSpotCount, this.spotCount);
-    gl.uniform3fv(u.uSpotPos, spotData.position);
-    gl.uniform3fv(u.uSpotDir, spotData.direction);
-    gl.uniform3fv(u.uSpotColor, spotData.color);
-    gl.uniform4fv(u.uSpotCone, spotData.cone);
+    uniformMatrix4fv(gl, u.uView ?? u.viewMatrix, cam.view);
+    uniformMatrix4fv(gl, u.projectionMatrix, cam.projection);
+    uniform3f(gl, u.uEye ?? u.cameraPosition, cam.eye.x, cam.eye.y, cam.eye.z);
+    uniform3fv(gl, u.uSunDir, this.sunDirection);
+    uniform3fv(gl, u.uSunColor, this.sunColor);
+    uniform3fv(gl, u.uSkyLight, this.skyData);
+    uniform1i(gl, u.uSpotCount, this.spotCount);
+    uniform3fv(gl, u.uSpotPos, spotData.position);
+    uniform3fv(gl, u.uSpotDir, spotData.direction);
+    uniform3fv(gl, u.uSpotColor, spotData.color);
+    uniform4fv(gl, u.uSpotCone, spotData.cone);
     this.setShadowUniforms(u);
   }
 
@@ -615,41 +636,46 @@ class CompatRenderer extends Renderer {
       const solid = !material.alphaTest && !material.transparent;
       const map = (flag, unit, texture, kind, opaque = true) => flags & flag && this.bind(unit, gl.TEXTURE_2D, this.mapHandle(texture, kind, opaque));
       map(F.MASK | F.HAS_MAP, MAP_UNITS.uMap, material.map, 'color', solid);
-      gl.uniform1f(u.uAlphaCutoff, material.alphaTest);
-      if (shadow) gl.uniform1f(u.uUvScale, material.map?.repeat.x ?? 1);
+      uniform1f(gl, u.uAlphaCutoff, material.alphaTest);
+      if (shadow) uniform1f(gl, u.uUvScale, material.map?.repeat.x ?? 1);
       else {
         map(F.HAS_NORMAL_MAP, MAP_UNITS.uNormalMap, material.normalMap, 'normal');
         map(F.HAS_ORM_MAP, MAP_UNITS.uOrmMap, material.roughnessMap ?? material.metalnessMap, 'data');
         map(F.HAS_EMISSIVE_MAP, MAP_UNITS.uEmissiveMap, material.emissiveMap, 'color');
         const { color: c, emissive: e, emissiveIntensity: k, normalScale: n } = material;
-        gl.uniform4f(u.uColor, c.r, c.g, c.b, material.opacity);
-        gl.uniform3f(u.uEmissive, e.r * k, e.g * k, e.b * k);
-        gl.uniform4f(u.uSurface, material.metalness, material.roughness, 1, 0);
-        gl.uniform2f(u.uMisc, material.map?.repeat.x ?? 1, 1);
-        gl.uniform2f(u.uNormalScale, n.x, n.y);
+        uniform4f(gl, u.uColor, c.r, c.g, c.b, material.opacity);
+        uniform3f(gl, u.uEmissive, e.r * k, e.g * k, e.b * k);
+        uniform4f(gl, u.uSurface, material.metalness, material.roughness, 1, 0);
+        uniform2f(gl, u.uMisc, material.map?.repeat.x ?? 1, 1);
+        uniform2f(gl, u.uNormalScale, n.x, n.y);
       }
     }
     this.setUniforms(p, uniforms);
   }
 
   setCulling(side, mirrored) {
-    const gl = this.gl, key = side * 2 + (mirrored ? 1 : 0);
-    if (this.culling === key) return;
-    this.culling = key;
-    if (side === DoubleSide) gl.disable(gl.CULL_FACE);
-    else {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(side === BackSide ? gl.FRONT : gl.BACK);
+    const gl = this.gl, front = mirrored ? gl.CW : gl.CCW;
+    this.toggle(gl.CULL_FACE, side !== DoubleSide);
+    if (side !== DoubleSide) {
+      const cull = side === BackSide ? gl.FRONT : gl.BACK;
+      if (this.cull !== cull) gl.cullFace(this.cull = cull);
     }
-    gl.frontFace(mirrored ? gl.CW : gl.CCW);
+    if (this.front !== front) gl.frontFace(this.front = front);
   }
 
   setBlending(material) {
     const gl = this.gl;
-    if (material.blending === NoBlending) gl.blendFunc(gl.ONE, gl.ZERO);
-    else if (material.blending === CustomBlending) gl.blendFunc(FACTORS[material.blendSrc], FACTORS[material.blendDst]);
-    else if (material.blending === AdditiveBlending) gl.blendFunc(material.isShaderMaterial ? gl.SRC_ALPHA : gl.ONE, gl.ONE);
-    else gl.blendFunc(material.isShaderMaterial ? gl.SRC_ALPHA : gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // shader của engine đã nhân sẵn alpha
+    if (material.blending === NoBlending) this.blend(gl.ONE, gl.ZERO);
+    else if (material.blending === CustomBlending) this.blend(FACTORS[material.blendSrc], FACTORS[material.blendDst]);
+    else if (material.blending === AdditiveBlending) this.blend(material.isShaderMaterial ? gl.SRC_ALPHA : gl.ONE, gl.ONE);
+    else this.blend(material.isShaderMaterial ? gl.SRC_ALPHA : gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // shader của engine đã nhân sẵn alpha
+  }
+
+  blend(from, to) {
+    if (this.blendFrom === from && this.blendTo === to) return;
+    this.blendFrom = from;
+    this.blendTo = to;
+    this.gl.blendFunc(from, to);
   }
 
   /** Lượt vẽ chính. Như three: gọi onBeforeRender sau lượt bóng và cả khi count = 0, game dựa vào đó để đổi số bản. */
@@ -666,34 +692,33 @@ class CompatRenderer extends Renderer {
       this.current = p;
       this.material = null;
       gl.useProgram(p.program);
-      if (p.frame !== this.frame) {
-        p.frame = this.frame;
-        this.frameUniforms(p, shadow);
-      } else if (p.uniforms.uShadow) this.bind(SHADOW_UNIT, gl.TEXTURE_2D, this.shadow.tex);
+    }
+    if (p.frame !== this.frame) {
+      p.frame = this.frame;
+      this.frameUniforms(p, shadow);
     }
     if (this.material !== material) {
       this.material = material;
       this.materialUniforms(p, material, variant.flags, variant.uniforms, shadow);
-      if (material.transparent) {
-        this.setBlending(material);
-        gl.depthMask(material.depthWrite);
+      if (!shadow) {
+        if (material.transparent) this.setBlending(material);
+        this.writeDepth(material.depthWrite);
       }
     }
-    const lift = !shadow && material.polygonOffset;
-    if (lift !== this.lifted) { this.lifted = lift; gl[lift ? 'enable' : 'disable'](gl.POLYGON_OFFSET_FILL); }
-    const cover = !shadow && material.alphaToCoverage;
-    if (cover !== this.covering) { this.covering = cover; gl[cover ? 'enable' : 'disable'](gl.SAMPLE_ALPHA_TO_COVERAGE); }
+    const lift = !shadow && !!material.polygonOffset;
+    this.toggle(gl.POLYGON_OFFSET_FILL, lift);
+    this.toggle(gl.SAMPLE_ALPHA_TO_COVERAGE, !shadow && !!material.alphaToCoverage);
     if (lift) gl.polygonOffset(material.polygonOffsetFactor, material.polygonOffsetUnits);
     this.setCulling(shadow ? shadowSide(material) : material.side, item.mirrored);
-    gl.uniformMatrix4fv(p.uniforms.uWorld ?? p.uniforms.modelMatrix, false, item.world);
+    uniformMatrix4fv(gl, p.uniforms.uWorld ?? p.uniforms.modelMatrix, item.world);
     if (mesh.isSkinnedMesh) {
-      if (p.uniforms.uModel) gl.uniformMatrix4fv(p.uniforms.uModel, false, mesh.matrixWorld.elements);
+      uniformMatrix4fv(gl, p.uniforms.uModel, mesh.matrixWorld.elements);
       this.joints(item);
     }
-    if (p.uniforms.uReceiveShadow && p.receives !== mesh.receiveShadow) gl.uniform1f(p.uniforms.uReceiveShadow, (p.receives = mesh.receiveShadow) ? 1 : 0);
-    if (mesh.isSprite) gl.uniform2f(p.uniforms.uSpriteCenter, mesh.center.x, mesh.center.y);
+    uniform1f(gl, p.uniforms.uReceiveShadow, mesh.receiveShadow ? 1 : 0);
+    if (mesh.isSprite) uniform2f(gl, p.uniforms.uSpriteCenter, mesh.center.x, mesh.center.y);
     const state = this.vertexState(item, p), { index, drawRange } = geometry;
-    gl.bindVertexArray(state.vao);
+    this.useVertexArray(state.vao);
     const total = index ? index.count : geometry.attributes.position.count;
     const first = drawRange.start, count = Math.min(total - first, drawRange.count);
     const mode = mesh.isPoints ? gl.POINTS : gl.TRIANGLES, copies = instances(item);
@@ -779,6 +804,8 @@ export class WebGLRenderer {
     }
   }
   clear() { this.engine.clear(); }
+  /** Gọi sau khi dùng thẳng getContext() để engine khỏi tin vào trạng thái cũ. */
+  resetState() { this.engine.resetState(); }
 
   render(scene, camera) {
     const { engine } = this;

@@ -251,7 +251,42 @@ layout(location = 2) in vec2 uv;
 #ifdef USE_INSTANCING
 layout(location = 6) in mat4 instanceMatrix;
 #endif
+#ifdef USE_SKINNING
+layout(location = 4) in uvec4 aJoints;
+layout(location = 5) in vec4 aWeights;
+uniform highp sampler2D uJoints;
+#endif
 `;
+// Các mốc game dùng trong ShaderMaterial. Xương tính thẳng ra world nên modelMatrix của lưới có xương là đơn vị.
+const RAW_CHUNKS = {
+  common: '#define PI 3.141592653589793\n#define saturate(a) clamp(a, 0.0, 1.0)',
+  batching_pars_vertex: '',
+  skinning_pars_vertex: `#ifdef USE_SKINNING
+  mat4 jointMatrix(uint joint) {
+    int i = int(joint) * 4;
+    return mat4(texelFetch(uJoints, ivec2(i, 0), 0), texelFetch(uJoints, ivec2(i + 1, 0), 0), texelFetch(uJoints, ivec2(i + 2, 0), 0), texelFetch(uJoints, ivec2(i + 3, 0), 0));
+  }
+  #endif`,
+  beginnormal_vertex: 'vec3 objectNormal = normal;',
+  skinbase_vertex: `#ifdef USE_SKINNING
+  mat4 skin = jointMatrix(aJoints.x) * aWeights.x + jointMatrix(aJoints.y) * aWeights.y + jointMatrix(aJoints.z) * aWeights.z + jointMatrix(aJoints.w) * aWeights.w;
+  #endif`,
+  skinnormal_vertex: '#ifdef USE_SKINNING\n  objectNormal = mat3(skin) * objectNormal;\n  #endif',
+  defaultnormal_vertex: `#ifdef USE_INSTANCING
+  mat3 toView = mat3(viewMatrix * modelMatrix * instanceMatrix);
+  #else
+  mat3 toView = mat3(viewMatrix * modelMatrix);
+  #endif
+  vec3 transformedNormal = transpose(inverse(toView)) * objectNormal;`,
+  begin_vertex: 'vec3 transformed = position;',
+  skinning_vertex: '#ifdef USE_SKINNING\n  transformed = (skin * vec4(transformed, 1.0)).xyz;\n  #endif',
+  project_vertex: `vec4 mvPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+  #endif
+  mvPosition = viewMatrix * modelMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition;`,
+};
 const RAW_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -265,16 +300,17 @@ uniform vec3 cameraPosition;
 out vec4 fragColor;
 `;
 /** ShaderMaterial: mã của game chạy nguyên văn, chỉ thêm phần đầu. */
-export function rawShader(material, instanced, renderer) {
+export function rawShader(material, instanced, skinned, renderer) {
   const shader = { name: material.type, vertexShader: material.vertexShader, fragmentShader: material.fragmentShader, uniforms: material.uniforms, defines: { ...material.defines } };
   material.onBeforeCompile(shader, renderer);
   if (instanced) shader.defines.USE_INSTANCING = 1;
+  if (skinned) shader.defines.USE_SKINNING = 1;
   if (material.isRawShaderMaterial) {
     if (material.glslVersion !== GLSL3) throw new Error('three-compat: RawShaderMaterial cần glslVersion GLSL3');
     return { sources: [shader.vertexShader, shader.fragmentShader].map((src) => `#version 300 es\n${src}`).concat(shader.defines), uniforms: shader.uniforms };
   }
   return {
-    sources: [placeAttributes(RAW_VERTEX + resolveChunks(shader.vertexShader, {})), RAW_FRAGMENT + resolveChunks(shader.fragmentShader, {}), shader.defines],
+    sources: [placeAttributes(RAW_VERTEX + resolveChunks(shader.vertexShader, RAW_CHUNKS)), RAW_FRAGMENT + resolveChunks(shader.fragmentShader, RAW_CHUNKS), shader.defines],
     uniforms: shader.uniforms,
   };
 }

@@ -68,6 +68,39 @@ export function createProgram(gl, vertSrc, fragSrc, defines = {}) {
   return finishProgram(gl, ready ?? startProgram(gl, vertSrc, fragSrc, defines));
 }
 
+// ---------- Uniform có nhớ ----------
+// Giá trị nằm lại trong program, nên nhớ ngay trên vị trí của nó: trùng thì khỏi gọi card, shader không có uniform đó thì bỏ qua.
+// Một uniform đã gán bằng các hàm này thì đừng gán thẳng qua gl nữa, kẻo số nhớ bị sai.
+function changed(location, x, y = 0, z = 0, w = 0) {
+  if (!location) return false;
+  const last = (location.last ??= [NaN, NaN, NaN, NaN]);
+  if (last[0] === x && last[1] === y && last[2] === z && last[3] === w) return false;
+  last[0] = x; last[1] = y; last[2] = z; last[3] = w;
+  return true;
+}
+
+function changedArray(location, values) {
+  if (!location) return false;
+  const { last } = location, n = values.length;
+  if (last?.length !== n) { location.last = Array.from(values); return true; }
+  let i = 0;
+  while (i < n && last[i] === values[i]) i++;
+  if (i === n) return false;
+  for (; i < n; i++) last[i] = values[i];
+  return true;
+}
+
+export const uniform1i = (gl, location, x) => { if (changed(location, x)) gl.uniform1i(location, x); };
+export const uniform1f = (gl, location, x) => { if (changed(location, x)) gl.uniform1f(location, x); };
+export const uniform2f = (gl, location, x, y) => { if (changed(location, x, y)) gl.uniform2f(location, x, y); };
+export const uniform3f = (gl, location, x, y, z) => { if (changed(location, x, y, z)) gl.uniform3f(location, x, y, z); };
+export const uniform4f = (gl, location, x, y, z, w) => { if (changed(location, x, y, z, w)) gl.uniform4f(location, x, y, z, w); };
+export const uniform1fv = (gl, location, v) => { if (changedArray(location, v)) gl.uniform1fv(location, v); };
+export const uniform3fv = (gl, location, v) => { if (changedArray(location, v)) gl.uniform3fv(location, v); };
+export const uniform4fv = (gl, location, v) => { if (changedArray(location, v)) gl.uniform4fv(location, v); };
+export const uniformMatrix3fv = (gl, location, v) => { if (changedArray(location, v)) gl.uniformMatrix3fv(location, false, v); };
+export const uniformMatrix4fv = (gl, location, v) => { if (changedArray(location, v)) gl.uniformMatrix4fv(location, false, v); };
+
 /** Texture trống để vẽ vào. */
 export function createTargetTexture(gl, internalFormat, width, height, filter = gl.LINEAR) {
   const tex = gl.createTexture();

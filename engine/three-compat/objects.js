@@ -82,6 +82,10 @@ export class Object3D extends EventDispatcher {
     }
     return undefined;
   }
+  getObjectsByProperty(key, value, found = []) {
+    this.traverse((node) => { if (node[key] === value) found.push(node); });
+    return found;
+  }
   traverse(fn) {
     fn(this);
     // đọc length mỗi vòng để chịu được việc thêm bớt con trong lúc duyệt

@@ -264,7 +264,13 @@ export class FrameSource {
 /** Số f32 của một vật đứng yên: ma trận 16, mảng phụ 4, tâm 3, bán kính, ba khoảng cách đổi mức, một ô trống. */
 export const ITEM_FLOATS = 28;
 
-/** Nối với core.wasm (rust/src/lib.rs của game). Nạp cảnh một lần, rồi mỗi khung một lần gọi frame(). */
+export const NO_PARENT = 0xffffffff;
+const PATHS = ['position', 'rotation', 'scale'], INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'];
+
+/**
+ * Nối với core.wasm (rust/src/lib.rs của game). Nạp cảnh một lần, rồi mỗi khung một lần gọi frame().
+ * Khoảng cách đổi mức (near, middle, reach) đo tới tâm vật, tối đa 3 mức; near âm là không bao giờ dùng mức 0.
+ */
 export class RustCore {
   static async load(bytes) {
     return new RustCore((await WebAssembly.instantiate(bytes)).instance.exports);
@@ -290,20 +296,66 @@ export class RustCore {
   }
 
   /** items: ITEM_FLOATS số mỗi vật. Trả mã lô. */
-  addBatch(levels, items) {
-    return this.wasm.add_batch(this.core, levels, items.length / ITEM_FLOATS, this.send(items));
+  addBatch(levels, items, castShadow = false) {
+    return this.wasm.add_batch(this.core, levels, +castShadow, items.length / ITEM_FLOATS, this.send(items));
   }
 
-  addSchool({ seed, levels, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align }) {
-    return this.wasm.add_school(this.core, seed, levels, detail, reach, count, length, x, y, z, roam, spread, speed, align);
+  addSchool({ seed, levels, castShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }) {
+    return this.wasm.add_school(this.core, seed, levels, +castShadow, detail, reach, count, length, x, y, z, roam, spread, speed, align, shy);
   }
+
+  /** Chép một nhánh Node sang Rust. Trả Map: Node -> mã node; node gốc là mã nhỏ nhất. */
+  addTree(root, parent = NO_PARENT) {
+    const list = [], ids = new Map();
+    root.traverse((n) => { ids.set(n, list.length); list.push(n); }); // cha luôn đứng trước con
+    const values = list.flatMap((n) => [n === root ? -1 : ids.get(n.parent), ...n.position, ...n.rotation, ...n.scale]);
+    const first = this.wasm.add_nodes(this.core, parent, list.length, this.send(values));
+    for (const [n, i] of ids) ids.set(n, first + i);
+    return ids;
+  }
+
+  setNode(node, path, [x, y, z, w = 0]) { this.wasm.set_node(this.core, node, PATHS.indexOf(path), x, y, z, w); }
+
+  /** Bộ clip của một loài, dùng chung cho mọi bản sao của root. Mã clip là thứ tự trong clips. */
+  addRig(root, clips) {
+    const at = new Map();
+    let n = 0;
+    root.traverse((node) => at.set(node.name, n++));
+    const values = clips.flatMap(({ duration, tracks }) => [duration, tracks.length, ...tracks.flatMap((t) =>
+      [at.get(t.node), PATHS.indexOf(t.path), INTERPOLATIONS.indexOf(t.interpolation), t.times.length, ...t.times, ...t.values])]);
+    return this.wasm.add_rig(this.core, values.length, this.send(values));
+  }
+
+  /** root: mã node gốc của con vật. */
+  addAnimator(rig, root) { return this.wasm.add_animator(this.core, rig, root); }
+
+  play(animator, clip, { fade = 0.25, loop = true, speed = 1 } = {}) { this.wasm.play(this.core, animator, clip, fade, +loop, speed); }
+
+  stop(animator, fade = 0) { this.wasm.stop(this.core, animator, fade); }
+
+  setAwake(animator, awake) { this.wasm.set_awake(this.core, animator, +awake); }
+
+  ended(animator) { return this.wasm.ended(this.core, animator) === 1; }
+
+  /** Một lưới cùng vật liệu, nhiều vật dùng chung. Trả mã lô, chung dãy số với addBatch và addSchool. */
+  addModel({ levels = 1, transparent = false, castShadow = false, center: [x, y, z], radius, near = Infinity, middle = near, reach = Infinity }) {
+    return this.wasm.add_model(this.core, levels, +transparent, +castShadow, x, y, z, radius, near, middle, reach);
+  }
+
+  /** Đặt lưới vào node. ids là Map của addTree, skin là mesh.skin. Trả mã vật cho setVisible. */
+  addPart(model, node, skin, ids) {
+    const values = (skin?.joints ?? []).flatMap((joint, i) => [ids.get(joint), ...skin.inverseBind.subarray(i * 16, i * 16 + 16)]);
+    return this.wasm.add_part(this.core, model, node, values.length / 17, this.send(values));
+  }
+
+  setVisible(part, visible) { this.wasm.set_visible(this.core, part, +visible); }
 
   /** Dùng làm step của FrameSource. Ghi thẳng vùng INPUT, gọi Rust một lần. */
   step(renderer, camera, time, dt) {
     if (this.buffer !== this.memory.buffer) {
       this.buffer = this.memory.buffer;
       this.head = new Float64Array(this.buffer, this.input, 5);
-      this.tail = new Float32Array(this.buffer, this.input + 40, 17);
+      this.tail = new Float32Array(this.buffer, this.input + 40, 34);
     }
     const { head, tail } = this, { world } = camera;
     head[0] = time;
@@ -311,6 +363,10 @@ export class RustCore {
     for (let k = 0; k < 3; k++) head[2 + k] = world[12 + k];
     tail.set(camera.viewProjection);
     tail[16] = this.margin;
+    // Vùng bóng: nửa bề rộng (mét, 0 là tắt) rồi ma trận nhìn từ mặt trời. Nửa bề rộng nằm sẵn trong hàng đầu ma trận
+    const m = renderer?.shadow.matrix;
+    tail[17] = m ? 1 / Math.hypot(m[0], m[4], m[8]) : 0;
+    if (m) tail.set(m, 18);
     return this.wasm.frame(this.core);
   }
 }
