@@ -64,7 +64,16 @@ export function swimSpeed() {
   return Math.max(PLAYER.swimSpeed, ...speeds)
 }
 
+/** Hơi của lượt này: theo đồ đã mua ở bản đầy đủ, theo vùng ở demo. */
+export function breathingKit() {
+  if (isCareer()) return { ...diveStats(getCareer().gear), restsAtSurface: true }
+  const isCold = getState().zone === 'zone_fjord'
+  const airMaxSec = isCold ? FJORD.airMaxSec : DIVE.airMaxSec
+  return { airMaxSec, hasTank: isCold, hasLight: true, restsAtSurface: !isCold, pinchAirLossSec: FJORD.king_crab.pinchAirLossSec }
+}
+
 export function toggleLight() {
+  if (!breathingKit().hasLight) return
   setState({ lightOn: !getState().lightOn })
 }
 

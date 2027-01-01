@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
-import { DIVE, FJORD, PLAYER } from '../game/balance'
+import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '../game/actions'
+import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
@@ -112,7 +112,7 @@ export class Game {
     this.player.position.set(0.8, cold ? -14.5 : 0.1, 2.2)
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
-    this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
+    this.air = breathingKit().airMaxSec
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
@@ -168,9 +168,10 @@ export class Game {
   }
 
   private breathe(dt: number) {
-    const scuba = this.world.zone === 'zone_fjord'
-    if (this.player.atSurface && !scuba) {
-      this.air = Math.min(DIVE.airMaxSec, this.air + (DIVE.airMaxSec / DIVE.airRefillSec) * dt)
+    const { airMaxSec, hasTank: scuba, restsAtSurface } = breathingKit()
+    if (this.player.atSurface && restsAtSurface) {
+      // Bình hơi không nạp lại giữa lượt, ngoi lên chỉ là thôi hao.
+      if (!scuba) this.air = Math.min(airMaxSec, this.air + (airMaxSec / DIVE.airRefillSec) * dt)
       this.graceLeft = DIVE.blackoutGraceSec
       return
     }
@@ -248,7 +249,8 @@ export class Game {
     }
     if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
-    this.shiftLeft -= dt
+    // Có bình thì hơi chính là đồng hồ, không tính giờ ca.
+    if (!breathingKit().hasTank) this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0, (species, weight, damaged) => addCatch(species, weight, damaged))
     this.air = Math.max(0, this.air - hunt.airLost)
@@ -260,7 +262,7 @@ export class Game {
     setState({
       phase: player.atSurface ? 'surface' : 'diving',
       oxygen: this.air,
-      oxygenMax: world.zone === 'zone_fjord' ? FJORD.airMaxSec : DIVE.airMaxSec,
+      oxygenMax: breathingKit().airMaxSec,
       depth: Math.max(0, -player.position.y),
       prompt: this.promptFor(boarding, hunt.prompt),
       grabProgress: boarding && this.boardHold > 0 ? this.boardHold / 0.8 : hunt.progress,

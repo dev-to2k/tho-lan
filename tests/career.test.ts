@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  addCatch, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, newDay, newGame, readSave, saleAmount, sellAll, startBay,
-  startDive, swimSpeed,
+  addCatch, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, isMidDive, newDay, newGame, readSave, saleAmount, sellAll, startBay,
+  startDive, swimSpeed, toggleLight,
 } from '../src/game/actions.ts'
 import { DIVE } from '../src/game/balance.ts'
 import {
@@ -492,4 +492,19 @@ test('giá chợ 30 ngày liền nằm trong khung và có đổi', () => {
   })
   for (const mult of days.flatMap((market) => Object.values(market))) assert.ok(mult >= multMin && mult <= multMax)
   assert.ok(new Set(days.map((market) => market.top_shell)).size > 5)
+})
+
+test('bình hơi, đèn và găng tay có tác dụng ở bản đầy đủ, demo giữ số cũ', () => {
+  assert.deepEqual([breathingKit().airMaxSec, breathingKit().hasTank, breathingKit().hasLight], [45, false, false])
+  toggleLight()
+  assert.equal(getState().lightOn, false)
+  const bare = breathingKit().pinchAirLossSec
+  setCareer({ gear: allGear })
+  assert.equal(breathingKit().airMaxSec, diveStats(allGear).airMaxSec)
+  assert.equal(breathingKit().hasTank, true)
+  assert.ok(breathingKit().pinchAirLossSec < diveStats(allGear.filter((id) => id !== 'tool_gloves')).pinchAirLossSec)
+  toggleLight()
+  assert.equal(getState().lightOn, true)
+  setCareer({ active: false })
+  assert.deepEqual([breathingKit().airMaxSec, breathingKit().hasTank, breathingKit().pinchAirLossSec, bare], [DIVE.airMaxSec, false, 8, 8])
 })

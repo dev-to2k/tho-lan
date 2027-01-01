@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { PLAYER } from '../game/balance'
 import { emit, getState } from '../game/store'
 import { showToast } from '../ui/uiState'
+import { breathingKit } from '../game/actions'
 import type { GameState, SpeciesId } from '../game/types'
 import { input } from '../input/input'
 import type { Creature } from '../world/creatures'
@@ -133,7 +134,7 @@ export class Hunt {
       const pinched = result === 'pinched'
       emit({ type: 'escaped', species, reason: pinched ? 'Bắt từ phía trước nên bị kẹp' : 'Bắt thấp quá, phải chộp từ trên lưng' })
       if (pinched) emit({ type: 'hurt' })
-      return pinched ? 8 : 0
+      return pinched ? breathingKit().pinchAirLossSec : 0
     }
     if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
       showToast('Túi đầy rồi, lên thuyền bán đã')
