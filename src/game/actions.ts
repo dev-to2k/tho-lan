@@ -135,9 +135,9 @@ export function newDay() {
 // --- Màn hình ---
 
 export function newGame() {
-  const { quality, muted } = getState()
+  const { quality, muted, view, autoView } = getState()
   hasDived = false
-  setState({ ...initialState(), quality, muted, phase: 'surface' })
+  setState({ ...initialState(), quality, muted, view, autoView, phase: 'surface' })
   save()
 }
 
@@ -150,10 +150,10 @@ export function continueGame() {
 
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */
 export function startBay() {
-  const { quality, muted } = getState()
+  const { quality, muted, view, autoView } = getState()
   const air = { oxygen: FJORD.airMaxSec, oxygenMax: FJORD.airMaxSec }
   const bag = { bag: [], bagCapacityKg: FJORD.king_crab.kgMax }
-  setState({ ...initialState(), quality, muted, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
+  setState({ ...initialState(), quality, muted, view, autoView, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
 }
 
 export function pause() {
@@ -169,8 +169,8 @@ export function resume() {
 
 /** Bỏ dở chuyến lặn: xử như tắt trang giữa chừng. */
 export function backToTitle() {
-  const { quality, muted } = getState()
-  setState({ ...initialState(), quality, muted })
+  const { quality, muted, view, autoView } = getState()
+  setState({ ...initialState(), quality, muted, view, autoView })
   load()
   setState({ phase: 'title' })
 }
