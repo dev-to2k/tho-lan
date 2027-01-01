@@ -6,7 +6,7 @@ import { underwater, WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import type { Placement } from './creatures'
 import { noise2, seeded } from './noise'
-import { buildCells, groundMatrix, obstacleFor, solid, swaying, type Cell } from './scatter'
+import { buildCells, groundMatrix, obstacleFor, showCells, solid, swaying, type Cell, type Detail } from './scatter'
 import type { Site } from './terrain'
 
 // Tọa độ lấy từ zones.json của phòng thiết kế, xoay 180 độ quanh thuyền: x = -xGoc, z = 34 - zGoc.
@@ -35,6 +35,12 @@ const GUIDE_LAMPS = [
 ]
 
 const DENSITY: Record<Quality, number> = { low: 0.4, medium: 0.75, high: 1 }
+/** Tính bằng số lần bán kính vật. Vịnh chỉ nhìn xa 12 m nên vật ở xa bỏ sớm hơn ngoài rạn */
+const DETAIL: Record<Quality, Detail> = {
+  low: { near: 2.5, middle: 9, reach: 26 },
+  medium: { near: 5, middle: 15, reach: 34 },
+  high: { near: 9, middle: 30, reach: 45 },
+}
 /** Cua cần chỗ trống để người chơi vòng ra sau lưng từ ngoài 4 m */
 const CRAB_CLEARING = 4.6
 
@@ -246,22 +252,15 @@ function perchMatrix({ position, normal }: Perch, scale: number, yaw: number, li
   return new THREE.Matrix4().compose(position, turn, new THREE.Vector3(scale, scale, scale))
 }
 
-/** Nhuộm theo vị trí, nên bản gần và bản xa cùng màu */
+/** Nhuộm theo vị trí: cả cụm gần nhau thường cùng màu, lâu lâu lẫn một con khác */
 function paint(cells: Cell[], colors: string[]) {
-  const matrix = new THREE.Matrix4()
-  const color = new THREE.Color()
-  cells.forEach(({ near, far }) => {
-    const meshes = [...near.children, ...(far?.children ?? [])] as THREE.InstancedMesh[]
-    meshes.forEach((mesh) => {
-      for (let i = 0; i < mesh.count; i++) {
-        mesh.getMatrixAt(i, matrix)
-        // cả cụm gần nhau thường cùng màu, lâu lâu lẫn một con khác
-        const patch = noise2(matrix.elements[12] * 0.22, matrix.elements[14] * 0.22 + 17) * 0.5 + 0.5
-        const pick = Math.min(colors.length - 1, Math.floor(patch * 1.25 * colors.length * 0.9))
-        mesh.setColorAt(i, color.set(colors[pick]))
-      }
-    })
-  })
+  cells.forEach(({ items }) =>
+    items.forEach((item) => {
+      const patch = noise2(item.center.x * 0.22, item.center.z * 0.22 + 17) * 0.5 + 0.5
+      const pick = Math.min(colors.length - 1, Math.floor(patch * 1.12 * colors.length))
+      item.color = new THREE.Color(colors[pick])
+    }),
+  )
   return cells
 }
 
@@ -313,28 +312,11 @@ function planLamps(site: Site) {
 
 // ---------- Ráp cảnh ----------
 
-// Nước vịnh chỉ nhìn xa 12 m, nên đổi bản nhẹ và tắt hẳn sớm hơn ngoài rạn
-const NEAR_DISTANCE = 9
-const FAR_DISTANCE = 30
-
-function showNearby(cells: Cell[], camera: THREE.Vector3) {
-  cells.forEach(({ center, near, far }) => {
-    const distance = Math.hypot(center.x - camera.x, center.z - camera.z)
-    const isNear = distance < NEAR_DISTANCE || !far
-    near.visible = isNear && distance < FAR_DISTANCE
-    if (far) far.visible = !isNear && distance < FAR_DISTANCE
-  })
-}
-
-/** Vật nhỏ không đáng một lượt vẽ bóng */
-function withoutShadow(cells: Cell[]) {
-  cells.forEach(({ near }) => near.children.forEach((mesh) => (mesh.castShadow = false)))
-  return cells
-}
-
 export async function createFjordScenery(site: Site, quality: Quality) {
   const random = seeded(91)
   const density = DENSITY[quality]
+  const detail = DETAIL[quality]
+  const plain = { ...detail, near: detail.near * 2, shadow: false } // vật nhỏ: giữ bản đẹp lâu hơn, khỏi vẽ bóng
   const group = new THREE.Group()
   const cells: Cell[] = []
   const obstacles: Obstacle[] = []
@@ -360,18 +342,18 @@ export async function createFjordScenery(site: Site, quality: Quality) {
       groundMatrix(site, x, z, size / reach, random() * 6.28, size * 0.2, 0.5),
     )
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
-    cells.push(...buildCells(boulder, 'boulder', matrices, coldRock))
-    if (life) cells.push(...growLife(site, life.scene, boulder, matrices, random, density))
+    cells.push(...buildCells(boulder, 'boulder', matrices, coldRock, undefined, detail))
+    if (life) cells.push(...growLife(site, life.scene, boulder, matrices, random, density, plain))
   }
   if (cliff) {
     const matrices = planWalls(site, random)
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(cliff.getObjectByName('cliff')!, matrix)))
-    cells.push(...buildCells(cliff, 'cliff', matrices, coldRock))
+    cells.push(...buildCells(cliff, 'cliff', matrices, coldRock, undefined, detail))
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
-  cells.push(...withoutShadow(buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial)))
-  if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density))
-  if (props) cells.push(...placeProps(site, props.scene, obstacles))
+  cells.push(...buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
+  if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density, detail))
+  if (props) cells.push(...placeProps(site, props.scene, obstacles, detail))
 
   const { hanging, grounded } = planLamps(site)
   group.add(createGlows([...hanging, ...grounded].map((lamp) => lamp.clone().setY(lamp.y - 0.2))))
@@ -379,10 +361,10 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles, update: (camera: THREE.Vector3) => showNearby(cells, camera) }
+  return { group, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
 
-function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, density: number) {
+function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, rocks: THREE.Matrix4[], random: Random, density: number, detail: Detail) {
   // lấy điểm trên bản nhẹ: nhanh hơn, mà vẫn khớp bản đầy đủ
   let source: THREE.Mesh | null = null
   boulder.updateWorldMatrix(true, true)
@@ -401,11 +383,11 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
       if (spot) matrices.push(perchMatrix(spot, size, random() * 6.28, rule.sway > 0 ? 0.35 : 0))
     }
     const prepare = rule.sway > 0 ? swaying(rule.sway, 'aSway', name) : solid
-    return paint(withoutShadow(buildCells(life, name, matrices, prepare)), rule.colors)
+    return paint(buildCells(life, name, matrices, prepare, undefined, detail), rule.colors)
   })
 }
 
-function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random: Random, density: number) {
+function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random: Random, density: number, detail: Detail) {
   const isInForest = (x: number, z: number) => Math.hypot(x - KELP_CENTER.x, (z - KELP_CENTER.z) * 0.8) < 9
   const isOffRocks = (x: number, z: number) => boulders.every((rock) => Math.hypot(rock.x - x, rock.z - z) > rock.size * 0.95)
   const plans: [string, number, number, [number, number], (x: number, z: number) => boolean][] = [
@@ -422,12 +404,11 @@ function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random:
       if (accept(x, z) && isClearOfCrabs(x, z, 2.6) && isOpenGround(x, z, 0.5) && isOffRocks(x, z)) spots.push([x, z])
     }
     const matrices = spots.map(([x, z]) => groundMatrix(site, x, z, min + random() * (max - min), random() * 6.28, 0.04, 0.4))
-    const grown = buildCells(weed, name, matrices, swaying(amount, 'aSway', name))
-    return name === 'redweed' ? withoutShadow(grown) : grown
+    return buildCells(weed, name, matrices, swaying(amount, 'aSway', name), undefined, { ...detail, shadow: name !== 'redweed' })
   })
 }
 
-function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[]) {
+function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[], detail: Detail) {
   props.traverse((node) => {
     const material = (node as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
     if (material?.name === 'lamp_glass') material.emissiveIntensity = 9
@@ -455,6 +436,6 @@ function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[]) {
     if (!node) return []
     const isSolid = name === 'anchor' || name.startsWith('pipe')
     if (isSolid) matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
-    return buildCells(props, name, matrices, solid)
+    return buildCells(props, name, matrices, solid, undefined, { ...detail, reach: 400 })
   })
 }
