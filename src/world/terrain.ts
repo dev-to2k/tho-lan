@@ -240,27 +240,42 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec3 rc = vec3(0.0), stoneBump = vec3(0.0);
           if (vRock > 0.02) {
             ro = spotTex(reefrockO, stone);
-            rc = spotTex(reefrockC, stone).rgb * mix(0.75, 1.2, spotTex(reefrockC, scaled(stone, 0.17)).g);
+            rc = spotTex(reefrockC, stone).rgb;
             stoneBump = spotBump(reefrockN, stone) * 1.5;
+            // gờ và hốc cỡ 10-60 cm: cùng ảnh đá phóng to, chỗ trũng tối và đọng rêu
+            Spot lumps = scaled(stone, 0.28);
+            float rise = smoothstep(0.35, 0.72, spotTex(reefrockO, lumps).b);
+            rc *= mix(vec3(0.62, 0.62, 0.48), vec3(1.2), rise);
+            stoneBump += spotBump(reefrockN, lumps) * 1.5;
+            // dưới 1,5 m thì thêm một lớp vân mịn
+            float close = smoothstep(1.6, 0.5, length(vViewPosition));
+            if (close > 0.0) {
+              Spot pores = scaled(stone, 4.3);
+              rc *= mix(1.0, 0.45 + 3.6 * spotTex(reefrockC, pores).g, close * 0.7);
+              stoneBump += spotBump(reefrockN, pores) * 0.6 * close;
+            }
           }
           // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
-          float rk = vRock > 0.02 ? smoothstep(0.38, 0.62, vRock + (ro.b - so.b) * 0.35 + (big - 0.5) * 0.35) : 0.0;
-          float rb = (1.0 - rk) * smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5);
+          float rk = vRock > 0.02 ? smoothstep(0.43, 0.57, vRock + (ro.b - so.b) * 0.6 + (big - 0.5) * 0.35) : 0.0;
+          // sỏi gom ở chân đá, và phủ sườn dốc vì cát không đọng được ở đó
+          float rb = (1.0 - rk) * max(smoothstep(0.04, 0.3, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5), smoothstep(0.88, 0.7, wn.y));
           // tảo và san hô vỏ loang lổ
           vec3 algae = mix(vec3(0.62, 0.55, 0.36), vec3(0.78, 0.5, 0.56), tNoise(vWPos.xz * 0.9 + 7.0));
           rc = mix(rc, rc * algae * 1.7, smoothstep(0.35, 0.8, big) * 0.75);
           vec3 bc = spotTex(rubbleC, pieces).rgb;
           diffuseColor.rgb = mix(mix(sc, bc, rb), rc, rk) * mix(0.84, 1.1, big);
           float tAO = mix(mix(so.r, bo.r, rb), ro.r, rk);
-          diffuseColor.rgb *= mix(0.55, 1.0, tAO);
+          diffuseColor.rgb *= mix(0.55, 1.0, tAO) * (1.0 - 1.4 * rk * (1.0 - rk));
           // vịnh lạnh: bỏ sắc hồng, ngả nâu ô liu và tối đi, bùn mịn đọng ở mặt nằm ngang và chỗ trũng
           float mud = 0.0;
           if (uSilt > 0.0) {
             float low = 0.5 - mix(mix(so.b, bo.b, rb), ro.b, rk);
             mud = uSilt * smoothstep(0.72, 0.97, wn.y) * smoothstep(0.3, 0.65, big + low * 0.6);
-            vec3 olive = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(1.08, 1.0, 0.7);
-            diffuseColor.rgb = mix(diffuseColor.rgb, olive * 0.6, uSilt * 0.85);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.07) * mix(0.8, 1.2, big), mud * 0.75);
+            float gray = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            float blotch = tNoise(vWPos.xz * 1.3 + vWPos.y * 2.0 + 11.0) * 0.6 + tNoise(vWPos.xz * 4.1 + vWPos.y * 5.0) * 0.4;
+            vec3 cold = gray * mix(vec3(0.72, 0.64, 0.46), mix(vec3(0.54, 0.51, 0.31), vec3(1.0, 0.86, 0.66), smoothstep(0.3, 0.68, blotch)), rk);
+            diffuseColor.rgb = mix(diffuseColor.rgb, cold, uSilt * 0.85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.07) * (0.45 + 2.2 * gray), mud * 0.6);
           }`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(so.g, bo.g, rb), ro.g, rk);')

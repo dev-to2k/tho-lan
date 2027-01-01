@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import { gzipSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -12,6 +13,8 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright')
 export const ROOT = join(import.meta.dirname, '../..')
 export const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
 export const FRAME_SEC = 1 / 30
+
+const IS_TEXT = /\.(html|js|css|json)$/
 
 const MIME: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2',
@@ -36,7 +39,10 @@ async function gameUrl() {
       const file = join(ROOT, 'dist', path === '/' ? 'index.html' : path)
       try {
         const body = await readFile(file)
-        response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'max-age=3600' }).end(body)
+        const headers = { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'max-age=3600' }
+        // máy chủ thật nén chữ khi gửi, nên số MB tải phải đo trên bản đã nén
+        if (IS_TEXT.test(file)) response.writeHead(200, { ...headers, 'content-encoding': 'gzip' }).end(gzipSync(body))
+        else response.writeHead(200, headers).end(body)
       } catch {
         response.writeHead(404).end()
       }

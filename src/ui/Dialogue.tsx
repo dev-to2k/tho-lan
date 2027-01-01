@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { formatMoney } from '../game/actions.ts'
 import { useGame } from '../game/store.ts'
+import { t } from '../i18n/i18n.ts'
 import { advanceLine, skipScene } from '../story/director.ts'
 import { isAshorePhase } from '../story/place.ts'
 import type { Line, Scene, SpeakerId } from '../story/types.ts'
@@ -44,14 +45,15 @@ function SceneOverlay({ scene }: { scene: Scene }) {
     <section className="scene-overlay" data-dark={isOpening && lineIndex <= SCALE_LINE} onClick={advanceLine}>
       {isOpening && lineIndex === SCALE_LINE && <ScaleReading />}
       <div className="scene-box">
+        {NAMES[speaker] && <img className="scene-face" key={speaker} src={`./assets/ui/face/${speaker}.webp`} alt="" />}
         <div className="scene-line" key={lineIndex} data-speaker={speaker} aria-live="polite">
-          {NAMES[speaker] && <h2>{NAMES[speaker]}</h2>}
-          <p>{text}</p>
+          {NAMES[speaker] && <h2>{t(NAMES[speaker])}</h2>}
+          <p>{t(text)}</p>
         </div>
         <div className="scene-actions">
-          <button onClick={skip}>Bỏ qua</button>
+          <button onClick={skip}>{t('Bỏ qua')}</button>
           <button className="primary" autoFocus>
-            {lineIndex < scene.lines.length - 1 ? 'Tiếp' : 'Xong'}
+            {lineIndex < scene.lines.length - 1 ? t('Tiếp') : t('Xong')}
           </button>
         </div>
       </div>
@@ -64,15 +66,16 @@ const readingSeconds = (text: string) => 1.6 + text.length * 0.055
 /** Câu tự tan khi đủ thời gian đọc. Tạm dừng giữa câu thì lúc quay lại câu đó hiện lại từ đầu. */
 function Subtitle({ line }: { line: Line }) {
   const name = NAMES[line.speaker]
+  const text = t(line.text)
   return (
     <p
       className="subtitle"
       data-speaker={line.speaker}
-      style={{ animationDuration: `${readingSeconds(line.text)}s` }}
+      style={{ animationDuration: `${readingSeconds(text)}s` }}
       onAnimationEnd={nextSubtitle}
     >
-      {name && <b>{name}: </b>}
-      {line.text}
+      {name && <b>{t(name)}: </b>}
+      {text}
     </p>
   )
 }
@@ -89,8 +92,8 @@ function Hint() {
   if (!hint || (hasPrompt && PROMPTED_STEPS.has(hint.id))) return null
   return (
     <p className="hint" key={hint.id}>
-      <span className="for-mouse">{hint.hint}</span>
-      <span className="for-touch">{hint.hintTouch ?? hint.hint}</span>
+      <span className="for-mouse">{t(hint.hint)}</span>
+      <span className="for-touch">{t(hint.hintTouch ?? hint.hint)}</span>
     </p>
   )
 }
