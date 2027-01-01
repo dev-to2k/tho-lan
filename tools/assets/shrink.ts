@@ -58,8 +58,9 @@ const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
   'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 1792, quality: { color: 50, data: 50 } },
-  // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được
-  'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 60, data: 32 } },
+  // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được.
+  // Mức này nhân với cỡ lưới: dây điện dài 56 m mà cho lệch 4 cm thì mất luôn dây, nên giữ dưới 6 mm
+  'shore/ben.glb': { simplifyError: 0.0001, colorSide: 1024, quality: { color: 60, data: 32 } },
   // cả bến là một lưới 200 m, bớt theo mức chung là lệch cả mét
   'shore/ben-xa.glb': { simplifyError: 0.00002, colorSide: 64, quality: { color: 50, data: 50 } },
 }
@@ -135,7 +136,9 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
-  if (profile.simplifyError && !FULL_MESH.test(source)) {
+  // đá rạn đã có bản nhẹ dựng riêng, giảm thêm là viền gãy thành góc
+  const hasOwnLevels = /env.(rocks|rock.ran_)/.test(source)
+  if (profile.simplifyError && !hasOwnLevels && !FULL_MESH.test(source)) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }

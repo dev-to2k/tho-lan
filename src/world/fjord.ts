@@ -6,7 +6,7 @@ import { underwater, WATER_GLSL, waterUniforms } from '../engine/water'
 import type { Quality } from '../game/types'
 import type { Placement } from './creatures'
 import { noise2, seeded } from './noise'
-import { buildCells, groundMatrix, obstacleFor, showCells, solid, swaying, type Cell, type Detail } from './scatter'
+import { buildCells, groundMatrix, loadGrain, obstacleFor, showCells, solid, swaying, type Cell, type Detail, type RockGrain } from './scatter'
 import type { Site } from './terrain'
 
 // Tọa độ lấy từ zones.json của phòng thiết kế, xoay 180 độ quanh thuyền: x = -xGoc, z = 34 - zGoc.
@@ -63,15 +63,30 @@ function isOpenGround(x: number, z: number, margin: number) {
 
 // ---------- Đá ----------
 
-/** Đá tảng phủ bùn mịn mặt trên, tảo vôi hồng ở mặt bên */
-function coldRock(material: THREE.MeshStandardMaterial) {
-  return underwater(material, {
-    key: 'fjord-rock',
+// fjN là pháp tuyến đã gồm ảnh quét; cộng thêm gờ của vân rồi trả về không gian nhìn
+const GRAIN_GLSL = /* glsl */ `
+          vec3 fjW = pow(abs(fjN), vec3(4.0)); fjW /= fjW.x + fjW.y + fjW.z;
+          vec3 fjAt = vWPos * 1.2;
+          diffuseColor.rgb *= 0.25 + 3.9 * (texture2D(uGrainC, fjAt.zy).rgb * fjW.x + texture2D(uGrainC, fjAt.xz).rgb * fjW.y + texture2D(uGrainC, fjAt.xy).rgb * fjW.z);
+          vec2 fjX = texture2D(uGrainN, fjAt.zy).xy * 2.0 - 1.0, fjY = texture2D(uGrainN, fjAt.xz).xy * 2.0 - 1.0, fjZ = texture2D(uGrainN, fjAt.xy).xy * 2.0 - 1.0;
+          fjN = normalize(fjN + 0.8 * (vec3(0.0, fjX.y, fjX.x) * fjW.x + vec3(fjY.x, 0.0, -fjY.y) * fjW.y + vec3(fjZ.x, fjZ.y, 0.0) * fjW.z));
+          normal = normalize((viewMatrix * vec4(fjN, 0.0)).xyz);`
+
+/** Đá tảng phủ bùn mịn mặt trên, tảo vôi hồng ở mặt bên.
+ *  grain: vân đá nền chiếu ba trục theo mét thật, cho tảng phóng to nhìn sát không bị nhòe. Sỏi đã đủ nét thì khỏi cần */
+const coldRock = (grain?: RockGrain) => (material: THREE.MeshStandardMaterial) =>
+  underwater(material, {
+    key: grain ? 'fjord-rock-grain' : 'fjord-rock',
     patch: (shader) => {
+      if (grain) {
+        shader.uniforms.uGrainC = { value: grain.color }
+        shader.uniforms.uGrainN = { value: grain.normal }
+      }
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           /* glsl */ `#include <common>
+          ${grain ? 'uniform sampler2D uGrainC, uGrainN;' : ''}
           float fjHash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
           float fjNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
             return mix(mix(mix(fjHash(i), fjHash(i+vec3(1,0,0)), f.x), mix(fjHash(i+vec3(0,1,0)), fjHash(i+vec3(1,1,0)), f.x), f.y),
@@ -81,6 +96,7 @@ function coldRock(material: THREE.MeshStandardMaterial) {
           '#include <normal_fragment_maps>',
           /* glsl */ `#include <normal_fragment_maps>
           vec3 fjN = inverseTransformDirection(normal, viewMatrix);
+          ${grain ? GRAIN_GLSL : ''}
           float fjGrain = dot(diffuseColor.rgb, vec3(0.33));
           float fjBlotch = fjNoise(vWPos * 2.3) * 0.6 + fjNoise(vWPos * 7.1) * 0.28 + fjNoise(vWPos * 23.0) * 0.12;
           diffuseColor.rgb = mix(vec3(fjGrain), diffuseColor.rgb, 0.45) * 0.45;
@@ -96,7 +112,6 @@ function coldRock(material: THREE.MeshStandardMaterial) {
         )
     },
   })
-}
 
 interface Boulder {
   x: number
@@ -391,7 +406,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   const cells: Cell[] = []
   const obstacles: Obstacle[] = []
   let boulders: Boulder[] = []
-  const [boulder, cliff, life, weed, props, litter, pebbleColor, pebbleNormal] = await Promise.all([
+  const [boulder, cliff, life, weed, props, litter, pebbleColor, pebbleNormal, grain] = await Promise.all([
     loadRock('rock_boulder_05', 'boulder'),
     loadRock('rock_cliff_02', 'cliff'),
     loadOptional('fjord/life.glb'),
@@ -400,11 +415,13 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     loadOptional('fjord/litter.glb'),
     loadTexture('textures/darkrock_color.webp', true),
     loadTexture('textures/darkrock_normal.webp', false),
+    loadGrain(),
   ])
 
   if (life) splitSway(life.scene)
   if (weed) splitSway(weed.scene)
 
+  const grainy = coldRock(grain)
   if (boulder) {
     const node = boulder.getObjectByName('boulder')!
     const reach = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()).x / 2
@@ -413,15 +430,15 @@ export async function createFjordScenery(site: Site, quality: Quality) {
       groundMatrix(site, x, z, size / reach, random() * 6.28, size * 0.2, 0.5),
     )
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
-    cells.push(...buildCells(boulder, 'boulder', matrices, coldRock, undefined, detail))
+    cells.push(...buildCells(boulder, 'boulder', matrices, grainy, undefined, detail))
     if (life) cells.push(...growLife(site, life.scene, boulder, matrices, random, plain))
   }
   if (cliff) {
     const matrices = planWalls(site, random)
     matrices.forEach((matrix) => obstacles.push(...obstacleFor(cliff.getObjectByName('cliff')!, matrix)))
-    cells.push(...buildCells(cliff, 'cliff', matrices, coldRock, undefined, detail))
+    cells.push(...buildCells(cliff, 'cliff', matrices, grainy, undefined, detail))
   }
-  const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
+  const pebbleMaterial = coldRock()(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
   const pebbles = pebbleNode(pebbleMaterial)
   cells.push(...buildCells(pebbles, 'pebble', planPebbles(site, random), () => pebbleMaterial, undefined, plain))
   if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, detail))
@@ -429,7 +446,7 @@ export async function createFjordScenery(site: Site, quality: Quality) {
 
   const scatter = seeded(37)
   const sources: [THREE.Object3D | null | undefined, (material: THREE.MeshStandardMaterial) => THREE.Material][] = [
-    [boulder, coldRock],
+    [boulder, grainy],
     [pebbles, () => pebbleMaterial],
     [litter?.scene, solid],
     [life?.scene, solid],

@@ -137,15 +137,22 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
 const SOFT_EDGE = /* glsl */ `
   #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
     diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    // khử răng cưa cộng ánh sáng trước khi ra màu màn hình: lá tối trên trời sáng bị lẹm mất mép, nên bù phần che lên
+    diffuseColor.a = 1.0 - (1.0 - diffuseColor.a) * (1.0 - diffuseColor.a);
     if (diffuseColor.a == 0.0) discard;
   #else
     #include <alphatest_fragment>
   #endif`
+/** Lá mỏng nhận nắng cả hai mặt, mặt lưng chỉ sẫm hơn. Mặc định three.js lật pháp tuyến ở mặt sau nên nửa tán bị đen. */
+const LEAF_NORMAL = /* glsl */ `
+  #include <normal_fragment_begin>
+  normal = normalize(vNormal);
+  if (!gl_FrontFacing) diffuseColor.rgb *= 0.55;`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE).replace('#include <normal_fragment_begin>', LEAF_NORMAL)
   },
 })
 
@@ -180,7 +187,34 @@ const hillGrass: WaterOptions = {
   },
 }
 
-const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass]]
+/** Núi xa: ảnh toàn cảnh không đủ nét, nên lấy một mảng rừng trong chính ảnh đó thu nhỏ bốn lần rồi phủ lên chỗ là cây và đá. */
+const forestDetail: WaterOptions = {
+  key: 'nui-xa',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      #ifdef USE_EMISSIVEMAP
+        const vec2 PATCH_AT = vec2(0.698, 0.70);
+        const vec2 PATCH_SIZE = vec2(0.07, 0.2);
+        // hai lớp lệch cỡ nhân nhau, mắt không thấy chỗ ảnh lật gương
+        vec2 wide = abs(fract(vEmissiveMapUv / PATCH_SIZE * 1.27 + 0.31) * 2.0 - 1.0);
+        vec2 fine = abs(fract(vEmissiveMapUv / PATCH_SIZE * 2.13 + vec2(0.57, 0.12)) * 2.0 - 1.0);
+        vec3 trees = sqrt(texture2D(emissiveMap, PATCH_AT + wide * PATCH_SIZE).rgb * texture2D(emissiveMap, PATCH_AT + fine * PATCH_SIZE).rgb);
+        vec3 around = textureLod(emissiveMap, PATCH_AT + 0.5 * PATCH_SIZE, 6.0).rgb;
+        // trời xanh hơn lục, mây thì sáng: hai thứ đó không có cây
+        vec3 seen = totalEmissiveRadiance;
+        float isLand = smoothstep(-0.02, 0.06, (seen.g - seen.b) / max(seen.g, 0.01)) * smoothstep(0.36, 0.24, seen.g);
+        // vách đá không xanh: bớt vân cây, tối thêm cho khe đá tách khỏi rừng
+        float isRock = smoothstep(0.04, -0.04, (seen.g - seen.r) / max(seen.g, 0.01)) * isLand;
+        totalEmissiveRadiance *= mix(1.0, clamp(trees.g / around.g, 0.45, 1.8), (0.8 - 0.5 * isRock) * isLand);
+        totalEmissiveRadiance *= 1.0 - 0.35 * isRock * smoothstep(0.22, 0.12, seen.g);
+      #endif`,
+    )
+  },
+}
+
+const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass], ['nui_xa', forestDetail]]
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
