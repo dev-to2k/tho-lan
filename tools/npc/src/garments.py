@@ -430,7 +430,17 @@ def top(c, under=None):
     drape(m, near, c.get('frames', 50), c['stiff'] * .6, sub=14, gap=.007, hold=nape(m, near, c.get('belt')), tight=crease(m, c.get('crease', .04)))
     m.P = B.smooth_border(m, 10)                                          # cổ áo, gấu lượn tròn, không gãy khúc theo cạnh rập
     stiff_placket(m)
+    open_cuffs(m, near)
     return finish_sim(m, near, True)
+
+
+def open_cuffs(m, near, gap=.0105):
+    """Cửa tay là ống có bề dày: đứng cách da gap; mép gấp vào trong dày 3,5 mm, lưới thưa ăn thêm 2 mm, còn hở chừng 5 mm."""
+    edge = sum(v for k, v in m.A.items() if k.startswith('cuff')) > .5
+    near_edge = ss(.06, .02, m.distance(edge))[:, None]
+    for _ in range(3):
+        q, n, _ = near.near(m.P)
+        m.P = m.P + m.smooth(n * np.maximum(gap - ((m.P - q) * n).sum(1), 0)[:, None] * near_edge, 6)
 
 
 def stiff_placket(m):

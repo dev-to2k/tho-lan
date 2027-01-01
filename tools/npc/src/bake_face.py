@@ -356,7 +356,8 @@ def face_part(name, c, head, eyes, tris, size, far=750):
     bump = maps['normal'] * 2 - 1                # da trong game không tán xạ: giữ nếp lớn, hạ gai nhỏ, nếu không thì da như vỏ cam
     some, large = (gaussian_filter(bump, (SIZE / k, SIZE / k, 0)) for k in (900, 250))
     bag = np.exp(-((angle - 18) / 12) ** 4 - ((high - 6.50) / .09) ** 4)                             # bọng và nếp dưới mắt giảm nửa
-    calm = np.where(fid >= 0, LARGE * (NECK + (1 - NECK) * ss(5.55, 5.72, high)) * (1 - .55 * bag) * (1 - .55 * mouth), LARGE)[..., None]
+    root = .8 * np.exp(-(angle / 13) ** 4 - ((high - 6.90) / .16) ** 4) * (c.HAIR['style'] == 'crop' and c.SKIN['age'] < .7)      # gốc mũi đã hạ: nếp nướng ở đó không còn khớp
+    calm = np.where(fid >= 0, LARGE * (NECK + (1 - NECK) * ss(5.55, 5.72, high)) * (1 - .55 * bag) * (1 - .55 * mouth) * (1 - root), LARGE)[..., None]
     maps['normal'] = unit((large + (some - large) * SMALL + (bump - some) * PORE) * (calm * [1, 1, 0] + [0, 0, 1])) * .5 + .5
 
     eyes.A['ao'] = np.ones(len(eyes.P))

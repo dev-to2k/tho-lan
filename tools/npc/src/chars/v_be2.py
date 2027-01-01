@@ -14,6 +14,7 @@ IRIS = (.058, .023, .009)
 IRIS_SIZE, LID, LASH = .51, .65, .0044
 HAIR = dict(style='crop', dark='120e0c', light='4a3628', thick=.005, line=([0, 10, 22, 33, 42, 50, 58, 64, 70, 80, 95, 110, 140, 180],
             [7.12, 7.12, 7.14, 7.14, 7.02, 6.90, 6.78, 6.48, 6.46, 6.72, 6.70, 6.40, 6.05, 6.00]))
+MANE = dict(chai=dict(sau=.1, toa=1, xuong=.35, ngang=0), dai=dict(tran=.26, dinh=.24, ben=.18, gay=.18), bong=.35, xoan=[0, 40])      # húi cua
 BROW = dict(color='1e1410', width=.85, strength=.68)
 ATLAS = 1
 TOP = dict(bare=True, sleeve=.25, neck=.050, v=(.03, .030))

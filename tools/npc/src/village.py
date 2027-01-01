@@ -1,10 +1,10 @@
-"""Ráp cả người vào MỘT atlas, một vật liệu, một lượt vẽ mỗi mức chi tiết. npc.py gọi one() khi chars/<id>.py có ATLAS = 1.
+"""Ráp áo quần, tay chân vào MỘT atlas, thêm mặt và tóc. npc.py gọi one() khi chars/<id>.py có ATLAS = 1.
 
 Khai thêm được trong chars/<id>.py:
-- TRIS = dict(all=5900, body=420, head=1100, ...): số tam giác từng món, áo (hoặc đầu, nếu ở trần) lấy phần còn lại.
-- TOP = dict(bare=True, ...): ở trần. Đầu, thân và hai tay là một lưới da liền, không có đường nối.
+- TRIS = dict(all=5900, body=420, ...): số tam giác từng món, áo (hoặc thân, nếu ở trần) lấy phần còn lại.
+- TOP = dict(bare=True, ...): ở trần. Thân và hai tay là một lưới da liền, mặt trùm lên ở cổ.
 - HEADWEAR: xem headwear.py. WEAR['apron'] nhận thêm print như TOP.
-Đầu (trừ người ở trần) nằm gọn trong một ô bằng 1/4 atlas, thay được nhờ head_part().
+Mặt và tóc là hai phần riêng có ảnh riêng, xem village_face.py.
 """
 from contextlib import contextmanager
 import io, json, struct
@@ -17,13 +17,14 @@ import body as B
 import garments as G
 import head as H
 import headwear
+import village_face
 from bakelib import fbm, mix, noise, ss
 
-TRIS = dict(all=5900, body=420, head=1150, eyes=90, tail=120, feet=330, hand=330, trousers=640, collar=130, roll=90, scarf=420, apron=190, belt=72, shoes=380)
-DENSITY = dict(head=1.9, eyes=1.9, tail=.7, strips=1.1, feet=.5, hand=.75, top=.80, trousers=.55, collar=.9, roll=.6, scarf=.8, apron=.75, belt=.6, shoes=.75,
+TRIS = dict(all=5900, body=420, feet=330, hand=330, trousers=640, collar=130, roll=90, scarf=420, apron=190, belt=72, shoes=380)
+DENSITY = dict(torso=1.2, strips=1.1, feet=.5, hand=.75, top=.80, trousers=.55, collar=.9, roll=.6, scarf=.8, apron=.75, belt=.6, shoes=.75,
                hat=.75, lining=.35, visor=.8, strap=.6, mask=1., khan=.9, glasses=.8, thread=.5, pencil=1.)
 SUNBURN = H.sunburn
-TILE = .5                                                                  # cạnh ô đầu so với cạnh atlas
+FACE_TRIS, OLD_HEAD = 2600, 1350                                           # mặt là phần riêng; OLD_HEAD: phần của đầu trong TRIS['all']
 HAIR = .30                                                                 # người ở bến đứng xa hơn nên chỉ cần chừng này thẻ tóc
 
 
@@ -54,18 +55,22 @@ def clear_uv():
 
 
 def whole_skin(c):
-    """Da từ đầu tới cạp quần, kể cả hai tay, lấy liền một mảnh từ lưới gốc."""
+    """Da từ cổ tới cạp quần, kể cả hai tay, lấy liền một mảnh từ lưới gốc."""
     waist = c.TROUSERS.get('top', .05) - .06
     everywhere = dict(B.J, upperarm_l=np.array([9., 0, 0]), chest=np.array([0, -9., 0]))
     with borrow(B.S, VT=clear_uv()), borrow(H, J=everywhere, neckline=lambda P, cfg: np.where((B.ON_ARM > .5) | (P[:, 1] > waist), 1., -1.)):
         m = H.make_head(c)
+    m = m.take(np.flatnonzero(m.A['ref'][m.Q, 2].min(1) < village_face.SEAM[1]))      # từ cổ xuống; mặt là phần riêng, trùm lên mép này
+    m.P = m.P - m.normals() * (.0022 * ss(village_face.SEAM[0] - .03, village_face.SEAM[0] + .03, m.A['ref'][:, 2]))[:, None]
     m.A['arm'] = m.A['W'][:, [i for i, n in enumerate(B.S.NAMES) if n.startswith(('upperarm', 'forearm', 'hand', 'fingers'))]].sum(1, keepdims=True)
     return m
 
 
 def make_skin(c):
-    skin = dict(head=whole_skin(c) if bare(c) else H.make_head(c), eyes=H.make_eyes(), tail=H.tied_hair(c), strips=H.hair_strips(c), feet=H.make_feet(c))
-    if not bare(c):
+    skin = dict(head=H.make_head(c), eyes=H.make_eyes(), tail=H.tied_hair(c), strips=H.hair_strips(c), feet=H.make_feet(c))
+    if bare(c):
+        skin['torso'] = whole_skin(c)
+    else:
         skin |= {'hand_' + s: m for s, m in zip('lr', bare_shoulders() if sleeveless(c) else H.make_hands(c))}
     return {k: m for k, m in skin.items() if m is not None}
 
@@ -93,16 +98,13 @@ def paint_skin(c, name, p, n, at):
         with borrow(H, sunburn=lambda c, t: SUNBURN(c, .55 + 0 * np.asarray(t))):
             return paint_skin(c, name, p, n, at)
     ao = at['ao'][:, 0]
+    if name == 'torso':                                                    # thân không bị coi là cẳng tay rám nắng
+        reach = H.arm_t
+        with borrow(H, arm_t=lambda p, s: reach(p, s) * ss(.3, .8, at['arm'][:, 0])):
+            return H.paint_skin(c, p, n, ao)
     if name not in ('head', 'eyes', 'tail', 'strips'):
         return H.paint_skin(c, p, n, ao)
-    col, rough, h = H.paint(name, c, p, n, at, ao)
-    if name == 'head' and bare(c):                                         # dưới cổ: da thân, chuyển dần để không thấy ranh giới
-        reach = H.arm_t
-        with borrow(H, arm_t=lambda p, s: reach(p, s) * ss(.3, .8, at['arm'][:, 0])):      # thân không bị coi là cẳng tay rám nắng
-            c2, r2, h2 = H.paint_skin(c, p, n, ao)
-        t = ss(5.50, 5.15, at['ref'][:, 2])
-        col, rough, h = mix(col, c2, t), B.lerp(rough, r2, t), B.lerp(h, h2, t)
-    return col, rough, h
+    return H.paint(name, c, p, n, at, ao)
 
 
 READ = B.from_bpy
@@ -148,6 +150,14 @@ def hug(top, trousers, gap=.014):
     top.P = top.P + top.smooth(pull, 25)
 
 
+def tuck_part(c, part):
+    """Như tucked() cho phần mặt đã dựng xong, cả bản nhìn xa."""
+    part.P, _, _, part.F = tucked(c, (part.P, part.N, part.UV, part.F))
+    far = part.far
+    far['P'], _, _, far['F'] = tucked(c, (far['P'], far['N'], far['UV'], far['F']))
+    return part
+
+
 def lit_neck(c, top):
     """Mép cổ áo nằm dưới lá cổ bị bóng khe làm đen, mà mặt trong của nó lại lộ ra ở cổ: nâng sáng dải này."""
     near = ss(-.055, -.035, H.neckline(top.A['hung'], c.TOP))
@@ -163,13 +173,11 @@ def lower_skin(c, skin, tris, hidden, head):
     def wider(cards, P, N, aim, length, width, *a):
         if not .010 < length < .015:                                       # túm tóc húi cua: ít thì thành gai, chỏm tóc vẽ đã đủ
             tufts(cards, P, N, aim, length, width * 1.5, *a)
-    thin_head = H.lower_head
-
-    def whole(m, *a):                                                          # lưng, ngực để trần cần lưới đều như vai, không thưa như chỗ nằm dưới áo
-        ref = m.A['ref'].copy()
-        ref[:, 2] = np.where(m.A['arm'][:, 0] < .5, np.maximum(ref[:, 2], 5.25), ref[:, 2])
-        return thin_head(B.Mesh(m.P, m.Q, m.T, **dict(m.A, ref=ref)), *a)
-    with borrow(B, from_bpy=unfolded), borrow(H, lower_head=whole if bare(c) else thin_head, FACE_KEEP=.04 if bare(c) else H.FACE_KEEP, HEAD_TRIS=tris['head'], EYE_TRIS=tris['eyes'], TAIL_TRIS=tris['tail'], spread=fewer, tufts=wider):
+    def loose(*a):
+        village_face.loose_hair(*a)
+        if c.HAIR['style'] == 'braids':
+            village_face.braid_ties(*a)
+    with borrow(B, from_bpy=unfolded), borrow(H, spread=fewer, tufts=wider, loose_hair=loose):
         lows = H.lower_skin(c, skin, count, head)
     if not bare(c):
         lows = [tucked(c, l) for l in lows[:-1]] + lows[-1:]
@@ -185,47 +193,6 @@ def calm(image):
     n = mix(np.array([0, 0, 1.]) + 0 * n, n, ss(.62, .88, n[..., 2]))
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     return Image.fromarray(np.uint8(np.clip(n * 127.5 + 128, 0, 255)))
-
-
-def head_part(c, head, eyes, tris):
-    """-> Part của đầu và mắt: lưới, ảnh màu, normal, ORM, UV phủ trọn ảnh. Có chân dung thì nướng từ đó, không thì vẽ bằng head.py."""
-    if getattr(c, 'PORTRAIT', 0):
-        import bake_face
-        return bake_face.face_part(c.__name__.split('.')[-1], c, head, eyes, tris['head'], int(B.SIZE * TILE))
-    pieces = dict(head=head, eyes=eyes)
-    B.pack([head, eyes], [1., 1.1], 'CONCAVE')
-    with borrow(B, from_bpy=unfolded):
-        lows = [H.lower_head(head, tris['head'])] + B.lower(eyes, tris['eyes'])
-    return B.finish('face', lows, B.bake(list(pieces.items()), lambda name, p, n, at: paint_skin(c, name, p, n, at)), True)
-
-
-def reserve(pieces, density):
-    """Xếp UV mọi món, chừa một ô vuông cạnh TILE cho đầu. -> góc dưới trái và cạnh của ô"""
-    corner = np.array([[0, 0], [1, 0], [1, 1], [0, 1.]])
-    hole, want = B.Mesh(np.c_[corner, 0 * corner[:, 0]], np.array([[0, 1, 2, 3]]), corner[None]), 1.
-    for _ in range(8):
-        B.pack(pieces + [hole], density + [want], 'CONCAVE')
-        low, side = hole.T[0].min(0), np.ptp(hole.T[0], 0).max()
-        if abs(side / TILE - 1) < .02:
-            break
-        want *= np.sqrt((1 / side ** 2 - 1) / (1 / TILE ** 2 - 1))
-    return low, side
-
-
-def hang_face(part, low, side):
-    """Lưới đầu với UV dời vào ô của nó, dạng như B.lower trả về (không nướng lại)."""
-    W = np.zeros((len(part.P), len(B.S.NAMES)))
-    np.add.at(W, (np.arange(len(W))[:, None], part.J), part.W)
-    return part.P, part.N, np.asarray(part.UV) * side + low, part.F, W, True
-
-
-def paste(part, face, low, side):
-    """Dán ba ảnh của đầu vào ô trong atlas."""
-    for key in ('color', 'normal', 'orm'):
-        whole, own = getattr(part, key).convert('RGB'), getattr(face, key).convert('RGB')
-        x0, x1, y0, y1 = (int(round(v * whole.width)) for v in (low[0], low[0] + side, 1 - low[1] - side, 1 - low[1]))
-        whole.paste(own.resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
-        setattr(part, key, whole)
 
 
 def soft_weave(u, size, seed):
@@ -245,10 +212,55 @@ def printed_cloth(cfg):
     return fabric
 
 
+def ring(q, x, y, rx, ry, wide):
+    """Vành bầu dục dày wide trên tranh in"""
+    return ss(wide + .03, wide, np.abs(np.hypot((q[:, 0] - x) / rx, (q[:, 1] - y) / ry) - 1) * min(rx, ry))
+
+
+def jersey(q, u, part):
+    """Áo đá banh: số 8 giữa ngực và sau lưng, hai sọc dọc hông. -> phủ của màu đầu, của màu sau"""
+    number = np.maximum(ring(q, 0, .36, .34, .30, .085), ring(q, 0, -.36, .42, .38, .085))
+    side = ss(.006, .004, np.abs(np.abs(u[:, 0]) - .150)) * (part < 3)
+    return number * (part < 3), side
+
+
+def fish(q, u, part):
+    """Con cá nằm ngang trên một hàng sóng"""
+    body = ss(.03, -.03, np.hypot((q[:, 0] + .12) / .78, q[:, 1] / .36) - 1)
+    tail = (q[:, 0] > .50) * ss(.03, -.03, np.abs(q[:, 1]) - (q[:, 0] - .46) * .85) * (q[:, 0] < .98 - .25 * np.cos(q[:, 1] * 5))
+    fin = ss(.03, -.03, np.hypot((q[:, 0] + .05) / .34, (q[:, 1] - .30) / .24) - 1)
+    eye = ss(.02, -.02, np.hypot(q[:, 0] + .62, q[:, 1] - .07) - .055)
+    lines = ring(q, -.95, 0, .52, .44, .018) + ss(.02, .01, np.abs(q[:, 1] - .07 * np.sin(q[:, 0] * 14))) * (q[:, 0] > -.3) * (q[:, 0] < .45)
+    wave = ss(.05, .03, np.abs(q[:, 1] + .62 + .07 * np.sin(q[:, 0] * 8))) * (np.abs(q[:, 0]) < .95)
+    return np.maximum(body, np.maximum(tail, fin)) * (1 - eye) * (1 - .8 * np.clip(lines, 0, 1)) * (part < 2), wave * (part < 2)
+
+
+MOTIFS, PRINTED = dict(so=jersey, ca=fish), G.printed
+
+
+def printed(u, part, cfg, top):
+    """Thêm hình in riêng cho áo thun: print=dict(kind='tee', hinh='so' hoặc 'ca', ...)"""
+    if not isinstance(cfg, dict) or 'hinh' not in cfg:
+        return PRINTED(u, part, cfg, top)
+    first, second = MOTIFS[cfg['hinh']](np.c_[u[:, 0], u[:, 1] - top + .13] / cfg['size'], u, part)
+    a, b = (G.lin(k) for k in cfg['color'])
+    return mix(np.tile(a, (len(u), 1)), b, second), np.maximum(first, second) * ss(.22, .36, fbm(np.c_[u * 160, 0 * u[:, 0]], 3, 97))
+
+
+def less_glare(cfg, by=.90):
+    """Vải sáng màu bị cháy dưới nắng trong game: hạ màu gốc chừng một phần mười."""
+    level = lambda code: [int(code[i:i + 2], 16) for i in (0, 2, 4)]
+    if 'color' not in cfg or sum(level(cfg['color'])) / 3 < 140:
+        return cfg
+    return cfg | {k: ''.join('%02x' % round(v * by) for v in level(cfg[k])) for k in ('color', 'faded') if k in cfg}
+
+
 def one(c, wear):
-    """-> [Part] duy nhất, tên 'all'. wear là kết quả garments.dress(c)."""
+    """-> Part 'face', 'toc', 'all'. wear là kết quả garments.dress(c)."""
     if sleeveless(c):
         c.SHIRT = wear['top'] = cut_sleeves(wear['top'])
+    village_face.prepare(c)
+    c.TOP, c.TROUSERS = less_glare(c.TOP), less_glare(c.TROUSERS)
     skin = make_skin(c)
     head, hats = skin['head'], headwear.make(c, skin['head'])
     if 'collar' in wear:
@@ -257,18 +269,16 @@ def one(c, wear):
         hug(wear['top'], wear['trousers'])
     pieces, tris, kind = skin | wear | hats, {**TRIS, **getattr(c, 'TRIS', {})}, G.kind
     B.add_ao(list((skin | hats).items()), [B.bvh(m.P, m.tri()[0]) for k, m in pieces.items() if k not in ('eyes', 'strips')])
-    if bare(c):
-        B.pack(list(pieces.values()), [DENSITY[kind(k)] for k in pieces], 'CONCAVE')
-    else:
-        face = head_part(c, skin.pop('head'), skin.pop('eyes'), tris)
-        pieces = skin | wear | hats
-        low, side = reserve(list(pieces.values()), [DENSITY[kind(k)] for k in pieces])
+    skin.pop('head')
+    face, toc = village_face.face(c, head, skin.pop('eyes'), FACE_TRIS), village_face.hair(c, head, headwear.hides(c, head))
+    pieces = skin | wear | hats
+    B.pack(list(pieces.values()), [DENSITY[kind(k)] for k in pieces], 'CONCAVE')
+    tris['all'] -= OLD_HEAD
     lows = [l for k, m in wear.items() if k != 'top' for l in G.thin(m, tris[kind(k)], kind(k) not in ('shoes', 'roll', 'belt'))]
     lows += [l for m in hats.values() for l in B.lower(m, len(m.Q))]
-    lows += [] if bare(c) else [tucked(c, hang_face(face, low, side))]
     size = lambda ls: sum(len(l[3]) for l in ls)
     if bare(c):
-        tris['head'] = tris['all'] - size(lows) - 700
+        tris['torso'] = tris['all'] - size(lows) - 700
     lows = lower_skin(c, skin, tris, headwear.hides(c, head), head) + lows
     if 'top' in wear:
         room = max(tris['all'] - size(lows) - 260, 500)
@@ -284,18 +294,17 @@ def one(c, wear):
         if name in hats:
             return headwear.paint(name, c, hats[name], p, n, at, at['ao'][:, 0])
         cfg = c.WEAR.get('apron', {}).get('print') if name == 'apron' else None
-        with borrow(G, weave=soft_weave, fabric=printed_cloth(cfg) if cfg else G.fabric):
+        with borrow(G, weave=soft_weave, printed=printed, fabric=printed_cloth(cfg) if cfg else G.fabric):
             return G.paint(name, c, wear[name], p, n, at)
     part = B.finish('all', lows, B.bake(list(pieces.items()), paint), True, flat=[skin['strips']])
     if bare(c):
         part.normal = calm(part.normal)
-    else:
-        paste(part, face, low, side)
-    return [part]
+        return [village_face.on_neck(face, head, part), toc, part]
+    return [tuck_part(c, face), toc, part]
 
 
-def slim(path, quality=78, small=512):
-    """Ghi lại GLB cho nhẹ: pháp tuyến 8 bit, UV và góc xoay 16 bit, trọng số 8 bit, ảnh normal thu còn small. Hình nhìn không đổi."""
+def slim(path, quality=78, small=512, most=650):
+    """Ghi lại GLB cho nhẹ, cố giữ dưới most KB: pháp tuyến 8 bit, UV và góc xoay 16 bit, trọng số 8 bit, ảnh normal thu còn small. Hình nhìn không đổi."""
     raw = open(path, 'rb').read()
     n = struct.unpack('<I', raw[12:16])[0]
     j, old, out = json.loads(raw[20:20 + n]), raw[28 + n:], bytearray()
@@ -326,19 +335,38 @@ def slim(path, quality=78, small=512):
             x = np.round(x * 255).astype(int)
             x[:, 0] += 255 - x.sum(1)
             x, kind = x.astype('u1'), 5121
+        elif key == 'JOINTS_0':
+            a |= dict(bufferView=store(x.astype('u1').tobytes(), **target), componentType=5121)
+            continue
+        elif a['type'] == 'SCALAR' and a['componentType'] == 5125 and x.max() < 65535:
+            a |= dict(bufferView=store(x.astype('<u2').tobytes(), **target), componentType=5123)
+            continue
         elif key == 'turn':
             x, kind = np.round(x * 32767).astype('<i2'), 5122
         else:
             a['bufferView'] = store(x.tobytes(), **target)
             continue
         a |= dict(bufferView=store(x.tobytes(), **target), componentType=kind, normalized=True)
-    normals = {j['textures'][m['normalTexture']['index']]['extensions']['EXT_texture_webp']['source'] for m in j['materials']}
-    for i, im in enumerate(j['images']):
-        pic, b = Image.open(io.BytesIO(chunk(im['bufferView']))).convert('RGB'), io.BytesIO()
-        if i in normals and pic.width > small:
-            pic = pic.resize((small, small), Image.LANCZOS)
-        pic.save(b, 'WEBP', quality=quality, method=6)
-        im['bufferView'] = store(b.getvalue())
+    image_of = lambda m: j['textures'][m['normalTexture']['index']]['extensions']['EXT_texture_webp']['source']
+    normals, hair = {image_of(m) for m in j['materials']}, {image_of(m) for m in j['materials'] if m['name'] == 'toc'}
+    def encoded(q):
+        made = []
+        for i, im in enumerate(j['images']):
+            pic, b = Image.open(io.BytesIO(chunk(im['bufferView']))), io.BytesIO()
+            clear = pic.mode == 'RGBA'                                     # ảnh tóc: giữ độ trong suốt và màu ở rìa sợi
+            pic = pic if clear else pic.convert('RGB')
+            wide = small // 2 if i in normals & hair else small             # sợi tóc mảnh nên pháp tuyến nhỏ là đủ
+            if i in normals and pic.width > wide:
+                pic = pic.resize((wide, wide), Image.LANCZOS)
+            pic.save(b, 'WEBP', quality=q, method=6, exact=clear, alpha_quality=70)
+            made.append(b.getvalue())
+        return made
+    images = encoded(quality)
+    while quality > 54 and len(out) + sum(map(len, images)) > most * 1024 - 12000:      # chừa chỗ cho phần JSON
+        quality -= 6
+        images = encoded(quality)
+    for im, data in zip(j['images'], images):
+        im['bufferView'] = store(data)
     j['bufferViews'] = fresh
     for key in ('extensionsUsed', 'extensionsRequired'):
         j[key] = sorted({*j.get(key, []), 'KHR_mesh_quantization'})

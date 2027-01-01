@@ -11,7 +11,7 @@ STYLE = dict(eye=1.13, nose=.95, mouth=.98, targets=[])
 SKIN = dict(age=.0, tan=(.440, .248, .165), spots=0, beard_tint=0, lip_tint=(.98, .42, .42), micro_k=.3, soft=.5, lines=0, seed=61)
 IRIS = (.072, .029, .012)
 IRIS_SIZE, LID, LASH = .51, .80, .0054
-HAIR = dict(style='ponytail', dark='0e0b0a', light='3a2a20', thick=.010, tie='c8443a', part=.0, shine=.120,
+HAIR = dict(style='braids', dark='0e0b0a', light='3a2a20', thick=.010, tie='c8443a', part=.0, shine=.120,
             line=([0, 12, 25, 38, 48, 56, 64, 70, 78, 88, 100, 120, 180], [7.06, 7.08, 7.08, 7.00, 6.86, 6.66, 6.50, 6.62, 6.72, 6.68, 6.10, 5.92, 5.85]),
             loose=[(46, 6.98, .060, .004), (-50, 6.96, .050, .004)])
 BROW = dict(color='2a1c15', width=.75, strength=.62, lift=.010)

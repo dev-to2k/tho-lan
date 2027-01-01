@@ -8,13 +8,14 @@ BODY += [(SLOPE, 0.60)]
 FACE = [('head/head-rectangular', .35), ('chin/chin-bones-incr', .40), ('chin/chin-prominent-incr', .25), ('chin/chin-cleft-incr', .30), ('eyebrows/eyebrows-trans-down', .25), ('eyebrows/eyebrows-trans-forward', .30),
         ('nose/nose-width1-incr', .20), ('nose/nose-width3-incr', .25), ('nose/nose-scale-vert-incr', .05), ('mouth/mouth-scale-horiz-incr', .35), ('mouth/mouth-lowerlip-volume-incr', .15)]
 FACE += both('cheek', 'cheek-bones-incr', .35) + both('cheek', 'cheek-volume-decr', .25) + both('eyes', 'eye-corner2-up', .15)
-EXPRESSION = [('mouth-corner-puller', .50), ('eye-left-slit', .15), ('eye-right-slit', .15)]
-STYLE = dict(eye=1.09, nose=.97, mouth=.99)
+EXPRESSION = [('mouth-corner-puller', .50), ('eye-left-slit', .05), ('eye-right-slit', .05)]
+STYLE = dict(eye=1.12, nose=.92, mouth=.99)
 SKIN = dict(age=.22, tan=(.235, .116, .070), spots=6, beard_tint=.45, lip_tint=(.85, .48, .46), micro_k=.8, soft=.7, lines=.4, seed=43)
 IRIS = (.049, .019, .007)
 IRIS_SIZE, LID, LASH = .47, .65, .0038
 HAIR = dict(style='crop', dark='0c0a09', light='2a211b', thick=.006, line=([0, 10, 22, 33, 42, 50, 58, 64, 70, 80, 95, 110, 140, 180],
             [7.22, 7.22, 7.25, 7.26, 7.12, 6.98, 6.84, 6.50, 6.46, 6.74, 6.74, 6.45, 6.10, 6.05]))
+MANE = dict(chai=dict(sau=.3, toa=1, xuong=.1, ngang=0), dai=dict(tran=.28, dinh=.24, ben=.18, gay=.18), bong=.32, xoan=[0, 40])      # húi sát
 BROW = dict(color='17100c', width=1.25, strength=.90)
 ATLAS = 1
 TRIS = dict(all=5700, hand=430)

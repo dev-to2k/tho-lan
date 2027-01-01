@@ -42,7 +42,8 @@ def portrait(targets, name, change):
         t = np.linspace(0, 1, K)[None, :, None]
         p = root[:, None] + tip[:, None] * L[:, None, None] * t + (0 if bend is None else bend[:, None] * L[:, None, None] * t ** 2)
         a, z = np.abs(np.degrees(np.arctan2(root[:, 0], -(root[:, 1] + .2)))), root[:, 2]
-        kept.append((p[~((a > 4) & (a < 38) & (z > 6.66) & (z < 6.94))], r0 * .7, False))      # lông mày vẽ ở phía game
+        brow = (a > 4) & (a < 38) & (z > 6.66) & (z < 6.94) & (name != 'tu')                # lông mày vẽ ở phía game; mày rậm bạc của ông Tư thì nướng từng sợi
+        kept.append((p[~brow], r0 * .7, False))
     ns = dict(__file__=os.path.join(HERE, 'scene.py'), __name__='chandung', curves=curves, OLD=old)
     exec(compile(cut('"""Shared', '# ---------- eyes'), 'scene.py', 'exec'), ns)
     exec(compile(cut('# ---------- hair\n', '# dark-skin plug'), 'scene.py', 'exec'), ns)

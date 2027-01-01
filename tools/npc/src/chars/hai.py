@@ -27,7 +27,7 @@ HAIR = dict(style='crop', swept=True, tie='1c1511', dark='0d0b0a', light='2b2420
 MANE = dict(mau='17100c', mau_ngon='2c1f17', chan=[[0, 10, 22, 31, 38, 46, 54, 60, 70, 80, 95, 110, 140, 180], [.607, .617, .637, .617, .467, .327, .187, -.27, -.29, .07, .03, -.37, -.70, -.75]],
             cao_sat=[[0, 35, 48, 60, 90, 140, 180], [.44, .46, .43, .44, .47, .36, .30]], chai=dict(sau=1, toa=0, xuong=0, ngang=.22, re=-3), dai=dict(tran=.95, dinh=.85, ben=.6, gay=.6),
             bong=1., xoan=[1.2, 55], day=.8, roi=.16)                                                                            # the_toc.hair
-BROW = dict(color='17110e', width=1.0, strength=.9, line=([5, 12, 20, 27, 33], [6.755, 6.79, 6.835, 6.825, 6.77], [.026, .040, .036, .024, .009]))
+BROW = dict(color='17110e', width=1.0, strength=.9, line=([5, 12, 20, 27, 33], [6.755, 6.79, 6.835, 6.825, 6.77], [.018, .030, .029, .018, .006]))
 BEARD = '4a3427'
 TOP = dict(sleeve=.78, hem=-.13, v=(.018, .050), neck=.064, ease=1.14, box=1.06, hip=1.10, armhole=.150, drop=.022, slit=-.10, bicep=.44, cuff=.42, stiff=.08, crease=.08, h=.016,
            color='5f3a36', faded='a88478', fade=.35, salt=.25, dirt=.5, button='3a2422')
