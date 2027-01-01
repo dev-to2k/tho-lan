@@ -14,7 +14,7 @@ export { ShaderChunk };
 
 const SHADOW_UNIT = 5, JOINT_UNIT = 6, UPLOAD_UNIT = 8;
 // Ảnh riêng của từng program lấy các unit còn lại; post của engine giữ 0, 1
-const MAP_UNITS = { uMap: 0, uNormalMap: 1, uOrmMap: 2, uEmissiveMap: 3, uShadow: SHADOW_UNIT, uJoints: JOINT_UNIT };
+const MAP_UNITS = { uMap: 0, uNormalMap: 1, uOrmMap: 2, uEmissiveMap: 3, uAoMap: 4, uShadow: SHADOW_UNIT, uJoints: JOINT_UNIT };
 const FREE_UNITS = [4, 7, 9, 10, 11, 12, 13, 14, 15, 3, 2, 1, 0];
 // Ảnh 1 điểm: khỏi tải hình vân sáng mặc định của engine
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -27,7 +27,7 @@ const farFirst = (a, b) => a.order - b.order || b.distance - a.distance;
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 4));
 const _m = new Matrix4(), _v = new Vector3();
 
-const FLAGS = ['INSTANCED', 'SKINNED', 'VCOLOR', 'COLOR_ALPHA', 'INSTANCE_COLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'NO_AO', 'HAS_EMISSIVE_MAP', 'ALPHA_TO_COVERAGE'];
+const FLAGS = ['INSTANCED', 'SKINNED', 'VCOLOR', 'COLOR_ALPHA', 'INSTANCE_COLOR', 'MASK', 'BLEND', 'DOUBLE_SIDED', 'HAS_MAP', 'HAS_NORMAL_MAP', 'HAS_ORM_MAP', 'NO_AO', 'HAS_EMISSIVE_MAP', 'ALPHA_TO_COVERAGE', 'HAS_AO_MAP', 'MAP_UV1', 'NORMAL_UV1', 'ORM_UV1', 'AO_UV1', 'EMISSIVE_UV1'];
 const F = Object.fromEntries(FLAGS.map((name, i) => [name, 1 << i]));
 const SHADOW_FLAGS = F.INSTANCED | F.SKINNED | F.MASK;
 
@@ -47,6 +47,7 @@ class CompatRenderer extends Renderer {
     this.lights = [];
     this.sun = null;
     this.skyData = new Float32Array(27);
+    this.fillData = new Float32Array(12);
     this.spotData = { position: new Float32Array(3 * MAX_SPOTS), direction: new Float32Array(3 * MAX_SPOTS), color: new Float32Array(3 * MAX_SPOTS), cone: new Float32Array(4 * MAX_SPOTS) };
     this.spotCount = 0;
     this.shadowRange = 1;
@@ -162,14 +163,16 @@ class CompatRenderer extends Renderer {
 
   // ---------- Program ----------
   flags(mesh, material, geometry) {
-    const { color, uv } = geometry.attributes, cut = material.alphaTest > 0;
+    const { color, uv, uv1 } = geometry.attributes, cut = material.alphaTest > 0;
     const mr = material.roughnessMap ?? material.metalnessMap;
+    const map = (texture, has, second) => (!texture || !(texture.channel ? uv1 : uv) ? 0 : texture.channel ? has | second : has); // ảnh đọc theo bộ uv nào
     return (mesh.isInstancedMesh ? F.INSTANCED : 0) | (mesh.isSkinnedMesh ? F.SKINNED : 0)
       | (material.vertexColors && color ? F.VCOLOR | (color.itemSize === 4 ? F.COLOR_ALPHA : 0) : 0)
       | (mesh.isInstancedMesh && mesh.instanceColor ? F.INSTANCE_COLOR : 0)
       | (cut && material.map ? F.MASK : 0) | (material.transparent ? F.BLEND : 0) | (material.side === DoubleSide ? F.DOUBLE_SIDED : 0)
-      | (material.map && uv ? F.HAS_MAP : 0) | (material.normalMap && uv ? F.HAS_NORMAL_MAP : 0)
-      | (mr && uv ? F.HAS_ORM_MAP : 0) | (material.aoMap ? 0 : F.NO_AO) | (material.emissiveMap && uv ? F.HAS_EMISSIVE_MAP : 0) | (material.alphaToCoverage ? F.ALPHA_TO_COVERAGE : 0);
+      | map(material.map, F.HAS_MAP, F.MAP_UV1) | map(material.normalMap, F.HAS_NORMAL_MAP, F.NORMAL_UV1)
+      | map(mr, F.HAS_ORM_MAP, F.ORM_UV1) | (material.aoMap ? 0 : F.NO_AO) | map(material.emissiveMap, F.HAS_EMISSIVE_MAP, F.EMISSIVE_UV1)
+      | (material.aoMap === mr ? 0 : map(material.aoMap, F.HAS_AO_MAP, F.AO_UV1)) | (material.alphaToCoverage ? F.ALPHA_TO_COVERAGE : 0);
   }
 
   /** Shader của vật liệu: mã game chèn được gọi một lần cho mỗi vật liệu, mã giống nhau thì chung program. */
@@ -179,7 +182,7 @@ class CompatRenderer extends Renderer {
     if (shadow) flags = (raw ? this.flags(mesh, material, mesh.geometry) : flags) & SHADOW_FLAGS;
     let entry = this.compiled.get(material);
     if (!entry || entry.version !== material.version) this.compiled.set(material, (entry = { version: material.version, variants: new Map() }));
-    const key = shadow ? flags | (1 << 20) : flags;
+    const key = shadow ? flags | (1 << 30) : flags;
     let variant = entry.variants.get(key);
     if (variant) return variant;
     const defines = Object.fromEntries(FLAGS.filter((name) => flags & F[name]).map((name) => [name, 1]));
@@ -291,6 +294,7 @@ class CompatRenderer extends Renderer {
     this.found = [];
     this.sun = null;
     this.spotCount = 0;
+    this.fillData.fill(0);
     this.gather(scene);
     this.skyData.fill(0);
     const sky = scene.environment?.sky;
@@ -395,7 +399,17 @@ class CompatRenderer extends Renderer {
     if (object.isMesh || object.isPoints || object.isSprite) this.addItem(object);
     else if (object.isDirectionalLight) this.sun ??= object;
     else if (object.isSpotLight && object.intensity > 0 && this.spotCount < MAX_SPOTS) this.addSpot(object);
+    else if (object.isAmbientLight || object.isHemisphereLight) this.addFill(object);
     for (const child of object.children) this.gather(child);
+  }
+
+  /** Hemisphere là hàm bậc nhất của pháp tuyến nên bao nhiêu đèn cũng cộng gọn vào 4 màu, shader không phải lặp. */
+  addFill({ color, groundColor = color, intensity, matrixWorld }) {
+    const up = _v.setFromMatrixPosition(matrixWorld).normalize(), top = color.toArray(), low = groundColor.toArray();
+    for (let c = 0; c < 3; c++) {
+      const middle = (top[c] + low[c]) / 2 * intensity, tilt = (top[c] - low[c]) / 2 * intensity;
+      [middle, tilt * up.x, tilt * up.y, tilt * up.z].forEach((value, i) => { this.fillData[i * 3 + c] += value; });
+    }
   }
 
   addSpot(light) {
@@ -552,9 +566,13 @@ class CompatRenderer extends Renderer {
   }
 
   /** VAO còn đúng không: nhiều lưới có thể dùng chung bộ đệm, lưới khác dispose thì bộ đệm đã đổi. Tiện tay gửi dữ liệu mới. */
-  fresh(item, { buffers, index }) {
+  fresh(item, { vao, buffers, index }) {
     const wanted = item.geometry.index, g = wanted && this.uploads.get(wanted);
-    if (wanted ? !g || g.buffer !== index || g.version !== wanted.version : index) return false;
+    if (wanted ? g?.buffer !== index : index) return false;
+    if (wanted && g.version !== wanted.version) {
+      this.useVertexArray(vao); // bộ đệm index gắn vào VAO đang mở, đừng gắn nhầm của vật khác
+      if (this.buffer(wanted, this.gl.ELEMENT_ARRAY_BUFFER) !== index) return false;
+    }
     for (const { name, attribute, buffer } of buffers) {
       if (attributeOf(item, name) !== attribute || this.buffer(attribute, this.gl.ARRAY_BUFFER) !== buffer) return false;
     }
@@ -627,6 +645,7 @@ class CompatRenderer extends Renderer {
     uniform3fv(gl, u.uSunDir, this.sunDirection);
     uniform3fv(gl, u.uSunColor, this.sunColor);
     uniform3fv(gl, u.uSkyLight, this.skyData);
+    uniform3fv(gl, u.uFill, this.fillData);
     uniform1i(gl, u.uSpotCount, this.spotCount);
     uniform3fv(gl, u.uSpotPos, spotData.position);
     uniform3fv(gl, u.uSpotDir, spotData.direction);
@@ -646,11 +665,12 @@ class CompatRenderer extends Renderer {
       else {
         map(F.HAS_NORMAL_MAP, MAP_UNITS.uNormalMap, material.normalMap, 'normal');
         map(F.HAS_ORM_MAP, MAP_UNITS.uOrmMap, material.roughnessMap ?? material.metalnessMap, 'data');
+        map(F.HAS_AO_MAP, MAP_UNITS.uAoMap, material.aoMap, 'data');
         map(F.HAS_EMISSIVE_MAP, MAP_UNITS.uEmissiveMap, material.emissiveMap, 'color');
         const { color: c, emissive: e, emissiveIntensity: k, normalScale: n } = material;
         uniform4f(gl, u.uColor, c.r, c.g, c.b, material.opacity);
         uniform3f(gl, u.uEmissive, e.r * k, e.g * k, e.b * k);
-        uniform4f(gl, u.uSurface, material.metalness, material.roughness, 1, 0);
+        uniform4f(gl, u.uSurface, material.metalness, material.roughness, material.aoMapIntensity, 0);
         uniform2f(gl, u.uMisc, material.map?.repeat.x ?? 1, 1);
         uniform2f(gl, u.uNormalScale, n.x, n.y);
       }
