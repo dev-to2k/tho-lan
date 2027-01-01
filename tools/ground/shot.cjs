@@ -16,6 +16,8 @@ const VIEWS = {
   ran_xa: ['zone_reef', -2, 3, 12, 0, -0.1],
   vinh_cat: ['zone_fjord', 0, 1.6, 4, 0, -0.45],
   vinh_doc: ['zone_fjord', 6, 1.8, 14, 1.4, -0.25],
+  vinh_tang: ['zone_fjord', 6, 1.6, 14, 2.1, -0.35],
+  vinh_cua: ['zone_fjord', -1.95, 1.3, 12.4, 2.6, -0.35],
 }
 
 const DEVICES = {

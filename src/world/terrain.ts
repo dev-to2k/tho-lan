@@ -241,12 +241,12 @@ export async function createTerrain(site: Site, quality: Quality) {
           if (vRock > 0.02) {
             ro = spotTex(reefrockO, stone);
             rc = spotTex(reefrockC, stone).rgb;
-            stoneBump = spotBump(reefrockN, stone) * 1.5;
+            stoneBump = spotBump(reefrockN, stone) * mix(1.5, 1.0, uSilt);
             // gờ và hốc cỡ 10-60 cm: cùng ảnh đá phóng to, chỗ trũng tối và đọng rêu
             Spot lumps = scaled(stone, 0.28);
             float rise = smoothstep(0.35, 0.72, spotTex(reefrockO, lumps).b);
             rc *= mix(vec3(0.62, 0.62, 0.48), vec3(1.2), rise);
-            stoneBump += spotBump(reefrockN, lumps) * 1.5;
+            stoneBump += spotBump(reefrockN, lumps) * mix(1.1, 0.35, uSilt); // đèn pin rọi xiên nên vịnh cần ít hơn, không thì vân thành sóng xoáy
             // dưới 1,5 m thì thêm một lớp vân mịn
             float close = smoothstep(1.6, 0.5, length(vViewPosition));
             if (close > 0.0) {
@@ -270,7 +270,7 @@ export async function createTerrain(site: Site, quality: Quality) {
           float mud = 0.0;
           if (uSilt > 0.0) {
             float low = 0.5 - mix(mix(so.b, bo.b, rb), ro.b, rk);
-            mud = uSilt * smoothstep(0.72, 0.97, wn.y) * smoothstep(0.3, 0.65, big + low * 0.6);
+            mud = uSilt * mix(1.0, 0.4, rk) * smoothstep(0.72, 0.97, wn.y) * smoothstep(0.3, 0.65, big + low * 0.6);
             float gray = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             float blotch = tNoise(vWPos.xz * 1.3 + vWPos.y * 2.0 + 11.0) * 0.6 + tNoise(vWPos.xz * 4.1 + vWPos.y * 5.0) * 0.4;
             vec3 cold = gray * mix(vec3(0.72, 0.64, 0.46), mix(vec3(0.54, 0.51, 0.31), vec3(1.0, 0.86, 0.66), smoothstep(0.3, 0.68, blotch)), rk);
