@@ -5,6 +5,7 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
+import { flows, PLANTS, type Flow, type Plant } from './flow'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -294,6 +295,50 @@ export function swaying(amount: number, weight: string, key: string, tint: THREE
               transformed.x += sw * ${amount.toFixed(3)} * (sin(uTime * 0.9 + ph + position.y * 0.5) + 0.35 * sin(uTime * 2.1 + ph * 3.0 + position.y * 1.7));
               transformed.z += sw * ${(amount * 0.7).toFixed(3)} * cos(uTime * 0.75 + ph * 1.3 + position.y * 0.6);`,
             )
+        },
+      })
+    })
+}
+
+/** Rong, cỏ, san hô mềm uốn theo dòng chảy. weight: thuộc tính vẽ sẵn chỗ nào được lay, bỏ trống thì uốn cả cây */
+export function bending(flow: Flow, plant: Plant, key: string, weight?: string) {
+  return (material: THREE.MeshStandardMaterial) =>
+    once(material, key, (copy) => {
+      copy.side = THREE.DoubleSide
+      if (copy.transparent || copy.alphaMap || copy.alphaTest > 0) {
+        copy.transparent = false
+        copy.alphaTest = 0.4
+      }
+      return underwater(copy, {
+        key: `bend-${key}`,
+        translucency: 0.55,
+        patch: (shader) => {
+          Object.assign(shader.uniforms, {
+            uTime: waterUniforms.uTime,
+            uFlowDiver: { value: flow.diver.position },
+            uFlowWake: { value: flow.diver.velocity },
+            uPlant: { value: [plant.length, plant.bend, plant.yield, plant.lag] },
+            uPlantClump: { value: plant.clump ? 1 : 0 },
+            uPlantGain: { value: flow.plantGains(plant) },
+          })
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>\nuniform float uTime;${weight ? `\nattribute float ${weight};` : ''}\n${flow.glsl}`)
+            .replace(
+              '#include <beginnormal_vertex>',
+              /* glsl */ `#include <beginnormal_vertex>
+              #ifdef USE_INSTANCING
+                mat4 plantM = modelMatrix * instanceMatrix;
+              #else
+                mat4 plantM = modelMatrix;
+              #endif
+              // uốn trong không gian thế giới rồi đưa về chỗ cũ; cây chỉ xoay và phóng đều nên chuyển vị là đủ
+              float plantS2 = dot(plantM[1].xyz, plantM[1].xyz);
+              vec3 plantOld = (plantM * vec4(position, 1.0)).xyz, plantNew = plantOld, plantN = mat3(plantM) * objectNormal;
+              plantBend(plantNew, plantN, plantM[3].xyz, uPlant.x * sqrt(plantS2), uTime);
+              vec3 plantMove = (transpose(mat3(plantM)) * (plantNew - plantOld)) * ${weight ?? '1.0'} / plantS2;
+              objectNormal = mix(objectNormal, transpose(mat3(plantM)) * plantN / plantS2, ${weight ?? '1.0'});`,
+            )
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += plantMove;')
         },
       })
     })
@@ -795,10 +840,11 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
     const same = planted.filter((coral) => coral.kind === kind)
     const matrices = same.map((coral) => coral.matrix)
     const colors = same.map((coral) => coral.color)
-    cells.push(...buildCells(root, name, matrices, soft ? swaying(0.08, '_sway', name) : solid, colors, { ...detail, reach }))
+    const prepare = soft ? bending(flows.zone_reef, PLANTS[name as keyof typeof PLANTS], name, '_sway') : solid
+    cells.push(...buildCells(root, name, matrices, prepare, colors, { ...detail, reach }))
   })
   const grass = placeGrass(site, random, dens)
-  const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
+  const blades = bending(flows.zone_reef, PLANTS.grass, 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 
   const crags = CRAGS.flatMap((kind) => {
@@ -829,7 +875,7 @@ async function createColdFloor(site: Site, quality: Quality) {
     const weeds = pickSpots(site, random, { ...spread, count: 60, accept: (_x, _z, mask) => mask > 0.35 }).map(([x, z]) =>
       groundMatrix(site, x, z, 0.7 + random() * 0.6, random() * 6.28, 0.03, 0.3),
     )
-    const sway = swaying(0.14, 'pow(clamp(position.y / 1.5, 0.0, 1.0), 1.3)', 'kelp_short')
+    const sway = bending(flows.zone_fjord, PLANTS.kelp_short, 'kelp_short')
     cells.push(...buildCells(kelp.scene, 'kelp_short', weeds, sway, undefined, detail))
   }
   return { cells, obstacles: stones.flatMap((matrix) => obstacleFor(boulder, matrix)) }
@@ -842,5 +888,13 @@ export async function createScenery(site: Site, quality: Quality, dens: DenSpot[
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  const flow = cold ? flows.zone_fjord : flows.zone_reef
+  let before = waterUniforms.uTime.value
+  const update = (camera: THREE.Vector3) => {
+    const now = waterUniforms.uTime.value
+    flow.setDiver(camera.x, camera.y, camera.z, now - before)
+    before = now
+    showCells(cells, camera)
+  }
+  return { group, cells, obstacles, update }
 }
