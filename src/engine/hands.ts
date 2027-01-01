@@ -23,11 +23,12 @@ function pickFile(zone: ZoneId) {
 }
 
 /** Da sáng ở sát mắt: bớt nắng gắt, thêm sáng nền ở vùng nông để hai tay không lệch nhau,
- *  xuống sâu thì bớt lại cho tay khỏi phát sáng, da ướt bóng hơn đá */
+ *  xuống sâu thì bớt lại cho tay khỏi phát sáng, da ướt bóng hơn đá.
+ *  Vịnh lạnh (uCausticGain = 0) nước tối hơn nhiều và luôn đeo găng cao su, nên phải thêm sáng để thấy rõ găng */
 const softenLight: ShaderPatch = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace('vec3 uwSun = uwDown * uwCaustic;', 'vec3 uwSun = uwDown * (0.3 + 0.25 * uwCaustic);')
-    .replace('vec3 uwAmb = uwDown * mix(0.45, 1.25,', 'vec3 uwAmb = uwDown * mix(vec3(1.5), vec3(0.95, 0.66, 0.6), smoothstep(4.0, 14.0, uwDepth)) * mix(0.75, 1.15,')
+    .replace('vec3 uwAmb = uwDown * mix(0.45, 1.25,', 'vec3 uwAmb = uwDown * mix(vec3(1.5), mix(vec3(5.2, 4.0, 2.8), vec3(0.95, 0.66, 0.6), min(uCausticGain * 2.0, 1.0)), smoothstep(4.0, 14.0, uwDepth)) * mix(0.75, 1.15,')
     .replace('mix(0.2, 1.0, metalnessFactor)', 'mix(0.5, 1.0, metalnessFactor)')
 }
 

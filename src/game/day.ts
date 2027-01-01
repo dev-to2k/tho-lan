@@ -13,7 +13,7 @@ const KEY = 'tho-lan.day'
 
 export type DayPart = 'morning' | 'afternoon' | 'evening'
 export type SpotId = 'scale' | 'board' | 'shop' | 'tu' | 'boat' | 'beach' | 'father_boat' | 'home' | 'may' | 'hai'
-export type Panel = 'job' | 'weigh' | 'sleep' | 'shop' | 'travel'
+export type Panel = 'job' | 'weigh' | 'sleep' | 'shop' | 'travel' | 'repair'
 
 interface DayPlan extends Order {
   /** id việc, cũng là target của cảnh thoại job_offer và job_done */
@@ -283,13 +283,23 @@ export function nextGear(): Gear | undefined {
   return open.sort((a, b) => a.price - b.price)[0]
 }
 
+const BOAT_PARTS = data.activities.boat_repair.gear as GearId[]
+
+/** Đã góp mấy lần cho thuyền của cha, 0 tới 3. */
+export const boatStage = () => BOAT_PARTS.filter(owns).length
+
+/** Lần góp kế tiếp, không còn khi thuyền đã xuống nước. */
+export const nextBoatPart = (): Gear | undefined => GEAR.find(({ id }) => id === BOAT_PARTS.find((part) => !owns(part)))
+
+const canPayBoat = () => BOAT_PARTS.some(canBuy)
+
 // --- Đi nhanh ---
 
 /** Ngày đầu phải đi bộ cho biết đường. */
 export const canTravel = () => getState().day >= data.fastTravel.fromDay
 
 /** Chỗ tới được lúc này. Thuyền và bãi cạn là một: chỗ xuống nước của hôm nay. */
-export const travelSpots = (): SpotId[] => ['board', 'scale', 'shop', todayPlan().go === 'boat' ? 'boat' : 'beach', 'home']
+export const travelSpots = (): SpotId[] => ['board', 'scale', 'shop', todayPlan().go === 'boat' ? 'boat' : 'beach', ...(canPayBoat() ? ['father_boat' as const] : []), 'home']
 
 export const travelTo = (travel: SpotId) => store.setState({ travel })
 
