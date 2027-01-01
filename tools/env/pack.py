@@ -26,16 +26,33 @@ def quantize(file):
     for k in('extensionsUsed','extensionsRequired'): j[k]=sorted(set(j.get(k,[]))|{'KHR_mesh_quantization'})
     s=json.dumps(j,separators=(',',':')).encode(); s+=b' '*(-len(s)%4); open(file,'wb').write(struct.pack('<4sII',b'glTF',2,28+len(s)+len(out))+struct.pack('<I4s',len(s),b'JSON')+s+struct.pack('<I4s',len(out),b'BIN\0')+out); print('PACK',os.path.basename(file),round(os.path.getsize(file)/1e6,3),'MB',flush=True)
 def webp(im,name,q): p=f'{TMP}{name}.webp'; im.save(p,quality=q,method=6); print(' ',name,im.size,os.path.getsize(p)//1000,'KB'); return p
+def unao(n,k):
+    """go phan AO cu (bake sai vi hai mo hinh trung nhau che sang) ra khoi mau"""
+    c=np.asarray(Image.open(f'{TMP}{n}_color.png').convert('RGB'),np.float32)/255; ao=np.asarray(Image.open(f'{TMP}{n}_orm.png').split()[0].resize(c.shape[1::-1]),np.float32)/255; return np.clip(c/(1-k+k*ao[...,None]),0,1)
+def bake_ao(objs,w,h,name,dist=.7,floor=.47,samples=24):
+    """AO tren chinh mo hinh nhe, moi vat mot minh, chi che trong tam dist met; san toi thieu de anh sang moi truong khong mat"""
+    S=C.scene; S.render.engine='CYCLES'; S.cycles.samples=samples; S.render.bake.use_selected_to_active=False; S.render.bake.margin=4; S.render.bake.use_clear=False
+    W=S.world or D.worlds.new('w'); S.world=W; W.light_settings.distance=dist; im=D.images.new('ao_'+name,w,h); im.colorspace_settings.name='Non-Color'; m=mat('ao_'+name); t=m.node_tree.nodes.new('ShaderNodeTexImage'); t.image=im; m.node_tree.nodes.active=t
+    al=[o for o in D.objects if o.type=='MESH']
+    for o in objs:
+        for q in al: q.hide_render=q is not o
+        keep=list(o.data.materials); o.data.materials.clear(); o.data.materials.append(m); sel(o); bpy.ops.object.bake(type='AO'); o.data.materials.clear()
+        for k in keep: o.data.materials.append(k)
+    a=np.empty(w*h*4,np.float32); im.pixels.foreach_get(a); a=a.reshape(h,w,4)[::-1,:,0]; print('PACK AO',name,'tb',round(float(a[a>.01].mean()),2)); return np.where(a>.01,np.maximum(a,floor),1.)
 def atlas(names,cell,cols,name,qc,qn,gain=1.):
     rows=-(-len(names)//cols); P={}
+    AO=bake_ao([D.objects[n] for n in names],cols*cell//2,rows*cell//2,name)
     for k,sc,q in(('color',1,qc),('normal',1,qn),('orm',.25,70)):
         c=int(cell*sc); H=Image.new('RGB',(cols*c,rows*c))
         for i,n in enumerate(names):
-            im=Image.open(f'{TMP}{n}_{k}.png').convert('RGB'); a=np.asarray(im.resize((c,c),Image.LANCZOS),np.float32)
+            im=Image.open(f'{TMP}{n}_{k}.png').convert('RGB') if k!='color' else Image.fromarray((unao(n,.35)*255).astype('uint8')); a=np.asarray(im.resize((c,c),Image.LANCZOS),np.float32)
             if k=='color': a=255*np.clip(a/255*gain,0,1)
             if k=='normal': v=a/127.5-1; v/=np.linalg.norm(v,axis=-1,keepdims=True)+1e-6; a=(v*.5+.5)*255
             H.paste(Image.fromarray(a.round().astype('uint8')),(i%cols*c,i//cols*c))
-        P[k]=webp(H,f'{name}_{k}',q)
+        aa=np.asarray(Image.fromarray((AO*255).astype('uint8')).resize(H.size),np.float32); h=np.asarray(H,np.float32).copy()
+        if k=='color': h*=(.78+.22*aa/255)[...,None]
+        if k=='orm': h[...,0]=aa
+        P[k]=webp(Image.fromarray(np.clip(h,0,255).astype('uint8')),f'{name}_{k}',q)
     return P,{n:(i%cols/cols,1-(i//cols+1)/rows,1/cols,1/rows) for i,n in enumerate(names)}
 def place(o,r_):
     uv=o.data.uv_layers[0].data; a=np.empty(len(uv)*2,np.float32); uv.foreach_get('uv',a); a=np.clip(a.reshape(-1,2),0,1)*[r_[2],r_[3]]+[r_[0],r_[1]]; uv.foreach_set('uv',a.astype(np.float32).ravel())
@@ -45,12 +62,15 @@ def rocks():
         with D.libraries.load(TMP+f'part_{k}.blend') as (a,b): b.objects=[x for x in a.objects if 'lod1' not in x]
         o=b.objects[0]; C.scene.collection.objects.link(o); o.name=k; a=coords(o)*SC.get(k,1); a[:,2]-=SINK.get(k,0); setco(o,a); 
         if k=='rock_4':                                                # ban quet vach chi co mat truoc: ghep lung voi chinh no xoay 180 do
-            decimate(o,T[k]//2); a=coords(o); a[:,1]-=.62; setco(o,a); q=dup(o); b_=coords(q)*[-1,-1,1]+[.25,0,-.12]; setco(q,b_); o=join([q,o],k)
+            decimate(o,T[k]//2); a=coords(o); a[:,1]-=.28; setco(o,a); q=dup(o); b_=coords(q)*[-1,-1,1]+[.25,0,-.12]; setco(q,b_); o=join([q,o],k)
         decimate(o,T[k]); l=dup(o,k+'_lod1'); decimate(l,T[k]//5); O+=[o,l]
     for names,cell,cols,nm,qc,qn in((['den_0','den_1'],1024,2,'den_atlas',68,62),([k for k in T if k[0]=='r'],512,4,'rock_atlas',69,62)):
-        P,R_=atlas(names,cell,cols,nm,qc,qn,1.12)
+        rw=-(-len(names)//cols); R_={n:(i%cols/cols,1-(i//cols+1)/rw,1/cols,1/rw) for i,n in enumerate(names)}
         for n in names:
-            for o in(D.objects[n],D.objects[n+'_lod1']): place(o,R_[n]); pbr(o,nm,P)
+            for o in(D.objects[n],D.objects[n+'_lod1']): place(o,R_[n])
+        P,_=atlas(names,cell,cols,nm,qc,qn,1.0)
+        for n in names:
+            for o in(D.objects[n],D.objects[n+'_lod1']): pbr(o,nm,P,double=nm=='rock_atlas')
     exp(O,'rocks.glb')
 def exp(O,f):
     sel(*O); bpy.ops.export_scene.gltf(filepath=OUT+f+'.tmp.glb',use_selection=True,export_format='GLB',export_image_format='AUTO',export_yup=True,export_animations=False,export_vertex_color='NONE'); quantize(OUT+f+'.tmp.glb'); os.replace(OUT+f+'.tmp.glb',OUT+f)
@@ -69,8 +89,8 @@ def boat():
     if not os.path.exists(src): shutil.copy(OUT+'boat.glb',src)
     bpy.ops.import_scene.gltf(filepath=src); O=[o for o in D.objects if o.name in('boat','ladder')]; D.objects.remove(D.objects['anchor_line']); tyres(D.objects['boat'])
     for n,sc,sn,so in(('boat',2048,1024,512),('ladder',256,128,64)):
-        a=np.asarray(Image.open(f'{TMP}{n}_color.png').convert('RGB'),np.float32)/255; L=a.mean(2,keepdims=True); k=np.where(L>.002,np.clip(L,.01,1)**.68/np.clip(L,.01,1),1); a=a*k; L=a.mean(2,keepdims=True); a=np.clip(L+(a-L)*1.12,0,1)   # nang son sang han, giu xuoc
-        Q={'color':webp(Image.fromarray((a*255).astype('uint8')).resize((sc,sc),Image.LANCZOS),n+'_c',74),'normal':webp(Image.open(f'{TMP}{n}_normal.png').resize((sn,sn),Image.LANCZOS),n+'_n',72),'orm':webp(Image.open(f'{TMP}{n}_orm.png').resize((so,so)),n+'_o',66)}; pbr(D.objects[n],n,Q)
+        a=unao(n,.45); ao=bake_ao([D.objects[n]],so*2,so*2,n,.5); ao=Image.fromarray((ao*255).astype('uint8')); a*=(.82+.18*np.asarray(ao.resize(a.shape[1::-1]),np.float32)/255)[...,None]; L=a.mean(2,keepdims=True); k=np.where(L>.002,np.clip(L,.01,1)**.80/np.clip(L,.01,1),1); a=a*k; L=a.mean(2,keepdims=True); a=np.clip(L+(a-L)*1.12,0,1)   # nang son sang han, giu xuoc
+        Q={'color':webp(Image.fromarray((a*255).astype('uint8')).resize((sc,sc),Image.LANCZOS),n+'_c',74),'normal':webp(Image.open(f'{TMP}{n}_normal.png').resize((sn,sn),Image.LANCZOS),n+'_n',72),'orm':webp(Image.merge('RGB',(ao.resize((so,so)),*Image.open(f'{TMP}{n}_orm.png').convert('RGB').resize((so,so)).split()[1:])),n+'_o',66)}; pbr(D.objects[n],n,Q)
     # day neo 2 cm, vong nhe theo dong nuoc
     p0=V3=Vector((0.0,-3.95,1.38)); pts=[]
     for i in range(41): t=i/40; pts.append(p0+Vector((1.1*math.sin(t*2.6)*t,-3.4*t**.75-.35*math.sin(t*5)*t*(1-t),-10.8*t)))
