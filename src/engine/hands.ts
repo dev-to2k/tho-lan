@@ -11,7 +11,7 @@ const ONE_SHOT: HandPose[] = ['reach', 'grab']
 
 /** Ba bộ tay cùng xương, cùng clip, chỉ khác đồ đang mặc */
 function pickFile(zone: ZoneId) {
-  const worn = wornParts(zone, isCareer() ? careerStore.getState().gear : [])
+  const worn = wornParts(isCareer() ? careerStore.getState().gear : [], zone === 'zone_fjord')
   if (worn.has('suit')) return 'hands/diver-hands.glb'
   if (worn.has('gloves')) return 'hands/diver-hands-gloves.glb'
   return 'hands/diver-hands-start.glb'
