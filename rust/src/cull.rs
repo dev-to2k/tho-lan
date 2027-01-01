@@ -20,6 +20,8 @@ pub struct Item {
 pub struct Batch {
     pub levels: usize,
     pub casts_shadow: bool,
+    /// Nhỏ hơn 1 là đổi sang bản nhẹ và ẩn sớm hơn, dành cho máy vẽ chậm
+    pub detail_scale: f32,
     pub items: Vec<Item>,
     bounds: Vec<Bound>,
     /// Mức của từng vật ở khung này, HIDDEN là không vẽ
@@ -91,16 +93,17 @@ impl Batch {
             .collect();
         let marks = vec![HIDDEN; items.len()];
         let shadow_marks = marks.clone();
-        Self { levels, casts_shadow, items, bounds, marks, shadow_marks }
+        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, shadow_marks }
     }
 
     /// margin: nới cầu bao, bù cho góc nhìn trễ một khung và bóng đổ của vật ngoài mép
     pub fn mark(&mut self, planes: &Planes, shadow: &ShadowBox, eye: [f32; 3], margin: f32) {
         let last = (self.levels - 1) as u8;
+        let farther = 1.0 / (self.detail_scale * self.detail_scale);
         for ((mark, shadow_mark), bound) in self.marks.iter_mut().zip(&mut self.shadow_marks).zip(&self.bounds) {
             let [x, y, z] = bound.center;
             let (dx, dy, dz) = (x - eye[0], y - eye[1], z - eye[2]);
-            let distance = dx * dx + dy * dy + dz * dz;
+            let distance = (dx * dx + dy * dy + dz * dz) * farther;
             *mark = HIDDEN;
             *shadow_mark = HIDDEN;
             if distance > bound.reach {

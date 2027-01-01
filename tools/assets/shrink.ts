@@ -12,6 +12,8 @@ import sharp from 'sharp'
 import { packModel } from './pack.ts'
 
 const SOURCE = 'public/assets'
+/** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính */
+const FULL_MESH = /[\\/]diver[\\/]/
 
 /** Mức nén cho một loại máy */
 interface Profile {
@@ -95,7 +97,7 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
-  if (profile.simplifyError) {
+  if (profile.simplifyError && !FULL_MESH.test(source)) {
     const error = source.endsWith('reef_far.glb') ? profile.simplifyError.far : profile.simplifyError[kind]
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? error }))
   }

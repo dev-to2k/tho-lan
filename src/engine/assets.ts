@@ -47,10 +47,10 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   return compressor ? compressor.compress(texture) : texture
 }
 
-/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không */
+/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không. Luôn trả bản mới vì unpackModel sửa thẳng trên buffer */
 async function unzip(buffer: ArrayBuffer) {
   const [first, second] = new Uint8Array(buffer, 0, 2)
-  if (first !== 0x1f || second !== 0x8b) return buffer
+  if (first !== 0x1f || second !== 0x8b) return buffer.slice(0)
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
@@ -67,9 +67,18 @@ function download(path: string) {
   return file
 }
 
+/** Lưới đá còn hở đáy hoặc hở lưng: vẽ cả mặt trong để không nhìn xuyên. Vá lưới xong file nào thì bỏ file đó khỏi đây */
+const LEAKY_ROCKS = ['hero/hang.glb', 'hero/tang-ran.glb', 'env/rocks.glb']
+
+function showInside(gltf: GLTF) {
+  gltf.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) for (const material of [node.material].flat()) material.side = THREE.DoubleSide
+  })
+}
+
 export async function loadModel(path: string): Promise<GLTF> {
-  // unpackModel sửa thẳng trên buffer: bản build luôn nén gzip nên unzip trả ra bản mới, bản đã tải không bị động tới
   const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(await download(path))), '')
+  if (LEAKY_ROCKS.includes(path)) showInside(gltf)
   if (compressor) await compressModel(gltf, compressor)
   return gltf
 }

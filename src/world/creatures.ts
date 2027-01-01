@@ -4,8 +4,9 @@ import { loadOptional } from '../engine/assets'
 import { underwater } from '../engine/water'
 import type { Quality, SpeciesId } from '../game/types'
 import { antennaPatch, markAntennae } from './antennae'
-import { createContactShadow } from './contactShadow'
+import { createContactShadow, FootShadows, SHADOW_GAP } from './contactShadow'
 import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
+import { addOutline, findOutlines } from './outline'
 import { createPrey, type Prey, type PreyParams } from './prey'
 import type { Site } from './terrain'
 
@@ -19,6 +20,8 @@ interface SpeciesLook {
   motion: () => Motion
   /** Ngang và dài của vệt bóng dưới bụng, mét */
   shadow?: [number, number]
+  /** Xương cuối của các chân chạm đáy, mỗi chân thêm một vệt bóng nhỏ */
+  footBones?: RegExp
 }
 
 const LOOKS: Record<SpeciesId, SpeciesLook> = {
@@ -26,23 +29,39 @@ const LOOKS: Record<SpeciesId, SpeciesLook> = {
   green_lobster: { file: 'blue_lobster', hasLod: true, motion: () => new LobsterMotion(0.07), shadow: [0.26, 0.4] },
   blue_crab: { file: 'blue_crab', hasLod: true, motion: () => new CrabMotion(true), shadow: [0.42, 0.28] },
   ornate_lobster: { file: 'ornate_lobster', hasLod: true, motion: () => new LobsterMotion(0.8), shadow: [0.34, 0.6] },
-  king_crab: { file: 'king_crab', hasLod: true, motion: () => new KingCrabMotion(), shadow: [0.75, 0.6] },
+  king_crab: { file: 'king_crab', hasLod: true, motion: () => new KingCrabMotion(), shadow: [0.75, 0.6], footBones: /^leg\dc_/ },
 }
 
 /** Ngoài khoảng này dùng bản nhẹ; gần hơn mới thấy gai và hoa văn, mét */
 const DETAIL_DISTANCE = 2
 /** Xa hơn nữa nước đã nuốt mất */
 const DRAW_DISTANCE = 14
+/** Vỏ ốc 5 cm: quá mức này chỉ còn chưa tới hai điểm ảnh trên điện thoại */
+const SHELL_DISTANCE = 9
 /** Xa hơn thì nước mờ, không cần vệt bóng */
 const SHADOW_DISTANCE = 7
 /** Bóng nắng vẽ lại cả con một lần nữa nên chỉ dành cho con ở gần */
 const SUN_SHADOW_DISTANCE = 5
 /** Đáy thuộc rạn đá nhiều hơn ngần này thì không vùi cát được */
 const SAND_LIMIT = 0.35
+/** King crab dang chân rộng: nghiêng theo mặt đáy dưới các bàn chân, không theo một điểm dưới bụng, mét */
+const STANCE = 0.35
+const STANCE_SHIFT = 0.06
 
 const UP = new THREE.Vector3(0, 1, 0)
 const slope = new THREE.Vector3()
 const tilt = new THREE.Quaternion()
+
+/** Ghi độ dốc trung bình dưới các bàn chân vào target, trả về khoảng phải nâng hay hạ thân */
+function standOnFeet(ground: Site, x: number, z: number, target: THREE.Vector3) {
+  const right = ground.height(x + STANCE, z)
+  const left = ground.height(x - STANCE, z)
+  const front = ground.height(x, z + STANCE)
+  const back = ground.height(x, z - STANCE)
+  target.set(left - right, STANCE * 2, back - front).normalize()
+  const shift = (right + left + front + back) / 4 - ground.height(x, z)
+  return THREE.MathUtils.clamp(shift, -STANCE_SHIFT, STANCE_SHIFT)
+}
 
 /** Một con vật: luật ở prey, cử động ở motion, lớp này chỉ dựng hình */
 export class Creature {
@@ -61,7 +80,9 @@ export class Creature {
   private light: THREE.Object3D | undefined
   private size: number
   private shadow: THREE.Object3D | undefined
+  private outlines: THREE.Object3D[]
   private casters: THREE.Object3D[] = []
+  private feet: FootShadows | undefined
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.species = species
@@ -69,10 +90,14 @@ export class Creature {
     this.weightKg = weightKg
     this.object = object
     this.size = object.scale.x
-    const { motion, shadow } = LOOKS[species]
+    const { motion, shadow, footBones } = LOOKS[species]
+    this.outlines = findOutlines(object)
     this.motion = motion()
-    if (shadow) this.shadow = createContactShadow(shadow)
+    if (shadow) this.shadow = createContactShadow(shadow, footBones !== undefined)
     if (this.shadow) object.add(this.shadow)
+    const skin = footBones && findSkin(object)
+    if (skin) this.feet = new FootShadows(skin, footBones)
+    if (this.feet) object.add(this.feet.mesh)
     this.light = object.getObjectByName(LIGHT_NAME)
     this.detail = this.light && object.getObjectByName(DETAIL_NAME)
     object.traverse((node) => node.castShadow && this.casters.push(node))
@@ -103,7 +128,7 @@ export class Creature {
     const pose = this.motion.update(prey, { hunter: player, isSand: (x, z) => ground.mask(x, z) < SAND_LIMIT }, dt)
     const distance = Math.hypot(pose.position.x - player.x, pose.position.z - player.z)
     const shown = this.visible || (prey.state === 'hidden' && this.motion.drawWhenHidden)
-    object.visible = shown && distance < DRAW_DISTANCE
+    object.visible = shown && distance < (this.species === 'top_shell' ? SHELL_DISTANCE : DRAW_DISTANCE)
     this.kicksSand = object.visible && pose.kicksSand && !this.kicking
     this.kicking = pose.kicksSand
     if (!object.visible) return
@@ -113,15 +138,27 @@ export class Creature {
       this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
+    // chỉ con còn bắt được mới có viền; ghẹ vùi cát thì viền phần còn ló ra
+    this.outlines.forEach((outline) => (outline.visible = this.visible && prey.state !== 'grabbed'))
     this.casters.forEach((mesh) => (mesh.castShadow = distance < SUN_SHADOW_DISTANCE))
     this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
+    if (this.feet) this.feet.mesh.visible = prey.state !== 'grabbed' && distance < SHADOW_DISTANCE
     // con đang trên tay do Hunt đặt chỗ
     if (prey.state === 'grabbed') return
     const { x, y, z } = pose.position
     object.position.set(x, Math.max(y, ground.height(x, z)), z)
+    ground.normal(x, z, slope)
+    if (this.feet) this.settle(standOnFeet(ground, x, z, slope))
     // nằm theo độ dốc đáy
-    object.quaternion.setFromAxisAngle(UP, pose.yaw).premultiply(tilt.setFromUnitVectors(UP, ground.normal(x, z, slope)))
+    object.quaternion.setFromAxisAngle(UP, pose.yaw).premultiply(tilt.setFromUnitVectors(UP, slope))
     object.scale.x = pose.mirror ? -this.size : this.size
+    if (this.feet?.mesh.visible) this.feet.update(object, ground)
+  }
+
+  /** Hạ thân xuống gò đá thì vệt dưới bụng phải ở lại trên mặt đá */
+  private settle(shift: number) {
+    this.object.position.y += shift
+    if (this.shadow) this.shadow.position.y = (SHADOW_GAP - Math.min(shift, 0)) / this.size
   }
 
   private pickDetail(near: boolean) {
@@ -155,6 +192,7 @@ function createShellCluster(root: THREE.Object3D) {
     const mesh = new THREE.InstancedMesh(source.geometry, source.material, matrices.length)
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
     mesh.receiveShadow = true
+    addOutline(mesh)
     lod.addLevel(mesh, level * CLUSTER.detailDistance)
   })
   cluster.add(lod)
@@ -223,6 +261,8 @@ export async function createCreatures(
     addViewMargin(mesh)
     prepareMaterial(mesh, species)
   })
+  // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
+  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
