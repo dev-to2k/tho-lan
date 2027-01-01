@@ -123,6 +123,7 @@ function buildChunk(site: Site, cx: number, cz: number, segments: number) {
     rock[i] = THREE.MathUtils.clamp(site.mask(x, z) * 1.15 + (1 - n.y) * 2.2 - 0.18, 0, 1)
   }
   geometry.setAttribute('aRock', new THREE.BufferAttribute(rock, 1))
+  geometry.deleteAttribute('uv') // ảnh chiếu theo mét thật
   geometry.computeBoundingSphere()
   return geometry
 }
@@ -163,8 +164,8 @@ class Floor {
     return { index, bounds: part.boundingSphere! }
   }
 
-  /** Gọi một lần sau khi đã thêm đủ mảnh */
-  seal() {
+  /** Ghép mọi mảnh vào một bộ đệm, chạy một lần ở khung hình đầu tiên */
+  private seal() {
     const { geometry } = this.mesh
     for (const name of Object.keys(this.parts[0].attributes)) {
       const { itemSize } = this.parts[0].attributes[name]
@@ -183,6 +184,7 @@ class Floor {
   }
 
   show(pieces: Piece[]) {
+    if (this.parts.length > 0) this.seal()
     if (pieces.length === this.shown.length && pieces.every((piece, i) => piece === this.shown[i])) return
     this.shown = pieces
     const { geometry } = this.mesh
@@ -314,6 +316,11 @@ export async function createTerrain(site: Site, quality: Quality) {
       chunks.push({ near: inPlay ? addPiece(cx, cz, SEGMENTS[quality]) : null, far: addPiece(cx, cz, FAR_SEGMENTS), x, z })
     }
   }
-  floor.seal()
-  return { group, material, update: (camera: THREE.Vector3) => floor.show(visiblePieces(chunks, camera)) }
+  const mounds: Piece[] = []
+  return {
+    group,
+    /** Đụn cát vẽ chung một lượt với đáy biển. Gọi trước khung hình đầu tiên */
+    addMounds: (geometries: THREE.BufferGeometry[]) => mounds.push(...geometries.map((geometry) => floor.add(geometry))),
+    update: (camera: THREE.Vector3) => floor.show([...visiblePieces(chunks, camera), ...mounds.filter(({ bounds }) => inView(bounds))]),
+  }
 }

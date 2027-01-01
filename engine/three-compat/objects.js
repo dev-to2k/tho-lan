@@ -582,6 +582,27 @@ export class DirectionalLight extends Light {
   }
 }
 
+/** Sáng đều mọi hướng. */
+export class AmbientLight extends Light {
+  constructor(color, intensity) {
+    super(color, intensity);
+    this.isAmbientLight = true;
+    this.type = 'AmbientLight';
+  }
+}
+
+/** Mặt ngửa lên nhận color, mặt úp xuống nhận groundColor, ở giữa pha dần. Hướng "lên" là từ gốc tới position. */
+export class HemisphereLight extends Light {
+  constructor(skyColor, groundColor, intensity) {
+    super(skyColor, intensity);
+    this.isHemisphereLight = true;
+    this.type = 'HemisphereLight';
+    this.position.copy(Object3D.DEFAULT_UP);
+    this.updateMatrix();
+    this.groundColor = new Color(groundColor);
+  }
+}
+
 export class SpotLight extends Light {
   constructor(color, intensity, distance = 0, angle = Math.PI / 3, penumbra = 0, decay = 2) {
     super(color, intensity);
