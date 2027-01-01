@@ -121,7 +121,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .58)
+    c = mix(c, lc, lip * .46)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
@@ -142,7 +142,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
     c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * .80)
     c = mix(c, lin('2a1a16'), lash * .80)
-    c = mix(c, lin('4a201b'), slit * .85)
+    c = mix(c, lin('4a201b'), slit * .62)
     rim = np.maximum(slit, lash * .6)
     rough, hh = lerp(rough, .72, rim), hh * (1 - rim)
 
