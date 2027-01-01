@@ -132,4 +132,11 @@ def grabbed(t):
     p = {}; claws(p, t, .30, .75, .18, 2); p['root'] = qmul(quat(ZZ, .05 * sin(TAU * t)), quat(X, .05 * sin(TAU * t * 2)))
     legs(p, 0, lambda i, sd, h, F: F + V(-sd * (.055 + .050 * sin(2 * TAU * t + i * 1.4 + sd)), .030 + .045 * sin(2 * TAU * t + i * 1.8 + sd * 2), .060 * sin(TAU * t * 2 + i * 2.1 + sd))); return p
 C.clip('idle', 4.0, idle, 30); C.clip('walk', 1.1, walk, 22); C.clip('flee', .5, flee, 14); C.clip('grabbed', .8, grabbed, 20)
-if __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.07, aosize=1024, qn=85)
+LOD = [('carapace', 10, 16), ('spine', 1, 3), ('l', 3, 6), ('c', 4, 7), ('fix', 4, 6), ('mov', 4, 6), ('eye', 3, 6), ('antennule', 3, 3), ('antenna', 5, 3), ('mxp', 2, 5), ('mnd', 2, 5), ('abdomen', 5, 8)]
+if '--lod' in sys.argv:
+    k_ = [0]
+    def keep(s_):
+        if not (s_.name.startswith('spine') and s_.bone.startswith('leg')): return True
+        k_[0] += 1; return k_[0] % 2 == 0
+    C.surfs = [s_ for s_ in C.surfs if keep(s_)]; C.simplify(LOD); C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}_lod1.glb', 512, aod=.07, aosize=512, qn=85)
+elif __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.07, aosize=1024, qn=85)
