@@ -51,6 +51,8 @@ export interface Detail {
   shadowReach?: number
   /** bóng dùng một bản cho mọi khoảng cách: thêm ít tam giác, bớt một lượt vẽ mỗi loài */
   evenShadow?: boolean
+  /** loài ít cây: bản vừa dùng tới hết tầm nhìn, đỡ một lượt vẽ riêng cho bản xa */
+  skipFar?: boolean
 }
 
 const DETAIL: Record<Quality, Detail> = {
@@ -209,6 +211,7 @@ export function buildCells(
   const node = root.getObjectByName(name)
   if (!node || matrices.length === 0) return []
   const nodes = [node, root.getObjectByName(`${name}_lod1`), root.getObjectByName(`${name}_lod2`)].filter((n) => n !== undefined)
+  if (detail.skipFar) nodes.splice(2)
   const levels = nodes.map((n, i) => instanced(n, matrices.length, prepare, i))
   // máy mạnh không vẽ tới bản _lod3 nhưng bóng thì dùng được
   const lightest = root.getObjectByName(`${name}_lod3`)
@@ -315,8 +318,14 @@ function chooseLevel(item: Item, now: number, isJump: boolean) {
   return wanted
 }
 
-const isWorthFading = ({ radius, level, before }: Item) =>
-  radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
+/** Vật to hiện ra hay mất đi ở cuối tầm nhìn: nước còn giữ 1% tương phản, tan dần cũng không ai thấy */
+const isLostInWater = ({ level = -1, before = -1, distance }: Item) => Math.min(level, before) < 0 && distance / detailScale > REACH_LIMIT
+
+const isWorthFading = (item: Item) => {
+  const { radius, level, before } = item
+  if (isLostInWater(item)) return false
+  return radius > FADE_RADIUS || (radius > CLOSE_FADE_RADIUS && (level === 0 || before === 0))
+}
 
 /** Vẽ cây đang đổi mức bằng hai bản tan vào nhau. false: cây này vẽ bình thường */
 function addFading(fades: FadeLayer[][], item: Item, now: number) {
@@ -988,7 +997,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const cells = [
     ...buildCells(stoneSet, REEF_STONE.name, bigStones(PEBBLE_SIZE), stoneLook(REEF_STONE, grain), undefined, detail),
     ...buildCells(createPebbles(stoneSet, lighter), 'cuoi', pebbles, stoneLook(REEF_STONE, grain), undefined, { ...detail, near: 8 }),
-    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, { ...detail, near: 1.6, middle: 3 }),
+    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, { ...detail, near: 1.6, skipFar: true }),
   ]
   const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   // trồng đủ cây ở mọi mức; mức nhẹ chỉ ẩn cỏ và sỏi ở xa sớm hơn, vì `reach` tính theo cỡ vật

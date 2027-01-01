@@ -54,3 +54,13 @@ test('không rải vào chỗ khối đá đẩy thợ lặn ra', () => {
     assert.ok(places.every(({ x, z }) => Math.hypot(x, z - 20) > 6))
   }
 })
+
+test('tôm nằm trên dốc không quay mặt vào dốc', () => {
+  const height = (_x: number, z: number) => -8 + Math.sin(z) * 2
+  for (let i = 0; i < 100; i++) {
+    for (const { x, z, yaw } of scatterSpecies('zone_wall', 'green_lobster', 4, { height, rocks: [], taken: [] })) {
+      const rise = height(x + Math.sin(yaw) * 0.8, z + Math.cos(yaw) * 0.8) - height(x, z)
+      assert.ok(rise < 0.3, `nền trước mặt cao ${rise.toFixed(2)} m`)
+    }
+  }
+})
