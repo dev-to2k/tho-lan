@@ -166,6 +166,8 @@ export class Game {
     this.bayEnding = 0
     if (cold) setState({ lightOn: true })
     this.hasDived = false
+    this.wasUnder = false
+    this.wetLens = 0
   }
 
   private setupLights() {
