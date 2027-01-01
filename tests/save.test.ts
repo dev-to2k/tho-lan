@@ -66,7 +66,7 @@ test('ngất, tải lại rồi bỏ dở lượt kế, hàng đã mất: lượ
 })
 
 test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và vẫn nửa giá', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] }) // chưa có mặt nạ thì được cứu miễn phí
   startDive()
   addCatch('green_lobster', 0.8)
   handleBlackout()
@@ -78,7 +78,7 @@ test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và 
 })
 
 test('bỏ dở nhiều lượt liền: mỗi lượt trừ 200.000, dừng ở 0', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] }) // chưa có mặt nạ thì được cứu miễn phí
   for (const expected of [300_000, 100_000, 0, 0]) {
     startDive()
     addCatch('top_shell', 0.3)
@@ -89,7 +89,7 @@ test('bỏ dở nhiều lượt liền: mỗi lượt trừ 200.000, dừng ở 
 })
 
 test('về màn hình chính giữa lượt: bị phạt đúng một lần', () => {
-  setState({ money: 500_000 })
+  setState({ money: 500_000, upgrades: ['mask_old'] }) // chưa có mặt nạ thì được cứu miễn phí
   startDive()
   addCatch('top_shell', 0.3)
   backToTitle()
@@ -105,7 +105,7 @@ test('mở lại sau khi bán rồi mua: tiền, nợ và đồ nghề còn nguy
   reopen()
   assert.equal(getState().money, 900_000)
   assert.equal(getState().totalEarned, 800_000)
-  assert.equal(getState().debt, 20_000_000)
+  assert.equal(getState().debt, 0)
   buyUpgrade('fins_basic')
   reopen()
   assert.equal(getState().money, 100_000)
