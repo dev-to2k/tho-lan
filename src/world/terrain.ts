@@ -14,6 +14,8 @@ export interface Site {
   /** Độ nhô của dải rạn đá, 0 là lạch cát */
   mask(x: number, z: number): number
   normal(x: number, z: number, target: THREE.Vector3): THREE.Vector3
+  /** Bùn nâu phủ đáy: 0 là rạn sáng, 1 là đáy vịnh lạnh */
+  silt?: number
 }
 
 interface SiteShape {
@@ -22,6 +24,7 @@ interface SiteShape {
   /** biên độ gồ ghề của dải đá */
   rough: number
   ceiling: number
+  silt?: number
 }
 
 const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
@@ -38,6 +41,7 @@ const SHAPES: Record<Exclude<ZoneId, 'zone_wall'>, SiteShape> = {
     relief: 0.75,
     rough: 0.6,
     ceiling: -12,
+    silt: 1,
   },
 }
 
@@ -89,7 +93,7 @@ export function createSite(zone: ZoneId): Site {
       .set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e))
       .normalize()
   }
-  return { height, mask, normal }
+  return { height, mask, normal, silt: shape.silt }
 }
 
 export const SEGMENTS: Record<Quality, number> = { low: 30, medium: 48, high: 66 }
@@ -129,6 +133,7 @@ export async function createTerrain(site: Site, quality: Quality) {
   const material = underwater(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
     key: 'terrain',
     patch: (shader) => {
+      shader.uniforms.uSilt = { value: site.silt ?? 0 }
       LAYERS.forEach((name, i) => {
         shader.uniforms[`${name}C`] = { value: maps[i].color }
         shader.uniforms[`${name}N`] = { value: maps[i].normal }
@@ -142,6 +147,7 @@ export async function createTerrain(site: Site, quality: Quality) {
           '#include <common>',
           /* glsl */ `#include <common>
           varying float vRock; varying vec3 vWN;
+          uniform float uSilt;
           ${LAYERS.map((name) => `uniform sampler2D ${name}C, ${name}N, ${name}O;`).join('\n')}
           float tHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
           float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -211,13 +217,22 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec3 bc = spotTex(rubbleC, pieces).rgb;
           diffuseColor.rgb = mix(mix(sc, bc, rb), rc, rk) * mix(0.84, 1.1, big);
           float tAO = mix(mix(so.r, bo.r, rb), ro.r, rk);
-          diffuseColor.rgb *= mix(0.55, 1.0, tAO);`,
+          diffuseColor.rgb *= mix(0.55, 1.0, tAO);
+          // vịnh lạnh: bỏ sắc hồng, ngả nâu ô liu và tối đi, bùn mịn đọng ở mặt nằm ngang và chỗ trũng
+          float mud = 0.0;
+          if (uSilt > 0.0) {
+            float low = 0.5 - mix(mix(so.b, bo.b, rb), ro.b, rk);
+            mud = uSilt * smoothstep(0.72, 0.97, wn.y) * smoothstep(0.3, 0.65, big + low * 0.6);
+            vec3 olive = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(1.08, 1.0, 0.7);
+            diffuseColor.rgb = mix(diffuseColor.rgb, olive * 0.6, uSilt * 0.85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.07) * mix(0.8, 1.2, big), mud * 0.75);
+          }`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(so.g, bo.g, rb), ro.g, rk);')
         .replace(
           '#include <normal_fragment_maps>',
           /* glsl */ `
-          vec3 groundBump = mix(mix(sandBump, spotBump(rubbleN, pieces) * 1.3, rb), stoneBump, rk);
+          vec3 groundBump = mix(mix(sandBump, spotBump(rubbleN, pieces) * 1.3, rb), stoneBump, rk) * (1.0 - mud * 0.5);
           normal = normalize((viewMatrix * vec4(wn + groundBump, 0.0)).xyz);`,
         )
     },

@@ -11,6 +11,7 @@ const VIEWS = {
   cat_gan: ['zone_reef', 0.5, 0.9, 5, 0.3, -0.75],
   da_nen: ['zone_reef', -14, 1.2, 7, 0.4, -0.55],
   vun: ['zone_reef', -4, 1, 20, 0.5, -0.65],
+  vun_mep: ['zone_reef', 4, 0.9, 12, 0, -0.7],
   co: ['zone_reef', 1.3, 0.55, 3.2, 0, -0.12],
   ran_xa: ['zone_reef', -2, 3, 12, 0, -0.1],
   vinh_cat: ['zone_fjord', 0, 1.6, 4, 0, -0.45],
