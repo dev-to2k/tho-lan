@@ -15,6 +15,8 @@ export function installQa(game: Game) {
     },
     setState,
     stats: () => game.stats(),
+    /** Tua luật chơi mà không vẽ, tính bằng giây trong game */
+    advance: (seconds: number) => game.advance(seconds),
     /** Đặt người chơi cố định để chụp hình */
     place: (x: number, y: number, z: number, yaw: number, pitch: number, freeze = true) => {
       game.freeze = freeze

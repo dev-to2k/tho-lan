@@ -163,7 +163,8 @@ export class Game {
       return
     }
     const sprinting = input.sprint && this.player.speed > 0.5
-    this.air = Math.max(0, this.air - dt * (sprinting ? DIVE.sprintAirMult : 1))
+    const pressure = scuba ? 1 + Math.max(0, -this.player.position.y) / 30 : 1
+    this.air = Math.max(0, this.air - dt * pressure * (sprinting ? DIVE.sprintAirMult : 1))
     this.breathTimer += dt
     const interval = scuba ? 4.2 : 9
     if (this.breathTimer > interval) {
@@ -190,6 +191,15 @@ export class Game {
 
   private nearBoat() {
     return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
+  }
+
+  /** Hướng về thuyền so với hướng nhìn, radian, dương là bên phải */
+  private boatBearing() {
+    if (this.world.zone === 'zone_fjord') return null
+    const dx = BOAT_POSITION.x - this.player.position.x
+    const dz = BOAT_POSITION.z - this.player.position.z
+    const offset = Math.atan2(dx, -dz) + this.player.yaw
+    return Math.atan2(Math.sin(offset), Math.cos(offset))
   }
 
   /** Nổi cạnh thuyền và giữ E thì lên bờ bán hàng */
@@ -239,7 +249,19 @@ export class Game {
       alert: hunt.alert,
       action: boarding ? 'grab' : hunt.action,
       shiftLeft: Math.max(0, this.shiftLeft),
+      boatBearing: this.boatBearing(),
     })
+  }
+
+  /** Chạy luật chơi nhanh mà không vẽ, cho bài kiểm thử trên máy không có card đồ họa */
+  advance(seconds: number) {
+    for (let passed = 0; passed < seconds && this.isPlaying(); passed += 0.05) {
+      const time = this.last + passed
+      this.simulate(0.05, time)
+      this.player.applyTo(this.camera, time, 0)
+      this.camera.updateMatrixWorld()
+      this.world.update(time, 0.05, this.camera.position)
+    }
   }
 
   /** Độ cao mắt so với mặt sóng ngay tại đó, tránh để mặt nước cắt ngang ống kính */
