@@ -45,9 +45,9 @@ const SPIN = [[9, 1.1], [5.5, -0.7], [3.4, 0.5], [2.1, -1.3]] // xoáy: bước 
 const DIVER_REACH = 0.9, DIVER_PULL = 0.8, TELEPORT = 6
 
 const FLOW_ZONES: Record<ZoneId, FlowZone> = {
-  zone_reef: { depth: 12, current: [0.07, 0.035], eddy: 0.35, swells: [[8, 0.12, 0.35], [6.3, 0.07, -0.15]] },
-  zone_fjord: { depth: 40, current: [0.05, -0.02], eddy: 0.3, swells: [[9, 0.1, 0.6], [7.1, 0.05, 0.2]] },
-  zone_wall: { depth: 22, current: [0.1, 0.02], eddy: 0.35, swells: [[8, 0.1, 0.35], [6.3, 0.06, -0.15]] },
+  zone_reef: { depth: 12, current: [0.09, 0.044], eddy: 0.35, swells: [[7, 0.18, 0.35], [5.6, 0.08, -0.15]] },
+  zone_fjord: { depth: 40, current: [0.14, -0.054], eddy: 0.3, swells: [] },
+  zone_wall: { depth: 22, current: [0.245, 0.049], eddy: 0.35, swells: [[9, 0.08, 0.35], [7.2, 0.035, -0.15]] },
 }
 
 export const PLANTS = {

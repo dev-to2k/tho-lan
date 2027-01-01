@@ -26,3 +26,14 @@ test('thợ lặn bơi qua thì nước bị kéo theo, đứng yên thì nướ
   for (let i = 0; i < 300; i++) flow.setDiver(1, -3, 0, 1 / 60)
   assert.ok(Math.abs(flow.diver.velocity[0]) < 0.01)
 })
+
+test('tốc độ dòng và sóng lắc gần mặt nước khớp bảng thiết kế', () => {
+  const design = { zone_reef: [0.1, 0.3], zone_wall: [0.25, 0.1], zone_fjord: [0.15, 0] } as const
+  for (const [zone, [speed, surge]] of Object.entries(design)) {
+    const { current, modes } = flows[zone as keyof typeof design]
+    assert.ok(Math.abs(Math.hypot(...current) - speed) < 0.005)
+    const H = flows[zone as keyof typeof design].depth
+    const peak = modes.filter(({ speed: s }) => s[3] > 0).reduce((sum, { speed: s }) => sum + Math.hypot(s[0], s[1]) / Math.tanh(s[3] * H), 0)
+    assert.ok(Math.abs(peak - surge) < 0.01, `${zone}: ${peak}`)
+  }
+})
