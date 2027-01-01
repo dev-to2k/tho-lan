@@ -6,11 +6,11 @@ import type { Solids } from './solids'
 const LOOK_SPEED = 0.0022
 const SURFACE_Y = 0.17 // mắt khi nổi
 const BODY_CLEARANCE = 0.45
-/** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
 /** Ra quá mép từng này mét thì lực đẩy gần bằng sức bơi */
 const EDGE_FEEL = 0.9
 /** Mắt gần mặt đá hơn mức này là đang bị ép vào khe */
 const SQUEEZE_GAP = 0.15
+/** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
 const EYE_GAP = 0.3
 
 export interface SwimStats {
