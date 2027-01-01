@@ -108,13 +108,16 @@ const THICKETS: Thicket[] = [
   { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
   { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: OLIVES },
   { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: BROWNS },
+  // che mũi đá bên sườn phải
+  { kind: 'staghorn', at: [3.75, 0.4, -0.3], reach: 0.7, count: 16, spacing: 0.17, size: [0.45, 0.8], follow: 0.5, tints: OLIVES },
+  { kind: 'plate_coral', at: [3.5, 0.6, -0.2], reach: 0.9, count: 6, spacing: 0.34, size: [0.4, 0.75], follow: 0.3, tints: ['#b89f80', '#ab9274'] },
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
 const SINK: Record<Kind, number> = { staghorn: 0.07, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, soft_mound: 0.04, anemone: 0.06 }
 /** san hô bẹt: bản nhẹ nhất chỉ hợp khi ở xa, tới gần là lộ mảng */
 const FLAT: Kind[] = ['table_coral', 'plate_coral']
 /** đầu nhánh, mép phiến sáng hơn gốc */
-const TIPS: Partial<Record<Kind, number>> = { staghorn: 0.9, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
+const TIPS: Partial<Record<Kind, number>> = { staghorn: 1.7, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
 
 interface CrustRule {
   kind: string
@@ -142,25 +145,30 @@ const CRUSTS: CrustRule[] = [
 const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color(hex))
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 1.3, middle: 4, reach: 50, shadowReach: 6 },
-  medium: { near: 1.5, middle: 4, reach: 60, shadowReach: 8 },
-  high: { near: 2, middle: 8, reach: 80 },
+  low: { near: 2, middle: 6, reach: 50, shadowReach: 6 },
+  medium: { near: 2, middle: 6, reach: 60, shadowReach: 8 },
+  high: { near: 2, middle: 7, reach: 80 },
 }
 // Khoảng đổi mức tính theo bán kính vật: vật bám bán kính 8 cm muốn nét tới 1 m thì near là 12, mức hai tới 4 m thì middle là 50
-const LEAF_DETAIL = { light: { near: 10, middle: 22 }, full: { near: 12, middle: 50 } }
-const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30 } }
+const LEAF_DETAIL = { light: { near: 12, middle: 30 }, full: { near: 12, middle: 50 } }
+const MAT_DETAIL = { light: { near: 9, middle: 22 }, full: { near: 7, middle: 30 } }
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
+/** Tán rộng cả mét, viền là thứ thấy rõ nhất */
+const TABLE_DETAIL = { light: { near: 8, middle: 14 }, full: { near: 4, middle: 14 } }
 const LAYOUT_SEEDS = [7, 41, 89]
 /** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
 const TURF_PATCH = 0.5
-const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
+const TURF: Record<Quality, number> = { low: 900, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
   const color = new THREE.Color(tints[Math.floor(random() * tints.length)])
   const strongest = Math.max(color.r, color.g, color.b)
-  return color.multiplyScalar(((0.9 + random() * 0.25) * 1.45) / strongest)
+  const lift = random()
+  // sắc lệch lấy từ chính lift, gọi random() thêm một lần là cả bố cục rạn đổi theo
+  color.offsetHSL((((lift * 7) % 1) - 0.5) * 0.05, 0, 0)
+  return color.multiplyScalar(((0.9 + lift * 0.25) * 1.45) / strongest)
 }
 
 const materialsOf = (cells: Cell[]) =>
@@ -255,8 +263,11 @@ interface Layout {
 const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
 
-/** Điện thoại: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
-const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a' }
+/** Các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
+const LOOKALIKES: Record<'light' | 'full', Record<string, string>> = {
+  light: { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a' },
+  full: { mang_reu_c: 'mang_reu_a' },
+}
 
 /** San hô mềm hồng: lưới cũ sần và méo đẹp hơn khi đủ tam giác, lưới mới đẹp hơn ở bản nhẹ */
 const shapeOf = (kind: Kind, light: boolean): Kind => (kind === 'soft_coral' && light ? 'soft_mound' : kind)
@@ -267,10 +278,13 @@ const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
 /** Bán kính của mảng bám ở cỡ 1, mét */
 const CARPET_REACH = { mat: 0.22, leaf: 0.07 }
 
-/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá thì không trải */
+/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá hoặc hụt một bên thì không trải */
 function layFlat({ point, normal }: Perch, reach: number, dust: Perch[]): Perch | undefined {
   const under = dust.filter((other) => other.point.distanceTo(point) < reach && other.normal.dot(normal) > 0.2)
   if (under.length < 3) return { point, normal }
+  const middle = under.reduce((sum, other) => sum.add(other.point), new THREE.Vector3()).divideScalar(under.length)
+  // sát mép đá, điểm đỡ dồn về một bên: trải ra là chìa nửa mảng vào nước
+  if (middle.distanceTo(point) > reach * 0.25) return undefined
   const facing = under.reduce((sum, other) => sum.add(other.normal), normal.clone()).normalize()
   const heights = under.map((other) => other.point.clone().sub(point).dot(facing))
   const level = heights.reduce((sum, height) => sum + height, 0) / heights.length
@@ -377,7 +391,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 4 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 5.5 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -405,13 +419,13 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     if (colonies.length === 0) return
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), lightShadow: true, shadow: quality === 'high' || !plant })
-    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), ...(kind === 'table_coral' ? TABLE_DETAIL[light ? 'light' : 'full'] : {}), lightShadow: true, shadow: quality === 'high' || !plant })
+    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low' || kind === 'soft_mound', FLAT.includes(kind) ? 1.6 : 0))
     cells.push(...coral)
   })
   const crustSpots = new Map<string, THREE.Matrix4[]>()
   CRUSTS.forEach(({ kind }, i) => {
-    const shape = light ? (LOOKALIKES[kind] ?? kind) : kind
+    const shape = LOOKALIKES[light ? 'light' : 'full'][kind] ?? kind
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     crustSpots.set(shape, [...(crustSpots.get(shape) ?? []), ...matrices])
   })
