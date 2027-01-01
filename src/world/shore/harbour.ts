@@ -136,6 +136,8 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
 const SOFT_EDGE = /* glsl */ `
   #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
     diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    // khử răng cưa cộng ánh sáng trước khi ra màu màn hình: lá tối trên trời sáng bị lẹm mất mép, nên bù phần che lên
+    diffuseColor.a = 1.0 - (1.0 - diffuseColor.a) * (1.0 - diffuseColor.a);
     if (diffuseColor.a == 0.0) discard;
   #else
     #include <alphatest_fragment>
