@@ -136,11 +136,11 @@ function isSeen({ point, normal }: Perch, ground: number) {
 const coversMouth = ({ point }: Perch, size: number, ground: number) => Math.abs(point.x) < 0.5 + size && point.y < ground + 0.5 + size && point.z < 0.6
 
 /** Sỏi và mảnh san hô gãy dồn vào chân đá, thưa dần ra bãi cát */
-function rubble(site: Site, random: () => number) {
+function rubble(site: Site, random: () => number, count: number) {
   const stones: THREE.Matrix4[] = []
   const branches: THREE.Matrix4[] = []
   const turn = new THREE.Quaternion()
-  while (stones.length + branches.length < 420) {
+  while (stones.length + branches.length < count) {
     const x = (random() - 0.5) * 6
     const z = -2.2 + random() * 2.8
     const wall = Math.abs(Math.abs(x) - 0.85)
@@ -241,7 +241,7 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
     const matrices = STONES.filter((stone) => stone.kind === kind).map(({ at: [x, y, z], turn, scale }) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, ground + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale)),
     )
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 3, middle: 40, reach: 90 }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: quality === 'low' ? 0 : 3, middle: 40, reach: 90 }))
     const geometry = bakedGeometry(roots[kind], kind)
     matrices.forEach((matrix) => pieces.push({ geometry, matrix }))
   }
@@ -272,7 +272,7 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
   )
   cells.push(...buildCells(debris, 'vun', heaps, solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
 
-  const bits = rubble(site, random)
+  const bits = rubble(site, random, quality === 'low' ? 120 : 420)
   cells.push(...buildCells(oldRocks.scene, 'rock_5', bits.stones, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
   const turf = createTurf(perches(TURF[quality], 0.025, (perch) => isSeen(perch, ground) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2), random)
   return { cells, fixed: [turf, createTwigs(bits.branches, random)], rockMaterials: [...rockMaterials] }

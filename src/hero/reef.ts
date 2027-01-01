@@ -42,7 +42,7 @@ export async function createReefScene(quality: Quality) {
   setGrotto({ position: new THREE.Vector3(DEN.x, GROUND, DEN.z), yaw: DEN.yaw, size: new THREE.Vector3(0.95, 0.5, 0.95) })
   const [terrain, lobster, fish, dressing, sandGrain, rockGrain] = await Promise.all([
     createTerrain(site, quality),
-    createLobster(),
+    createLobster(quality),
     createFish({ ...site, height: (x, z) => site.height(x + FISH_SHIFT.x, z + FISH_SHIFT.z) }, 'zone_reef', quality),
     createDressing(site, quality, GROUND),
     createCloseUp('sand', { repeat: 2.3, strength: 0.75, bump: 0.5 }),

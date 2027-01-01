@@ -68,13 +68,13 @@ vec2 grottoSpan(vec3 cam, vec3 dir, float d) {
   return vec2(enter, max(enter, leave));
 }
 
+// Như applyWaterColumn, rồi trừ phần sáng mà nước trong lòng hang đáng lẽ góp vào
 vec3 applyGrottoWater(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
   vec3 dir = normalize(p - cam);
-  vec2 span = grottoSpan(cam, dir, d);
+  vec2 span = grottoSpan(cam, dir, d) * d / (d + 4.0);
   float fromY = min(cam.y, 0.0);
-  vec3 dark = scatter(fromY, dir, span.y) - scatter(fromY, dir, span.x);
-  return color * transmit(d) + scatter(fromY, dir, d) - dark * 0.85;
+  return applyWaterColumn(color, cam, p) - (scatter(fromY, dir, span.y) - scatter(fromY, dir, span.x)) * 0.85;
 }
 `
 
@@ -86,7 +86,15 @@ function swap(source: string, from: string, to: string) {
 const patchGrotto: ShaderPatch = (shader) => {
   Object.assign(shader.uniforms, uniforms)
   let fragment = swap(shader.fragmentShader, 'void main() {', `${GROTTO_GLSL}\nvoid main() {`)
-  fragment = swap(fragment, 'irradiance *= uwAmb;', 'float open = openness(vWPos);\nirradiance = irradiance * uwAmb * open + sandBounce(vWPos, uwN) * uwDown;')
+  fragment = swap(
+    fragment,
+    'vec3 uwAmb = uwDown *',
+    `float open = openness(vWPos);
+    reflectedLight.directDiffuse *= open * open;
+    reflectedLight.directSpecular *= open * open;
+    vec3 uwAmb = uwDown * open *`,
+  )
+  fragment = swap(fragment, ' * uCausticGain) * uwAmb;', ' * uCausticGain) * uwAmb + sandBounce(vWPos, uwN) * uwDown;')
   fragment = swap(fragment, 'radiance *= uwDown;', 'radiance *= uwDown * open;')
   shader.fragmentShader = swap(fragment, 'applyWaterColumn(gl_FragColor.rgb, cameraPosition, vWPos)', 'applyGrottoWater(gl_FragColor.rgb, cameraPosition, vWPos)')
 }
