@@ -274,6 +274,7 @@ interface BakedLook {
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
 export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
+const CLIFF_BAKED: BakedLook = { sandLine: CLIFF_SINK, footing: 0.5 }
 export const DEN_LOOK: BakedLook = { sandLine: 0, footing: 0.16 }
 
 export async function loadGrain(): Promise<RockGrain> {
@@ -381,6 +382,11 @@ export function bakedRock(key: string, grain: RockGrain, { sandLine, footing }: 
               vec3 rockW = pow(abs(rockN), vec3(4.0)); rockW /= rockW.x + rockW.y + rockW.z;
               vec3 grainAt = vWPos * 2.3;
               vec3 grain = texture2D(uGrainC, grainAt.zy).rgb * rockW.x + texture2D(uGrainC, grainAt.xz).rgb * rockW.y + texture2D(uGrainC, grainAt.xy).rgb * rockW.z;
+              // đứng sát thì ảnh nướng bị phóng to: vân mịn hiện dần từ 4 m trở lại
+              vec3 fineAt = vWPos * 7.9 + 0.37;
+              float fine = dot(vec3(texture2D(uGrainC, fineAt.zy).g, texture2D(uGrainC, fineAt.xz).g, texture2D(uGrainC, fineAt.xy).g), rockW) * 6.8;
+              float close = smoothstep(4.0, 0.9, length(vViewPosition));
+              diffuseColor.rgb *= mix(1.0, clamp(fine, 0.25, 1.9), 0.55 * close);
               diffuseColor.rgb *= mix(vec3(1.0), grain * vec3(5.4, 6.8, 9.9), 0.38) * mix(vec3(0.9, 0.93, 0.95), vec3(1.08, 1.02, 0.94), vTone);
               // bụi cát dồn ở chân đá
               diffuseColor.rgb = mix(vec3(0.42, 0.36, 0.26) * mix(1.0, grain.g * 6.8, 0.5), diffuseColor.rgb, mix(0.5, 1.0, vFoot));`,
@@ -392,7 +398,7 @@ export function bakedRock(key: string, grain: RockGrain, { sandLine, footing }: 
               vec3 gy = texture2D(uGrainN, grainAt.xz).xyz * 2.0 - 1.0;
               vec3 gz = texture2D(uGrainN, grainAt.xy).xyz * 2.0 - 1.0;
               vec3 bump = vec3(0.0, gx.y, gx.x) * rockW.x + vec3(gy.x, 0.0, -gy.y) * rockW.y + vec3(gz.x, gz.y, 0.0) * rockW.z;
-              normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz * 0.45);`,
+              normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz * mix(0.45, 0.7, close));`,
             )
             .replace(
               '#include <emissivemap_fragment>',
@@ -476,9 +482,9 @@ export function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstac
   })
 }
 
-/** Đá tảng của rạn: ba bản trong một cặp file, mỗi bản giữ vật liệu riêng vì UV khác nhau */
-async function loadReefBoulder() {
-  const [near, far] = await Promise.all([loadOptional('env/rock/ran_boulder_lod0.glb'), loadOptional('env/rock/ran_boulder_lod1.glb')])
+/** Đá dựng riêng cho rạn: ba bản trong một cặp file, mỗi bản giữ vật liệu riêng vì UV khác nhau */
+async function loadReefStone(name: string) {
+  const [near, far] = await Promise.all([0, 1].map((level) => loadOptional(`env/rock/ran_${name}_lod${level}.glb`)))
   const root = new THREE.Group()
   if (near) root.add(...near.scene.children)
   if (far) root.add(...far.scene.children)
@@ -783,8 +789,8 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
   const [boulder, cliff, corals, rocks, grain] = await Promise.all([
-    loadReefBoulder(),
-    loadRock('cliff', 'rock_cliff_02', far),
+    loadReefStone('boulder'),
+    loadReefStone('cliff'),
     loadCorals(far),
     loadOptional('env/rocks.glb'),
     loadGrain(),
@@ -799,7 +805,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const hollows = denNodes.length > 0 ? [] : spare
   const cells = [
     ...buildCells(boulder, 'boulder', [...stonesOf(PEBBLE), ...hollows], bakedLook(PEBBLE, grain), undefined, detail),
-    ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
+    ...buildCells(cliff, 'cliff', cliffs, bakedRock('cliff', grain, CLIFF_BAKED), undefined, detail),
   ]
   if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), bakedLook(kind, grain), undefined, detail)))
   const denProbes = denNodes.flatMap((node, i) => {
