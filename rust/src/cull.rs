@@ -1,5 +1,7 @@
 //! Lọc vật ngoài tầm nhìn và chọn mức chi tiết cho vật đứng yên.
 
+use crate::switch::Smooth;
+
 /// Một vật: ma trận world, số liệu phụ cho shader (màu nhuộm), cầu bao và ba khoảng cách đổi mức.
 /// 28 số f32, JavaScript ghi thẳng vào theo đúng thứ tự này.
 #[repr(C)]
@@ -28,6 +30,10 @@ pub struct Batch {
     pub marks: Vec<u8>,
     /// Như marks, cho lượt vẽ bóng đổ
     pub shadow_marks: Vec<u8>,
+    /// Đổi mức êm, chỉ có ở lô đã gọi `smooth_batch`
+    pub smooth: Option<Smooth>,
+    /// Số tam giác của từng mức. Có thì mức xa lác đác vài vật được vẽ luôn bằng bản nét hơn
+    pub triangles: Option<[f32; 4]>,
 }
 
 #[derive(Clone, Copy)]
@@ -41,6 +47,18 @@ struct Bound {
 }
 
 pub const HIDDEN: u8 = 255;
+
+/// Thêm ngần này tam giác để bớt một lượt vẽ thì có lời
+const CHEAP_MERGE: f32 = 2500.0;
+
+impl Bound {
+    fn level(&self, distance: f32, last: u8) -> u8 {
+        if distance > self.reach {
+            return HIDDEN;
+        }
+        (u8::from(distance >= self.near) + u8::from(distance >= self.near && distance >= self.middle)).min(last)
+    }
+}
 
 /// Sáu mặt của khung nhìn, pháp tuyến đơn vị hướng vào trong
 pub type Planes = [[f32; 4]; 6];
@@ -93,29 +111,60 @@ impl Batch {
             .collect();
         let marks = vec![HIDDEN; items.len()];
         let shadow_marks = marks.clone();
-        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, shadow_marks }
+        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, shadow_marks, smooth: None, triangles: None }
     }
 
     /// margin: nới cầu bao, bù cho góc nhìn trễ một khung và bóng đổ của vật ngoài mép
-    pub fn mark(&mut self, planes: &Planes, shadow: &ShadowBox, eye: [f32; 3], margin: f32) {
+    pub fn mark(&mut self, planes: &Planes, shadow: &ShadowBox, eye: [f32; 3], margin: f32, time: f64) {
+        if let Some(smooth) = &mut self.smooth {
+            smooth.begin(eye, time);
+        }
         let last = (self.levels - 1) as u8;
         let farther = 1.0 / (self.detail_scale * self.detail_scale);
-        for ((mark, shadow_mark), bound) in self.marks.iter_mut().zip(&mut self.shadow_marks).zip(&self.bounds) {
+        for (i, ((mark, shadow_mark), bound)) in self.marks.iter_mut().zip(&mut self.shadow_marks).zip(&self.bounds).enumerate() {
             let [x, y, z] = bound.center;
             let (dx, dy, dz) = (x - eye[0], y - eye[1], z - eye[2]);
             let distance = (dx * dx + dy * dy + dz * dz) * farther;
             *mark = HIDDEN;
             *shadow_mark = HIDDEN;
-            if distance > bound.reach {
+            if let Some(smooth) = &mut self.smooth {
+                let level = smooth.choose(i, |slack| bound.level(distance * slack, last));
+                if inside(planes, bound.center, bound.radius + smooth.margin) && !smooth.fade(i, bound.radius) {
+                    *mark = level;
+                }
                 continue;
             }
-            let level = (u8::from(distance >= bound.near) + u8::from(distance >= bound.near && distance >= bound.middle)).min(last);
+            let level = bound.level(distance, last);
+            if level == HIDDEN {
+                continue;
+            }
             if inside(planes, bound.center, bound.radius + margin) {
                 *mark = level;
             }
             if self.casts_shadow && shadow.touches(bound.center, bound.radius) {
                 *shadow_mark = level;
             }
+        }
+        if let Some(triangles) = self.triangles {
+            self.merge_few(triangles);
+        }
+    }
+
+    /// Như mergeFew trong scatter.ts: bớt một lượt vẽ mà chỉ thêm ít tam giác thì có lời
+    fn merge_few(&mut self, triangles: [f32; 4]) {
+        let mut counts = [0usize; 4];
+        for &mark in self.marks.iter().filter(|mark| **mark != HIDDEN) {
+            counts[mark as usize] += 1;
+        }
+        for level in (1..self.levels).rev() {
+            let extra = counts[level] as f32 * (triangles[level - 1] - triangles[level]);
+            if counts[level] == 0 || counts[level - 1] == 0 || extra > CHEAP_MERGE {
+                continue;
+            }
+            for mark in self.marks.iter_mut().filter(|mark| **mark as usize == level) {
+                *mark -= 1;
+            }
+            counts[level - 1] += counts[level];
         }
     }
 }
