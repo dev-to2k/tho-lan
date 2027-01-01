@@ -1,6 +1,7 @@
 import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
 import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, rescueFee, UPGRADES } from './balance.ts'
 import { careerKit, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
+import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
 import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
@@ -20,7 +21,7 @@ export const formatKg = (kg: number) => kg.toFixed(1).replace('.', ',')
 
 export function isPlaying() {
   const { phase } = getState()
-  return phase === 'surface' || phase === 'diving'
+  return phase === 'surface' || phase === 'diving' || phase === 'shore'
 }
 
 /** Đã xuống nước hôm nay, bỏ về lúc này là mất hàng. */
@@ -83,6 +84,16 @@ export function toggleLight() {
   setState({ lightOn: !getState().lightOn })
 }
 
+export function toggleView() {
+  setState({ view: getState().view === 'first' ? 'third' : 'first' })
+  saveSettings()
+}
+
+export function toggleAutoView() {
+  setState({ autoView: !getState().autoView })
+  saveSettings()
+}
+
 /** Ngất: giữ đủ con nhưng lượt này bán nửa giá và trả phí cứu. */
 export function handleBlackout() {
   const { phase, money, bag } = getState()
@@ -99,9 +110,10 @@ export function handleBlackout() {
 
 /** Lên thuyền, cũng là bước kế sau khi ngất. Cảnh thử Vịnh Sương thì về màn hình chính. */
 export function finishDive() {
-  if (!isPlaying() && getState().phase !== 'blackout') return
+  const { phase } = getState()
+  if (!isPlaying() && phase !== 'blackout') return
   if (isTrialBay()) return backToTitle()
-  setState({ phase: 'market', lightOn: false, ...CLEAR_TARGET })
+  setState({ phase: getDay().active ? phaseAfterDive(phase === 'blackout') : 'market', lightOn: false, ...CLEAR_TARGET })
   const { oxygen, oxygenMax } = getState()
   refillAtBoat()
   if (isCareer()) {
@@ -165,7 +177,8 @@ export function newGame() {
   session.isTrial = false
   backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), ...settings, ...freshDive(1), ...fresh, phase: 'surface' })
+  setState({ ...initialState(), ...settings, ...freshDive(1), ...fresh, phase: getDay().active ? 'shore' : 'surface' })
+  startMorning(true)
   save()
 }
 
@@ -183,7 +196,12 @@ function continueCareer() {
   const saved = readCareerSave()
   if (!saved || !load()) return newGame()
   session.hasDived = false
-  setState({ phase: saved.ashore ? 'market' : 'surface', ...diveSetup() })
+  setState(diveSetup())
+  if (getDay().active) {
+    loadDay()
+    return setState({ phase: 'shore' })
+  }
+  setState({ phase: saved.ashore ? 'market' : 'surface' })
 }
 
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */

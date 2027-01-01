@@ -9,6 +9,8 @@ export type ZoneId = 'zone_reef' | 'zone_fjord'
 export type Phase =
   | 'loading'
   | 'title'
+  | 'shore' // đi lại trên bến, sáng và chiều (bản #ngay)
+  | 'voyage' // thuyền đang chạy giữa bến và chỗ lặn
   | 'surface' // nổi trên mặt nước, cạnh thuyền
   | 'diving'
   | 'market' // mở bảng bán hàng và nâng cấp trên thuyền
@@ -52,6 +54,9 @@ export interface GameState {
   /** hướng về thuyền so với hướng nhìn (radian, dương là bên phải), null thì ẩn kim */
   boatBearing: number | null
   lightOn: boolean
+  view: 'first' | 'third'
+  /** tự về góc thứ nhất khi lại gần con mồi */
+  autoView: boolean
   quality: Quality
   muted: boolean
   /** góc nhìn ngang ở màn 16:9, độ */

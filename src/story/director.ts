@@ -36,6 +36,7 @@ let wasAshore = false
 
 /** Lời chào của một vùng chỉ phát vào hôm ra đúng vùng đó. */
 const isInOtherZone = ({ trigger, target }: Scene) => trigger === 'zone_first_enter' && target !== getState().zone
+const isInWater = () => isPlaying() && !isAshore()
 const isMorningScene = (scene: Scene) => MORNING_TRIGGERS.includes(scene.trigger)
 
 // --- Cảnh chiếm màn hình ---
@@ -94,7 +95,7 @@ function morningScene() {
 }
 
 /** Chưa có bến thì các cảnh mở màn phát nối nhau trên mặt nước. */
-const nextOpening = () => (isPlaying() ? (queuedScenes().find(({ trigger }) => trigger === 'opening') ?? null) : null)
+const nextOpening = () => (isInWater() ? (queuedScenes().find(({ trigger }) => trigger === 'opening') ?? null) : null)
 
 export function advanceLine() {
   const { scene, lineIndex } = getView()
@@ -137,7 +138,7 @@ function sayLowAir() {
 }
 
 function sayReefIntro() {
-  if (isPlaying() && getProgress().tutorialDone.includes('swim')) subtitleScene('zone_first_enter', 'zone_reef', say)
+  if (isInWater() && getProgress().tutorialDone.includes('swim')) subtitleScene('zone_first_enter', 'zone_reef', say)
 }
 
 /** Mỗi ngày một câu lúc chìm xuống, nhường cho ai đang nói. */
@@ -212,7 +213,7 @@ function skipOpening() {
 function leaveTitle() {
   if (getState().phase !== 'market' && isNewGame()) {
     resetProgress()
-    if (isPlaying()) setProgress({ queue: OPENING_AT_SEA })
+    if (isInWater()) setProgress({ queue: OPENING_AT_SEA })
     return openNow(sceneFor('game_start', null, []))
   }
   if (!loadProgress() && getState().totalEarned > 0) skipOpening()

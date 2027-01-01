@@ -1,9 +1,10 @@
 import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { formatKg, formatMoney, pause, saleAmount, toggleLight } from '../game/actions.ts'
+import { formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
 import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
+import { GoalLine } from './day/GoalLine.tsx'
 import { Icon } from './icons.tsx'
 import { useUi } from './uiState.ts'
 
@@ -139,7 +140,7 @@ function Reticle() {
 }
 
 /** "E: bắt từ trên lưng" thành phím E và lời nhắc. Cảm ứng thì ẩn phím. */
-function Prompt() {
+export function Prompt() {
   const prompt = useGame((state) => state.prompt)
   if (!prompt) return null
   const [, key, text] = prompt.match(/^([^:]{1,14}): (.+)$/) ?? [null, null, prompt]
@@ -196,10 +197,14 @@ function TouchControls() {
 
 function TopButtons() {
   const lightOn = useGame((state) => state.lightOn)
+  const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
       <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight}>
         <Icon name="light" />
+      </button>
+      <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView}>
+        <Icon name="view" />
       </button>
       <button className="round" aria-label="Tạm dừng" onClick={pause}>
         <Icon name="pause" />
@@ -230,6 +235,7 @@ export function Hud() {
       <DiveComputer />
       <BagMeter />
       <TopButtons />
+      <GoalLine />
       <ShiftWarning />
       <Reticle />
       <Prompt />

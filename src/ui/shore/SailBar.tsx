@@ -2,6 +2,8 @@ import type { CareerZone, Offer } from '../../game/career/types.ts'
 import { initAudio } from '../../audio/audio.ts'
 import { nextRepeatMult, sail, useCareer, zoneOffer } from '../../game/career/career.ts'
 import { ZONE_NAMES } from '../../game/career/rules.ts'
+import { getDay } from '../../game/day.ts'
+import { backToShore } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { requestLook } from '../../input/input.ts'
 import { setUi, useUi } from '../uiState.ts'
@@ -25,7 +27,27 @@ function setOff(zone: CareerZone) {
   requestLook()
 }
 
+/** Bản có bến: rời vựa rồi đi bộ tiếp, chọn việc ở bảng. */
+function LeaveBar() {
+  const leave = () => {
+    setUi({ lastSale: null })
+    backToShore()
+    void requestLook()
+  }
+  return (
+    <footer className="sail">
+      <button className="primary go" onClick={leave}>
+        Rời vựa, ra bến
+      </button>
+    </footer>
+  )
+}
+
 export function SailBar() {
+  return getDay().active ? <LeaveBar /> : <ZoneBar />
+}
+
+function ZoneBar() {
   // zoneOffer đọc thẳng hai store, nên phải theo dõi cả hai để vẽ lại.
   useCareer((state) => state)
   useGame((state) => state)

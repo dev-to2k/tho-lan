@@ -7,6 +7,7 @@ import economy from '../game/data/economy.json' with { type: 'json' }
 import { careerStore, isCareer } from '../game/save.ts'
 import { getState, subscribe } from '../game/store.ts'
 import { enterChapter, sayBark, signal } from './director.ts'
+import { isAshorePhase } from './place.ts'
 import { getProgress } from './progress.ts'
 import { sceneFor } from './script.ts'
 
@@ -71,11 +72,10 @@ function saleSituation(bag: CatchItem[]) {
   return mean <= LOW_PRICE ? 'sell_low_price' : null
 }
 
-function followShore(before: GameState, now: GameState) {
-  if (before.bag.length > 0 && now.bag.length === 0) {
-    const situation = saleSituation(before.bag)
-    if (situation) sayBark(situation)
-  }
+function followSale(before: GameState, now: GameState) {
+  if (before.bag.length === 0 || now.bag.length > 0) return
+  const situation = saleSituation(before.bag)
+  if (situation) sayBark(situation)
 }
 
 // --- Về bờ, ra khơi ---
@@ -119,26 +119,28 @@ function followCareer() {
   // tiền làm ăn cộng lúc ra khơi cũng có thể đủ lên chặng, cảnh chờ lần về bờ sau
   announceContracts(before, now)
   announceChapters(before, now)
-  if (phase !== 'market') return
+  if (!isAshorePhase(phase)) return
   announcePurchases(before, now)
   announceNext(now)
   if (now.diveZone !== before.diveZone) signal('zone_first_enter', now.diveZone)
 }
 
+const AT_SEA: string[] = ['surface', 'diving', 'voyage', 'blackout']
 let zoneYesterday: CareerState['diveZone'] = 'zone_reef'
 
 function followGame() {
   const before = lastGame
   const now = getState()
   lastGame = now
-  if (!isCareer() || (now.phase === before.phase && now.phase !== 'market')) return
+  if (!isCareer() || now.phase === 'title' || now.phase === 'loading') return
   if (before.phase === 'title') return enterChapter(getCareer().chapter)
-  if (now.phase === 'market' && before.phase === 'market') return followShore(before, now)
-  if (now.phase === 'market') {
+  // bảng cân ở bến mở lúc game tạm dừng
+  if (now.phase === before.phase) followSale(before, now)
+  if (AT_SEA.includes(before.phase) && isAshorePhase(now.phase)) {
     zoneYesterday = getCareer().diveZone
     return comeAshore()
   }
-  if (before.phase === 'market' && now.phase === 'surface') talkAboutYesterday(zoneYesterday)
+  if (isAshorePhase(before.phase) && now.day > before.day) talkAboutYesterday(zoneYesterday)
 }
 
 /** Gọi sau khi cốt truyện đã theo dõi store, để câu ở đây nói sau câu chung. */
