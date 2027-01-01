@@ -1,11 +1,12 @@
 // Luật thuần: không đọc store, không đụng trình duyệt. Mọi con số lấy từ economy.json và species.json.
 import economy from '../data/economy.json' with { type: 'json' }
 import speciesData from '../data/species.json' with { type: 'json' }
+import treasureData from '../data/treasures.json' with { type: 'json' }
 import { pinchLoss } from '../balance.ts'
 import { orderBrandAdd } from './orders.ts'
 import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
-  SaleLine,
+  SaleLine, Treasure,
 } from './types.ts'
 
 const CHAPTER_NAMES: Record<ChapterId, string> = {
@@ -21,6 +22,7 @@ export const ZONE_REQUIRES: Record<CareerZone, Requires> = {
 
 export const SPECIES_IDS: CareerSpecies[] = ['top_shell', 'blue_crab', 'green_lobster', 'ornate_lobster', 'king_crab']
 export const GEAR = (economy.gear as Gear[]).filter((item) => item.launch)
+export const TREASURES = (treasureData as Treasure[]).filter((item) => item.launch)
 export const BUSINESSES = economy.business.items as Business[]
 export const CHAPTERS = economy.chapters.map((item) => ({ ...item, name: CHAPTER_NAMES[item.id as ChapterId] })) as Chapter[]
 export const CONTRACTS = economy.contracts.items as Contract[]
@@ -32,6 +34,7 @@ export const initialCareer = (): CareerState => ({
   active: false,
   chapter: 'ch0',
   gear: [...economy.start.gear] as GearId[],
+  treasures: [],
   biz: { biz_diver: 0, biz_cage: 0, biz_depot: 0, biz_fleet: 0, biz_plant: 0, biz_chain: 0, biz_export: 0 },
   reputation: 0,
   market: {},
@@ -91,11 +94,15 @@ export function dailyProfit(biz: CareerState['biz']) {
 
 export const companyValue = (biz: CareerState['biz']) => dailyProfit(biz) * economy.business.valuationDays
 
+export const treasureValue = (owned: string[]) =>
+  TREASURES.filter((item) => owned.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
+
 export const gearValue = (gear: GearId[]) =>
   GEAR.filter((item) => gear.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
 
+/** Món sắm tính đủ giá mua, để sắm nhà xe không làm lùi mục tiêu tài sản. */
 export const netWorth = (money: number, debt: number, career: CareerState) =>
-  money + gearValue(career.gear) + companyValue(career.biz) - debt
+  money + gearValue(career.gear) + treasureValue(career.treasures) + companyValue(career.biz) - debt
 
 /** Điểm chuyến từ 0 tới 1: bán đủ mục tiêu của vùng là trọn điểm. */
 export const tripScore = (revenue: number, zone: CareerZone) => Math.min(1, revenue / economy.brand.zoneTarget[zone])

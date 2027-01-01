@@ -1,7 +1,7 @@
 import type { CatchItem, UpgradeId } from './types.ts'
 import type { CareerCatch, CareerState, CareerZone, GearId } from './career/types.ts'
 import { demoStats, FOV, rescueFee, SPECIES, UPGRADES } from './balance.ts'
-import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, ZONE_NAMES } from './career/rules.ts'
+import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, TREASURES, ZONE_NAMES } from './career/rules.ts'
 import { createStore, getState, setState } from './store.ts'
 
 const SAVE_KEY = 'tho-lan.save'
@@ -173,6 +173,8 @@ function loadCareer() {
   const { active: _, ...blank } = initialCareer()
   const { money, debt, day, totalEarned, saleMult, bag } = data
   const career = { ...blank, ...data.career }
+  // Danh mục còn đổi: món không còn nữa thì bỏ, không làm hỏng cả bản lưu
+  career.treasures = TREASURES.map(({ id }) => id).filter((id) => career.treasures.includes(id))
   // Bộ đồ ban đầu có thể đổi giữa các bản: thiếu món nào thì bù, không thì hơi và túi bằng 0
   // Bản lưu trước khi có kính: người đó vẫn nhìn rõ như cũ
   const hadMask: GearId[] = career.gear.includes('mask_none') ? [] : ['mask_old']

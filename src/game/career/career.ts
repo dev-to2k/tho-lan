@@ -6,7 +6,7 @@ import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, GEAR, initialCareer, meetsContract,
-  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, tripCost, ZONE_REQUIRES,
+  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, TREASURES, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
 export const getCareer = careerStore.getState
@@ -61,6 +61,12 @@ export function gearOffer(id: GearId): Offer {
   return offer(item.price, item.requires)
 }
 
+export function treasureOffer(id: string): Offer {
+  const item = TREASURES.find((treasure) => treasure.id === id)
+  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  return getCareer().treasures.includes(id) ? { kind: 'owned' } : offer(item.price, { chapter: item.chapter })
+}
+
 /** Giá và điều kiện của cấp kế tiếp, 'owned' khi đã tối đa. */
 export function bizOffer(id: BizId): Offer {
   const { maxLevel, requires } = BUSINESSES.find((item) => item.id === id)!
@@ -73,6 +79,15 @@ export function buyGear(id: GearId) {
   if (found.kind !== 'ready') return false
   setCareer({ gear: [...getCareer().gear, id] })
   setState({ money: getState().money - found.price, ...diveSetup() })
+  settle()
+  return true
+}
+
+export function buyTreasure(id: string) {
+  const found = treasureOffer(id)
+  if (found.kind !== 'ready') return false
+  setCareer({ treasures: [...getCareer().treasures, id] })
+  setState({ money: getState().money - found.price })
   settle()
   return true
 }

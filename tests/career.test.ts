@@ -6,11 +6,11 @@ import {
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
 import {
-  bizOffer, buyBiz, buyGear, depart, departOffer, endDay, gearOffer, getCareer, takeOrder, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
+  bizOffer, buyBiz, buyGear, buyTreasure, treasureOffer, depart, departOffer, endDay, gearOffer, getCareer, takeOrder, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
 } from '../src/game/career/career.ts'
 import {
   bizPrice, bizProfit, brandMult, BUSINESSES, canEnterZone, CHAPTERS, companyValue, CONTRACTS, dailyProfit, diveStats, GEAR,
-  initialCareer, meetsContract, netWorth, openContract, quoteBag, reachedChapter, rollMarket, sameZoneDives, tripCost,
+  initialCareer, meetsContract, netWorth, openContract, quoteBag, reachedChapter, rollMarket, sameZoneDives, TREASURES, tripCost,
 } from '../src/game/career/rules.ts'
 import { judgeOrder } from '../src/game/career/orders.ts'
 import type { CareerCatch, CareerSpecies, CareerZone, ChapterId, GearId, Order } from '../src/game/career/types.ts'
@@ -697,4 +697,38 @@ test('chưa có kính thì ngất không mất tiền cứu', () => {
   assert.ok(sail('zone_reef'))
   dive([], true)
   assert.equal(getState().money, 300_000)
+})
+
+test('sắm đồ: khóa theo chặng, trừ đúng tiền, không lùi tài sản, còn nguyên khi mở lại', () => {
+  const cheap = TREASURES.find((item) => item.chapter === 'ch0')!
+  const house = TREASURES.find((item) => item.chapter === 'ch2')!
+  setState({ money: house.price + cheap.price })
+  const worth = netWorth(getState().money, 0, getCareer())
+  const kit = breathingKit()
+  assert.equal(treasureOffer(house.id).kind, 'locked')
+  assert.ok(buyTreasure(cheap.id))
+  assert.equal(buyTreasure(cheap.id), false)
+  setCareer({ chapter: 'ch2' })
+  assert.ok(buyTreasure(house.id))
+  assert.equal(getState().money, 0)
+  assert.equal(netWorth(0, 0, getCareer()), worth)
+  assert.deepEqual(breathingKit(), kit)
+
+  const old = saved()
+  old.career.treasures.push('dm_mon_da_bo')
+  memory.set(FULL_KEY, JSON.stringify(old))
+  continueGame()
+  assert.deepEqual([...getCareer().treasures].sort(), [cheap.id, house.id].sort())
+  delete old.career.treasures
+  memory.set(FULL_KEY, JSON.stringify(old))
+  continueGame()
+  assert.deepEqual(getCareer().treasures, [])
+})
+
+test('món sắm: ID không trùng, không lẫn với đồ nghề hay cơ sở, chặng nào cũng có món để mua', () => {
+  const ids = TREASURES.map((item) => item.id)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const id of ids) assert.ok(![...allGear, ...BUSINESSES.map((item) => item.id)].some((known) => known === id), id)
+  const open = new Set(TREASURES.map((item) => item.chapter))
+  assert.deepEqual(CHAPTERS.map((item) => item.id).filter((id) => !open.has(id)), [])
 })
