@@ -10,7 +10,7 @@ import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
 import { createScenery, type DenSpot } from './scatter'
-import { createBackdrop, createSurface, waveHeight } from './surface'
+import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
 import { createWallScenery, WALL_BOUNDS, WALL_LOBSTER_SPOTS } from './wall'
 
@@ -123,8 +123,6 @@ export class World {
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.scenery?.update(camera)
-    // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
-    this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
     this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)

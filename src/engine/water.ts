@@ -142,7 +142,9 @@ vec3 scatter(float fromY, vec3 dir, float d) {
   // ánh sáng trong nước dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần (theo ảnh lặn thật)
   float up = uCamY < 0.0 ? dir.y : 0.0;
   phase *= max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up;
-  return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
+  // ngang mắt và phía dưới ngả lam đậm, ngước lên mới về màu gốc, để nền nước không thành một mảng phẳng
+  vec3 deep = uCamY < 0.0 ? mix(vec3(0.5, 0.7, 0.92), vec3(1.0), smoothstep(-0.25, 0.4, dir.y)) : vec3(1.0);
+  return uWaterCol * deep * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
 }
 
 // Nước nhìn theo một hướng cho tới mặt nước hoặc tới vô tận
@@ -194,6 +196,12 @@ function lightsChunk() {
     return chunk.replace(from, to)
   }, THREE.ShaderChunk.lights_fragment_begin)
 }
+
+// Nắng đập xuống đáy cát rồi hắt ngược lên: mặt nằm trong bóng vẫn sáng ấm. Đáy rộng nên đứng cao hay thấp đều nhận gần như nhau
+const SAND_BOUNCE = /* glsl */ `
+        #if NUM_DIR_LIGHTS > 0
+          irradiance += directionalLights[0].color * uwDown * vec3(0.4, 0.35, 0.27) * uwWet * uCausticGain * (0.5 - 0.5 * uwN.y);
+        #endif`
 
 export type ShaderPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => void
 
@@ -250,10 +258,11 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         /* glsl */ `
         // ánh sáng môi trường dưới nước: từ trên sáng hơn từ dưới
         vec3 uwN = inverseTransformDirection(geometryNormal, viewMatrix);
-        vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5);
+        vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5) * (1.0 - 0.28 * uwWet * uCausticGain);
         // nước nông tán ánh trời thành sáng đều và hơi ấm, không để màu trời xanh nhuộm đá cát
         vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;
+        ${options.isBody ? SAND_BOUNCE : ''}
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
         #endif
