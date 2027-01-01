@@ -28,7 +28,7 @@ function prepare(mesh: THREE.Mesh) {
   mesh.frustumCulled = false
   mesh.castShadow = true
   mesh.receiveShadow = true
-  underwater(mesh.material as THREE.MeshStandardMaterial)
+  underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
 }
 
 /** Thân thợ lặn nhìn từ ngoài: mắt luôn nằm đúng chỗ của Player, thân ngả theo hướng bơi */

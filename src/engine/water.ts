@@ -122,6 +122,11 @@ vec3 causticAt(vec3 p, float bias) {
   return mix(c, c * c, 0.35);
 }
 
+// Giữ nguyên chỗ sáng vừa, ép chỗ chói: 1 vẫn là 1, cao nhất khoảng 3
+vec3 softCaustic(vec3 c) {
+  return 3.0 * c / (2.0 + c);
+}
+
 // Nắng còn lại ở độ sâu depth
 vec3 sunAtDepth(float depth) {
   return exp(-uKd * vec3(uRed, 1.0, 1.0) * depth) * uSunGain;
@@ -137,7 +142,9 @@ vec3 scatter(float fromY, vec3 dir, float d) {
   // ánh sáng trong nước dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần (theo ảnh lặn thật)
   float up = uCamY < 0.0 ? dir.y : 0.0;
   phase *= max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up;
-  return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
+  // ngang mắt và phía dưới ngả lam đậm, ngước lên mới về màu gốc, để nền nước không thành một mảng phẳng
+  vec3 deep = uCamY < 0.0 ? mix(vec3(0.5, 0.7, 0.92), vec3(1.0), smoothstep(-0.25, 0.4, dir.y)) : vec3(1.0);
+  return uWaterCol * deep * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
 }
 
 // Nước nhìn theo một hướng cho tới mặt nước hoặc tới vô tận
@@ -199,12 +206,20 @@ function lightsChunk() {
   }, THREE.ShaderChunk.lights_fragment_begin)
 }
 
+// Nắng đập xuống đáy cát rồi hắt ngược lên: mặt nằm trong bóng vẫn sáng ấm. Đáy rộng nên đứng cao hay thấp đều nhận gần như nhau
+const SAND_BOUNCE = /* glsl */ `
+        #if NUM_DIR_LIGHTS > 0
+          irradiance += directionalLights[0].color * uwDown * vec3(0.4, 0.35, 0.27) * uwWet * uCausticGain * (0.5 - 0.5 * uwN.y);
+        #endif`
+
 export type ShaderPatch = (shader: THREE.WebGLProgramParametersWithUniforms) => void
 
 export interface WaterOptions {
   /** đặt tên khác nhau cho mỗi biến thể shader */
   key?: string
   patch?: ShaderPatch
+  /** Vật nhỏ (người lặn, con vật): vân nắng mịn hơn để thấy trên thân, và mềm hơn cho da sáng khỏi cháy trắng */
+  isBody?: boolean
   /** ánh sáng xuyên qua lá, vây */
   translucency?: number
 }
@@ -212,6 +227,7 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
+  const caustic = options.isBody ? 'softCaustic(causticAt(vWPos * 2.4, 0.0))' : 'causticAt(vWPos, 0.0)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
@@ -241,7 +257,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         float uwDepth = max(-vWPos.y, 0.0);
         vec3 uwDown = sunAtDepth(uwDepth);
         float uwWet = step(vWPos.y, 0.0);
-        vec3 uwCaustic = mix(vec3(1.0), causticAt(vWPos, 0.0), uwWet * uCausticGain * exp(-uwDepth * 0.05));
+        vec3 uwCaustic = mix(vec3(1.0), ${caustic}, uwWet * uCausticGain * exp(-uwDepth * 0.05));
         vec3 uwSun = uwDown * uwCaustic;
         ${lightsChunk()}
         ${translucency > 0 ? `reflectedLight.directDiffuse += diffuseColor.rgb * uwDown * ${translucency.toFixed(2)} * max(0.0, 0.55 + 0.45 * dot(normalize(vViewPosition), -normalize((viewMatrix * vec4(uSunW, 0.0)).xyz)));` : ''}`,
@@ -255,6 +271,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         // nước nông tán ánh trời thành sáng đều và hơi ấm, không để màu trời xanh nhuộm đá cát
         vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;
+        ${options.isBody ? SAND_BOUNCE : ''}
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
         #endif
@@ -266,6 +283,6 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
       )
     options.patch?.(shader)
   }
-  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}`
+  material.customProgramCacheKey = () => `uw-${options.key ?? ''}-${translucency}-${options.isBody ?? false}`
   return material
 }

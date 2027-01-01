@@ -1,7 +1,10 @@
-"""Spiny lobsters (Panulirus). python3 lobster.py spiny_lobster|blue_lobster [texsize]
+"""Spiny lobsters (Panulirus). python3 lobster.py spiny_lobster|blue_lobster [texsize] [--lod]
+blue_lobster: khắc, vẽ, bake, xuất bằng Blender (blender_kit.py), một lệnh ra cả hai GLB và file .blend.
 spiny_lobster: rust/ochre P. argus type. blue_lobster: blue-green scalloped P. homarus (tom hum xanh)."""
 import sys, numpy as np
+from pathlib import Path
 from critlib import *
+OUT = Path(__file__).resolve().parents[2] / 'public/assets/creatures'
 ST = dict(
  spiny_lobster=dict(seed=3, dark='3d1a12', mid='7d3a1e', light='b8703a', patch='4a3a20', belly='c9a77c', spot='f0e2b4', spB='7a3016', spM='d9852f', spT='2a100c',
     legA='6b3322', legB='c98d4a', legC='3f4a5c', ped='8a3a30', flag='5c2418', flagB='b9783e', tail1='6a2f1c', tail2='c07a35', tail3='33211f', rim='e0b46a', scal=0, speck=260, ocel=1),
@@ -120,12 +123,13 @@ def ped_shade(u, v, P, N):
     rim = sstep(.84, .9, u); c = mix(c, S['rim'], rim * .5); c = mix(c, c * .45, gauss(u - .82, .025) * .8)
     return b * (1 - rim) - .0006 * gauss(u - .82, .02) + micro(P), c, chitin_rough(P)
 pts = []
-for i, r in enumerate((.0132, .0122, .0104)):
+BIG = 1.22 if NAME == 'blue_lobster' else 1.  # gốc râu to, dấu nhận ra con tôm từ xa
+for i, r in enumerate((.0132 * BIG, .0122 * BIG, .0104 * BIG)):
     f = seg(AB[i] - (AB[i+1] - AB[i]) * .12, AB[i+1] + (AB[i+1] - AB[i]) * .06, r, .92, r * .92); sf = C.add(f'ped{i}', f, 0, 14, mirror=True, bone='ant1_L', shade=ped_shade, res=1.3, **lp(f)); pts.append(scatter(surf_grid(sf, 120, 90), 110, .0036, 20 + i))
     U = np.array([.45, .8, .72, .5, .82, .78]); W = np.array([.38, .36, .5, .6, .64, .22]); pp, nn = sf.pos(U, W), sf.normals(U, W); ax = unit(AB[i+1] - AB[i])
     for a, b in zip(pp, nn): spine(a, b * .75 + ax * .7, rng.uniform(.0055, .0085), .0019, ax * .2, 5, 'ant1_L', True)
 PT = np.concatenate(pts)
-ts = np.linspace(0, 1, 34) ** 1.15; fr = lambda t: .0037 * (1 - t) ** .8 + .0004 + .0022 * np.exp(-t * 55)
+ts = np.linspace(0, 1, 34) ** 1.15; fr = lambda t: .0037 * BIG * (1 - t) ** .8 + .0004 + .0022 * np.exp(-t * 55)
 fl = loft([(*FL(t), fr(t)) for t in ts], up=(0, 0, 1))
 def fl_shade(u, v, P, N):
     s_ = u * fl.length; r = .5 + .5 * np.cos(2 * np.pi * s_ / .0022); th = 2 * np.pi * v; n = fbm(np.stack([np.cos(th), np.sin(th), s_ * 120], -1), 1.3, 3, 4)
@@ -244,6 +248,176 @@ for nme, b0, ang, L, hw, dr, ro, bn, mi in bl:
     f = blade(b0, ang, L, hw, dr, ro); sf = C.add(nme, f, 0, 16, bone=bn, mirror=mi, shade=blade_shade(b0, ang, hw), **lp(f)); pts.append(surf_grid(sf, 80, 80)[0].reshape(-1, 3))
 pts = np.concatenate(pts); BT = scatter((pts,), 400, .0026, 3); BS = scatter((pts,), 300 if S['scal'] else 60, .004, 6)
 
+# ---------- vỏ sống của tôm hùm xanh: bản chi tiết và node Blender ----------
+# Nước của game bóp vệt bóng còn 1/5 và hút màu đỏ, nên vỏ đọc được là nhờ sắc ấm, tương phản sáng tối và hạt của normal.
+TAU = 2 * np.pi; BLEND = '/mnt/project-files/studio/creatures/blend'
+FANS = {b_[0]: (b_[1], b_[2], b_[4]) for b_ in bl}
+def som_axis(i):
+    c0 = V(0, Y[i], Z[i]); ax = V(0, Y[i+1] - Y[i], Z[i+1] - Z[i]); L = np.linalg.norm(ax); return c0, ax / L, L
+
+def relief(sf, u, v, P, N):
+    """Khắc hình trên lưới dày: mụn, rãnh, gờ. Trả độ nhô (m) và mặt nạ cho node: ma mụn lớn, mb mụn nhỏ, mc rãnh, md riêng từng mảnh."""
+    k = sf.name
+    if k == 'carapace':
+        ph, z = phi(P), P[..., 2]; d = z - zg(ph); up = 1 - sstep(1.75, 2.15, ph) * (1 - .85 * sstep(.136, .146, z)); g = gauss(d, .0019) * up; back = gauss(z - .0250, .0013) * up
+        b1, t1 = bumps(P, T1, .0023, .0018, 1); b2, t2 = bumps(P, T2, .0012, .0008, 2); sg = (1 - up) * gauss(np.mod(z, .016) - .008, .0012); fork = gauss(P[..., 0], .0005) * sstep(.08, .07, z) * (ph < 1)
+        return up * (b1 + b2 * (1 - .7 * g)) - g * .0019 - back * .0016 - sg * .0016 - fork * .0005, dict(ma=t1 * up, mb=t2 * up, mc=np.maximum(np.maximum(g, back), sg), md=1 - up)
+    if k == 'horn': h, t = bumps(P, HT, .0013, .0007, 4); w = sstep(.6, .2, u); return h * w, dict(ma=t * w)
+    if k.startswith('ped'): h, t = bumps(P, PT, .0020, .0015, 6); w = 1 - sstep(.84, .9, u); g = gauss(u - .82, .02); return h * w - .0008 * g, dict(ma=t * w, mc=g)
+    if k.startswith('som'):
+        i = int(k[3]); c0, ax, L = som_axis(i); s_ = (P - c0) @ ax / L; ph = np.arctan2(np.abs(P[..., 0]), P[..., 1] - Y[i]); up = sstep(2.0, 1.7, ph); scl = np.abs(np.cos(ph * 9 + .4 * (i % 2)))
+        d = s_ - (.46 + .055 * scl + .03 * (fbm(P, 90, 2, i) - .5)); g = np.where(d < 0, gauss(d, .035), gauss(d, .060)) * up; lip = gauss(d - .105, .030) * up * (.5 + .5 * scl)  # rãnh gợn sóng, dấu riêng của loài này
+        return -g * .0020 + .0005 * lip + .0005 * sstep(.92, .95, s_) * up - .0009 * gauss(s_ - .895, .022) * up + .0005 * gauss(P[..., 0], .0016) * up * sstep(.5, .7, s_), dict(mc=g, mb=lip, md=1 - up)
+    if k in FANS:
+        base, ang, hw = FANS[k]; l = ((P - base) @ V(np.sin(ang), 0, -np.cos(ang))) / .057; x = (P - base) @ V(np.cos(ang), 0, np.sin(ang)) / hw; soft = sstep(.34, .44, l + .10 * x * x)
+        ray = .5 + .5 * np.cos(x / np.maximum(.35 + l, .2) * 75 + 2 * fbm(P, 160, 4, 3)); h, t = bumps(P, BT, .0014, .0010, 9)
+        return (ray - .5) * .0006 * soft + h * (1 - soft) + gauss(x, .07) * sstep(.95, .5, l) * .0008 * (1 - .4 * soft), dict(ma=t * (1 - soft), mb=ray * soft, mc=l, md=x)
+    if k == 'flagellum': r = .5 + .5 * np.cos(TAU * u * fl.length / .0022); return .00015 * r, dict(mb=r)
+    if k.startswith('leg') and k[-1] != '4': g = gauss(u - .825, .020); return -.0006 * g, dict(mc=g)
+    if k.startswith('pleu'): return .0005 * np.cos(2 * TAU * v), {}
+    return 0. * u, {}
+
+def skins():
+    """Vật liệu Blender cho từng loại mảnh."""
+    import blender_kit as bk
+    K = dict(ink='10160f', deep='1c2817', green='3a5230', teal='265648', slate='3c5f66', rust='86431f', umber='4a2716', tan='b29462', cream='f6e3b8', orange='f08634', ember='b8441a', algae='6d7a30', silt='a89f7c', joint='e8bd8c', plum='7d4a4e', mauve='c08c7c')
+    made = {}
+    class Skin(bk.Tree):
+        def __init__(s, name):
+            super().__init__(name); s.u, s.v, s.ma, s.mb, s.mc, s.md = (s.attr(k) for k in ('u', 'v', 'ma', 'mb', 'mc', 'md'))
+        def grain(s, k=1.):
+            """hạt kitin: lỗ kim, gợn nhỏ, gợn vừa"""
+            pit = s.cells(900, s.warp(.0006, 400, 4))[0]
+            return (s.noise(1300, 2, 31) - .5) * (.00040 * k) + (s.noise(480, 3, 33) - .5) * (.0009 * k) + (s.noise(130, 3, 35) - .5) * (.0011 * k) - s.step(.00034, .00012, pit) * (.00016 * k)
+        def base(s, red=0., lit=0.):
+            """xanh ô liu sẫm, loang nâu đỏ, lấm tấm sáng tối"""
+            q = s.warp(.014, 55, 3); f = s.noise(210, 4, 5); c = s.mix(K['deep'], K['green'], s.step(.38, .60, s.noise(48, 4, 1, q) + (f - .5) * .4 + lit)); c = s.mix(c, K['teal'], s.step(.50, .64, s.noise(38, 3, 14, q)) * .6)
+            c = s.mix(c, s.mix(K['umber'], K['rust'], s.step(.40, .60, f)), s.step(.49, .60, s.noise(62, 4, 21, q) + (f - .5) * .35 + red) * .9)
+            c = s.mix(c, K['ink'], s.step(.56, .66, s.noise(330, 3, 61)) * .75); c = s.mix(c, K['tan'], s.step(.62, .71, s.noise(420, 3, 71) + (f - .5) * .15) * .5); return s.scale(c, .35 + 1.3 * s.noise(950, 3, 9))
+        def wet(s, k=0.): return .40 + (s.noise(300, 3, 41) - .5) * .4 + s.step(.48, .62, s.noise(60, 3, 43)) * .22 + k
+        def worn(s, c, ro, h, k=1.):
+            """mép lồi mòn lộ lớp nhạt, khe đọng bẩn, rêu thành mảng, bụi cát ở mặt ngửa"""
+            e = s.edge(); top = s.step(.35, .9, s.facing()) * k; f = s.noise(340, 3, 83) - .5; c = s.mix(c, K['tan'], s.step(.515, .56, e + f * .05) * .55); c = s.mix(c, K['ink'], s.step(.49, .44, e) * .7)
+            w = s.step(.54, .61, s.noise(70, 4, 81, s.warp(.01, 90, 5)) + f * .25) * top; m = s.step(.53, .60, s.noise(52, 4, 91, s.warp(.016, 60, 9)) + f * .35) * top * (1 - w); tuft = s.noise(800, 2, 93)
+            c = s.mix(c, s.scale(K['tan'], .55 + .9 * s.noise(700, 3, 84)), w * .38); c = s.mix(c, s.scale(K['algae'], .1 + 1.7 * tuft), m * .6); d = top * s.step(.48, .66, s.noise(85, 4, 95)) * .12; c = s.mix(c, K['silt'], d)
+            return c, ro + m * .34 + w * .14 + d * .2, h + m * (.00015 + (tuft - .5) * .0011) - w * .00018
+        def knobs(s, c, t, lo=.35, hi=.8):
+            """mụn vỏ: quầng tối dưới chân, thân cam, chóp kem; mỗi mụn đậm nhạt khác nhau"""
+            vary = .45 + s.step(.35, .62, s.noise(150, 2, 77)) * .55; c = s.mix(c, K['ink'], s.gauss(t - .16, .14) * .75); c = s.mix(c, K['orange'], s.step(lo, (lo + hi) / 2, t) * vary); return s.mix(c, K['cream'], s.step((lo + hi) / 2 + .05, hi + .1, t) * vary)
+        def belly(s): return s.scale(s.mix(K['joint'], K['cream'], s.noise(90, 3, 7)), .25 + .9 * s.noise(220, 4, 3))
+        def dots(s, freq, r, seed, share):
+            """đốm ngà to nhỏ không đều; share là tỉ lệ ô có đốm. Trả (đốm, quầng tối)"""
+            d, k = s.cells(freq, s.warp(.0008, 300, seed), seed); r = r * (.45 + .75 * k); on = s.step(-.02, .02, share - k); return s.step(r, r * .55, d) * on, s.step(r * 2., r, d) * on
+        def phi(s, yc): return s.math('ARCTAN2', s.abs(s.x), s.y - yc)
+        def xyz(s, x, y, z): return bk.E(s, s.node('ShaderNodeCombineXYZ', x, y, z).outputs[0])
+
+    def carapace(t):
+        ph = t.phi(YC); d = t.z - .086 - t.step(.15, 1.5, ph) * .030; side = t.step(.8, 1.55, ph); c = t.base(side * .07 - .01, side * .03); c = t.mix(c, t.scale(K['rust'], .4 + 1.2 * t.noise(260, 3, 6)), side * .35)
+        net = t.step(.030, .010, t.abs(t.noise(115, 2, 51, t.warp(.008, 90, 50)) - .5)); c = t.mix(c, K['cream'], net * (.20 + side * .45 + t.step(.118, .135, t.z) * .4) * .75)
+        c = t.mix(c, K['cream'], t.gauss(t.abs(d) - .0044, .0013) * t.noise(300, 3, 8) * .7); c = t.mix(c, K['orange'], t.gauss(t.z - .0215, .0016) * .8); c, ro, h = t.worn(c, t.wet(), t.grain(), 1 - t.ma)
+        c = t.mix(c, K['cream'], t.step(.50, .85, t.mb) * t.step(.4, .6, t.noise(120, 2, 88)) * .7); c = t.knobs(c, t.ma); c = t.mix(c, t.belly(), t.md * .92); c = t.mix(c, K['ink'], t.mc * .85); return c, ro + t.mc * .14 - t.step(.5, .9, t.ma) * .1, h
+    def thorn(k):
+        def f(t):
+            n = t.noise(260, 3, k + 2); w = t.u + (n - .5) * .25; c = t.mix(K['umber'], K['ember'], t.step(.05, .22, w)); c = t.mix(c, K['orange'], t.step(.20, .42, w)); c = t.mix(c, K['cream'], t.step(.46, .72, w)); c = t.mix(c, K['umber'], t.step(.92, .99, w) * .6)
+            return t.scale(c, .5 + .8 * n), .32 + (n - .5) * .3, (n - .5) * .0005 + t.grain(.4)
+        return f
+    def horn(t):
+        w = t.math('SINE', t.u * 20 + (t.noise(130, 3, 12) - .5) * 3.5); k = t.step(.28, .40, t.u); c = t.base(.05); c = t.mix(c, K['ink'], k * t.step(0., -.4, w) * .85); c = t.mix(c, K['cream'], k * t.step(.05, .45, w) * .92); c = t.mix(c, K['ember'], t.step(.84, .96, t.u) * .9)
+        return t.scale(t.knobs(c, t.ma), .45 + .95 * t.noise(300, 4, 3)), t.wet(-.06), t.grain(.6)
+    def eyes(t):
+        s_ = (t.x - e0[0]) * ed[0] + (t.y - e0[1]) * ed[1] + (t.z - e0[2]) * ed[2]; ball = t.step(.0104, .0112, s_); c = t.mix(t.mix(t.base(.1), K['orange'], .35), '0a0808', ball); c = t.mix(c, K['cream'], t.gauss(s_ - .0100, .0007) * .9)
+        facet = t.math('SINE', t.u * 420) * t.math('SINE', t.v * TAU * 60); return c, .45 - ball * .40, t.grain(.6) * (1 - ball) + facet * ball * .00003
+    def ped(t):  # gốc râu: tím nâu sáng, sọc ngà, vành cam; điểm nhận ra con tôm từ xa
+        st = t.step(.1, .7, t.cos(t.v * TAU * 4 + (t.noise(90, 3, 15) - .5) * 2.5)); n = t.noise(260, 3, 6); c = t.mix(t.base(.08), t.scale(t.mix(K['plum'], K['mauve'], t.step(.35, .6, t.noise(80, 3, 16))), .5 + 1.0 * n), .72); c = t.mix(c, K['joint'], st * .62 * t.step(.3, .5, n)); rim = t.step(.86, .91, t.u)
+        c, ro, h = t.worn(c, t.wet(), t.grain(), .35); c = t.mix(c, K['orange'], rim * .9); c = t.mix(c, K['cream'], t.step(.92, .96, t.u) * .85); c = t.mix(c, K['ink'], t.mc * .85); return t.knobs(c, t.ma), ro, h
+    def whip(t):
+        n = t.noise(400, 3, 4); c = t.mix(K['umber'], K['plum'], t.step(.4, .6, n)); c = t.mix(c, K['tan'], t.step(.46, .54, t.noise(34, 2, 5) + (n - .5) * .25) * .9); c = t.mix(c, K['joint'], t.step(.10, .0, t.u) * .6); return t.scale(c, .30 + t.mb * .4 + n * .7), .5 + (n - .5) * .3, t.grain(.25)
+    def thin(t): n = t.noise(400, 3, 2); b = t.gauss(t.z % .016 - .008, .0035); return t.mix(t.mix(K['umber'], K['plum'], n), K['cream'], b * .85), .45 + (n - .5) * .2, t.grain(.15)
+    def spl(t): return t.mix(K['umber'], K['cream'], t.u), t.u * 0. + .4, None
+    def leg(kind):
+        def f(t):
+            n = t.noise(220, 4, 3); th = t.v * TAU * 2 + (t.noise(110, 3, 15) - .5) * 1.1; c = t.mix(t.base(.02, .02), t.scale(K['slate'], .35 + 1.3 * n), .45); gap = .25 + t.step(.38, .52, t.noise(180, 3, 19)) * .75  # xanh xám, sọc dọc đứt quãng
+            c = t.mix(c, K['ink'], t.step(.1, .7, t.cos(th + 3.9)) * .65); c = t.mix(c, K['cream'], t.step(.62, .88, t.cos(th + .5)) * gap * .9); c = t.mix(c, K['orange'], t.step(.74, .94, t.cos(th + 2.3)) * gap * .75); c = t.mix(c, K['cream'], t.dots(330, .0008, 17, t.u * 0. + .4)[0] * .8)
+            h = t.grain(.75); ro = t.wet(.02)
+            if kind < 3:  # khớp nhạt, rãnh sẫm trước khớp, khoang kem giữa đốt
+                e = t.u + (n - .5) * .05; c = t.mix(c, K['joint'], t.gauss(e - .46, .075) * .75); c = t.mix(c, K['ink'], t.gauss(e - .62, .05) * .5); c = t.mix(c, t.scale(K['joint'], .45 + 1.0 * n), t.max(t.step(.865, .90, e), t.step(.10, .06, e)) * .93)
+                c = t.mix(c, K['ember'], t.gauss(e - .862, .016) * .7); c = t.mix(c, K['ink'], t.mc * .8)
+            if kind >= 2:  # lông cứng
+                hair = t.step(.60, 1.05, t.u) * .75 if kind == 2 else t.step(1.02, .75, t.u); st = t.noise(6, 2, 5, t.xyz(t.cos(t.v * TAU) * 1.5, t.math('SINE', t.v * TAU) * 1.5, t.u * 2.4)); c = t.mix(c, t.scale(K['rust'], .1 + 1.5 * st), hair * .8); h = h + hair * (st - .5) * .0014; ro = ro + hair * .2
+            if kind == 3: c = t.mix(c, K['ink'], t.step(.84, .93, t.u))
+            c = t.mix(c, K['ink'], t.step(.49, .44, t.edge()) * .5); return t.scale(c, .5 + 1.0 * t.noise(700, 2, 6)), ro, h
+        return f
+    def mouth(t): return t.mix(t.base(.15), t.scale(K['joint'], .2 + 1.1 * t.noise(260, 3, 8)), .5), t.wet(), t.grain(.7)
+    def tergite(i):
+        c0, ax, L = som_axis(i)
+        def f(t):
+            s_ = ((t.y - c0[1]) * ax[1] + (t.z - c0[2]) * ax[2]) / L; ph = t.phi(Y[i]); up = 1 - t.md; side = t.step(.9, 1.6, ph); rag = t.noise(130, 3, 27) - .5; e = s_ + rag * .06; rim = t.step(.925, .955, e + (t.noise(500, 2, 28) - .5) * .05); c = t.base(side * .05 + .02, .02)
+            c = t.mix(c, K['deep'], t.step(.55, .66, e) * t.step(.92, .80, e) * .6); c = t.mix(c, K['ink'], t.step(.08, .16, e) * t.step(.36, .22, e) * .6); c = t.mix(c, t.scale(K['rust'], .2 + 1.5 * t.noise(240, 3, 6)), side * .45); c = t.mix(c, K['tan'], t.mb * t.noise(500, 3, 7) * .9)
+            c, ro, h = t.worn(c, t.wet(-.05), t.grain(.85), .85); c = t.mix(c, K['ink'], t.mc * .9)
+            share = .10 + t.step(.58, .86, s_) * .65 + t.step(.25, .45, s_) * t.step(.48, .44, s_) * .30 + side * .2; dot, halo = t.dots(430, .00095, 18, share); dot = dot * up * (1 - t.mc) * (1 - rim); c = t.mix(c, K['ink'], halo * up * .45); c = t.mix(c, K['cream'], dot * (.5 + .9 * t.noise(70, 2, 44)))
+            bead = .5 + .5 * t.cos(ph * HW[i] * TAU / .0021); c = t.mix(c, K['umber'], t.gauss(e - .895, .022) * .9); c = t.mix(c, t.mix(K['orange'], K['cream'], .15 + bead * .7), rim * (.35 + .65 * t.step(.38, .56, t.noise(160, 3, 29)))); c = t.mix(c, K['joint'], t.step(.10, .02, e) * .7)
+            sp = t.math('SQRT', (ph - 1.45) * (ph - 1.45) * HW[i] ** 2 + (s_ - .70) * (s_ - .70) * (L * .8) ** 2) + (t.noise(300, 3, 3) - .5) * .0030; c = t.mix(c, K['ink'], t.step(.0050, .0036, sp) * .75); c = t.mix(c, K['cream'], t.step(.0032, .0022, sp) * .9)
+            if i == 5: c = t.mix(c, K['umber'], t.step(1.0, 1.03, s_) * .92)  # mặt sau đốt cuối nằm trong bóng quạt đuôi
+            return t.mix(c, t.belly(), t.md * .92), ro + t.mc * .25 - rim * .08, h + dot * .0002
+        return f
+    def pleuron(t):
+        edge = t.step(.72, .97, t.abs(t.cos(t.v * TAU))); c = t.mix(t.base(.12), K['orange'], edge * .7); c = t.mix(c, K['cream'], t.max(t.gauss(t.u - .42, .10) * .7 * t.step(.4, .6, t.noise(200, 3, 9)), t.step(.80, .95, t.u))); return t.scale(c, .45 + 1.1 * t.noise(800, 2, 3)), t.wet(), t.grain(.8)
+    def swim(t): return t.mix(t.scale(K['joint'], .7), K['deep'], t.step(.45, .6, t.u) * t.step(.95, .85, t.u) * .9), t.u * 0. + .5, t.math('SINE', t.v * 200) * .0002
+    def fan_(t):
+        l, x = t.mc, t.md; n = t.noise(160, 4, 3); soft = t.step(.34, .44, l + x * x * .10); ed_ = l + t.max(t.abs(x) - .6, 0.) * .10 + (n - .5) * .04; hard = t.mix(t.base(.05), K['rust'], .25)
+        web = t.mix(K['rust'], K['ember'], t.step(.38, .60, n)); web = t.mix(web, K['green'], t.step(.46, .60, t.noise(70, 3, 6)) * .75); c = t.mix(hard, t.scale(web, .45 + .75 * t.mb), soft); c = t.mix(c, K['cream'], t.gauss(l - .40, .026) * t.step(.35, .55, t.noise(190, 3, 12)) * .8)
+        c = t.mix(c, K['ink'], t.step(.58, .74, ed_) * t.step(.90, .86, ed_) * .85); c = t.mix(c, K['orange'], t.step(.87, .905, ed_)); c = t.mix(c, K['cream'], t.step(.94, .985, ed_) * .95); c, ro, h = t.worn(c, .38 + soft * .14 + (n - .5) * .3, t.grain(.6), .35); c = t.knobs(c, t.ma)
+        c = t.mix(c, K['cream'], t.dots(330, .0009, 31, .55 - soft * .15)[0] * t.step(.86, .78, ed_) * .8); return t.scale(c, .5 + 1.0 * t.noise(700, 3, 9)), ro, h
+
+    def pick(sf):
+        k = sf.name; fixed = dict(carapace=carapace, horn=horn, eye=eyes, flagellum=whip)
+        if k.startswith('spine'): j = int(sf.uvkey[-1]); key, fn = f'gai_{j}', thorn(j)
+        elif k.startswith('spl'): key, fn = 'gai_rau', spl
+        elif k.startswith('ped'): key, fn = 'goc_rau', ped
+        elif k.startswith('an'): key, fn = 'rau_con', thin
+        elif k.startswith('leg'): j = (0, 0, 1, 2, 3)[int(k[-1])]; key, fn = f'chan_{j}', leg(j)
+        elif k.startswith('mxp'): key, fn = 'chan_2', leg(2)
+        elif k.startswith('som'): key, fn = k, tergite(int(k[3]))
+        elif k.startswith('pleu'): key, fn = 'dien_ben', pleuron
+        elif k.startswith('swim'): key, fn = 'chan_boi', swim
+        elif k in FANS: key, fn = 'quat_duoi', fan_
+        else: key, fn = (k, fixed[k]) if k in fixed else ('mieng', mouth)
+        if key not in made: t = Skin(key); made[key] = t.out(*fn(t))
+        return made[key]
+    return pick
+
+def crouch(bk, n=36, drop=.025):
+    """Tư thế nghỉ của tôm trong hang: thân sát cát, chân gập xòe ngang, hai râu quét chậm lệch nhịp. Chân giải bằng IK của Blender."""
+    X, YY, ZZ = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1); ts = np.arange(n + 1) / n; legs, goal, pole, roots = {}, {}, {}, []
+    for t in ts: w = TAU * t; roots.append((qmul(quat(X, .012 * np.sin(2 * w + .6)), quat(ZZ, .010 * np.sin(w))), V(0, -drop + .0014 * np.sin(2 * w), .0012 * np.sin(w))))
+    for i, sd, nme, s_, H, K_, F in LEGS:
+        k = f'{nme}_{s_}'; legs[k] = (H, K_, F); out = V(F[0] - H[0], 0, F[2] - H[2]); reach = (1.15, 1.18, 1.15, 1.17, 1.12)[i] + (.03 if sd > 0 else -.02) * (-1) ** i; foot = V(H[0], 0, H[2]) + out * reach + V(0, 0, (.004, .0, -.003, .002, -.004)[i] * sd)
+        hop = {(0, 1): .12, (3, -1): .40, (1, -1): .66, (4, 1): .84}.get((i, sd)); path = []
+        for t in ts:
+            c = (t - hop) / .07 if hop else 9; path.append(foot + (V(sd * .002, .009, .006) * np.sin(np.pi * c) if 0 < c < 1 else 0))
+        goal[k] = path; pole[k] = [V(H[0], 0, H[2]) + out * .5 + V(0, .16, 0)] * (n + 1)
+    bent = bk.solve_legs(legs, goal, pole, roots)
+    def idle(t):
+        j = int(round(t * n)); p = {'root': roots[j][0], 'root@t': roots[j][1]}; w = TAU * t
+        for i, sd, nme, s_, *_ in LEGS: p[f'{nme}a_{s_}'], p[f'{nme}b_{s_}'] = bent[f'{nme}_{s_}'][j]
+        for s_, sd, a, b in (('L', 1, 0., 1.1), ('R', -1, 2.2, 4.4)):  # mỗi râu một nhịp, sóng chạy từ gốc ra ngọn
+            for k, m in enumerate((.10, .16, .16, .18)):
+                f = lambda o: .68 * np.sin(w + o - .55 * k) + .32 * np.sin(2 * w + b + o - .8 * k); p[f'ant{k+1}_{s_}'] = qmul(quat(YY, sd * m * f(a)), quat(X, m * .7 * f(a + b) - (.05 if k == 0 else 0)))
+            p[f'anl1_{s_}'] = quat(X, .10 * np.sin(2 * w + sd)); p[f'anl2_{s_}'] = qmul(quat(X, .20 * np.sin(5 * w + sd * 2)), quat(ZZ, .12 * np.sin(4 * w + sd))); p[f'eye_{s_}'] = quat(YY, .10 * np.sin(w + sd))
+        for k in range(6): p[f'abd{k+1}'] = quat(X, (.075, .05, .02, -.005, -.02, -.03)[k] + .012 * np.sin(2 * w - k * .5))
+        f = .07 * np.sin(w + .5); p['uro_L'] = quat(YY, -f); p['uro_R'] = quat(YY, f); return p
+    C.clips[0] = ('idle', 6., idle, n)
+
+# lưới chính dưới 18.000 tam giác: (mảnh, số vòng, số cạnh)
+MAIN = [('carapace', 17, 24), ('spine', 2, 5), ('horn', 7, 9), ('eye', 7, 11), ('ped', 7, 13), ('flagellum', 30, 6), ('spl', 1, 3), ('anp', 5, 5), ('anf', 10, 4), ('leg', 6, 8), ('mxp', 5, 7), ('mand', 3, 8), ('epistome', 3, 10),
+  ('som', 10, 20), ('pleu', 5, 8), ('swim', 4, 6), ('telson', 8, 14), ('uro', 8, 14)]
+def build_live():
+    """Khắc và vẽ trong Blender, bake xuống lưới game, xuất GLB chính và GLB nhẹ chung một bộ texture."""
+    import blender_kit as bk
+    def thin(): C.surfs = [s_ for s_ in C.surfs if not (s_.name.startswith('spine') and s_.bone != 'root')]; C.simplify(LOD)
+    size = min(SIZE, 1536); bk.fresh(); crouch(bk); C.pack(size, pad=5); C.simplify(MAIN); maps = bk.bake_creature(C, relief, skins(), size)
+    bk.ship(C, maps, OUT, BLEND, thin, dict(size=size, orm=768, q=(82, 78, 75)), dict(size=512, orm=256, q=(68, 72, 60)))
+
 # ---------- clips ----------
 X, YY, ZZ = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1); TAU = 2 * np.pi; sin = np.sin
 def ant(p, t, amp, sp=1, fwd=0., jit=0.):
@@ -290,6 +464,8 @@ def grabbed(t):
 C.clip('idle', 3.6, idle, 30); C.clip('walk', 1.0, walk, 20); C.clip('flee', .5, flee, 12); C.clip('grabbed', .8, grabbed, 20)
 LOD = [('carapace', 10, 12), ('spine', 1, 3), ('horn', 4, 6), ('eye', 3, 6), ('ped', 3, 7), ('flagellum', 14, 3), ('spl', None), ('anp', 1, 3), ('anf', 5, 3), ('leg', 3, 5), ('mxp', 2, 5), ('mand', 2, 5), ('epistome', 2, 6),
   ('som', 6, 12), ('pleu', 3, 5), ('swim', 2, 4), ('telson', 5, 8), ('uro', 5, 8)]
-if '--lod' in sys.argv:
-    C.surfs = [s_ for s_ in C.surfs if not (s_.name.startswith('spine') and s_.bone != 'root')]; C.simplify(LOD); C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}_lod1.glb', 512, aod=.035, aosize=512, qn=84)
-elif __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.035, aosize=1024, qn=84, ormsize=min(1024, SIZE) if SIZE > 1024 else 768)
+if NAME == 'blue_lobster':
+    if __name__ == '__main__': build_live()
+elif '--lod' in sys.argv:
+    C.surfs = [s_ for s_ in C.surfs if not (s_.name.startswith('spine') and s_.bone != 'root')]; C.simplify(LOD); C.build(f'{OUT}/{NAME}_lod1.glb', 512, aod=.035, aosize=512, qn=84)
+elif __name__ == '__main__': C.build(f'{OUT}/{NAME}.glb', SIZE, aod=.035, aosize=1024, qn=84, ormsize=min(1024, SIZE) if SIZE > 1024 else 768)
