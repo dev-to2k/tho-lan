@@ -11,6 +11,8 @@ import type { Site } from './terrain'
 interface SchoolSpec extends FlockSpec {
   /** Có `<file>.glb` cho máy mạnh và `<file>_lod1.glb` cho con ở xa, máy yếu */
   file: string
+  /** Hình lúc phồng lên vì sợ, cùng cỡ và hướng với file */
+  puffedFile?: string
 }
 
 const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
@@ -37,7 +39,7 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     // cá mao tiên gần như treo một chỗ bên đá
     { file: 'lionfish', count: 2, length: 0.3, center: [-10.5, -4, 21], roam: 0, spread: 0.7, speed: 0.06, align: 0, shy: 0.6 },
     { file: 'barracuda', count: 14, length: 0.9, center: [-12, -3.2, 36], roam: 8, spread: 2.2, speed: 0.6, align: 0.95 },
-    { file: 'porcupinefish_calm', count: 2, length: 0.34, center: [-8, -4, 19], roam: 2, spread: 0.8, speed: 0.12, align: 0, shy: 0.8 },
+    { file: 'porcupinefish_calm', count: 2, length: 0.34, center: [-8, -4, 19], roam: 2, spread: 0.8, speed: 0.12, align: 0, shy: 0.8, puffedFile: 'porcupinefish' },
   ],
   // tâm đàn theo fish_school trong wall/zone.json, đã đổi trục
   zone_wall: [
@@ -110,6 +112,16 @@ function swimMaterial(source: THREE.MeshStandardMaterial) {
   })
 }
 
+/** Người vào gần chừng này thì cá nóc phồng lên, ra xa hơn mức sau mới xẹp, mét */
+const PUFF_M = 1.4
+const CALM_M = 2.4
+/** Tới gần chừng này mới tải hình phồng, mét */
+const PUFF_LOAD_M = 7
+const PUFF_SEC = 0.35
+const DEFLATE_SEC = 2.5
+/** Bề ngang lúc bình thường so với lúc phồng hết */
+const CALM_WIDTH = 0.5
+
 /** Một mức chi tiết của đàn */
 class Level {
   mesh: THREE.InstancedMesh
@@ -119,7 +131,7 @@ class Level {
   private point = new THREE.Vector3()
   private fishLength: number
 
-  constructor(source: THREE.Mesh, { count, length }: SchoolSpec, castShadow: boolean) {
+  constructor(source: THREE.Mesh, { count, length }: FlockSpec, castShadow: boolean) {
     this.fishLength = length
     const geometry = source.geometry.clone()
     this.swim = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage)
@@ -160,6 +172,11 @@ export class School {
   seed: number
   detailDistance: number
   drawDistance: number
+  /** Lưới phồng, tải sau nên nằm ngoài levels; lõi Rust không vẽ nó */
+  private puffed: Level | null = null
+  private puffedFile: string | undefined
+  /** 0 là bình thường, 1 là phồng hết */
+  private puff: Float32Array
   private rocks: Obstacle[] = []
   private dummy = new THREE.Object3D()
 
@@ -169,7 +186,27 @@ export class School {
     this.levels = meshes.map((mesh, i) => new Level(mesh, spec, i === 0 && spec.length > 0.3))
     this.detailDistance = spec.length * DETAIL_LENGTHS[quality]
     this.drawDistance = Math.min(DRAW_DISTANCE, spec.length * DRAW_LENGTHS[quality])
+    this.puff = new Float32Array(spec.count)
+    this.puffedFile = spec.puffedFile && spec.puffedFile + nearEnding(quality)
     this.dummy.rotation.order = 'YXZ'
+  }
+
+  private async loadPuffed(file: string) {
+    this.puffedFile = undefined
+    const mesh = await loadFish(file)
+    if (!mesh) return
+    this.puffed = new Level(mesh, this.flock.spec, true)
+    this.levels[0].mesh.parent?.add(this.puffed.mesh)
+  }
+
+  /** Phồng nhanh, xẹp chậm */
+  private swell(i: number, distance: number, dt: number) {
+    if (this.puffedFile && distance < PUFF_LOAD_M) void this.loadPuffed(this.puffedFile)
+    if (!this.puffed) return 0
+    const isScared = distance < (this.puff[i] > 0 ? CALM_M : PUFF_M)
+    const step = isScared ? dt / PUFF_SEC : -dt / DEFLATE_SEC
+    this.puff[i] = THREE.MathUtils.clamp(this.puff[i] + step, 0, 1)
+    return this.puff[i]
   }
 
   setRocks(rocks: Obstacle[]) {
@@ -182,11 +219,13 @@ export class School {
     const away = Math.hypot(center[0] - player.x, center[2] - player.z)
     if (away > this.drawDistance + roam * 1.3 + spread) {
       levels.forEach((level) => (level.mesh.visible = false))
+      if (this.puffed) this.puffed.mesh.visible = false
       return
     }
     flock.update(time, dt, { ground: site.height, diver: player })
     avoidRocks(flock, this.rocks, dt)
     levels.forEach((level) => level.clear())
+    this.puffed?.clear()
     for (let i = 0; i < flock.spec.count; i++) {
       dummy.position.fromArray(flock.position, i * 3)
       const distance = dummy.position.distanceTo(player)
@@ -194,12 +233,20 @@ export class School {
       const [vx, vy, vz] = flock.velocity.subarray(i * 3, i * 3 + 3)
       // nghiêng mình vào phía trong khi quay đầu
       dummy.rotation.set(-THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -MAX_PITCH, MAX_PITCH), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
-      dummy.scale.setScalar(flock.spec.length * flock.size[i])
+      const size = flock.spec.length * flock.size[i]
+      const puff = this.swell(i, distance, dt)
+      const width = puff > 0 ? size * THREE.MathUtils.lerp(CALM_WIDTH, 1, puff) : size
+      dummy.scale.set(width, width, size)
       dummy.updateMatrix()
+      if (puff > 0) {
+        this.puffed!.add(dummy.matrix, flock.beat[i], flock.bend[i])
+        continue
+      }
       const level = distance > this.detailDistance ? levels[levels.length - 1] : levels[0]
       level.add(dummy.matrix, flock.beat[i], flock.bend[i])
     }
     levels.forEach((level) => level.flush())
+    this.puffed?.flush()
   }
 }
 
@@ -215,12 +262,13 @@ async function loadFish(file: string) {
   return mesh
 }
 
+const nearEnding = (quality: Quality) => (quality === 'high' ? '' : '_lod1')
+
 /** Mọi đàn cá của một vùng lặn */
 export async function createFish(site: Site, zone: ZoneId, quality: Quality) {
   const group = new THREE.Group()
   const specs = SCHOOLS[zone].map((spec) => ({ ...spec, count: Math.ceil(spec.count * COUNT_SHARE[quality]) }))
-  const nearEnding = quality === 'high' ? '' : '_lod1'
-  const filesOf = ({ file }: SchoolSpec) => [...new Set([nearEnding, CROWDED.has(file) ? '_lod2' : '_lod1'])].map((ending) => file + ending)
+  const filesOf = ({ file }: SchoolSpec) => [...new Set([nearEnding(quality), CROWDED.has(file) ? '_lod2' : '_lod1'])].map((ending) => file + ending)
   const files = [...new Set(specs.flatMap(filesOf))]
   const models = new Map(await Promise.all(files.map(async (file) => [file, await loadFish(file)] as const)))
   const schools = specs.flatMap((spec, i) => {

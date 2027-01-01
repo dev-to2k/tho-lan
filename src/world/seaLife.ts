@@ -5,6 +5,7 @@ import type { Quality, ZoneId } from '../game/types'
 import { loadBottomLife } from './bottomLife'
 import { glidersIn, loadGliders } from './glider'
 import { loadLurkers, LURKERS, pickHideouts } from './lurker'
+import { loadMorays } from './moray'
 import { showCells, type Cell } from './scatter'
 import { tightSpots, type Spot } from './spawn'
 import type { Site } from './terrain'
@@ -33,6 +34,7 @@ export function createSeaLife(ground: Site, zone: ZoneId, quality: Quality, rock
   const cells: Cell[] = []
   const gliders: NonNullable<Awaited<ReturnType<typeof loadGliders>>>[] = []
   const lurkers: Awaited<ReturnType<typeof loadLurkers>> = []
+  const morays: Awaited<ReturnType<typeof loadMorays>> = []
   let isRequested = false
   const load = async () => {
     isRequested = true
@@ -48,6 +50,8 @@ export function createSeaLife(ground: Site, zone: ZoneId, quality: Quality, rock
       lurkers.push(...loaded)
       loaded.forEach(({ object }) => group.add(object))
     }
+    morays.push(...(await loadMorays(zone, quality)))
+    morays.forEach(({ object }) => group.add(object))
     const bottom = await loadBottomLife(ground, zone, rest)
     bottom.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
     cells.push(...bottom)
@@ -59,6 +63,7 @@ export function createSeaLife(ground: Site, zone: ZoneId, quality: Quality, rock
       if (!isRequested && player.y < LOAD_BELOW_Y && getState().phase !== 'title') void load()
       gliders.forEach((glider) => glider.update(time, dt, ground, player))
       lurkers.forEach((lurker) => lurker.update(dt, player))
+      morays.forEach((moray) => moray.update(dt, player))
       showCells(cells, player)
     },
   }
