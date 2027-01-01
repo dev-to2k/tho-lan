@@ -13,11 +13,17 @@ export function onLoadingProgress(listener: (progress: number) => void) {
   manager.onProgress = (_url, loaded, total) => listener(loaded / total)
 }
 
+const loadedTextures: THREE.Texture[] = []
+
+/** Lấy ra các ảnh nạp lẻ từ lần gọi trước, để vùng lặn trả lại khi rời đi */
+export const takeLoadedTextures = () => loadedTextures.splice(0)
+
 export async function loadTexture(path: string, color: boolean, repeat = true) {
   const texture = await textureLoader.loadAsync(`${ROOT}/${path}`)
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.anisotropy = 8
+  loadedTextures.push(texture)
   return texture
 }
 
