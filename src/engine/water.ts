@@ -40,6 +40,11 @@ const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
     { depth: 10, ext: [0.25, 0.068, 0.052], color: '#1478a8' },
     { depth: 40, ext: [0.33, 0.11, 0.085], color: '#0a3f63' },
   ],
+  zone_wall: [
+    { depth: 0, ext: [0.23, 0.06, 0.046], color: '#1c7fa8' },
+    { depth: 10, ext: [0.25, 0.072, 0.052], color: '#125f8a' },
+    { depth: 40, ext: [0.33, 0.1, 0.07], color: '#08304f' },
+  ],
   zone_fjord: [
     { depth: 0, ext: [0.34, 0.13, 0.13], color: '#2c6f78' },
     { depth: 12, ext: [0.36, 0.15, 0.15], color: '#15464f' },
@@ -48,6 +53,7 @@ const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
 }
 const KD: Record<ZoneId, [number, number, number]> = {
   zone_reef: [0.17, 0.045, 0.032],
+  zone_wall: [0.17, 0.045, 0.032],
   zone_fjord: [0.3, 0.1, 0.085],
 }
 let depthKeys = DEPTH_KEYS.zone_reef
