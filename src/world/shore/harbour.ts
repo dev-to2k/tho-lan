@@ -130,15 +130,42 @@ const KEEP_LEAVES = /* glsl */ `#include <map_fragment>
     vec2 texels = vMapUv * vec2(textureSize(map, 0));
     vec2 across = dFdx(texels);
     vec2 down = dFdy(texels);
-    diffuseColor.a *= 1.0 + 0.1 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+    diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(across, across), dot(down, down))));
+  #endif`
+/** Mép lá mềm đều hai bên ngưỡng cắt. Mặc định của three.js chỉ mềm vào phía trong nên lá mảnh bị ăn mòn thành chấm. */
+const SOFT_EDGE = /* glsl */ `
+  #if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+    diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    if (diffuseColor.a == 0.0) discard;
+  #else
+    #include <alphatest_fragment>
   #endif`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
   },
 })
+
+/** Cỏ đồi: cùng một ảnh đọc ba cỡ, xoay lệch nhau. Gần thấy từng ngọn, xa thấy từng đám, không cỡ nào lộ hàng lặp. */
+const hillGrass: WaterOptions = {
+  key: 'co-doi',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      #ifdef USE_MAP
+        vec3 tufts = texture2D(map, mat2(0.24, 0.13, -0.13, 0.24) * vMapUv).rgb;
+        vec3 clumps = texture2D(map, mat2(0.05, -0.06, 0.06, 0.05) * vMapUv).rgb;
+        const vec3 GREY = vec3(0.3, 0.6, 0.1);
+        diffuseColor.rgb *= (0.4 + 0.6 * dot(tufts, GREY) / 0.27) * (0.65 + 0.35 * dot(clumps, GREY) / 0.27);
+      #endif`,
+    )
+  },
+}
+
+const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass]]
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
@@ -155,11 +182,13 @@ export async function createHarbour(quality: Quality) {
     // điện thoại chỉ cho cảnh đứng yên đổ bóng, người thì không
     mesh.userData.shadesPhone = true
     const material = mesh.material as THREE.MeshStandardMaterial
-    const options = material.name.startsWith('vai_') ? clothInSun : {}
+    const options = SHADING.find(([name]) => material.name.startsWith(name))?.[1] ?? {}
     const isCutOut = material.alphaTest > 0
     // mép lá mịn nhờ khử răng cưa MSAA, lá khô nhám nên không lóa
     material.alphaToCoverage = isCutOut
     if (isCutOut) material.roughness = 1
+    // sân, mái và đồi hay bị nhìn xiên: đọc ảnh kiểu thường thì nhòe thành vệt
+    for (const image of [material.map, material.normalMap]) if (image) image.anisotropy = quality === 'high' ? 8 : 4
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
   mergeStill(scene)

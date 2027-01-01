@@ -28,6 +28,8 @@ pub struct Batch {
     bounds: Vec<Bound>,
     /// Mức của từng vật ở khung này, HIDDEN là không vẽ
     pub marks: Vec<u8>,
+    /// Số thứ tự các vật có mức, gần trước xa sau: phần bị che khỏi phải tô màu. Số đầu là khoảng cách để xếp
+    pub seen: Vec<(u32, u32)>,
     /// Như marks, cho lượt vẽ bóng đổ
     pub shadow_marks: Vec<u8>,
     /// Đổi mức êm, chỉ có ở lô đã gọi `smooth_batch`
@@ -111,7 +113,8 @@ impl Batch {
             .collect();
         let marks = vec![HIDDEN; items.len()];
         let shadow_marks = marks.clone();
-        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, shadow_marks, smooth: None, triangles: None }
+        let seen = Vec::with_capacity(items.len());
+        Self { levels, casts_shadow, detail_scale: 1.0, items, bounds, marks, seen, shadow_marks, smooth: None, triangles: None }
     }
 
     /// margin: nới cầu bao, bù cho góc nhìn trễ một khung và bóng đổ của vật ngoài mép
@@ -119,6 +122,7 @@ impl Batch {
         if let Some(smooth) = &mut self.smooth {
             smooth.begin(eye, time);
         }
+        self.seen.clear();
         let last = (self.levels - 1) as u8;
         let farther = 1.0 / (self.detail_scale * self.detail_scale);
         for (i, ((mark, shadow_mark), bound)) in self.marks.iter_mut().zip(&mut self.shadow_marks).zip(&self.bounds).enumerate() {
@@ -129,8 +133,9 @@ impl Batch {
             *shadow_mark = HIDDEN;
             if let Some(smooth) = &mut self.smooth {
                 let level = smooth.choose(i, |slack| bound.level(distance * slack, last));
-                if inside(planes, bound.center, bound.radius + smooth.margin) && !smooth.fade(i, bound.radius) {
+                if inside(planes, bound.center, bound.radius + smooth.margin) && !smooth.fade(i, bound.radius) && level != HIDDEN {
                     *mark = level;
+                    self.seen.push((distance.to_bits(), i as u32));
                 }
                 continue;
             }
@@ -140,11 +145,13 @@ impl Batch {
             }
             if inside(planes, bound.center, bound.radius + margin) {
                 *mark = level;
+                self.seen.push((distance.to_bits(), i as u32)); // số không âm thì thứ tự của bit cũng là thứ tự của số
             }
             if self.casts_shadow && shadow.touches(bound.center, bound.radius) {
                 *shadow_mark = level;
             }
         }
+        self.seen.sort_unstable();
         if let Some(triangles) = self.triangles {
             self.merge_few(triangles);
         }
