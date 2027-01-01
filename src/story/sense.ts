@@ -1,9 +1,8 @@
-import type { SpeciesId } from '../game/types.ts'
 import type { StoryGame } from './types.ts'
 import { getState } from '../game/store.ts'
 
 /** Con còn thấy được, gần nhất. Không có thì distance là Infinity. */
-function nearest({ player, world }: StoryGame, species: SpeciesId) {
+function nearest({ player, world }: StoryGame, species: string) {
   const { x, y, z } = player.position
   return world.creatures
     .filter((creature) => creature.species === species && creature.visible)
@@ -24,6 +23,8 @@ export function sense(game: StoryGame) {
   const { zone, phase, oxygen, oxygenMax, bag, shiftLeft } = getState()
   const { position, yaw, pitch, atSurface } = game.player
   const lobster = nearest(game, 'green_lobster')
+  // types.ts chung chưa có tôm hùm bông, chưa có con nào thì distance là Infinity
+  const ornate = nearest(game, 'ornate_lobster')
   return {
     zone,
     phase,
@@ -42,6 +43,8 @@ export function sense(game: StoryGame) {
       state: lobster.prey?.state ?? null,
       pokes: lobster.prey?.pokes ?? 0,
     },
+    ornate: { distance: ornate.distance, state: ornate.prey?.state ?? null },
+    crabDistance: nearest(game, 'king_crab').distance,
     bag,
     shiftLeft,
   }
