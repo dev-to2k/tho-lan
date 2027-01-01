@@ -1,6 +1,6 @@
 // Hợp đồng chung giữa engine, gameplay và UI. Muốn đổi file này phải báo CTO.
 
-export type SpeciesId = 'top_shell' | 'green_lobster' | 'ornate_lobster' | 'king_crab'
+export type SpeciesId = 'top_shell' | 'green_lobster' | 'blue_crab' | 'ornate_lobster' | 'king_crab'
 
 export type UpgradeId = 'mask_old' | 'bag_net' | 'tool_lure' | 'fins_basic'
 

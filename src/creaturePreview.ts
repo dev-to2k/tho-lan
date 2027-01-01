@@ -99,7 +99,7 @@ async function previewSchools(zone: ZoneId) {
   const site = createSite(zone)
   const [terrain, schools] = await Promise.all([createTerrain(site, quality), createFish(site, zone, quality)])
   scene.remove(sand, gltf.scene)
-  scene.add(terrain, schools.group)
+  scene.add(terrain.group, schools.group)
   camera.fov = 72
   camera.updateProjectionMatrix()
   camera.rotation.order = 'YXZ'
@@ -121,6 +121,7 @@ async function previewSchools(zone: ZoneId) {
     camera.lookAt(fish)
   }
   schools.update(seconds, 0, camera.position)
+  terrain.update(camera.position)
   if (params.has('lamp')) {
     const lamp = new THREE.SpotLight('#fff0d8', number('lamp', 60), 26, 0.42, 0.55, 1.6)
     lamp.target.position.set(0, 0, -6)

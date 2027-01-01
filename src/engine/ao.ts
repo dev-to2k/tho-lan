@@ -52,11 +52,13 @@ const AO_FRAG = /* glsl */ `
     float radius = pixels * 2.0 * uTan.y * z / float(size.y);
     float turn = bayer(vec2(cell)), jitter = bayer(vec2(cell.yx) + 1.0);
     float sum = 0.0;
+    vec2 dir = vec2(cos(turn * 6.28318), sin(turn * 6.28318));
     for (int i = 0; i < TAPS; i++) {
       float s = (float(i) + jitter) / float(TAPS);
-      float a = float(i) * 2.39996 + turn * 6.28318;
       // dồn mẫu về gần tâm để bắt được khe chỉ vài cm
-      vec2 offset = vec2(cos(a), sin(a)) * (1.5 + pixels * s * s);
+      vec2 offset = dir * (1.5 + pixels * s * s);
+      // mẫu sau xoay thêm một góc vàng
+      dir = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * dir;
       vec3 v = viewPos(p + ivec2(round(offset)), size) - c;
       float d = length(v) + 1e-5;
       float near = 1.0 - smoothstep(0.5, 1.0, d / radius);
@@ -73,39 +75,44 @@ const AO_FRAG = /* glsl */ `
     gl_FragColor.r = ao;
   }`
 
-// Trung bình đúng một ô Bayer 4x4 nên hết hạt, bỏ điểm khác độ sâu
+// Trung bình đúng một ô Bayer 4x4 nên hết hạt: bốn lần đọc, mỗi lần gộp 2x2 điểm. Bỏ cụm khác độ sâu
 const BLUR_FRAG = /* glsl */ `
   uniform highp sampler2D tAo;
   void main(){
-    ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(tAo, 0) - 1;
-    vec2 c = texelFetch(tAo, p, 0).rg;
+    vec2 corner = gl_FragCoord.xy - 0.5, size = vec2(textureSize(tAo, 0));
+    vec2 c = texelFetch(tAo, ivec2(corner), 0).rg;
     gl_FragColor = vec4(c, 0.0, 1.0);
     if (c.g > ${MAX_DISTANCE.toFixed(1)}) return;
     vec2 sum = vec2(c.r, 1.0) * 0.01;
-    for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
-      vec2 s = texelFetch(tAo, clamp(p + ivec2(x, y), ivec2(0), last), 0).rg;
+    for (int y = -1; y < 2; y += 2) for (int x = -1; x < 2; x += 2) {
+      vec2 s = texture2D(tAo, (corner + vec2(x, y)) / size).rg;
       sum += vec2(s.r, 1.0) * max(1.0 - abs(s.g - c.g) / (0.14 * c.g), 0.0);
     }
     gl_FragColor.r = sum.x / sum.y;
   }`
 
-/** Chèn vào shader ghép cuối, sau LINEAR_DEPTH: `c *= occlusion(uv, c)` trước khi cộng tia nắng và bloom */
+/** Chèn vào shader ghép cuối, sau LINEAR_DEPTH: `c *= occlusion(uv, z, c)` trước khi cộng tia nắng và bloom */
 export const AO_GLSL = /* glsl */ `
   uniform highp sampler2D tAo; uniform vec3 uWaterCol;
-  vec3 occlusion(vec2 uv, vec3 color){
+  // z là khoảng cách tại uv
+  vec3 occlusion(vec2 uv, float z, vec3 color){
+    if (z > ${MAX_DISTANCE.toFixed(1)}) return vec3(1.0);
     vec2 size = vec2(textureSize(tDepth, 0));
     vec2 p = clamp(floor(uv * size), vec2(0.0), size - 1.0);
-    float z = linearDepth(ivec2(p));
-    if (z > ${MAX_DISTANCE.toFixed(1)}) return vec3(1.0);
     ivec2 base = ivec2(p * 0.5), last = textureSize(tAo, 0) - 1;
-    vec2 f = fract(p * 0.5), sum = vec2(1e-4);
-    for (int i = 0; i < 4; i++) {
-      ivec2 o = ivec2(i & 1, i >> 1);
-      vec2 s = texelFetch(tAo, min(base + o, last), 0).rg;
-      vec2 w = mix(1.0 - f, f, vec2(o));
-      sum += vec2(s.r, 1.0) * (w.x * w.y + 0.01) * max(1.0 - abs(s.g - z) / (0.08 * z), 0.0);
+    // giữa mặt phẳng thì một lần đọc là đủ, chỉ sát viền vật mới phải chọn từng điểm
+    vec2 near = texture2D(tAo, (p * 0.5 + 0.5) / vec2(last + 1)).rg;
+    float ao = near.r;
+    if (abs(near.g - z) > 0.03 * z) {
+      vec2 f = fract(p * 0.5), sum = vec2(1e-4);
+      for (int i = 0; i < 4; i++) {
+        ivec2 o = ivec2(i & 1, i >> 1);
+        vec2 s = texelFetch(tAo, min(base + o, last), 0).rg;
+        vec2 w = mix(1.0 - f, f, vec2(o));
+        sum += vec2(s.r, 1.0) * (w.x * w.y + 0.01) * max(1.0 - abs(s.g - z) / (0.08 * z), 0.0);
+      }
+      ao = sum.x / sum.y;
     }
-    float ao = sum.x / sum.y;
     // chỗ nắng hoặc đèn chiếu thẳng thì bóng nhạt đi
     float light = dot(color, vec3(0.2126, 0.7152, 0.0722)) * uExposure;
     ao = mix(ao, 1.0, 0.65 * smoothstep(0.45, 1.3, light));
@@ -162,8 +169,6 @@ function aoTarget() {
   return new THREE.WebGLRenderTarget(4, 4, {
     type: THREE.HalfFloatType,
     format: THREE.RGFormat,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
     depthBuffer: false,
   })
 }

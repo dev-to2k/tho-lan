@@ -1,0 +1,606 @@
+[
+  {
+    "id": "dm_hop_quet",
+    "name": "Hộp quẹt",
+    "group": "daily",
+    "chapter": "ch0",
+    "price": 5000,
+    "line": "Món rẻ nhất trong game",
+    "launch": false
+  },
+  {
+    "id": "dm_thuoc_do_tom",
+    "name": "Thước đo tôm",
+    "group": "kit",
+    "chapter": "ch0",
+    "price": 30000,
+    "line": "Con nhỏ thì thả",
+    "launch": true
+  },
+  {
+    "id": "dm_dep_lao",
+    "name": "Dép lào",
+    "group": "daily",
+    "chapter": "ch0",
+    "price": 40000,
+    "line": "Hết đi chân đất",
+    "launch": true
+  },
+  {
+    "id": "dm_thung_xop_ro_nhua",
+    "name": "Thùng xốp, rổ nhựa",
+    "group": "daily",
+    "chapter": "ch0",
+    "price": 60000,
+    "line": "Chất đầy dần theo ngày",
+    "launch": true
+  },
+  {
+    "id": "dm_ao_thun",
+    "name": "Áo thun",
+    "group": "daily",
+    "chapter": "ch0",
+    "price": 80000,
+    "line": "Chiếc áo đầu tiên",
+    "launch": true
+  },
+  {
+    "id": "dm_den_pin",
+    "name": "Đèn pin",
+    "group": "daily",
+    "chapter": "ch0",
+    "price": 120000,
+    "line": "Đi bến lúc trời chưa sáng",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_dap_cu",
+    "name": "Xe đạp cũ",
+    "group": "home",
+    "chapter": "ch0",
+    "price": 300000,
+    "line": "Chở thùng xốp đi bán",
+    "launch": true
+  },
+  {
+    "id": "dm_quat_may",
+    "name": "Quạt máy",
+    "group": "daily",
+    "chapter": "ch1",
+    "price": 450000,
+    "line": "Quay trong góc chòi",
+    "launch": true
+  },
+  {
+    "id": "dm_dao_lan",
+    "name": "Dao lặn",
+    "group": "kit",
+    "chapter": "ch1",
+    "price": 600000,
+    "line": "Cắt lưới ma",
+    "launch": true
+  },
+  {
+    "id": "dm_noi_com_dien",
+    "name": "Nồi cơm điện",
+    "group": "daily",
+    "chapter": "ch1",
+    "price": 600000,
+    "line": "Quà cho Má",
+    "launch": false
+  },
+  {
+    "id": "dm_ti_vi_cu",
+    "name": "Ti vi cũ",
+    "group": "daily",
+    "chapter": "ch1",
+    "price": 1500000,
+    "line": "Cả xóm xem đá bóng",
+    "launch": false
+  },
+  {
+    "id": "dm_dien_thoai",
+    "name": "Điện thoại",
+    "group": "daily",
+    "chapter": "ch1",
+    "price": 4000000,
+    "line": "Đơn hàng đầu tiên từ xa",
+    "launch": true
+  },
+  {
+    "id": "dm_xe_may_cu",
+    "name": "Xe máy cũ",
+    "group": "home",
+    "chapter": "ch1",
+    "price": 6000000,
+    "line": "Chở Mây đi chợ",
+    "launch": true
+  },
+  {
+    "id": "dm_xe_ba_gac_may",
+    "name": "Xe ba gác máy",
+    "group": "home",
+    "chapter": "ch1",
+    "price": 18000000,
+    "line": "Chở hàng lên vựa",
+    "launch": true
+  },
+  {
+    "id": "dm_dan_loa_keo",
+    "name": "Dàn loa kéo",
+    "group": "daily",
+    "chapter": "ch2",
+    "price": 5000000,
+    "line": "Hát ở bến cuối tuần",
+    "launch": false
+  },
+  {
+    "id": "dm_giuong_nem",
+    "name": "Giường nệm",
+    "group": "daily",
+    "chapter": "ch2",
+    "price": 7000000,
+    "line": "Thay chiếc chiếu",
+    "launch": false
+  },
+  {
+    "id": "dm_dong_ho_lan",
+    "name": "Đồng hồ lặn",
+    "group": "kit",
+    "chapter": "ch2",
+    "price": 8000000,
+    "line": "Đọc độ sâu trên cổ tay",
+    "launch": true
+  },
+  {
+    "id": "dm_tu_lanh",
+    "name": "Tủ lạnh",
+    "group": "daily",
+    "chapter": "ch2",
+    "price": 9000000,
+    "line": "Cá không phải ướp đá nữa",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_may_moi",
+    "name": "Xe máy mới",
+    "group": "home",
+    "chapter": "ch2",
+    "price": 45000000,
+    "line": "Vẫn treo thùng xốp phía sau",
+    "launch": false
+  },
+  {
+    "id": "dm_nha_cap_bon",
+    "name": "Nhà cấp bốn",
+    "group": "home",
+    "chapter": "ch2",
+    "price": 350000000,
+    "line": "Mái nhà đầu tiên không dột",
+    "launch": true
+  },
+  {
+    "id": "dm_may_anh_duoi_nuoc",
+    "name": "Máy ảnh dưới nước",
+    "group": "kit",
+    "chapter": "ch3",
+    "price": 40000000,
+    "line": "Chụp loài chỉ được ngắm, làm bộ sưu tập",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_tai_dong_lanh",
+    "name": "Xe tải đông lạnh",
+    "group": "home",
+    "chapter": "ch3",
+    "price": 750000000,
+    "line": "Hàng đi thành phố trong đêm",
+    "launch": false
+  },
+  {
+    "id": "dm_tau_ca_danh_bat_xa_bo",
+    "name": "Tàu cá đánh bắt xa bờ",
+    "group": "vessel",
+    "chapter": "ch3",
+    "price": 3500000000,
+    "line": "Đội tàu đậu kín bến",
+    "launch": true
+  },
+  {
+    "id": "dm_bo_vest_may_do",
+    "name": "Bộ vest may đo",
+    "group": "daily",
+    "chapter": "ch4",
+    "price": 40000000,
+    "line": "Mặc vào vẫn đi chân trần",
+    "launch": true
+  },
+  {
+    "id": "dm_xe_day_duoi_nuoc",
+    "name": "Xe đẩy dưới nước",
+    "group": "kit",
+    "chapter": "ch4",
+    "price": 90000000,
+    "line": "Cầm tay, kéo Bảy lướt qua rạn",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_ban_tai",
+    "name": "Xe bán tải",
+    "group": "home",
+    "chapter": "ch4",
+    "price": 700000000,
+    "line": "Chở đồ lặn, còn dính cát",
+    "launch": true
+  },
+  {
+    "id": "dm_ca_no",
+    "name": "Ca nô",
+    "group": "vessel",
+    "chapter": "ch4",
+    "price": 900000000,
+    "line": "Ra rạn trong nửa thời gian",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_dien_gia_dinh",
+    "name": "Xe điện gia đình",
+    "group": "home",
+    "chapter": "ch4",
+    "price": 1300000000,
+    "line": "Má ngồi ghế trước",
+    "launch": false
+  },
+  {
+    "id": "dm_nha_ong_ba_tang_mat_bien",
+    "name": "Nhà ống ba tầng mặt biển",
+    "group": "home",
+    "chapter": "ch4",
+    "price": 4000000000,
+    "line": "Tầng trệt vẫn là chỗ vá lưới",
+    "launch": true
+  },
+  {
+    "id": "dm_tau_luoi_vo_thep",
+    "name": "Tàu lưới vỏ thép",
+    "group": "vessel",
+    "chapter": "ch4",
+    "price": 9000000000,
+    "line": "Chiếc lớn nhất đội tàu",
+    "launch": true
+  },
+  {
+    "id": "dm_do_lan_cong_ty",
+    "name": "Đồ lặn công ty",
+    "group": "kit",
+    "chapter": "ch5",
+    "price": 120000000,
+    "line": "Đen viền vàng, có dấu của Bảy",
+    "launch": false
+  },
+  {
+    "id": "dm_binh_tho_kin",
+    "name": "Bình thở kín",
+    "group": "kit",
+    "chapter": "ch5",
+    "price": 350000000,
+    "line": "Không có bong bóng, cá không sợ",
+    "launch": false
+  },
+  {
+    "id": "dm_dong_ho_lan_vang",
+    "name": "Đồng hồ lặn vàng",
+    "group": "daily",
+    "chapter": "ch5",
+    "price": 900000000,
+    "line": "Đeo cạnh đồng hồ lặn cũ",
+    "launch": true
+  },
+  {
+    "id": "dm_dan_duong_cam",
+    "name": "Đàn dương cầm",
+    "group": "daily",
+    "chapter": "ch5",
+    "price": 2500000000,
+    "line": "Mây học",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_sang",
+    "name": "Xe sang",
+    "group": "home",
+    "chapter": "ch5",
+    "price": 8000000000,
+    "line": "Đậu lạc lõng giữa bến cá",
+    "launch": false
+  },
+  {
+    "id": "dm_ho_ca_dai_duong",
+    "name": "Hồ cá đại dương",
+    "group": "daily",
+    "chapter": "ch5",
+    "price": 15000000000,
+    "line": "Cao hai tầng trong sảnh",
+    "launch": true
+  },
+  {
+    "id": "dm_truong_day_lan_cho_tre_lang",
+    "name": "Trường dạy lặn cho trẻ làng",
+    "group": "estate",
+    "chapter": "ch5",
+    "price": 20000000000,
+    "line": "Trả ơn ông Tư",
+    "launch": false
+  },
+  {
+    "id": "dm_tau_lan_chuyen_dung",
+    "name": "Tàu lặn chuyên dụng",
+    "group": "vessel",
+    "chapter": "ch5",
+    "price": 25000000000,
+    "line": "Có sàn hạ xuống nước",
+    "launch": false
+  },
+  {
+    "id": "dm_thuy_phi_co",
+    "name": "Thủy phi cơ",
+    "group": "vessel",
+    "chapter": "ch5",
+    "price": 90000000000,
+    "line": "Đáp ngay cạnh rạn",
+    "launch": false
+  },
+  {
+    "id": "dm_du_thuyen_24_m",
+    "name": "Du thuyền 24 m",
+    "group": "vessel",
+    "chapter": "ch5",
+    "price": 95000000000,
+    "line": "Lần đầu Mây say sóng mà vẫn cười",
+    "launch": false
+  },
+  {
+    "id": "dm_biet_thu_bien_tren_doi",
+    "name": "Biệt thự biển trên đồi",
+    "group": "home",
+    "chapter": "ch5",
+    "price": 120000000000,
+    "line": "Hồ bơi nhìn xuống bến cũ",
+    "launch": true
+  },
+  {
+    "id": "dm_tau_dong_lanh",
+    "name": "Tàu đông lạnh",
+    "group": "vessel",
+    "chapter": "ch5",
+    "price": 160000000000,
+    "line": "Chở hàng qua đại dương",
+    "launch": false
+  },
+  {
+    "id": "dm_tuong_tom_hum_vang",
+    "name": "Tượng tôm hùm vàng",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 0,
+    "line": "Đối tác tặng khi lên chặng này, Mây đem treo nón",
+    "launch": true,
+    "gift": true
+  },
+  {
+    "id": "dm_robot_lan",
+    "name": "Robot lặn",
+    "group": "kit",
+    "chapter": "ch6",
+    "price": 9000000000,
+    "line": "Dò đường cho tàu lặn",
+    "launch": false
+  },
+  {
+    "id": "dm_bo_giap_lan_sau",
+    "name": "Bộ giáp lặn sâu",
+    "group": "kit",
+    "chapter": "ch6",
+    "price": 18000000000,
+    "line": "Đi bộ dưới đáy 300 m",
+    "launch": false
+  },
+  {
+    "id": "dm_ham_ruou",
+    "name": "Hầm rượu",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 20000000000,
+    "line": "Ông Tư vẫn uống rượu đế",
+    "launch": false
+  },
+  {
+    "id": "dm_xe_co_phuc_che",
+    "name": "Xe cổ phục chế",
+    "group": "home",
+    "chapter": "ch6",
+    "price": 30000000000,
+    "line": "Chiếc cha từng mơ",
+    "launch": false
+  },
+  {
+    "id": "dm_sieu_xe",
+    "name": "Siêu xe",
+    "group": "home",
+    "chapter": "ch6",
+    "price": 32000000000,
+    "line": "Dáng tự thiết kế, không theo hãng nào",
+    "launch": true
+  },
+  {
+    "id": "dm_ket_vang",
+    "name": "Két vàng",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 50000000000,
+    "line": "Má hỏi để làm gì, Bảy không trả lời được",
+    "launch": false
+  },
+  {
+    "id": "dm_vong_co_ngoc_trai",
+    "name": "Vòng cổ ngọc trai",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 60000000000,
+    "line": "Tặng Má",
+    "launch": false
+  },
+  {
+    "id": "dm_tranh_lon",
+    "name": "Tranh lớn",
+    "group": "daily",
+    "chapter": "ch6",
+    "price": 120000000000,
+    "line": "Vẽ bến cá ngày xưa",
+    "launch": false
+  },
+  {
+    "id": "dm_truc_thang",
+    "name": "Trực thăng",
+    "group": "vessel",
+    "chapter": "ch6",
+    "price": 140000000000,
+    "line": "Đáp lên du thuyền",
+    "launch": false
+  },
+  {
+    "id": "dm_can_ho_dinh_thap",
+    "name": "Căn hộ đỉnh tháp",
+    "group": "home",
+    "chapter": "ch6",
+    "price": 250000000000,
+    "line": "Nhìn cả thành phố, không thấy biển",
+    "launch": false
+  },
+  {
+    "id": "dm_trai_nhan_giong_tom",
+    "name": "Trại nhân giống tôm",
+    "group": "estate",
+    "chapter": "ch6",
+    "price": 300000000000,
+    "line": "Thả tôm con về biển",
+    "launch": false
+  },
+  {
+    "id": "dm_du_thuyen_60_m",
+    "name": "Du thuyền 60 m",
+    "group": "vessel",
+    "chapter": "ch6",
+    "price": 1200000000000,
+    "line": "Có sân đáp và hồ bơi",
+    "launch": false
+  },
+  {
+    "id": "dm_tau_container",
+    "name": "Tàu container",
+    "group": "vessel",
+    "chapter": "ch6",
+    "price": 1500000000000,
+    "line": "Dấu của Bảy trên từng thùng",
+    "launch": false
+  },
+  {
+    "id": "dm_tram_nghien_cuu_day_bien",
+    "name": "Trạm nghiên cứu đáy biển",
+    "group": "estate",
+    "chapter": "ch6",
+    "price": 2000000000000,
+    "line": "Cửa tròn nhìn ra rạn",
+    "launch": false
+  },
+  {
+    "id": "dm_thap_tru_so",
+    "name": "Tháp trụ sở",
+    "group": "estate",
+    "chapter": "ch6",
+    "price": 4000000000000,
+    "line": "Dáng cánh buồm",
+    "launch": true
+  },
+  {
+    "id": "dm_tau_lan_kinh_tron",
+    "name": "Tàu lặn kính tròn",
+    "group": "vessel",
+    "chapter": "ch7",
+    "price": 130000000000,
+    "line": "Xuống vùng sâu cùng Mây",
+    "launch": false
+  },
+  {
+    "id": "dm_vien_kim_cuong_xanh",
+    "name": "Viên kim cương xanh",
+    "group": "daily",
+    "chapter": "ch7",
+    "price": 900000000000,
+    "line": "Cất trong hộp, cạnh 20.000 đồng đầu tiên",
+    "launch": false
+  },
+  {
+    "id": "dm_nha_kinh_duoi_bien",
+    "name": "Nhà kính dưới biển",
+    "group": "home",
+    "chapter": "ch7",
+    "price": 1200000000000,
+    "line": "Phòng ngủ giữa rạn san hô",
+    "launch": false
+  },
+  {
+    "id": "dm_khu_bao_ton_bien",
+    "name": "Khu bảo tồn biển",
+    "group": "estate",
+    "chapter": "ch7",
+    "price": 1500000000000,
+    "line": "Bãi Rạn được giữ lại",
+    "launch": false
+  },
+  {
+    "id": "dm_may_bay_rieng",
+    "name": "Máy bay riêng",
+    "group": "vessel",
+    "chapter": "ch7",
+    "price": 1600000000000,
+    "line": "Đi ký hợp đồng cuối",
+    "launch": false
+  },
+  {
+    "id": "dm_dao_rieng",
+    "name": "Đảo riêng",
+    "group": "estate",
+    "chapter": "ch7",
+    "price": 2500000000000,
+    "line": "Nền của cảnh kết",
+    "launch": true
+  },
+  {
+    "id": "dm_ve_tinh_do_bien",
+    "name": "Vệ tinh dò biển",
+    "group": "estate",
+    "chapter": "ch7",
+    "price": 3000000000000,
+    "line": "Bảy ngước lên tìm chấm sáng",
+    "launch": false
+  },
+  {
+    "id": "dm_khach_san_duoi_bien",
+    "name": "Khách sạn dưới biển",
+    "group": "estate",
+    "chapter": "ch7",
+    "price": 6000000000000,
+    "line": "Cá nhám voi bơi qua cửa sổ",
+    "launch": false
+  },
+  {
+    "id": "dm_sieu_du_thuyen_110_m",
+    "name": "Siêu du thuyền 110 m",
+    "group": "vessel",
+    "chapter": "ch7",
+    "price": 6500000000000,
+    "line": "Cảnh kết: đèn sáng cả vịnh",
+    "launch": true
+  }
+]

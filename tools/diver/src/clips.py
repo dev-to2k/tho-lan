@@ -1,4 +1,4 @@
-"""Chuyển động của thợ lặn: bốn clip bơi ở đây, đứng, đi, chạy, bưng lấy từ land.py. Hợp đồng ở build.py: CLIPS = {tên: (giây, số khoá, pose)}.
+"""Chuyển động của thợ lặn: bốn clip bơi ở đây, đứng, đi, đi nhanh, chạy, bưng lấy từ land.py. Hợp đồng ở build.py: CLIPS = {tên: (giây, số khoá, pose)}.
 
 Khi bơi, thân luôn DỰNG ĐỨNG trong file (đầu +Y), game tự đặt nằm ngang khi bơi. Mọi thứ là tổng sin tần số nguyên nên clip lặp khít.
 Dấu góc quanh +X: gập gối +, duỗi mũi chân +, đùi đưa ra trước -, ngửa đầu -. Lá chân vịt trễ ra sau (-Z) là +.
@@ -14,10 +14,11 @@ def idle(u):
     t, o = TAU * u, {}
     breath = sin(t)
     sway = lambda amp, lag: amp * sin(t - lag)                 # người đu đưa từ hông lên đầu, khúc sau trễ hơn khúc trước
-    o['root'] = [.010 * sin(t + .5), .016 * sin(t - .6), .008 * sin(2 * t)]
+    # đầu ngẩng thêm 15 độ cho mặt ra khỏi bóng, người bù lại 2, 3 cm để mắt đứng chỗ cũ (góc thứ nhất bám theo mắt)
+    o['root'] = [.010 * sin(t + .5), .016 * sin(t - .6) - .022, .008 * sin(2 * t) + .025]
     body(o, hips=rx(3 + sway(1.5, -1)) * ry(3 + sway(2.5, 0)) * rz(-2 + sway(1.5, 0)),
          spine=rx(.5 + 1.6 * breath) * rz(1 + sway(1.5, .5)), chest=rx(-1 - 3.6 * breath) * ry(-5 + sway(2.5, .8)) * rz(2 + sway(1.8, .9)),
-         neck=rx(-3 + 1.6 * sin(t - .5)) * ry(1 + sway(2.5, 1.3)), head=rx(-4 + 1.5 * sin(t - .9)) * ry(2 + sway(4, 1.7)) * rz(-2 + sway(1.8, 1.8)))
+         neck=rx(-10.5 + 1.6 * sin(t - .5)) * ry(1 + sway(2.5, 1.3)), head=rx(-11.5 + 1.5 * sin(t - .9)) * ry(2 + sway(4, 1.7)) * rz(-2 + sway(1.8, 1.8)))
     # chân trái co phía trước quạt nhẹ, chân phải thả dài phía sau, hai bên lệch pha không tròn nửa vòng
     for s, lag, flex, kick, knee, bend in (('l', 0, 27, 8, 44, 11), ('r', 2.5, 7, 10, 19, 9)):
         w = 2 * t - lag
@@ -38,10 +39,10 @@ def swim(u):
     t, o = TAU * u, {}
     c = 2 * t
     breath = sin(t)
-    o['root'] = [0, 0, .012 * sin(2 * c + .6)]
+    o['root'] = [0, -.002, .012 * sin(2 * c + .6) + .035]       # bù chỗ mắt như ở idle
     roll = sin(c - .25)                                        # chân trái đưa trước thì hông trái đưa trước
     body(o, hips=ry(-4.5 * roll) * rz(1.2 * cos(c)), spine=ry(1.5 + 3 * roll) * rx(-2 + breath), chest=ry(3 + 4.5 * sin(c - .55)) * rx(-4 - 2.2 * breath) * rz(-2 + sin(t - .6)),
-         neck=rx(-19 + .8 * breath) * ry(-2 - 1.5 * sin(c - .5)), head=rx(-25 + 1.2 * sin(2 * c)) * ry(-2 - 1.5 * sin(c - .5) + 1.5 * sin(t - 1)))
+         neck=rx(-26.5 + .8 * breath) * ry(-2 - 1.5 * sin(c - .5)), head=rx(-32.5 + 1.2 * sin(2 * c)) * ry(-2 - 1.5 * sin(c - .5) + 1.5 * sin(t - 1)))
     for s, k in SIDES:
         w = c + (0 if k > 0 else np.pi)
         bend = (1 + cos(w + np.pi / 2 - .35)) / 2              # gối gập quanh lúc đùi ở sau cùng, duỗi thẳng khi quất tới
@@ -99,4 +100,4 @@ def surface(u):
 
 
 CLIPS = {'idle': (4.0, 41, idle), 'swim': (2.0, 33, swim), 'sprint': (1.2, 31, sprint), 'surface': (3.0, 31, surface),
-         **{name: land.CLIPS[name] for name in ('stand', 'walk', 'run', 'carry')}}
+         **{name: land.CLIPS[name] for name in ('stand', 'walk', 'stride', 'run', 'carry')}}

@@ -15,11 +15,12 @@ interface PostPreset {
   aoTaps: number
 }
 const PRESETS: Record<Quality, PostPreset> = {
-  low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 0 },
+  low: { pixelRatio: 2, samples: 4, raySteps: 12, rayScale: 0.33, aoTaps: 6 },
   medium: { pixelRatio: 1.5, samples: 2, raySteps: 14, rayScale: 0.33, aoTaps: 7 },
   high: { pixelRatio: 2, samples: 4, raySteps: 24, rayScale: 0.5, aoTaps: 12 },
 }
-const BLOOM_LEVELS = 5
+/** tầng lớn nhất là 1/4 khung hình */
+const BLOOM_LEVELS = 4
 const LAMP_GAIN = 0.3
 /** chỗ cầm đèn so với mắt, khớp với đèn rọi trong game.ts */
 const LAMP_OFFSET = new THREE.Vector3(0.18, 0.12, 0)
@@ -84,7 +85,9 @@ export class PostPipeline {
       float patchAt(vec3 p){
         vec2 q = p.xz - uSunW.xz / uSunW.y * p.y;
         float n = sin(q.x * 0.43 + 1.7 * sin(q.y * 0.31 + uTime * 0.05)) + sin(q.y * 0.57 - q.x * 0.19 - uTime * 0.07);
-        return smoothstep(0.1, 1.5, n);
+        // to nhỏ dài ngắn khác nhau, không đều như răng lược
+        n += 0.7 * sin(q.x * 1.7 + 2.1 * sin(q.y * 0.9) + uTime * 0.11);
+        return smoothstep(0.1, 1.9, n) * 1.25;
       }
       // Độ lệch sáng so với trung bình: nền tán xạ đã có trong vật liệu, tia chỉ làm sáng tối quanh nó.
       // Mẫu nằm trên các ống trụ quanh trục nắng đi qua mắt: vệt chạy dọc mặt trụ nên luôn liền,
@@ -97,11 +100,12 @@ export class PostPipeline {
           float grow = pow(s, 0.3);
           float t = 16.0 * s * grow / away;
           float dt = 20.8 * grow / (float(STEPS) * away);
+          if (t - 0.5 * dt > far) break; // đã khuất sau vật
           vec3 p = uCam + dir * t;
           float depth = max(-p.y, 0.0);
           float w = exp(-uExt.g * t - uKd.g * depth) * dt * clamp((far - t) / dt + 0.5, 0.0, 1.0);
           // vệt sát mặt thì bỏ, nếu không sẽ thành mảng mờ to
-          float keep = smoothstep(1.0, 6.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
+          float keep = smoothstep(0.7, 4.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
           sum += w * keep * (focusAt(p) - 0.774) * patchAt(p);
           total += w;
         }
@@ -142,8 +146,10 @@ export class PostPipeline {
         vec3 c = vec3(0.0);
         if (uCam.y < 0.0) {
           float toSun = smoothstep(-0.7, 0.6, dot(dir, uSunW));
-          float m = shafts(dir, far) * 4.5 * uCausticGain * mix(0.5, 1.0, toSun) * smoothstep(0.0, 0.4, -uCam.y);
-          c = scatter(uCam.y, dir, far) * max(m, -0.6);
+          if (uCausticGain > 0.0) {
+            float m = shafts(dir, far) * 4.5 * uCausticGain * mix(0.5, 1.0, toSun) * smoothstep(0.0, 0.4, -uCam.y);
+            c = scatter(uCam.y, dir, far) * max(m, -0.6);
+          }
           if (uLamp > 0.0) c += lampBeam(dir, far) * LAMP_GAIN;
         }
         // alpha giữ khoảng cách để lúc phóng to biết chỗ nào là viền vật
@@ -178,9 +184,9 @@ export class PostPipeline {
       varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
       vec3 s(vec2 o){ return texture2D(tSrc, vUv + o * uTexel).rgb; }
       void main(){
-        vec3 c = s(vec2(0.0)) * 4.0 + (s(vec2(-1.0,0.0)) + s(vec2(1.0,0.0)) + s(vec2(0.0,-1.0)) + s(vec2(0.0,1.0))) * 2.0
-          + s(vec2(-1.0,-1.0)) + s(vec2(1.0,-1.0)) + s(vec2(-1.0,1.0)) + s(vec2(1.0,1.0));
-        gl_FragColor = vec4(c / 16.0, 1.0);
+        // 0.707: bốn lần đọc loang rộng bằng bộ lọc 3x3
+        vec3 c = s(vec2(-0.707,-0.707)) + s(vec2(0.707,-0.707)) + s(vec2(-0.707,0.707)) + s(vec2(0.707,0.707));
+        gl_FragColor = vec4(c / 4.0, 1.0);
       }`,
       { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } },
     )
@@ -192,12 +198,14 @@ export class PostPipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tBloom;
-      uniform vec2 uRaySize; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uExposure;
+      uniform vec2 uRaySize; uniform float uTime; uniform float uWetLens; uniform float uDim; uniform float uBareEyes; uniform float uExposure; uniform bool uHasRays;
       ${LINEAR_DEPTH}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // Phóng to lớp tia nắng theo độ sâu: điểm nào khác khoảng cách thì bỏ, tia không lem qua viền tay và đá
-      vec3 raysAt(vec2 uv){
-        float z = linearDepth(ivec2(clamp(uv, 0.0, 0.9999) * vec2(textureSize(tDepth, 0))));
+      vec3 raysAt(vec2 uv, float z){
+        // giữa vùng liền mạch thì một lần đọc là đủ, chỉ sát viền mới phải chọn từng điểm
+        vec4 near = texture2D(tRays, uv);
+        if (abs(near.a - z) < 0.03 * z) return near.rgb;
         vec2 p = uv * uRaySize - 0.5; vec2 f = fract(p); ivec2 base = ivec2(floor(p)), top = ivec2(uRaySize) - 1;
         vec3 sum = vec3(0.0); float total = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -225,9 +233,22 @@ export class PostPipeline {
         // giọt nước chảy trên kính khi vừa ngoi lên
         uv += uWetLens * 0.012 * vec2(sin(uv.y * 23.0 + uTime * 2.0), sin(uv.x * 19.0 - uTime * 5.0));
         vec3 c = texture2D(tScene, uv).rgb;
-        ${this.ao ? 'c *= occlusion(uv, c);' : ''}
-        c = max(c + raysAt(uv), 0.0);
-        c += texture2D(tBloom, uv).rgb * 0.055;
+        // chưa có kính: 60% giữa màn hình vẫn rõ, càng ra rìa càng nhòe và chao nhẹ
+        float blur = uBareEyes * smoothstep(0.6, 1.25, length(vUv * 2.0 - 1.0));
+        if (blur > 0.01) {
+          vec2 radius = blur * 0.022 * vec2(uRaySize.y / uRaySize.x, 1.0);
+          vec2 sway = radius * 0.4 * vec2(sin(uTime * 1.3 + uv.y * 5.0), cos(uTime * 1.1 + uv.x * 4.0));
+          vec3 sum = min(c, vec3(4.0));
+          for (int i = 0; i < 12; i++) {
+            float a = float(i) * 2.39996;
+            sum += min(texture2D(tScene, uv + sway + radius * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(a), sin(a))).rgb, vec3(4.0));
+          }
+          c = mix(c, sum / 13.0, smoothstep(0.0, 0.15, blur));
+        }
+        float z = linearDepth(ivec2(clamp(uv, 0.0, 0.9999) * vec2(textureSize(tDepth, 0))));
+        ${this.ao ? 'c *= occlusion(uv, z, c);' : ''}
+        if (uHasRays) c = max(c + raysAt(uv, z), 0.0);
+        c += texture2D(tBloom, uv).rgb * 0.069;
         c *= uDim;
         c = filmic(c * 1.5 * uExposure);
         vec2 q = vUv - 0.5;
@@ -242,11 +263,13 @@ export class PostPipeline {
         tBloom: { value: this.mips[0].texture },
         tDepth: { value: this.scene.depthTexture },
         uRaySize: { value: new THREE.Vector2() },
+        uHasRays: { value: true },
         uNearFar: { value: new THREE.Vector2() },
         uTime: waterUniforms.uTime,
         uExposure: waterUniforms.uExposure,
         uWetLens: { value: 0 },
         uDim: { value: 1 },
+        uBareEyes: { value: 0 },
       },
     )
   }
@@ -259,13 +282,19 @@ export class PostPipeline {
     this.scene.setSize(width, height)
     this.ao?.setSize(width, height)
     this.rays.setSize(Math.ceil(width * this.preset.rayScale), Math.ceil(height * this.preset.rayScale))
-    this.mips.forEach((mip, i) => mip.setSize(Math.max(2, width >> (i + 1)), Math.max(2, height >> (i + 1))))
+    this.mips.forEach((mip, i) => mip.setSize(Math.max(2, width >> (i + 2)), Math.max(2, height >> (i + 2))))
   }
 
   setLens(wet: number, dim: number) {
     const uniforms = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
     uniforms.uWetLens.value = wet
     uniforms.uDim.value = dim
+  }
+
+  /** Mắt trần trong nước: 0 là có kính, 1 là nhòe rìa mạnh nhất */
+  setBareEyes(amount: number) {
+    const uniforms = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
+    uniforms.uBareEyes.value = amount
   }
 
   private draw(quad: FullScreenQuad, target: THREE.WebGLRenderTarget | null) {
@@ -279,6 +308,8 @@ export class PostPipeline {
     renderer.clear()
     renderer.render(scene, camera)
 
+    // trên mặt nước, hoặc vịnh không nắng mà tắt đèn, thì không có tia nào
+    const hasRays = waterUniforms.uCamY.value < 0 && (waterUniforms.uCausticGain.value > 0 || lamp > 0)
     const rays = (this.raysQuad.material as THREE.ShaderMaterial).uniforms
     rays.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert()
     camera.getWorldPosition(rays.uCam.value)
@@ -287,10 +318,9 @@ export class PostPipeline {
     rays.uLampDir.value.copy(LAMP_AIM).transformDirection(camera.matrixWorld)
     rays.uLamp.value = lamp
 
-    const autoClear = renderer.autoClear
-    renderer.autoClear = false
+    // để autoClear bật: GPU điện thoại khỏi nạp lại ảnh cũ sắp bị ghi đè
     this.ao?.render(renderer, camera)
-    this.draw(this.raysQuad, this.rays)
+    if (hasRays) this.draw(this.raysQuad, this.rays)
 
     const down = (this.downQuad.material as THREE.ShaderMaterial).uniforms
     let source = this.scene
@@ -301,17 +331,19 @@ export class PostPipeline {
       this.draw(this.downQuad, mip)
       source = mip
     })
+    renderer.autoClear = false
     const up = (this.upQuad.material as THREE.ShaderMaterial).uniforms
     for (let i = BLOOM_LEVELS - 1; i > 0; i--) {
       up.tSrc.value = this.mips[i].texture
       up.uTexel.value.set(1 / this.mips[i].width, 1 / this.mips[i].height)
       this.draw(this.upQuad, this.mips[i - 1])
     }
+    renderer.autoClear = true
     const final = (this.finalQuad.material as THREE.ShaderMaterial).uniforms
+    final.uHasRays.value = hasRays
     final.uRaySize.value.set(this.rays.width, this.rays.height)
     final.uNearFar.value.set(camera.near, camera.far)
     this.draw(this.finalQuad, null)
-    renderer.autoClear = autoClear
   }
 
   dispose() {
