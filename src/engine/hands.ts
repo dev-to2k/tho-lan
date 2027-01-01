@@ -51,7 +51,7 @@ export class Hands {
         if (!mesh.isMesh) return
         mesh.frustumCulled = false
         mesh.receiveShadow = true
-        underwater(mesh.material as THREE.MeshStandardMaterial)
+        underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
       })
       await warmUp(gltf.scene)
     }
