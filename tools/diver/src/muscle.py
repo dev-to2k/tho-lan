@@ -57,7 +57,7 @@ def front(x, y):
 
 
 def back(x, y):
-    h = -5.0 * g(x, .0095) * ss(.0, .05, y) * ss(.56, .50, y)                   # rãnh sống lưng
+    h = -2.1 * g(x, .013) * ss(.05, .13, y) * ss(.56, .50, y)                   # rãnh sống lưng
     h = h + 5.4 * g(x - .034, .020) * ss(.015, .08, y) * ss(.36, .22, y)         # cơ dựng sống
     h = h - 2.2 * np.exp(-((x - .040) / .011) ** 2 - ((y - .035) / .012) ** 2)
     # xương bả vai

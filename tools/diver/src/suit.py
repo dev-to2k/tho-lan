@@ -47,9 +47,9 @@ def make_suit():
         h = h + ss(.4, .8, arm) * (6.0 * folds(m.P, ta, 1.0, .22, 8, 11 + k) + 4.2 * folds(m.P, ta, .16, .15, 7, 15 + k) + 3.0 * folds(m.P, ta, 1.85, .12, 11, 19 + k))
         leg = m.A['W'][:, [S.NAMES.index(f'{b}_{s}') for b in ('thigh', 'shin', 'foot')]].sum(1)
         tl = np.where(y > J['shin_' + s][1], axis_t(m.P, J['thigh_' + s], J['shin_' + s]), 1 + axis_t(m.P, J['shin_' + s], J['foot_' + s]))
-        h = h + ss(.4, .8, leg) * (7.0 * folds(m.P, tl, 1.0, .19, 9, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
+        h = h + ss(.4, .8, leg) * (11.0 * folds(m.P, tl, 1.0, .17, 8, 23 + k) + 5.0 * folds(m.P, tl, .12, .14, 8, 27 + k) + 4.4 * folds(m.P, tl, 1.9, .10, 13, 31 + k))
     waist = ss(.6, .9, 1 - m.A['arm'].max(1)) * ss(.5, .3, x / .3)
-    h = h + 4.5 * waist * folds(m.P, y, .14, .07, 20, 35)
+    h = h + 8.0 * waist * folds(m.P, y, .14, .06, 18, 35)
     m.P = m.P + n * (m.smooth(h, 1) * .001)[:, None]
     b = m.border()
     m.A['edge'] = m.distance(b)
@@ -72,10 +72,10 @@ def paint_suit(p, n, at):
     blue = np.clip(ss(-.001, .001, d_side) + ss(-.001, .001, d_arm) * ss(1.52, 1.50, ty), 0, 1)
     c = mix(base, mix(lin('1e5a78'), lin('2f7c98'), mid), blue)
     seam = np.minimum(np.abs(d_side), np.minimum(np.abs(d_arm), np.abs(ty - 1.51) * .25 + 9 * (arm < .5)))
-    dash = ss(-.2, .2, np.sin((p[:, 0] + p[:, 1] * 1.3 + p[:, 2]) * 900))                     # chỉ may đôi, đứt đoạn
+    dash = ss(-.2, .2, np.sin((p[:, 0] + p[:, 1] * 1.3 + p[:, 2]) * 1500))                     # chỉ may đôi, đứt đoạn
     stitch = np.maximum(np.exp(-(seam / .0011) ** 2), np.exp(-((seam - .0042) / .0008) ** 2) * dash)
     h = (fine - .5) * .22 + (mid - .5) * .35 - np.exp(-(seam / .0016) ** 2) * 1.4 + .9 * np.exp(-((seam - .0042) / .0022) ** 2)
-    c = mix(c, lin('c9d2d4'), stitch * .6)
+    c = mix(c, lin('8fa3aa'), stitch * .45)
     # miếng chống mòn ở gối và đế giày
     for s in 'lr':
         k = J['shin_' + s]

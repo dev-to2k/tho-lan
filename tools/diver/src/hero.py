@@ -60,8 +60,8 @@ def paint_skin(p, n, at):
     ao, crease = at['ao'][:, 0], at['crease'][:, 0]
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
     c = mix(lin('e3bba1'), lin('c48c6c'), sun * .85)
-    c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .35)          # máu dưới da
-    c = mix(c, lin('ad7052'), np.clip(crease, 0, 1) * .55)
+    c = mix(c, lin('c47a5e'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .22)          # máu dưới da
+    c = mix(c, lin('c08468'), np.clip(crease, 0, 1) * .42)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
     # quầng ngực
@@ -77,7 +77,12 @@ def paint_skin(p, n, at):
             if f'{k}_{s}' in J:
                 c = mix(c, lin('c9745c'), np.exp(-((p - J[f'{k}_{s}']) ** 2).sum(1) / .045 ** 2) * .30)
     wet = .25 + .20 * ss(.35, .75, mid) + .08 * (fine - .5)                                     # da ướt: bóng loang, không đều
-    h = (fine - .5) * .16 + (mid - .5) * .30 + (noise(p * 760, 5) - .5) * .10
+    fore = np.maximum(*[ss(.2, .6, B.arm_t(p, s)) * ss(2.1, 1.9, B.arm_t(p, s)) * (p[:, 0] * k > J['upperarm_l'][0]) for s, k in (('l', 1), ('r', -1))])
+    vein = ss(.045, .012, np.abs(fbm(p * [26, 14, 26], 2, 88) - .5)) * ss(.45, .62, fbm(p * 11, 2, 89)) * fore
+    c = mix(c, lin('a9908c'), vein * .22)                                                       # gân tay
+    pore = ss(.60, .82, noise(p * 1150, 93))
+    c = c * (1 - .07 * pore)[:, None]
+    h = .55 * vein - .16 * pore + (fine - .5) * .16 + (mid - .5) * .30 + (noise(p * 760, 5) - .5) * .10
     h = h + 1.1 * ss(.0055, .003, d) * front
     low = ss(.0, -.1, p[:, 1]) * ss(.5, .7, at['leg'][:, 0])
     legs, rl, hl = B.paint_legs(p * [1, 1 / (-J['foot_l'][1] / .857), 1], n, c, wet, h)
