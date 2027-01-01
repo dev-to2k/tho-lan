@@ -50,6 +50,9 @@ def make():
         import bake_face
         head = skin.pop('head')
         face = [bake_face.face_part(NAME, c, head, skin.pop('eyes'), 5000, c.PORTRAIT)]
+    if hasattr(c, 'MANE'):
+        import mane
+        face.append(mane.part(c, skin['head'] if head is None else head))
     skin = {k: m for k, m in skin.items() if m is not None} | {'hand_' + s: m for s, m in zip('lr', H.make_hands(c))}
     weight = dict(head=1.7, eyes=1.6, tail=.8, strips=1.2, feet=.7, hand_l=1.4, hand_r=1.4)
     B.pack(list(skin.values()), [weight[k] for k in skin], 'CONCAVE')

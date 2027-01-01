@@ -35,13 +35,13 @@ const SUNSET_POWER = 1.45
 /** Cát và sân hắt nắng lên: người dưới mái bạt khỏi tối mặt. Tính theo sức nắng */
 const SAND_BOUNCE = 0.25
 
-/** Đổi màu đèn nắng. Nắng xiên nên bóng cần lệch thêm, không thì mặt đất nổi sọc. */
+/** Đổi màu đèn nắng. Bóng lệch thật ít: lệch nhiều thì nắng lọt dưới đáy, vật nào cũng như lơ lửng. */
 function tintLamp(sun: THREE.DirectionalLight, { sun: color }: Mood) {
   const before = { color: sun.color.clone(), intensity: sun.intensity, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias }
   sun.color.set(color)
   sun.intensity *= SUNSET_POWER
-  sun.shadow.bias = -0.0025
-  sun.shadow.normalBias = 0.12
+  sun.shadow.bias = -0.0003
+  sun.shadow.normalBias = 0.02
   return () => {
     sun.color.copy(before.color)
     sun.intensity = before.intensity
