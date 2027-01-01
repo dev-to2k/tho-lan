@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions'
-import { DIVE, FJORD, PLAYER } from '../game/balance'
+import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
@@ -39,6 +39,8 @@ export class Game {
   private view = new View()
   private safetyStop = new SafetyStop(false)
   private quality: Quality
+  /** đồ nghề và vùng lặn quyết định, game.ts chỉ đọc từ store */
+  private airMax = DIVE.airMaxSec
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
   private graceLeft = DIVE.blackoutGraceSec
@@ -150,7 +152,8 @@ export class Game {
     this.player.pitch = -0.25
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
-    this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
+    this.airMax = getState().oxygenMax
+    this.air = this.airMax
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
@@ -210,7 +213,7 @@ export class Game {
   private breathe(dt: number) {
     const scuba = this.world.zone === 'zone_fjord'
     if (this.player.atSurface && !scuba) {
-      this.air = Math.min(DIVE.airMaxSec, this.air + (DIVE.airMaxSec / DIVE.airRefillSec) * dt)
+      this.air = Math.min(this.airMax, this.air + (this.airMax / DIVE.airRefillSec) * dt)
       this.graceLeft = DIVE.blackoutGraceSec
       return
     }
@@ -312,7 +315,6 @@ export class Game {
     setState({
       phase: player.atSurface ? 'surface' : 'diving',
       oxygen: this.air,
-      oxygenMax: world.zone === 'zone_fjord' ? FJORD.airMaxSec : DIVE.airMaxSec,
       depth: Math.max(0, -player.position.y),
       prompt: this.promptFor(boarding, hunt.prompt),
       grabProgress: boarding && this.boardHold > 0 ? this.boardHold / 0.8 : hunt.progress,
