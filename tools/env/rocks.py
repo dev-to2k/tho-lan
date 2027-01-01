@@ -97,9 +97,12 @@ else:
             with D.libraries.load(f) as (a,b): b.objects=list(a.objects)
             for o in b.objects: C.scene.collection.objects.link(o)
             done.append((D.objects[k],D.objects[k+'_lod1']))
+    SINK={'rock_0':.14,'rock_2':.06,'rock_3':.30,'rock_5':.16,'rock_6':.18}; SC={'rock_4':.65}                                    # vui day tron xuong cat; thu nho vach da
+    for p in done:
+        for o in p: a=coords(o)*SC.get(p[0].name,1); a[:,2]-=SINK.get(p[0].name,0); setco(o,a)
     for i in D.images: 
         if i.filepath: i.reload()
-    export([x for p in done for x in p],'rocks.glb',80)
+    export([x for p in done for x in p],'rocks.glb',72)
 if not ONLY or 'nopre' in ONLY: sys.exit()
 stage(res=(560,400),samples=28); F=[]
 for i,(o,l) in enumerate(done):
