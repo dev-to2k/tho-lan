@@ -3,14 +3,15 @@ import { loadOptional } from '../engine/assets'
 import { underwater } from '../engine/water'
 import { waveHeight } from './surface'
 
-export const BOAT_POSITION = new THREE.Vector3(-1.6, 0, -1.2)
+export const BOAT_POSITION = new THREE.Vector3(-2.3, 0, -1.9)
 /** Trong khoảng này thì leo lên thuyền được */
-export const BOARD_DISTANCE = 4.6
+export const BOARD_DISTANCE = 5.8
 
 export async function createBoat() {
   const group = new THREE.Group()
   group.position.copy(BOAT_POSITION)
-  group.rotation.y = 0.5
+  // mũi quay ra khơi để dây neo không nằm giữa tầm nhìn lúc lặn xuống
+  group.rotation.y = 3.6
   const gltf = await loadOptional('env/boat.glb')
   if (gltf) {
     gltf.scene.traverse((node) => {
