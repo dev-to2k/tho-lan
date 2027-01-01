@@ -625,11 +625,10 @@ def add_ao(pieces, trees, cap=9000):
         x, w = np.zeros(len(m.P)), np.zeros(len(m.P))
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
-        x, w = m.smooth(x, r), m.smooth(w, r)
-        ao, thin = x / np.maximum(w, 1e-6), w < .01                        # lưới dày, quanh đó hầu như không đỉnh nào được bắn tia: từng ra đốm đen giữa hai mày
-        if thin.any():
-            ao[thin] = ao[~thin][cKDTree(m.P[~thin]).query(m.P[thin])[1]]
-            print('ao hụt mẫu', _, int(thin.sum()), '/', len(thin))
+        w = m.smooth(w, r)
+        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < .01)
+        if len(lack):                                      # quanh đó không có đỉnh nào được đo: đo thẳng, không thì thành đốm nâu
+            ao[lack] = ambient(m.P[lack], n[lack], trees)
         m.A['ao'] = ao
 
 

@@ -78,13 +78,13 @@ def strands():
     rng = np.random.default_rng(24)
     out = []
     for i, b in enumerate(O['nen']):
-        out.append(lock(rng, b, 620, .95, 6, .45, (.86, 1.0), .10, 1.05))
+        out.append(lock(rng, b, 620, .95, 9, .45, (.74, 1.0), .10, 1.05, .16))
     for i, b in enumerate(O['lon']):
-        out.append(lock(rng, b, 360, [.85, .7, .8, .55][i], [4, 3, 5, 2][i], .80, (.84, 1.0), .13, 1.05))
+        out.append(lock(rng, b, 360, [.85, .7, .8, .55][i], [4, 3, 5, 2][i], .80, (.72, 1.0), .13, 1.05, .30))
     for b in O['bay']:
         out.append(lock(rng, b, 46, .8, 6, .5, (.55, 1.0), .16, 1.05))
     for i, b in enumerate(O['ngan']):
-        out.append(lock(rng, b, [130, 74, 36][i], 1., [7, 8, 9][i], .35, (.5, 1.0), .10, 1.05, .42))
+        out.append(lock(rng, b, [120, 64, 34][i], 1., [22, 20, 16][i], .22, (.35, 1.0), .10, [1.15, 1.15, 1.25][i], .50))
     for b, n in zip(O['may'], (250, 130)):
         out.append(brow_hairs(rng, b, n))
     return out
@@ -223,12 +223,15 @@ def grow(head, root, length, ratio, rng, K, sunk):
             path.append(p.copy())
             nor.append(n)
         d = flow(p, n, toc)
+        d = unit(d + (np.array([0, 1., 0]) - n * n[:, 1:2]) * (1.1 * sunk * ss(.5, .05, t))[:, None])      # hàng chân tóc trán mọc hướng lên rồi mới ngả ra sau
         x = np.cross(n, d)
         d = unit(d + x * (turn + bend * (t - .3))[:, None])
         step = length / ((K - 1) * sub)
         rest = ss(.35, 1, t)
         full = ratio * T.volume(p) * toc.get('bong', 1) + .0015                  # theo độ bồng ngay tại chỗ đang đi qua: lớp sau nối êm vào lớp trước
         goal = full * (sunk * (1.10 - .10 * t) * min(1, t / .26) ** .6 + (1 - sunk) * (.42 + .53 * ss(0, .5, t))) * (1 - .15 * rest)
+        a, dd = T.around(p)
+        goal = goal * (1 - .62 * ss(.20, -.02, dd - T.crop(a, toc)) * ss(45, 60, np.abs(a)))      # sát mép cạo thì ép xuống da
         rise = np.clip((goal - h) / step * .55, -.9, 2.2)
         d = unit(d + n * rise[:, None])
         if prev is not None:
@@ -248,11 +251,11 @@ def grow(head, root, length, ratio, rng, K, sunk):
     return path, nor
 
 
-def trim(head, path, K, least=.35):
+def trim(head, path, K, rng, least=.35):
     """Cắt thẻ ở chỗ chạm xuống phần cạo sát, hoặc ra khỏi chân tóc"""
     m = len(path)
     a, d = T.around(path.reshape(-1, 3))
-    over = (d - T.crop(a, head.toc) + .05).reshape(m, K)
+    over = (d - T.crop(a, head.toc)).reshape(m, K) + rng.uniform(-.05, .13, m)[:, None]      # mỗi thẻ dừng một mức, mép không thành đường
     over[:, :2] = 1
     end = np.where((over < 0).any(1), (over < 0).argmax(1) - 1 + .5, K - 1.)
     keep = end > least * (K - 1)
@@ -303,32 +306,32 @@ def hair(P, N, toc):
             return
         L = size(root) * scale * rng.uniform(.82, 1.12, len(root))
         path, nor = grow(head, root, L, high * rng.uniform(.93, 1.07, len(root)), rng, K, head.rim(root))
-        keep, cutter = trim(head, path, K)
+        keep, cutter = trim(head, path, K, rng)
         path, nor = cutter(path)[keep], unit(cutter(nor)[keep])
         out.append(cards(path, nor, width, boxes, rng, **kw))
     body = head.top * (head.top > .5)
     rim = (head.top > .12) * (head.top < .62) * (np.abs(a) < 62)                # hàng chân tóc trước trán
-    layer(sow(head.P, body, .0154 * many, rng), .92, 1., .0195, O['nen'], 7)
-    layer(sow(head.P, rim * 1., .0066 * many, rng), 1.0, 1.12, .0150, O['nen'][:1] + O['lon'][:3], 8, taper=(.62, 1, 1.1, .9), tilt=.08)
-    layer(sow(head.P, body, .0166 * many, rng), 1.05, 1.08, .0140, O['lon'], 7, tilt=.12)
-    layer(sow(head.P, body * (head.rim(head.P) < .05), .0240 * many, rng), 1.06, 1.10, .0130, O['bay'], 7, cols=2, arch=0, tilt=.3)
+    layer(sow(head.P, body, .0163 * many, rng), .92, 1., .0195, O['nen'], 6, taper=(.55, 1, .95, .55))
+    layer(sow(head.P, rim * 1., .0068 * many, rng), 1.0, 1.12, .0140, O['lon'], 7, taper=(.9, 1, 1.1, .8), tilt=.08)
+    layer(sow(head.P, body, .0190 * many, rng), 1.05, 1.08, .0140, O['lon'], 6, tilt=.12, taper=(.55, 1, .95, .6))
+    layer(sow(head.P, body * (head.rim(head.P) < .05), .0240 * many, rng), 1.06, 1.10, .0130, O['bay'], 6, cols=2, arch=0, tilt=.3)
     ground = head.P[body > 0]
     for _ in range(3):                                                          # vá chỗ hở: da đầu nào không có thẻ gần phía trên thì trồng thêm
         near, n = np.concatenate([k[0] for k in out]), head.N
         spot = head.P + n * (T.volume(head.P) * toc.get('bong', 1) * .8)[:, None]
-        bare = (head.top > .6) * (cKDTree(near).query(spot)[0] > .0082)
+        bare = (head.top > .6) * (cKDTree(near).query(spot)[0] > .0090)
         c = sow(head.P, bare * 1., .010, rng, 600)
         if not len(c):
             break
         back = c - flow(c, head.near(c)[1], toc) * (size(c) * .35)[:, None]
-        layer(ground[cKDTree(ground).query(back)[1]], 1., 1., .019, O['nen'], 7)
+        layer(ground[cKDTree(ground).query(back)[1]], 1., 1., .019, O['nen'], 5)
     # lông tơ: thẻ ngắn nằm vắt qua chân tóc và mép cạo sát, che đường ranh
-    edge = (head.hair > .15) * (head.hair < .75) * (np.abs(a) < 33)
-    root = sow(head.P, edge * 1., .0043, rng)
-    short(head, root, .012, .0075, O['ngan'][2:], rng, out, .0012)
+    edge = (head.hair > .10) * (head.hair < .80) * (np.abs(a) < 40)
+    short(head, sow(head.P, edge * 1., .0035, rng), .012, .0085, O['ngan'][1:], rng, out, .0012)
     side = d - T.crop(a, toc)
-    root = sow(head.P, (head.hair > .8) * (np.abs(side + .02) < .05) * (np.abs(a) > 50) * (np.abs(d) > -9), .0085, rng)
-    short(head, root, .017, .0125, O['ngan'][:2], rng, out, .0030)
+    low = (head.hair > .8) * (np.abs(a) > 48) * (np.abs(d) < 9)
+    short(head, sow(head.P, low * (np.abs(side - .015) < .055), .0068, rng), .020, .0135, O['ngan'][:1], rng, out, .0022)
+    short(head, sow(head.P, low * (np.abs(side + .035) < .045), .0072, rng), .016, .0125, O['ngan'][1:], rng, out, .0010)
     return out
 
 
@@ -339,6 +342,8 @@ def short(head, root, length, width, boxes, rng, out, high):
     K = 4
     h0, n = head.near(root)
     d = flow(root, n, head.toc)
+    up = np.array([0, 1., 0]) - n * n[:, 1:2]
+    d = unit(d + up * (1.2 * ss(.02, .06, root[:, 2] - T.AXIS))[:, None])       # chân tóc trán mọc hướng lên, không nằm ngang
     d = unit(d + np.cross(n, d) * rng.normal(0, .25, len(root))[:, None])
     t = np.linspace(0, 1, K)
     base = head.ground(root) + .0004
@@ -391,7 +396,7 @@ def paint(nguoi):
     brow = y >= O['may'][0][2]
     c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
-    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])), c)
+    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 2.0, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
     c = c * (.30 + 1.15 * own)[..., None] * (.35 + .75 * high)[..., None] * (1 - .45 * ss(.22, 0, along) * ~brow)[..., None]
     nm = fill(nm, solid) * 2 - 1
     nm[..., :2] *= 1.25

@@ -140,7 +140,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
-    c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * .50)
+    c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * .80)
     c = mix(c, lin('2a1a16'), lash * .80)
     c = mix(c, lin('4a201b'), slit * .85)
     rim = np.maximum(slit, lash * .6)
@@ -149,10 +149,11 @@ def face(p, skin, r, h, at, fine, nguoi):
     # chân tóc
     s = B.strands(np.arctan2(p[:, 0], .10 + 0 * x), p[:, 2], 71)                                                         # vệt chải dọc từ trán ra sau
     dots = noise(p * 1500, 72)
-    fade = .42 + .58 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
+    back = ss(.0, -.03, z)                                                                                               # hai bên và gáy: nền tối lan quá mép cắt, che khe giữa các ngọn tóc
+    fade = .55 + .45 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
     shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1)
-    c = mix(c, lin('4b4e52'), shave * .84)                                                                               # da đầu xám xanh dưới chân tóc ngắn
-    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .25 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
-    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8))
+    c = mix(c, lin('34383d'), shave * .90)                                                                               # da đầu xám xanh dưới chân tóc ngắn
+    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .30 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
+    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50 - .46 * back, 1.0 - .45 * back, top + (s - .5) * .8 + .25 * back * (dots - .5)) * np.minimum(1, top * 12))
     dry = np.maximum(hair * .8, top)
     return c, lerp(rough, .62, dry), lerp(hh, (dots - .5) * .5 * hair + s * 1.6 * top, dry)
