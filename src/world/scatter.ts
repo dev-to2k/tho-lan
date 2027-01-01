@@ -73,6 +73,13 @@ export interface Cell {
   detail: Detail
 }
 
+/** Khoảng cách đổi mức của một vật, mét, tính tới tâm vật */
+interface Limits {
+  near: number
+  middle: number
+  reach: number
+}
+
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
 
 const viewFrustum = new THREE.Frustum()
@@ -150,10 +157,18 @@ function pickTint(random: Random, palette: THREE.Color[]) {
   return palette[Math.floor(random() * palette.length)].clone().multiplyScalar(0.8 + random() * 0.5)
 }
 
-function levelAt(distance: number, radius: number, detail: Detail) {
-  if (distance > Math.min(detail.reach * radius, REACH_LIMIT) + radius) return -1
-  if (distance < Math.min(detail.near * radius, NEAR_LIMIT)) return 0
-  return distance < detail.middle * radius ? 1 : 2
+export function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
+  return {
+    near: Math.min(near * radius, NEAR_LIMIT),
+    middle: middle * radius,
+    reach: Math.min(reach * radius, REACH_LIMIT) + radius,
+  }
+}
+
+function levelAt(distance: number, { near, middle, reach }: Limits) {
+  if (distance > reach) return -1
+  if (distance < near) return 0
+  return distance < middle ? 1 : 2
 }
 
 function addInstance(meshes: THREE.InstancedMesh[], { matrix, color }: Item) {
@@ -179,7 +194,7 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
     const meshes = levels.flat()
     meshes.forEach((mesh) => (mesh.count = 0))
     for (const item of items) {
-      const level = levelAt(item.center.distanceTo(camera), item.radius, detail)
+      const level = levelAt(item.center.distanceTo(camera), limitsOf(item.radius, detail))
       if (level < 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (viewFrustum.intersectsSphere(viewSphere)) addInstance(levels[Math.min(level, levels.length - 1)], item)
@@ -771,5 +786,5 @@ export async function createScenery(site: Site, quality: Quality, dens: DenSpot[
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
