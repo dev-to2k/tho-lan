@@ -4,6 +4,7 @@ import { underwater, type WaterOptions } from '../../engine/water'
 import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
+import { currentSpeaker } from '../../story/view'
 import { loadSkies } from './daylight'
 import { createFatherBoat } from './fatherBoat'
 import layout from './layout.json'
@@ -72,7 +73,7 @@ function createPerson({ id, at, look }: (typeof layout.people)[number]) {
       const neck = THREE.MathUtils.clamp(turn, -0.9, 0.9)
       head.rotation.y += (neck - head.rotation.y) * damp(4, dt)
       group.rotation.y += (home + turn - neck - group.rotation.y) * damp(3, dt)
-      model?.update(dt, head.rotation.y, isNear, distance)
+      model?.update(dt, head.rotation.y, currentSpeaker() === id, distance)
     },
   }
 }
@@ -168,6 +169,7 @@ export async function createHarbour(quality: Quality) {
   const villagers = createVillagers(quality)
   group.add(createBackdrop(), scene, surface, fatherBoat.group, villagers.group, ...people.map((person) => person.group))
   let hasCalled = false
+  let lastTime = 0
   let isGone = false
 
   /** Model người tải lần lượt khi đã đứng ở bến, thiếu file thì giữ khối tạm. */
@@ -190,7 +192,10 @@ export async function createHarbour(quality: Quality) {
     update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3, part: DayPart) {
       if (!hasCalled) void dressPeople()
       hasCalled = true
-      people.forEach((person) => person.update(time, dt, visitor))
+      // thoại dừng game nên dt bằng 0, người đang nói vẫn phải cử động
+      const passed = Math.min(0.1, Math.max(0, time - lastTime))
+      lastTime = time
+      people.forEach((person) => person.update(time, passed, visitor))
       villagers.update(time, dt, visitor, part)
       fatherBoat.update(time)
       if (morningHills) morningHills.visible = part === 'morning'
