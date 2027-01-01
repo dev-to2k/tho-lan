@@ -3,7 +3,7 @@
     npm run build
     node --test tests/*.test.ts tests/e2e/*.test.ts
 
-- Khoảng 1 tới 2 phút. Cần Playwright và Chromium trên máy (chưa nằm trong `package.json`).
+- Khoảng 8 tới 12 phút, trên GitHub chia ba máy. Cần Playwright và Chromium trên máy (chưa nằm trong `package.json`).
 - `tests/*.test.ts`: luật và tiền, không cần trình duyệt. `tests/e2e`: máy tự chơi trên bản `dist` bằng phím, chuột và ngón tay giả lập.
 - `GAME_URL=<link>` để chạy trên một bản đã đăng. Ảnh chụp nằm ở `tests/.shots`.
 - `GAME_ENGINE=rust` để chạy cả bộ với lõi Rust; lõi không nạp được thì bài báo hỏng.

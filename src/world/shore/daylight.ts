@@ -33,7 +33,7 @@ const LOWEST = 0.42
 const SUNSET_POWER = 1.45
 
 /** Cát và sân hắt nắng lên: người dưới mái bạt khỏi tối mặt. Tính theo sức nắng */
-const SAND_BOUNCE = 0.2
+const SAND_BOUNCE = 0.25
 
 /** Đổi màu đèn nắng. Nắng xiên nên bóng cần lệch thêm, không thì mặt đất nổi sọc. */
 function tintLamp(sun: THREE.DirectionalLight, { sun: color }: Mood) {

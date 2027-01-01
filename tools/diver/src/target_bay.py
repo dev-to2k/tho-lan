@@ -4,10 +4,13 @@ Mặt nằm ở mục "dang" của mh/nguoi/bay.json, đơn vị dm, toạ độ
 - targets: [tên, trọng số]; 'hai:' là áp cho cả hai bên, @ thay bằng left/right.
 - sculpt: [ngang, lên, trước, bán kính, dời ngang, dời lên, dời trước], đối xứng hai bên.
 - zoom: phóng quanh tâm, hết tác dụng dần từ bán kính trong ra bán kính ngoài.
+- cang (làm cuối, không bắt buộc): [ngang, lên, trước, bán kính ngang, lên, trước, mức 0..1]: căng da phẳng trơn trong vùng, hết chỗ hóp.
 - mid: rút ngắn khoảng mắt tới miệng; cổ kéo bù nên thân không dời.
 """
 import json, os, sys
 import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import spsolve
 
 MH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh')
 both = lambda group, name, w: [(f'{group}/{s}-{name}', w) for s in 'lr']
@@ -50,6 +53,30 @@ def base():
     return np.array(V), [sorted(e) for e in eyes.values()]
 
 
+def stretch(V, mask, amount):
+    """Thay vùng mask bằng mặt cong trơn nhất nối liền với da quanh đó (song điều hoà), hai bên đối xứng vì lưới gốc đối xứng."""
+    F, group = [], None
+    for line in open(os.path.join(MH, 'base.obj')):
+        a = line.split()
+        if a[:1] == ['g']:
+            group = a[1]
+        elif a[:1] == ['f'] and group == 'body':
+            F.append([int(x.split('/')[0]) - 1 for x in a[1:5]])
+    F = np.array([f if len(f) == 4 else f + f[-1:] for f in F])
+    e = np.concatenate([F[:, [i, (i + 1) % 4]] for i in range(4)])
+    e = np.concatenate([e, e[:, ::-1]])
+    e = np.unique(e[e[:, 0] != e[:, 1]], axis=0)
+    w = 1 / np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1)
+    A = sp.csr_matrix((w, (e[:, 0], e[:, 1])), (len(V), len(V)))
+    d = np.asarray(A.sum(1)).ravel()
+    L = sp.diags((d > 0) * 1.) - sp.diags(1 / np.where(d > 0, d, 1)) @ A
+    B, on = (L.T @ L).tocsr(), np.flatnonzero(mask & (d > 0))
+    off = np.setdiff1d(np.arange(len(V)), on)
+    new = V.copy()
+    new[on] = spsolve(B[on][:, on].tocsc(), -(B[on][:, off] @ V[off]))
+    return V + (new - V) * amount
+
+
 def shape(folder, body, face, neck=True):
     """Đỉnh MakeHuman (dm) sau khi áp body và khuôn mặt."""
     V, eyes = base()
@@ -73,6 +100,8 @@ def shape(folder, body, face, neck=True):
         t = np.clip((ey - 1.15 - V[:, 1]) / .55, 0, 1)
         up *= 1 - t * t * (3 - 2 * t)
     V[:, 1] += up
+    for x, y, z, a, b, c, amount in face.get('cang', ()):
+        V = stretch(V, (((np.abs(V[:, 0]) - x) / a) ** 2 + ((V[:, 1] - ey - y) / b) ** 2 + ((V[:, 2] - ez - z) / c) ** 2) < 1, amount)
     return V
 
 
