@@ -12,6 +12,7 @@ import { createFjordScenery, FJORD_CRAB_SPOTS } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import type { Point } from './prey'
+import { createProps } from './props'
 import { createScenery, type DenSpot } from './scatter'
 import { createBackdrop, createSurface } from './surface'
 import { createSite, createTerrain, type Site } from './terrain'
@@ -70,6 +71,7 @@ export class World {
   private textures: THREE.Texture[] = []
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
+  private props: ReturnType<typeof createProps> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
   /** Lõi Rust thay phần tính của rạn và đàn cá khi mở trang với #rust hoặc ?engine=rust */
@@ -102,7 +104,16 @@ export class World {
     if (fish) world.seabed.add(fish.group)
     fish?.setRocks(scenery.obstacles)
     world.rust = await startRust(scenery.cells, fish.schools, world.site)
+    if (zone === 'zone_reef') world.addProps()
     return world
+  }
+
+  /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
+  private addProps() {
+    this.props = createProps(this.ground)
+    this.obstacles = [...this.obstacles, ...this.props.obstacles]
+    this.seabed.add(this.props.group)
+    void this.props.load()
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
@@ -163,6 +174,7 @@ export class World {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.rust?.(time, dt, camera)
     if (!this.rust) this.scenery?.update(camera)
+    this.props?.update(camera)
     this.boat?.update(time)
     if (!this.rust) this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
