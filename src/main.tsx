@@ -14,7 +14,7 @@ import { setLoadingProgress } from './ui/uiState'
 declare global {
   interface Window {
     /** Có sẵn trong index.html */
-    showBootError(): void
+    showBootError(error?: unknown): void
   }
 }
 
@@ -50,5 +50,5 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   if (reports) reportError(error)
-  window.showBootError()
+  window.showBootError(error)
 })
