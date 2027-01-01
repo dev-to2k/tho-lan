@@ -22,7 +22,7 @@ import { Player } from './player'
 import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
-import { endVoyage, getDay } from '../game/day'
+import { endVoyage, getDay, goalOf } from '../game/day'
 import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
@@ -169,7 +169,7 @@ export class Game {
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout', 'shore', 'voyage'].includes(before.phase)
     if (starts) this.refillAir()
     if (phase === 'shore' && (before.phase !== 'shore' || day !== before.day)) void this.goAshore(before.phase, day !== before.day)
-    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start()
+    if (phase === 'voyage' && before.phase !== 'voyage') this.voyage.start(this.world.boatGroup)
     if (before.phase === 'voyage' && phase !== 'voyage') this.voyage.end(this.world.boatGroup)
     if (phase === 'title' || phase === 'surface' || phase === 'voyage') this.leaveShore()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
@@ -462,6 +462,9 @@ export class Game {
     if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
+    const goal = goalOf()
+    const isDone = goal !== null && goal.done >= goal.need
+    if (isDone && (this.player.atSurface || !huntPrompt)) return this.hunt.label(isWading() ? 'homeward' : 'homewardBoat')
     if (!this.view.blocksCatch) return huntPrompt
     return this.hunt.label(getState().autoView ? 'sneak' : 'closer')
   }

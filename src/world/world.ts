@@ -15,6 +15,7 @@ import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import { preyRules, type Point } from './prey'
+import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
@@ -98,6 +99,7 @@ export class World {
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
     setWaterZone(zone)
+    setOutlineZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
@@ -149,16 +151,23 @@ export class World {
   async respawn() {
     const turn = ++this.spawnTurn
     if (isWading() && !this.coast) void this.addCoast(turn)
+    // bãi cạn không có ghẹ, con cũ ở lại thì lời nhắc đầu tiên chỉ nhầm con
+    if (isWading()) this.clearCatch()
     const creatures = await this.createCatch()
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống
+    this.clearCatch()
+    this.creatures = creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  private clearCatch() {
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
     })
-    this.creatures = creatures
-    this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.creatures = []
   }
 
   private async addCoast(turn: number) {

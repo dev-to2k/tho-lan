@@ -6,7 +6,7 @@ import { checkOrder, depart, gearOffer, getCareer, setCareer, takeOrder } from '
 import { judgeOrder } from './career/orders.ts'
 import { GEAR } from './career/rules.ts'
 import { isDayMode } from './mode.ts'
-import { createStore, getState, setState } from './store.ts'
+import { createStore, emit, getState, setState } from './store.ts'
 import { t } from '../i18n/i18n.ts'
 
 const KEY = 'tho-lan.day'
@@ -46,6 +46,14 @@ interface DayState {
   near: SpotId | null
   /** chỗ vừa bấm đi nhanh, engine lấy bằng takeTravel() */
   travel: SpotId | null
+  /** cờ chỉ đường nằm ngoài khung hình về phía nào */
+  flagSide: 'left' | 'right' | null
+  /** tên game đã hiện ở lần chúi xuống đầu tiên */
+  titled: boolean
+  /** tên món Bảy đang mặc trên thuyền */
+  dressing: string | null
+  /** vừa bấm bỏ qua trên thuyền, engine lấy bằng takeSkip() */
+  skip: boolean
   /** màn tối sang ngày: đang tối dần hoặc đang sáng lại */
   night: 'falling' | 'rising' | null
   /** totalEarned lúc sáng, để biết hôm nay được bao nhiêu */
@@ -56,14 +64,16 @@ const FIXED = data.fixedDays as DayPlan[]
 const FRESH = { job: null, isBack: false, settled: false, panel: null, near: null }
 
 const store = createStore<DayState>({
-  ...FRESH, active: isDayMode, part: 'morning', plan: FIXED[0], carrying: false, hasCaughtLobster: false,
-  travel: null, night: null, earnedBefore: 0,
+  ...FRESH, active: isDayMode, part: 'morning', plan: FIXED[0], carrying: false, hasCaughtLobster: false, titled: false,
+  travel: null, flagSide: null, dressing: null, skip: false, night: null, earnedBefore: 0,
 })
 
 export const getDay = store.getState
 export const useDay = store.useStore
 export const setNear = (near: SpotId | null) => store.setState({ near })
 export const setPanel = (panel: Panel | null) => store.setState({ panel })
+export const setDressing = (dressing: string | null) => store.setState({ dressing })
+export const setFlagSide = (flagSide: DayState['flagSide']) => store.setState({ flagSide })
 export const setNight = (night: DayState['night']) => store.setState({ night })
 
 // --- Chọn việc ---
@@ -106,7 +116,7 @@ export const hasClearVision = () => !getDay().active || owns('mask_old')
 function setDay(partial: Partial<DayState>) {
   store.setState(partial)
   if (!getDay().active) return
-  const { panel: _panel, near: _near, active: _active, travel: _travel, night: _night, ...kept } = getDay()
+  const { panel: _panel, near: _near, active: _active, travel: _travel, dressing: _dressing, flagSide: _flagSide, skip: _skip, night: _night, ...kept } = getDay()
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...kept, day: getState().day }))
   } catch {
@@ -116,8 +126,9 @@ function setDay(partial: Partial<DayState>) {
 
 /** Sáng mới. Ván mới thì mở màn bằng giỏ cá trên tay. */
 export function startMorning(isNewGame = false) {
-  if (isNewGame) store.setState({ hasCaughtLobster: false })
+  if (isNewGame) store.setState({ hasCaughtLobster: false, titled: false })
   setDay({ ...FRESH, part: 'morning', plan: pickPlan(), carrying: isNewGame, earnedBefore: getState().totalEarned })
+  if (isNewGame && getDay().active) emit({ type: 'openingScale' })
 }
 
 /** Mở lại ván: về đúng buổi đã lưu, không khớp ngày thì là sáng. */
@@ -143,6 +154,8 @@ export function loadDay() {
 
 export const putDownBasket = () => setDay({ carrying: false })
 
+export const markTitled = () => setDay({ titled: true })
+
 /** Ghi tên lên bảng. Đơn đưa cho đội kinh tế chấm lúc lên bờ. */
 export function takeJob() {
   const { id, zone, main, bonus, shiftTimeSec, marketMult } = todayPlan()
@@ -157,7 +170,16 @@ export function leaveShore() {
   else depart('zone_reef')
 }
 
-/** Thuyền tới nơi, hoặc người chơi bấm bỏ qua. */
+/** Bấm lúc thuyền chạy thì tới nơi luôn, bấm lúc mặc đồ thì xuống nước luôn. */
+export const skipVoyage = () => store.setState({ skip: true })
+
+export function takeSkip() {
+  const { skip } = getDay()
+  if (skip) store.setState({ skip: false })
+  return skip
+}
+
+/** Thuyền tới nơi và mặc đồ xong. */
 export function endVoyage() {
   if (getState().phase !== 'voyage') return
   if (getDay().isBack) setState({ phase: 'shore' })
@@ -230,6 +252,15 @@ export function jobResults(): JobResult[] {
 export function goalOf(): Goal | null {
   const { job, settled } = getDay()
   return job && !settled ? mainGoal(todayPlan()) : null
+}
+
+/** Xong việc chính rồi thì nhắc phần làm thêm còn đếm được, ví dụ con ốc thứ ba. */
+export function extraGoal(): Goal | null {
+  const main = goalOf()
+  const plan = todayPlan()
+  const isCounted = plan.bonus?.kind === 'extra' || plan.bonus?.kind === 'count'
+  if (!main || main.done < main.need || getDay().isBack || !isCounted) return null
+  return bonusGoal(plan, false)
 }
 
 /** Gọi trước khi bán, lúc hàng còn trong túi. */

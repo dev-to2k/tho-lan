@@ -14,7 +14,6 @@ function NextStep() {
   useDay((state) => state)
   const day = useGame((state) => state.day)
   const part = useDay((state) => state.part)
-  useGame((state) => state.bag)
   const { text } = nextStep()
   return (
     <section className="next-step">
@@ -22,7 +21,6 @@ function NextStep() {
         {partName(part, day)}
       </span>
       <strong key={text}>{text}</strong>
-      <GoalLine />
     </section>
   )
 }
@@ -52,6 +50,13 @@ function TravelButtons() {
   )
 }
 
+/** Chỗ cần tới nằm ngoài khung hình: mũi tên vàng ở mép bên phải quay. */
+function FlagArrow() {
+  const side = useDay((state) => state.flagSide)
+  if (!side) return null
+  return <i className="flag-arrow" data-side={side} role="img" aria-label={side === 'left' ? t('Quay sang trái') : t('Quay sang phải')} />
+}
+
 export function ShoreHud() {
   const money = useGame((state) => state.money)
   const action = useGame((state) => state.action)
@@ -59,12 +64,14 @@ export function ShoreHud() {
     <div className="hud shore-hud" ref={bindKeys}>
       <div className="corner">
         <NextStep />
+        <GoalLine />
         <TravelButtons />
       </div>
       <p className="sheet shore-money" key={money}>{formatMoney(money)}</p>
       <div className="top-buttons">
         <button className="round" aria-label={t('Tạm dừng')} onClick={pause} style={knob(2)} />
       </div>
+      <FlagArrow />
       <Prompt />
       <div className="touch">
         <div className="stick" ref={bindStick}>

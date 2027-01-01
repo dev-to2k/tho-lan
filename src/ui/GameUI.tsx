@@ -11,6 +11,7 @@ import { ShoreScreen } from './shore/ShoreScreen.tsx'
 import { DayPanel } from './day/DayPanel.tsx'
 import { NoMask } from './day/NoMask.tsx'
 import { ShoreHud } from './day/ShoreHud.tsx'
+import { TitleCard } from './day/TitleCard.tsx'
 import { VoyageScreen } from './day/VoyageScreen.tsx'
 import './ui.css'
 
@@ -43,6 +44,7 @@ export function GameUI() {
       <NoMask />
       {/* cảnh thoại tự dừng game, lúc đó không hiện màn Tạm dừng */}
       {!((inScene || hasPanel) && phase === 'paused') && <Screen />}
+      <TitleCard />
       <DayPanel />
       <Dialogue />
     </div>
