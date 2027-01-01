@@ -35,12 +35,12 @@ jobs:
           npx playwright install --with-deps --only-shell chromium
       - name: Chạy bài kiểm
         run: node --test --test-reporter=spec tests/*.test.ts tests/e2e/*.test.ts
-      - name: Giữ ảnh chụp
-        if: always()
+      - name: Giữ ảnh chụp khi hỏng
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: anh-choi-thu
           path: tests/.shots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 1
