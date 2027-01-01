@@ -263,8 +263,11 @@ interface Layout {
 const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
 
-/** Điện thoại: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
-const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a' }
+/** Các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
+const LOOKALIKES: Record<'light' | 'full', Record<string, string>> = {
+  light: { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a' },
+  full: { mang_reu_c: 'mang_reu_a' },
+}
 
 /** San hô mềm hồng: lưới cũ sần và méo đẹp hơn khi đủ tam giác, lưới mới đẹp hơn ở bản nhẹ */
 const shapeOf = (kind: Kind, light: boolean): Kind => (kind === 'soft_coral' && light ? 'soft_mound' : kind)
@@ -422,7 +425,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   const crustSpots = new Map<string, THREE.Matrix4[]>()
   CRUSTS.forEach(({ kind }, i) => {
-    const shape = light ? (LOOKALIKES[kind] ?? kind) : kind
+    const shape = LOOKALIKES[light ? 'light' : 'full'][kind] ?? kind
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     crustSpots.set(shape, [...(crustSpots.get(shape) ?? []), ...matrices])
   })
