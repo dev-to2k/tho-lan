@@ -35,22 +35,23 @@ const RIPPLES = Array.from({ length: 8 }, (_, i) => {
 const WAVES_GLSL = /* glsl */ `
 uniform sampler2D uWavesN;
 // Một con sóng; sóng nhỏ hơn điểm ảnh thì tắt dần và chuyển thành độ nhám
-void addWave(inout vec3 g, vec2 p, vec2 k, vec2 dx, vec2 dy, float slope, float phase) {
+void addWave(inout vec3 g, vec2 p, vec2 k, vec2 dx, vec2 dy, float blur, float slope, float phase) {
   vec2 f = vec2(dot(k, dx), dot(k, dy));
-  float w = exp(-0.35 * dot(f, f));
+  float w = exp(-0.35 * dot(f, f) - blur * dot(k, k));
   g.xy += k / length(k) * (slope * w * cos(dot(k, p) + phase));
   g.z += 0.5 * slope * slope * (1.0 - w * w);
 }
 // xy: độ dốc mặt nước, z: phương sai độ dốc của phần sóng không vẽ được
-vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
+// blur: bỏ bớt sóng ngắn, chỉ còn sóng lượn (0 là giữ hết)
+vec3 waveSlope(vec2 p, float dist, float detail, float tile, float blur) {
   vec2 dx = dFdx(p), dy = dFdy(p);
   vec3 g = vec3(0.0);
   // ba sóng lớn, khớp với waveHeight
-  addWave(g, p, vec2(0.42, 0.21), dx, dy, 0.033, uTime * 1.5);
-  addWave(g, p, vec2(-0.18, 0.61), dx, dy, 0.032, uTime * 1.9);
-  addWave(g, p, vec2(0.95, -0.7), dx, dy, 0.03, uTime * 2.6);
+  addWave(g, p, vec2(0.42, 0.21), dx, dy, 0.0, 0.033, uTime * 1.5);
+  addWave(g, p, vec2(-0.18, 0.61), dx, dy, 0.0, 0.032, uTime * 1.9);
+  addWave(g, p, vec2(0.95, -0.7), dx, dy, 0.0, 0.03, uTime * 2.6);
   vec2 q = p + 0.45 * sin(p.yx * 0.9 + uTime * 0.25) + 0.12 * sin(p.yx * 3.7);
-  ${RIPPLES.map(({ x, z, slope, speed, phase }) => `addWave(g, q, vec2(${x.toFixed(4)}, ${z.toFixed(4)}), dx, dy, ${slope.toFixed(4)}, uTime * ${speed.toFixed(4)} + ${phase.toFixed(4)});`).join('\n  ')}
+  ${RIPPLES.map(({ x, z, slope, speed, phase }) => `addWave(g, q, vec2(${x.toFixed(4)}, ${z.toFixed(4)}), dx, dy, blur, ${slope.toFixed(4)}, uTime * ${speed.toFixed(4)} + ${phase.toFixed(4)});`).join('\n  ')}
   // gợn lăn tăn: hai lớp trôi chéo nhau
   vec2 a = texture2D(uWavesN, p / tile + uTime * vec2(0.05, 0.032)).xy * 2.0 - 1.0;
   vec2 b = texture2D(uWavesN, vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x) / 7.3 + uTime * vec2(-0.026, 0.021)).xy * 2.0 - 1.0;
@@ -118,26 +119,32 @@ export function createSurface() {
         return bed * exp(-uExt * path) + scatter(-0.01, r, path);
       }
       vec4 fromBelow(vec3 V, float dist) {
-        vec3 g = waveSlope(vW.xz, dist, 0.075, 4.3);
+        // còn dưới 0,4% ánh sáng tới mắt thì chỉ thấy màu nước
+        if (min(uExt.g, uExt.b) * dist > 5.5) return vec4(scatter(uCamY, V, dist), 1.0);
+        vec3 g = waveSlope(vW.xz, dist, 0.016, 4.3, 0.014);
         // xa thì gợn thấp dần, không thành vân kéo giãn
-        // lớp gợn mảnh chạy chéo hướng khác, chỉ ở gần
-        vec2 fine = texture2D(uWavesN, vec2(0.34 * vW.x - 0.94 * vW.z, 0.94 * vW.x + 0.34 * vW.z) / 1.9 + uTime * vec2(0.06, -0.045)).xy * 2.0 - 1.0;
-        g.xy += fine * 0.07 * (1.0 - smoothstep(3.0, 11.0, dist));
-        g.xy *= mix(1.35, 0.6, smoothstep(5.0, 22.0, dist));
-        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        g.xy *= mix(1.4, 0.7, smoothstep(5.0, 22.0, dist));
+        // mép vùng trời chỉ theo sóng lớn nên lượn mềm; gợn mảnh dành cho trời, bóng soi và đốm nắng
+        vec2 fine = texture2D(uWavesN, vec2(0.34 * vW.x - 0.94 * vW.z, 0.94 * vW.x + 0.34 * vW.z) / 1.9 + uTime * vec2(0.06, -0.045)).xy
+          + texture2D(uWavesN, vW.xz / 3.1 + uTime * vec2(-0.04, 0.05)).xy - 1.0;
+        vec2 slope = g.xy + fine * 0.3 * (1.0 - 0.8 * smoothstep(3.0, 14.0, dist));
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), Nf = normalize(vec3(-slope.x, 1.0, -slope.y));
         float cosI = max(dot(V, N), 0.0);
-        // k < 0 là phản xạ toàn phần; làm mềm quanh 0, càng xa càng mềm, để mép không răng cưa
+        // k < 0 là phản xạ toàn phần; chuyển dần trong vài độ
         float k = 1.0 - 1.777 * (1.0 - cosI * cosI);
-        float soft = 0.03 + dist * 0.005 + g.z;
+        float soft = 0.045 + dist * 0.004;
         float cosT = sqrt(0.5 * (k + sqrt(k * k + soft * soft)));
         float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
-        vec3 R = normalize(1.333 * (V - cosI * N) + cosT * N);
+        // ngoài vùng trời thì trần nước chỉ soi lại nước, chỉ lọt chút ánh trời
+        fres = mix(0.86, fres, smoothstep(-4.0 * soft, 2.0 * soft, k));
+        vec3 R = normalize(1.333 * (V - dot(V, Nf) * Nf) + cosT * Nf);
         float s = max(dot(R, uSunA), 0.0);
-        vec3 sky = skyMap(R, 4.0) * 2.0 + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.6 + pow(s, 5.0) * 0.7);
         // sườn sóng quay về phía nắng hắt sáng hơn, nhờ vậy trần nước thấy gợn
-        float lit = clamp(1.0 + 3.0 * dot(g.xy, normalize(uSunW.xz)), 0.45, 1.9);
-        // mặt nước là chỗ sáng nhất khung hình: sườn sóng hứng nắng lóe thêm
-        vec3 color = mix(sky, mirrorColor(reflect(V, N)) * lit * (1.0 + 0.9 * smoothstep(1.15, 1.9, lit)), fres);
+        float lit = clamp(1.0 + 3.0 * dot(slope, normalize(uSunW.xz)), 0.45, 1.9);
+        // gợn nhỏ hội tụ ánh trời thành đốm nắng lấp lánh trong vùng trời
+        float spark = pow(smoothstep(1.25, 1.9, lit), 3.0);
+        vec3 sky = skyMap(R, 4.5) * (0.9 + 0.8 * lit) + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.6 + pow(s, 5.0) * 0.6 + spark * 2.5);
+        vec3 color = mix(sky, mirrorColor(reflect(V, Nf)) * lit * (0.8 + 0.8 * smoothstep(1.2, 1.9, lit)), fres);
         // xuống sâu thì gợn sóng và mây nhòe dần, chỉ còn quầng sáng
         color *= 1.0 - 0.8 * smoothstep(5.0, 15.0, -uCamY);
         return vec4(color * exp(-uExt * dist) + scatter(uCamY, V, dist), 1.0);
@@ -150,7 +157,7 @@ export function createSurface() {
         return 0.85 * (1.0 - smoothstep(0.75, 1.1, length(o + d * t)));
       }
       vec4 fromAbove(vec3 V, float dist) {
-        vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
+        vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6, 0.0);
         // nhìn là là thì chỉ thấy các sườn sóng quay về phía mình
         g.xy += V.xz * 0.16 * (1.0 - smoothstep(0.0, 0.35, -V.y));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));

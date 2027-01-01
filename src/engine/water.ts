@@ -120,8 +120,8 @@ vec3 causticAt(vec3 p, float bias) {
   vec3 c = mix(c0, c1, f - a);
   c = c * c * 6.0;
   c = mix(c, c * c, 0.35);
-  // chặn chỗ chói dưới mức trắng, chỗ sáng vừa giữ nguyên
-  return 7.0 * c / (6.0 + c);
+  // chỉ chặn đỉnh chói, giữ tương phản
+  return 13.0 * c / (12.0 + c);
 }
 
 // Giữ nguyên chỗ sáng vừa, ép chỗ chói: 1 vẫn là 1, cao nhất khoảng 4
@@ -191,7 +191,7 @@ vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
   // sương nước lên sớm hơn phần màu bị nuốt một chút, để khe đá ở xa không đen kịt
   float haze = d * d / (d + 1.7);
-  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), haze);
+  return color * exp(-uExt * vec3(d * d / (d + 6.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), haze);
 }
 `
 
@@ -234,7 +234,7 @@ export interface WaterOptions {
 /** Gắn ánh sáng và màu nước vào một MeshStandardMaterial */
 export function underwater<T extends THREE.MeshStandardMaterial>(material: T, options: WaterOptions = {}): T {
   const translucency = options.translucency ?? 0
-  const caustic = options.isBody ? 'softCaustic(causticAt(vWPos * 6.5, -0.5))' : 'causticAt(vWPos, 0.0)'
+  const caustic = options.isBody ? 'softCaustic(pow(causticAt(vWPos * 6.5, -0.5), vec3(1.7)) * 0.8)' : 'causticAt(vWPos, 0.0)'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms)
     shader.vertexShader = shader.vertexShader
