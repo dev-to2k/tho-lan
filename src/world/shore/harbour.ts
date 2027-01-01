@@ -2,7 +2,10 @@ import * as THREE from 'three'
 import { loadModel } from '../../engine/assets'
 import { underwater } from '../../engine/water'
 import { createBackdrop, createSurface, waveHeight } from '../surface'
+import type { DayPart } from '../../game/day'
+import type { Quality } from '../../game/types'
 import layout from './layout.json'
+import { createVillagers } from './villagers'
 
 const SHIRTS: Record<string, string> = { npc_ngan: '#8f3f4a', npc_tu: '#5d6b58', npc_may: '#c98a3c', npc_hai: '#3d566e' }
 
@@ -84,7 +87,7 @@ export function createBasket() {
 }
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
-export async function createHarbour() {
+export async function createHarbour(quality: Quality) {
   const { scene } = await loadModel('shore/ben.glb')
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh
@@ -97,11 +100,14 @@ export async function createHarbour() {
   const surface = createSurface()
   const boat = scene.getObjectByName('thuyen_tu')
   const people = layout.people.map(createPerson)
-  group.add(createBackdrop(), scene, surface, ...people.map((person) => person.group))
+  const villagers = createVillagers(quality)
+  group.add(createBackdrop(), scene, surface, villagers.group, ...people.map((person) => person.group))
   return {
     group,
-    update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3) {
+    dispose: villagers.dispose,
+    update(time: number, dt: number, camera: THREE.Vector3, visitor: THREE.Vector3, part: DayPart) {
       people.forEach((person) => person.update(time, dt, visitor))
+      villagers.update(time, dt, visitor, part)
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
       if (!boat) return
       const { x, z } = boat.position
