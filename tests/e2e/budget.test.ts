@@ -25,7 +25,7 @@ interface Device {
 }
 
 const PHONE: Limits = { triangles: 200_000, drawCalls: 100, textureMB: 100, downloadMB: 8 }
-const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, downloadMB: 20 }
+const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, downloadMB: 16 }
 
 const DEVICES: Device[] = [
   {
@@ -40,7 +40,7 @@ const DEVICES: Device[] = [
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 1_800_000, drawCalls: 103, textureMB: 407, downloadMB: 24, textures: 190 },
+    ceiling: { triangles: 1_800_000, drawCalls: 103, textureMB: 407, downloadMB: 17.5, textures: 190 },
     over: { triangles: '1,6 triệu', textureMB: '370 MB', downloadMB: '21,8 MB' },
   },
 ]
