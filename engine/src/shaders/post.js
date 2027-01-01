@@ -72,42 +72,59 @@ uniform mat4 uShadowMatrix;
 uniform vec3 uShadowInfo;
 uniform float uRays; // cường độ
 
+// Nắng bị mặt sóng chụm lại: hai lớp trôi ngược nhau, lấy min nên thành vệt mảnh. Trả về độ lệch so với trung bình
+float focusAt(vec2 q) {
+  float a = textureLod(uCaustics, q * 0.25 + vec2(0.0042, 0.0026) * uTime, 4.4).g;
+  float b = textureLod(uCaustics, mat2(0.64, -0.48, 0.48, 0.64) * q * 0.25 - vec2(0.0034, 0.0048) * uTime + 0.37, 4.4).g;
+  float m = min(a, b);
+  return m * m * 4.46 - 0.41;
+}
+// Nắng lọt từng mảng: chỗ có tia chỗ không, to nhỏ khác nhau
+float patchAt(vec2 q) {
+  float n = sin(q.x * 0.43 + 1.7 * sin(q.y * 0.31 + uTime * 0.05)) + sin(q.y * 0.57 - q.x * 0.19 - uTime * 0.07);
+  return smoothstep(0.1, 1.9, n + 0.7 * sin(q.x * 1.7 + 2.1 * sin(q.y * 0.9) + uTime * 0.11)) * 1.25;
+}
+
 void main() {
   vec4 h = uInvViewProjection * vec4(vec3(vUv, texture(uDepth, vUv).r) * 2.0 - 1.0, 1.0);
   vec3 dir = h.xyz / h.w - uEye;
   float maxD = length(dir);
   dir /= maxD;
-  maxD = min(maxD, 22.0);
+  maxD = min(maxD, 60.0);
   if (dir.y > 0.0) maxD = min(maxD, -uEye.y / dir.y);
-  float stepLen = maxD / float(RAY_STEPS), t = bayer(ivec2(gl_FragCoord.xy)) * stepLen;
-  float mu = max(dot(dir, uSunDir), 0.0);
-  // Phần tắt dần theo quãng đường là một cấp số nhân: mỗi bước một phép nhân, khỏi gọi exp
-  vec3 rate = uWaterC - uWaterKd * dir.y - dir.y / 14.0;
-  vec3 w = uWaterColor * uWaterC * exp((uWaterKd + 1.0 / 14.0) * uEye.y - rate * t) * ((0.35 + 1.4 * pow(mu, 4.0)) * uRays * stepLen);
-  vec3 fall = exp(-rate * stepLen), glow = vec3(0.0);
-  // Vị trí trên mặt nước và trong bản đồ bóng đều đi đều theo t
-  vec2 tilt = uSunDir.xz / uSunDir.y, uv = uEye.xz - tilt * uEye.y, duv = dir.xz - tilt * dir.y;
-  vec3 s = (uShadowMatrix * vec4(uEye, 1.0)).xyz, ds = mat3(uShadowMatrix) * dir;
+  // Mẫu nằm trên các ống trụ quanh trục nắng đi qua mắt: vệt chạy dọc mặt trụ nên luôn liền, ít mẫu vẫn không đứt khúc
+  float away = max(length(cross(dir, uSunDir)), 0.02), sum = 0.0, total = 0.05;
+  vec2 tilt = uSunDir.xz / uSunDir.y;
   for (int i = 0; i < RAY_STEPS; i++) {
-    // Trên đường đi của nắng, chỗ hội tụ sáng hơn trung bình thành tia
-    vec2 at = uv + duv * t;
-    float a = causticsTex(at * 0.11 + vec2(0.008, 0.005) * uTime, 3.2).g;
-    float b = causticsTex(mat2(0.8, 0.6, -0.6, 0.8) * at * 0.085 - vec2(0.006, 0.009) * uTime, 3.2).g;
-    float beam = min(a, b) * 1.45 - 1.0;
-    if (uShadowInfo.z > 0.5) {
-      vec3 c = s + ds * t;
-      if (all(lessThan(abs(c - 0.5), vec3(0.5)))) beam = mix(-0.75, beam, texture(uShadow, c));
+    float s = (float(i) + 0.5) / float(RAY_STEPS), grow = pow(s, 0.3);
+    float t = 16.0 * s * grow / away, dt = 20.8 * grow / (float(RAY_STEPS) * away);
+    if (t - 0.5 * dt > maxD) break; // đã khuất sau vật
+    vec3 p = uEye + dir * t;
+    float depth = max(-p.y, 0.0), w = exp(-uWaterC.g * t - uWaterKd.g * depth) * dt * clamp((maxD - t) / dt + 0.5, 0.0, 1.0);
+    total += w;
+    vec2 q = p.xz - tilt * p.y;
+    float beam = patchAt(q);
+    if (beam == 0.0) continue;
+    beam *= focusAt(q) * smoothstep(0.7, 4.0, t) * exp(-depth * 0.05) * (0.5 + 0.5 * smoothstep(0.0, 1.5, depth));
+    if (beam > 0.0 && uShadowInfo.z > 0.5) {
+      vec3 c = (uShadowMatrix * vec4(p, 1.0)).xyz;
+      if (all(lessThan(abs(c - 0.5), vec3(0.5)))) beam *= texture(uShadow, c);
     }
-    glow += w * beam * smoothstep(0.0, 3.0, t);
+    sum += w * beam;
+  }
+  float toSun = mix(0.5, 1.0, smoothstep(-0.7, 0.6, dot(dir, uSunDir)));
+  // Nền tán xạ đã có trong vật liệu, tia chỉ làm sáng tối quanh nó. Tắt dần khi mắt lên gần mặt nước
+  vec3 glow = waterInscatter(dir, maxD) * max(sum / total * 3.6 * uRays * toSun * smoothstep(0.0, 0.4, -uEye.y), -0.6);
+  // Luồng đèn lặn
+  float stepLen = min(maxD, 22.0) / float(RAY_STEPS), t = bayer(ivec2(gl_FragCoord.xy)) * stepLen;
+  for (int i = 0; i < (uSpotCount > 0 ? RAY_STEPS : 0); i++) {
     for (int k = 0; k < uSpotCount; k++) {
       vec3 L;
       glow += spotAt(k, uEye + dir * t, L) * waterTransmit(t) * vec3(0.0004, 0.0006, 0.0006) * smoothstep(0.2, 1.6, t) * stepLen;
     }
-    w *= fall;
     t += stepLen;
   }
-  // Tắt dần khi mắt lên gần mặt nước, không bật tắt đột ngột
-  outColor = vec4(glow * smoothstep(0.0, 0.6, -uEye.y), 1.0);
+  outColor = vec4(glow, 1.0);
 }`;
 
 // Lấy 4 mẫu quanh điểm, bỏ mẫu lệch độ sâu để không lem viền
@@ -193,7 +210,7 @@ uniform vec4 uOptics; // near, far, hệ số nhòe (điểm ảnh cho 100% nhò
 // Nước ở giữa làm nhòe bao nhiêu, 0 tới 1
 float seaHaze(highp sampler2D depth, vec2 uv) {
   float z = uOptics.x * uOptics.y / (uOptics.y - texture(depth, uv).r * (uOptics.y - uOptics.x));
-  return 1.0 - exp(-uOptics.w * z);
+  return 1.0 - exp(-uOptics.w * z * z / (z + 4.0));
 }`;
 
 // Ảnh 1/2 độ phân giải, nhân sẵn trọng số nhòe (a) để lượt cuối khỏi đọc lại độ sâu của từng mẫu
@@ -226,7 +243,7 @@ vec3 aces(vec3 c) {
   c = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c;
   // Xanh ngoài gam màn hình cho kênh đỏ âm. Kéo về phía xám cùng độ sáng thay vì cắt cụt, để còn phân biệt được sắc nước
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), m = min(c.r, min(c.g, c.b)) / max(l, 1e-4);
-  float k = (1.0 - 0.5 * (m + sqrt(m * m + 0.01))) / max(1.0 - m, 1e-3);
+  float k = (1.0 - 0.5 * (m + sqrt(m * m + 0.0025))) / max(1.0 - m, 1e-3);
   return clamp(m < 0.9 ? mix(vec3(l), c, k) : c, 0.0, 1.0);
 }
 // Ánh sáng tán xạ hẹp về trước vẫn tới mắt nhưng lệch góc. Bốn mẫu từ ảnh 1/2 của SEA_FS, mẫu nào cũng chỉ góp theo
@@ -249,9 +266,8 @@ vec3 seaBlur(vec2 uv) {
 void main() {
   vec3 c = (uOptics.w > 0.0 ? seaBlur(vUv) : texture(uSource, vUv).rgb) + texture(uBloom, vUv).rgb * uGrade.y;
   vec2 q = vUv - 0.5;
-  c *= uGrade.x * (1.0 - uGrade.z * smoothstep(0.1, 0.55, dot(q, q)));
-  c = aces(c);
-  c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  c = aces(c * uGrade.x);
+  c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)) * (1.0 - uGrade.z * dot(q, q));
   // Nhiễu nửa mức màu để dải nước chuyển mượt, không bị sọc
   c += (ign(gl_FragCoord.xy + fract(uGrade.w) * 61.0) - 0.5) / 255.0 * 1.5;
   outColor = vec4(c, 1.0);

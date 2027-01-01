@@ -1,6 +1,8 @@
 // Lớp nối với lõi Rust (rust/src). Nạp cảnh một lần, rồi mỗi khung hình đúng một lần gọi frame().
 // Bố cục hai vùng nhớ: rust/src/frame.rs
 
+import type { Point } from '../world/prey'
+
 interface Exports {
   memory: WebAssembly.Memory
   create(): number
@@ -8,6 +10,13 @@ interface Exports {
   input(core: number): number
   frame(core: number): number
   set_ground(core: number, x: number, z: number, step: number, columns: number, rows: number, data: number): void
+  set_site(core: number, zone: number, count: number, data: number): void
+  site_height(core: number, x: number, z: number): number
+  site_mask(core: number, x: number, z: number): number
+  emit_bubbles(core: number, x: number, y: number, z: number, count: number, spread: number): void
+  emit_sand(core: number, x: number, y: number, z: number, count: number, spread: number): void
+  update_bubbles(core: number, dt: number, time: number): number
+  update_sand(core: number, dt: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
@@ -19,11 +28,15 @@ interface Exports {
   prey_poke(core: number, kind: number): void
   prey_scare(core: number, kind: number): void
   prey_grab(core: number, kind: number): number
+  add_mover(core: number, kind: number, motion: number, walkSpeed: number): number
+  mover_update(core: number, mover: number, dt: number): void
   add_nodes(core: number, parent: number, count: number, data: number): number
   set_node(core: number, node: number, path: number, x: number, y: number, z: number, w: number): void
   add_rig(core: number, floats: number, data: number): number
   add_animator(core: number, rig: number, root: number): number
   play(core: number, animator: number, clip: number, fade: number, looping: number, speed: number): void
+  set_speed(core: number, animator: number, speed: number): void
+  set_time(core: number, animator: number, time: number): void
   stop(core: number, animator: number, fade: number): void
   set_awake(core: number, animator: number, awake: number): void
   ended(core: number, animator: number): number
@@ -64,7 +77,7 @@ export interface SchoolInput {
 }
 
 /** Số ô của PreyRow trong rust/src/prey_row.rs */
-const PREY_ROW = 16
+const PREY_ROW = 20
 export const NO_PARENT = 0xffffffff
 export const PATHS = ['translation', 'rotation', 'scale'] as const
 const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
@@ -161,12 +174,12 @@ export class Core {
     return this.wasm.add_batch(this.core, levels, Number(castsShadow), items.length / ITEM_FLOATS, this.send(items))
   }
 
-  /** Một đàn cá. Trả về mã lô */
   /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
   setDetailScale(batch: number, scale: number) {
     this.wasm.set_detail_scale(this.core, batch, scale)
   }
 
+  /** Một đàn cá. Trả về mã lô */
   addSchool({ seed, levels, castsShadow = false, detail, reach, count, length, center: [x, y, z], roam, spread, speed, align, shy = 2.5 }: SchoolInput) {
     return this.wasm.add_school(this.core, seed, levels, Number(castsShadow), detail, reach, count, length, x, y, z, roam, spread, speed, align, shy)
   }
@@ -178,6 +191,42 @@ export class Core {
 
   private sendDoubles(values: Float64Array) {
     return this.send(new Float32Array(values.buffer, values.byteOffset, values.length * 2))
+  }
+
+  /** zone và numbers: xem set_site trong rust/src/lib.rs */
+  setSite(zone: number, numbers: number[]) {
+    this.wasm.set_site(this.core, zone, numbers.length, this.sendDoubles(Float64Array.from(numbers)))
+  }
+
+  siteHeight(x: number, z: number) {
+    return this.wasm.site_height(this.core, x, z)
+  }
+
+  siteMask(x: number, z: number) {
+    return this.wasm.site_mask(this.core, x, z)
+  }
+
+  emitBubbles({ x, y, z }: Point, count: number, spread: number) {
+    this.wasm.emit_bubbles(this.core, x, y, z, count, spread)
+  }
+
+  emitSand({ x, y, z }: Point, count: number, spread: number) {
+    this.wasm.emit_sand(this.core, x, y, z, count, spread)
+  }
+
+  updateBubbles(dt: number, time: number) {
+    return this.readParticles(this.wasm.update_bubbles(this.core, dt, time))
+  }
+
+  updateSand(dt: number) {
+    return this.readParticles(this.wasm.update_sand(this.core, dt))
+  }
+
+  /** Mỗi hạt còn sống bốn số ở mỗi mảng, chỉ dùng trong khung này */
+  private readParticles(at: number) {
+    const { buffer } = this.wasm.memory
+    const [place, look, live] = new Uint32Array(buffer, at, 3)
+    return { place: new Float32Array(buffer, place, live * 4), look: new Float32Array(buffer, look, live * 4) }
   }
 
   setFlow({ depth, current: [x, z], eddies, modes }: FlowInput) {
@@ -210,6 +259,14 @@ export class Core {
     return this.wasm.prey_grab(this.core, kind)
   }
 
+  addMover(kind: number, motion: number, walkSpeed: number) {
+    return this.wasm.add_mover(this.core, kind, motion, walkSpeed)
+  }
+
+  updateMover(mover: number, dt: number) {
+    this.wasm.mover_update(this.core, mover, dt)
+  }
+
   /** Thêm cả nhánh vật thể. Trả về mã node đầu, các node sau đánh số liền theo */
   addNodes(nodes: NodeInput[], parent = NO_PARENT) {
     const values = nodes.flatMap((node) => [node.parent, ...Array.from(node.translation), ...Array.from(node.rotation), ...Array.from(node.scale)])
@@ -236,6 +293,16 @@ export class Core {
   /** Hòa từ tư thế đang thấy trong fade giây; speed âm là phát ngược */
   play(animator: number, clip: number, { fade = 0.2, loop = true, speed = 1 } = {}) {
     this.wasm.play(this.core, animator, clip, fade, Number(loop), speed)
+  }
+
+  /** Như mixer.timeScale: đổi nhịp cả clip đang phát lẫn clip đang tắt dần, gọi mỗi khung được */
+  setSpeed(animator: number, speed: number) {
+    this.wasm.set_speed(this.core, animator, speed)
+  }
+
+  /** Đặt giờ của clip đang phát, giây */
+  setTime(animator: number, time: number) {
+    this.wasm.set_time(this.core, animator, time)
   }
 
   stop(animator: number, fade = 0.2) {
