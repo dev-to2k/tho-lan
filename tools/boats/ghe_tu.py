@@ -4,9 +4,9 @@ MODE=sys.argv[1] if len(sys.argv)>1 else 'thu'
 reset(); R=np.random.default_rng(7); L=7.6
 TEAL=lin('#2b8a8c'); RED=lin('#b8402c'); CREAM=lin('#e6d8b4'); BLUE=lin('#1f5f9c')
 hull=wood('hull',strip=[(0,TEAL),(.775,CREAM),(.865,RED)],wear=.62,plank=.155,wet=True,gap=1.15)
-inn=wood('inn',lin('#4f8f84'),wear=.95,plank=.155); deck=wood('deck',plank=.17); bare=wood('bare',plank=.5,bare=((.16,.10,.055),(.30,.22,.14))); redw=wood('redw',RED,wear=.55,plank=.5); cream=wood('cream',CREAM,wear=.5,plank=.5)
+inn=wood('inn',lin('#4f8f84'),wear=.95,plank=.155); deck=wood('deck',plank=.17); bare=wood('bare',plank=.5,bare=((.16,.10,.055),(.30,.22,.14))); redw=wood('redw',RED,wear=.55,plank=.5); keel=wood('keel',RED,wear=.6,plank=.5,wet=True); cream=wood('cream',CREAM,wear=.5,plank=.5)
 bam=wood('bam',plank=.5,bare=((.30,.20,.08),(.46,.34,.16)),rough=.35); tre=weave('tre',(.40,.28,.13),(.24,.15,.065),.030,fade=.45); tre2=weave('tre2',(.34,.22,.095),(.17,.10,.04),.030,fade=.1)
-day=rope('day'); dayx=rope('dayx',(.07,.22,.24),30); iron=steel('iron',(.06,.065,.07),.75,rough=.45); eng=steel('eng',lin('#a8392a'),.6,rough=.35); alu=metal('alu',rust=.25); rub=plain('rub',(.022,.021,.020),.8,bump=.004,bs=30,dirt=.3,dc=(.16,.13,.09)); tarp=plain('tarp',lin('#2f6fae'),.55,.35,4,bump=.006,bs=9,dirt=.5)
+day=rope('day'); dayx=rope('dayx',(.07,.22,.24),30); iron=steel('iron',(.06,.065,.07),.75,rough=.45); eng=steel('eng',lin('#a8392a'),.6,rough=.35); alu=metal('alu',rust=.25); rub=tyre('rub'); neo=rope('neo',wet=True); rong=plain('rong',(.11,.15,.035),.45,.5,12); ha=plain('ha',(.60,.56,.46),.85,.35,30,bump=.01); tarp=plain('tarp',lin('#2f6fae'),.55,.35,4,bump=.006,bs=9,dirt=.5)
 bk=plain('bk',(.016,.014,.014),.4); wh=plain('wh',lin('#efe6cf'),.45,.15); nred=plain('nred',lin('#b93a2a'),.38,.15); nblue=plain('nblue',lin('#2a62a5'),.38,.15); orange=plain('orange',lin('#d9651f'),.5); glass=plain('glass',(.55,.62,.55),.08,.1,dirt=.3); leaf=weave('leaf',(.56,.45,.25),(.42,.32,.16),.02,fade=.05); gnet=weave('gnet',(.035,.20,.15),(.02,.11,.09),.022,.75,.15)
 # ---- than
 def Y(t): return L/2-L*t
@@ -42,7 +42,7 @@ for sd in(1,-1):                                    # be ghe: nep day det + song
     grid(np.array([[tuple(v) for v in r] for r in P]),bare,wrap=True,cap=True,ang=50,fix=True,uv=[(i*.21,j*.045) for i in range(NT) for j in range(6)])
     for u,r,m in((.865,.020,cream),(.60,.016,cream)): tube([Vector((sd*(pt(t,u).x+.008),pt(t,u).y,pt(t,u).z)) for t in T],r,m,6)
 st=[Vector((0,p.y-.03,p.z)) for p in(pt(1,u) for u in np.linspace(0,1,9))]; st+=[st[-1]+Vector((0,-.10,.16)),st[-1]+Vector((0,-.15,.34))]; kl=[Vector((0,Y(t),pt(t,0).z-.03)) for t in T[1:-1]]
-tube(kl+st,[.042]*len(kl)+[.052]*9+[.056,.045],redw,8)
+tube(kl+st,[.042]*len(kl)+[.052]*9+[.056,.045],keel,8)
 # mat ghe: hanh nhan, khoet theo mat cong cua mui
 def eye(sd):
     t0,u0=.845,.665; c=pt(t0,u0); dx=(pt(t0+.01,u0)-pt(t0-.01,u0)).normalized(); du=(pt(t0,u0+.02)-pt(t0,u0-.02)).normalized(); n=dx.cross(du); n=n if n.x>0 else -n
@@ -87,10 +87,15 @@ def face_out(o):
     v=sum(p.normal.z*p.area for p in o.data.polygons)
     if v<0: o.data.flip_normals()
     return o
-face_out(vom(ta,tb,.02,tre)); o=vom(ta+.004,tb-.004,-.005,tre2); face_out(o); o.data.flip_normals()
+TR=[weave(f'tre{k}x',c1,c2,.030,fade=f) for k,(c1,c2,f) in enumerate((((.42,.30,.14),(.25,.16,.07),.35),((.33,.24,.12),(.20,.13,.06),.65),((.45,.34,.18),(.29,.20,.09),.25),((.36,.27,.15),(.22,.15,.08),.55)))]
+for k in range(4):
+    d=(tb-ta)/4; p=vom(ta+d*k-(.008 if k else 0),ta+d*(k+1)+.004,.014+.013*(k%2),TR[k],nl=6,rip=.016,a0=.015*k,a1=math.pi-.02*((k*2)%3)); face_out(p); sm=p.modifiers.new('s','SOLIDIFY'); sm.thickness=.012; sm.offset=-1; sel(p); bpy.ops.object.modifier_apply(modifier='s')
+o=vom(ta+.004,tb-.004,-.012,tre2); face_out(o); o.data.flip_normals()
 for t in np.linspace(ta,tb,5): tube([arch(t,a,-.03) for a in np.linspace(0,math.pi,17)],.019,bam,6)
 for a in(.45,.95,math.pi/2,math.pi-.95,math.pi-.45): tube([arch(t,a,.045) for t in np.linspace(ta-.012,tb+.012,7)],.016,bam,6)
-for t in(ta,tb): tube([arch(t,a,.025) for a in np.linspace(0,math.pi,25)],.026,bam,7)
+for t in(ta,tb):
+    for dt,oo,r_ in((-.004,.030,.030),(.004,-.012,.026)): tube([arch(t+dt*(1 if t==ta else -1),a,oo) for a in np.linspace(0,math.pi,25)],r_,bam,7)
+    for a in np.linspace(.12,math.pi-.12,13): p=arch(t,a,.01); q=arch(t,a+.01,.01); e=(arch(t,a,.1)-p).normalized(); tube([p+e*.062*math.cos(w)+Vector((0,.050*math.sin(w),0)) for w in np.linspace(0,2*math.pi,6,False)],.008,day,3,True)
 P=vom(ta+.05,ta+.215,.045,tarp,.28,1.62,9,13,.014); face_out(P); sm=P.modifiers.new('s','SOLIDIFY'); sm.thickness=.008; sm.offset=-1; sel(P); bpy.ops.object.modifier_apply(modifier='s')
 for t in(ta+.05,ta+.215): tube([arch(t,a,.060) for a in np.linspace(.05,math.pi-.05,22)],.008,day,5)
 for t in np.linspace(ta+.02,tb-.02,6):
@@ -112,10 +117,10 @@ for k in range(2):
         q=i/5; r_=.02+.115*q; w=.045*math.sin(math.pi*min(1,.25+q*.8)); tw=math.radians(62-38*q); a=k*math.pi+.3; e=Vector((math.cos(a),0,math.sin(a))); s_=Vector((-math.sin(a),0,math.cos(a))); P.append([tuple(rel(*(e*r_+(s_*math.cos(tw)+Vector((0,1,0))*math.sin(tw))*w*j+Vector((0,2.52,-.02))))) for j in(-1,0,1)])
     o=grid(np.array(P),alu,ang=70); sm=o.modifiers.new('s','SOLIDIFY'); sm.thickness=.008; sm.offset=0; sel(o); bpy.ops.object.modifier_apply(modifier='s')
 # ---- do dac
-def tyre(c,rot): o=tube([(.235*math.cos(a),.235*math.sin(a),0) for a in np.linspace(0,2*math.pi,22,False)],.078,rub,8,True); return xf(o,c,rot)
+def lop(c,rot): o=tube([(.235*math.cos(a),.235*math.sin(a),0) for a in np.linspace(0,2*math.pi,22,False)],.078,rub,8,True); return xf(o,c,rot)
 for sd,tt in((1,(.27,.60)),(-1,(.22,.44,.66))):
     for t in tt:
-        p=pt(t,.66); e=pt(t,1); q=pt(t,.50); tl=math.degrees(math.atan2(e.x-q.x,e.z-q.z)); yw=math.degrees(math.atan2(pt(t+.03,.7).x-pt(t-.03,.7).x,.06*L)); tyre((sd*(p.x+.085),p.y,p.z+.02),(0,sd*(90+tl*.0),sd*yw*1.)); 
+        p=pt(t,.66); e=pt(t,1); q=pt(t,.50); tl=math.degrees(math.atan2(e.x-q.x,e.z-q.z)); yw=math.degrees(math.atan2(pt(t+.03,.7).x-pt(t-.03,.7).x,.06*L)); lop((sd*(p.x+.085),p.y,p.z+.02),(0,sd*(90+tl*.0),sd*yw*1.)); 
         for dy in(-.03,.03): tube([(sd*(e.x-.07),e.y+dy,e.z+.045),(sd*(e.x+.05),e.y+dy,e.z+.045),(sd*(e.x+.075),e.y+dy,e.z-.02),(sd*(p.x+.10),p.y+dy*.5,p.z+.19)],.009,day,5)
 coil((-.34,Y(.585),zf+.03),.21,5,.015,dayx); coil((.0,pt(.90,.93).y,pt(.89,.93).z+.02),.13,3,.014,day,14)
 p=pt(.93,1); tube([(-.12,p.y,p.z+.10),(.12,p.y,p.z+.10)],.030,bare,8); 
@@ -149,6 +154,22 @@ def paddle(a,b,m):
 z=prof(.6)[2]-.13+.045; paddle((.50,Y(.48),z),(.42,Y(.80),z+.09),bare); paddle((-.60,Y(.80),z+.10),(-.52,Y(.47),z+.01),bare)
 tube(spl([(.66,Y(.50),z+.03),(.60,Y(.70),z+.07),(.38,Y(.92),z+.42)],9),[.021]*9,bam,6)
 tube([(-.66,Y(.53),prof(.53)[2]+.05),(-.66,Y(.53),prof(.53)[2]-.35)],.0,day,4) if 0 else None
+V=[];F=[]
+for c_ in range(26):                                 # ha moc thanh cum, khong rai deu
+    t0=R.uniform(.05,.80); u0=R.choice([.06,.14,.30,.46,.52])+R.uniform(-.03,.03); sd=R.choice((-1,1))
+    for _ in range(R.integers(4,12)):
+        t=t0+R.normal(0,.012); u=min(.60,max(.01,u0+R.normal(0,.03))); t=min(.9,max(.01,t)); p=pt(t,u)
+        if p.z>.05: continue
+        n_=(pt(t+.01,u)-pt(t-.01,u)).cross(pt(t,u+.02)-pt(t,max(0,u-.02))).normalized(); n_=n_ if n_.x>0 else -n_; x_=n_.orthogonal().normalized(); y_=n_.cross(x_); r_=R.uniform(.010,.024); h_=r_*R.uniform(.7,1.2); b=len(V)
+        for rr,hh in((1,-.1),(.45,1)):
+            for j in range(5): w=j*math.pi*.4; q=p+(x_*math.cos(w)+y_*math.sin(w))*r_*rr+n_*h_*hh; V.append((q.x*sd,q.y,q.z))
+        q=p+n_*h_*.45; V.append((q.x*sd,q.y,q.z))
+        for j in range(5): k=(j+1)%5; f_=[(b+j,b+k,b+5+k,b+5+j),(b+5+j,b+5+k,b+10)]; F+=f_ if sd>0 else [f[::-1] for f in f_]
+o=mesh(V,F,ha,ang=30)
+for i in range(46):                                  # rong
+    t=R.uniform(.03,.82); kl_=i%3==0; sd=R.choice((-1,1)); u=0. if kl_ else float(R.uniform(.34,.58)); p=pt(t,u); z=p.z-(.07 if kl_ else 0)
+    if z>.03: continue
+    ln=R.uniform(.10,.38); w=R.uniform(.006,.014); x=p.x*sd+(0 if kl_ else .01*sd); a=R.uniform(0,3); tube([(x+.012*sd*k+.02*math.sin(a+k),p.y+ln*.45*(k/4)**1.3,z-ln*k/4*.9) for k in range(5)],[w,w*1.2,w,w*.7,w*.2],rong,3,cap=False)
 main=PARTS[:]; PARTS.clear()
 # ---- thang day bac go (node rieng)
 xl=pt(.56,1).x; yl=Y(.56); zt=pt(.56,1).z
@@ -157,7 +178,7 @@ for s_ in(-.17,.17):
 for i in range(6): z=.22-i*.31; tube([(xl+.095+.01*max(0,-z),yl-.22,z),(xl+.095+.01*max(0,-z),yl+.22,z+.01*math.sin(i*3))],.021,bare,8)
 lad=PARTS[:]; PARTS.clear()
 # ---- day neo
-p0=Vector((.09,pt(1,1).y-.02,pt(1,1).z+.03)); rp=[(p0.x,p0.y-.95*(k/20)**1.5-.02-.25*(1-math.exp(-k/4)),p0.z-(p0.z+8)*k/20+(.0 if k else .0)) for k in range(21)]; tube(rp,.014,day,5); e=Vector(rp[-1])
+p0=Vector((.09,pt(1,1).y-.02,pt(1,1).z+.03)); rp=[(p0.x+.10*math.sin(k*.5),p0.y-.02-.16*math.sin(min(1,k/6)*math.pi)-2.6*(k/24)**2.1,p0.z-(p0.z+8)*k/24) for k in range(25)]; tube(rp,.014,neo,5); e=Vector(rp[-1])
 for k in range(22):
     q=e+Vector((0,-.02*k,-.078*k-.03)); a=(k%2)*math.pi/2; tube([q+Vector((math.cos(a)*.022*math.cos(w),math.sin(a)*.022*math.cos(w),.05*math.sin(w))) for w in np.linspace(0,2*math.pi,8,False)],.0085,iron,4,True)
 anc=PARTS[:]; PARTS.clear()
@@ -166,12 +187,20 @@ MA=unwrap(main,'boat',weight=W) if MODE=='glb' else join(main,'boat'); LA=unwrap
 if MODE=='glb':
     if 'UV' in os.environ: MA.data.uv_layers['UVMap'].active=True; sel(MA); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.export_layout(filepath=OUT+'uv.png',export_all=True,mode='PNG',size=(1000,1000)) ; sys.exit()
     bake(MA,2048,'ghe_tu',aod=.9,q=84); bake(LA,256,'ghe_tu_thang',aod=.5); bake(AN,256,'ghe_tu_neo',aod=.3)
-    off=Vector((xl,yl,zt)); LA.data.transform(Matrix.Translation(-off)); LA.location=off; export([MA,LA,AN],'ghe_tu.glb',82)
-def in_boat(x,y): t=(L/2-y)/L; return .035<t<.93 and abs(x)<wat(min(1,max(0,t)),.0)-.06
-s=sea(seed=5,scale=.28); s.hide_render=False; sea_hole(s,in_boat)
+    off=Vector((xl,yl,zt)); LA.data.transform(Matrix.Translation(-off)); LA.location=off; export([MA,LA,AN],'ghe_tu.glb',70)
+if MODE=='dep':
+    from mathutils import noise as NZ
+    for k,(d,h,col) in enumerate(((520,46,(.16,.23,.22)),(900,95,(.27,.34,.36)),(1600,190,(.42,.48,.52)))):      # doi bien tron, nhieu lop mu
+        P=[];n=150
+        for i in range(n):
+            a=math.radians(-30+150*i/(n-1)); q=NZ.fractal(Vector((a*3.1+k*7,k*3.3,0)),.9,2.1,5)*.5+.5; z=h*max(0,q*1.35-.28)*(.55+.45*math.sin(a*2.3+k*2)**2); P.append([(math.cos(a)*d,math.sin(a)*d,-1),(math.cos(a)*(d+h),math.sin(a)*(d+h),max(0.,z*.62)+NZ.noise(Vector((a*40,k,0)))*h*.02),(math.cos(a)*(d+h*2.2),math.sin(a)*(d+h*2.2),z+NZ.noise(Vector((a*55,k,2)))*h*.03)])
+        m,nn=new(f'doi{k}'); nn.fin(nn.mix(col,tuple(c*.7 for c in col),nn.noise(.02*420/d*3,nn.co(),8,.7,k)),1.); nn.set(nn.b.inputs['Specular IOR Level'],0.); e=tuple(c*.16*(k+.3) for c in (.9,.75,.65)); nn.set(nn.b.inputs['Emission Color'],e); nn.set(nn.b.inputs['Emission Strength'],.25); grid(np.array(P),m,ang=80)
+    PARTS.clear()
+def in_boat(x,y): t=(L/2-y)/L; return .035<t<.93 and abs(x)<wat(min(1,max(0,t)),.0)-.16
+s=sea(size=34,res=13,rep=6,seed=5,scale=.28); s.hide_render=False; sea_hole(s,in_boat)
 bpy.ops.wm.save_as_mainfile(filepath=OUT+'ghe_tu.blend',compress=True) if MODE!='thu' else None
 RO=float(os.environ.get('ROT','238')); sky(16,RO)
-V={'a':((-5.2,-8.6,2.0),(.1,-.35,.55),40),'b':((-2.3,3.6,2.5),(.05,-.6,.45),26),'c':((-2.6,-5.6,1.2),(-.2,-2.6,.75),40),'d':((3.2,5.6,1.5),(0,1.5,.6),35),'e':((-1.5,-2.6,2.3),(.05,.4,.3),22)}
+V={'n':((-1.75,-2.3,.30),(-.78,-1.75,.22),35),'m':((-1.5,-2.3,1.9),(-.4,-.2,1.45),35),'a':((-5.2,-8.6,2.0),(.1,-.35,.55),40),'b':((-2.3,3.6,2.5),(.05,-.6,.45),26),'c':((-2.6,-5.6,1.2),(-.2,-2.6,.75),40),'d':((3.2,5.6,1.5),(0,1.5,.6),35),'e':((-1.5,-2.6,2.3),(.05,.4,.3),22)}
 if 'LAT' in os.environ:                            # soi mat lat: do = mat sau
     for m in D.materials:
         if m.name=='sea': continue
@@ -182,5 +211,12 @@ if 'LAT' in os.environ:                            # soi mat lat: do = mat sau
 if 'RT' in os.environ:
     for r in(0,90,180,270): D.worlds['w'].node_tree.nodes['Sky Texture'].sun_rotation=math.radians(r); shot(OUT+f'rot{r}.png',*V['a'],(480,270),8)
     sys.exit()
-for k in(sys.argv[2] if len(sys.argv)>2 else 'ab'): shot(OUT+f'ghe_{MODE}_{k}.png',*V[k],(1280,720) if MODE!='thu' else (800,450),40 if MODE!='thu' else 16)
-if 'u' in (sys.argv[3] if len(sys.argv)>3 else ''): s.hide_render=True; shot(OUT+f'ghe_{MODE}_u.png',(3.2,-4.,-2.6),(0,0,0),30,(800,450),16)
+if MODE=='dep':
+    k=os.environ.get('SPP','72'); z=float(os.environ.get('Z','1')); D.worlds['w'].node_tree.nodes['Sky Texture'].sun_elevation=math.radians(11)
+    shot(OUT+'ghe-ong-tu-canh.png',(-6.4,-9.4,1.75),(1.0,-.2,1.05),36,(int(1600*z),int(900*z)),int(k)); shot(OUT+'ghe-ong-tu.png',(-5.6,-8.5,2.3),(.28,-.35,.66),41,(int(1200*z),int(900*z)),int(k)); sys.exit()
+for k in((sys.argv[2] if len(sys.argv)>2 else 'ab').strip('-')): shot(OUT+f'ghe_{MODE}_{k}.png',*V[k],(1280,720) if MODE!='thu' else (800,450),40 if MODE!='thu' else 16)
+if 'u' in (sys.argv[3] if len(sys.argv)>3 else ''):
+    for o in D.objects:
+        if o.type=='MESH' and o.data.materials and o.data.materials[0].name=='sea': o.hide_render=True
+    w=D.worlds.new('u'); C.scene.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(.45,.62,.66,1); w.node_tree.nodes['Background'].inputs[1].default_value=.7; sun((150,0,-60),2.2)
+    shot(OUT+f'ghe_{MODE}_u.png',(2.6,-3.4,-2.0),(0,-.3,-.1),30,(960,540),16); shot(OUT+f'ghe_{MODE}_v.png',(1.5,-1.6,-.75),(.45,-.9,-.15),30,(960,540),16)
