@@ -37,7 +37,7 @@ LIP_LOW = PchipInterpolator(LIP_X, [-.0790, -.0790, -.0789, -.0782, -.0756, -.07
 
 def lips(x, y):
     q = np.clip(x, 0, .03)
-    return ss(-.0006, .0006, np.minimum(LIP_UP(q) - y, y - LIP_LOW(q)))
+    return ss(-.0008, .0008, np.minimum(LIP_UP(q) - y, y - LIP_LOW(q)))
 
 
 def wrinkles(x, y, front, wob, wide):
@@ -122,7 +122,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .80)
+    c = mix(c, lc, lip * .56)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
