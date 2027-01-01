@@ -71,6 +71,7 @@ const CORAL_DETAIL: Record<Quality, { near: number; middle: number }> = {
 const SHADOW_RADII = 30 // lon, chai nhỏ cỡ bàn tay thì xa vài mét là bóng nhỏ hơn một điểm của bản đồ bóng
 const SHADOW_COARSE = 6 // chừng này mét cuối của tầm bóng lấy từ bản xa nhất
 export const VIEW_MARGIN = 1.2 // bóng đổ của vật nằm ngoài mép khung hình
+const SWAY_MARGIN = 0.4 // chỗ cho cây ngả theo dòng nước
 
 export let detailScale = 1
 /** Máy vẽ chậm thì game hạ số này, mọi vật đổi sang bản nhẹ sớm hơn */
@@ -137,6 +138,7 @@ export function rememberView(camera: THREE.Camera) {
 }
 
 export const inView = (bounds: THREE.Sphere) => viewFrustum.intersectsSphere(bounds)
+export const boxInView = (bounds: THREE.Box3) => viewFrustum.intersectsBox(bounds)
 
 /** Mọi mesh con của một node thành InstancedMesh, chỗ trống đủ cho tất cả */
 function instanced(node: THREE.Object3D, capacity: number, prepare: Prepare, drawOrder: number) {
@@ -286,12 +288,10 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
       // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
       const level = levelAt(item.distance / detailScale, item.limits)
       if (level < 0) continue
-      viewSphere.set(item.center, item.radius + VIEW_MARGIN)
-      if (!viewFrustum.intersectsSphere(viewSphere)) continue
-      addInstance(atLevel(levels, level), item.matrix, item.color)
+      if (inView(viewSphere.set(item.center, item.radius + SWAY_MARGIN))) addInstance(atLevel(levels, level), item.matrix, item.color)
       if (shadows.length === 0) continue
       const shade = levelAt(item.distance, item.shadowLimits)
-      if (shade >= 0) addInstance(atLevel(shadows, shade), item.matrix)
+      if (shade >= 0 && inView(viewSphere.set(item.center, item.radius + VIEW_MARGIN))) addInstance(atLevel(shadows, shade), item.matrix)
     }
     meshes.forEach(upload)
   }
