@@ -246,7 +246,7 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
       {!owned && !upgrade.gift && (
         <button className="price" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
-          {missing > 0 && <small>Thiếu {formatMoney(missing)}</small>}
+          <small>{missing > 0 ? `Thiếu ${formatMoney(missing)}` : 'Mua'}</small>
         </button>
       )}
     </li>
