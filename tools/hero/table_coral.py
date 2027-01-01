@@ -89,7 +89,8 @@ def plate(sheet, tier, columns, rings, rng):
                 if under:
                     # ảnh vỏ nhánh chạy từ viền về chân: mặt dưới thành các nhánh dính nhau
                     uv = (0.06 + 0.75 * (1 - t), 0.40 - 0.38 * abs((c / columns * 6) % 2 - 1))
-                    shade = 0.62 + 0.38 * t
+                    # rãnh giữa hai gân tối hơn
+                    shade = (0.62 + 0.38 * t) * (1 if c % 2 == 0 or columns < 30 else 0.66)
                 else:
                     uv = (0.2925 + 0.272 * edge * math.cos(a), 1 - 0.2925 + 0.272 * edge * math.sin(a))
                     shade = 0.72 + 0.28 * t

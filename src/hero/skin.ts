@@ -1,8 +1,6 @@
 import * as THREE from 'three'
 
-// Lớp sống trên đá: tảo ô liu mặt trên, san hô vỏ hồng tím mặt bên, hải miên cam dưới mái.
-// Chỉ đổi màu và độ nhám trong shader, không thêm ảnh hay tam giác.
-const SKIN_GLSL = /* glsl */ `
+const NOISE_GLSL = /* glsl */ `
 float skHash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -11,6 +9,51 @@ float skNoise(vec3 p) {
     mix(mix(skHash(i), skHash(i + e.yxx), f.x), mix(skHash(i + e.xyx), skHash(i + e.yyx), f.x), f.y),
     mix(mix(skHash(i + e.xxy), skHash(i + e.yxy), f.x), mix(skHash(i + e.xyy), skHash(i + e.yyy), f.x), f.y), f.z);
 }
+`
+
+const RELIEF_GLSL = /* glsl */ `
+vec3 skHash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+// Ô tế bào: có ô là bướu (dương), có ô là lỗ rỗ (âm), từ -1 tới 1
+float knobs(vec3 p) {
+  vec3 cell = floor(p - 0.5), f = p - cell;
+  float best = 1.0, kind = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec3 o = vec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+    vec3 h = skHash3(cell + o);
+    vec3 d = o + 0.25 + 0.5 * h - f;
+    float far = dot(d, d);
+    if (far < best) { best = far; kind = h.x; }
+  }
+  float dome = 1.0 - smoothstep(0.0, 0.3, best);
+  return kind < 0.42 ? -dome : dome * 0.7;
+}
+// Gờ nổi của đá, mét. Tính trong shader nên dí sát vẫn sắc, không nhòe như ảnh. x: to cỡ 5 cm, y: nhỏ cỡ 1,5 cm
+vec2 reefRelief(vec3 p, float eye) {
+  vec2 relief = vec2(0.0);
+  vec3 bent = p + 0.02 * vec3(skNoise(p * 14.0), skNoise(p * 14.0 + 40.0), skNoise(p * 14.0 + 80.0));
+  float large = 1.0 - smoothstep(4.0, 8.0, eye), small = 1.0 - smoothstep(1.8, 3.6, eye);
+  if (large > 0.0) relief.x = knobs(bent * 19.0) * large;
+  if (small > 0.0) relief.y = knobs(bent * 64.0 + 11.0) * small;
+  return relief;
+}
+vec3 reliefNormal(vec3 n, float height) {
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1);
+  return normalize(abs(det) * n - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2));
+}
+`
+
+/** Bẻ hướng mặt theo bướu và lỗ; lỗ tối, đỉnh bướu sáng */
+const RELIEF_CALL = /* glsl */ `
+vec2 relief = reefRelief(vWPos, distance(vWPos, cameraPosition));
+normal = reliefNormal(normal, relief.x * 0.009 + relief.y * 0.003);
+diffuseColor.rgb *= clamp(1.0 + 0.45 * relief.x + 0.4 * relief.y, 0.25, 1.4);
+`
+
+// Lớp sống trên đá: tảo ô liu mặt trên, san hô vỏ hồng tím mặt bên, hải miên cam dưới mái.
+// Chỉ đổi màu và độ nhám trong shader, không thêm ảnh hay tam giác.
+const SKIN_GLSL = /* glsl */ `
 // back: 0 ở mặt tiền quanh cửa hang, 1 ở sườn và lưng
 vec3 reefSkin(vec3 rock, vec3 p, vec3 n, float back) {
   // mặt đáy của đá nhỏ không có ảnh, để nguyên là thành mảng đen
@@ -38,10 +81,28 @@ export function growSkin(material: THREE.Material) {
   material.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${SKIN_GLSL}\nvoid main() {`)
-      .replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = reefSkin(diffuseColor.rgb, vWPos, inverseTransformDirection(normal, viewMatrix), backOfReef(vWPos));\n#include <lights_physical_fragment>')
+      .replace('void main() {', `${NOISE_GLSL}${RELIEF_GLSL}${SKIN_GLSL}\nvoid main() {`)
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `
+        diffuseColor.rgb = reefSkin(diffuseColor.rgb, vWPos, inverseTransformDirection(normal, viewMatrix), backOfReef(vWPos));
+        ${RELIEF_CALL}
+        #include <lights_physical_fragment>`,
+      )
       // cát trắng hắt ánh xanh lên sườn và mặt dưới đá: chỗ khuất nắng vẫn thấy hình khối
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.09, 0.16, 0.16) * (0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y) * openness(vWPos);')
   }
-  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-skin`
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-skin2`
+}
+
+/** Mảng bám mỏng gồ lên lõm xuống cùng nhịp với đá bên dưới, không còn như miếng dán phẳng */
+export function growRelief(material: THREE.Material) {
+  const { onBeforeCompile, customProgramCacheKey } = material
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `${NOISE_GLSL}${RELIEF_GLSL}\nvoid main() {`)
+      .replace('#include <lights_physical_fragment>', `${RELIEF_CALL}\n#include <lights_physical_fragment>`)
+  }
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-relief`
 }

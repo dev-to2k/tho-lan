@@ -11,6 +11,7 @@ import { cullInstances } from '../world/patches'
 import { bending, buildCells, obstacleFor, solid, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
+import { growRelief } from './skin'
 import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
 
 interface Stone {
@@ -85,15 +86,15 @@ const THICKETS: Thicket[] = [
   // san hô cành phủ vai và đỉnh khối, mỗi mảng một sắc nâu hoặc ô liu
   { kind: 'staghorn', at: [1.75, 0.95, 0.7], reach: 0.95, count: 46, spacing: 0.16, size: [0.5, 0.95], follow: 0.45, tints: BROWNS },
   { kind: 'staghorn', at: [-1.0, 1.55, 1.3], reach: 0.95, count: 44, spacing: 0.17, size: [0.55, 1.05], follow: 0.35, tints: LILACS },
-  { kind: 'staghorn', at: [2.35, 0.55, -1.6], reach: 0.6, count: 22, spacing: 0.16, size: [0.4, 0.75], follow: 0.45, tints: OLIVES },
+  { kind: 'staghorn', at: [2.35, 0.55, -1.6], reach: 0.6, count: 22, spacing: 0.16, size: [0.4, 0.75], follow: 0.45, tints: ROSES },
   { kind: 'staghorn', at: [-3.3, 0.95, 0.2], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.1], follow: 0.4, tints: LILACS },
-  { kind: 'staghorn', at: [3.3, 1.0, 0.9], reach: 1.1, count: 44, spacing: 0.18, size: [0.5, 1.05], follow: 0.4, tints: OLIVES },
+  { kind: 'staghorn', at: [3.3, 1.0, 0.9], reach: 1.1, count: 24, spacing: 0.18, size: [0.5, 1.05], follow: 0.4, tints: OLIVES },
   { kind: 'staghorn', at: [0.2, 1.75, 2.2], reach: 1.1, count: 40, spacing: 0.19, size: [0.55, 1.1], follow: 0.35, tints: ROSES },
   { kind: 'staghorn', at: [-2.2, 1.2, 1.9], reach: 1.0, count: 36, spacing: 0.19, size: [0.5, 1.0], follow: 0.35, tints: OLIVES },
   // lưng khối, chỗ người chơi bơi vòng ra sau
   { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
   { kind: 'staghorn', at: [-0.8, 0.6, 4.3], reach: 1.0, count: 26, spacing: 0.18, size: [0.45, 0.95], follow: 0.5, tints: ROSES },
-  { kind: 'staghorn', at: [3.0, 0.7, 3.1], reach: 0.9, count: 24, spacing: 0.18, size: [0.45, 0.9], follow: 0.5, tints: OLIVES },
+  { kind: 'staghorn', at: [3.0, 0.7, 3.1], reach: 0.9, count: 24, spacing: 0.18, size: [0.45, 0.9], follow: 0.5, tints: LILACS },
   { kind: 'soft_coral', at: [0.5, 0.75, 4.1], reach: 0.8, count: 14, spacing: 0.15, size: [0.4, 0.8], follow: 0.6, tints: ['#e88fa0', '#dd8494'] },
   { kind: 'sea_fan', at: [-2.5, 0.9, 3.6], reach: 0.8, count: 6, spacing: 0.25, size: [0.5, 0.9], follow: 0.4, tints: ['#8d6fb5', '#7f62a8'] },
   { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 7, spacing: 0.4, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
@@ -108,6 +109,10 @@ const THICKETS: Thicket[] = [
   { kind: 'anemone', at: [1.15, 0.55, -0.25], reach: 0.4, count: 2, spacing: 0.35, size: [0.55, 0.8], follow: 0.6, tints: ['#d8c49a'] },
   { kind: 'brain_coral', at: [1.2, 0.35, -0.3], reach: 0.8, count: 6, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: OLIVES },
   { kind: 'brain_coral', at: [-1.6, 0.4, -0.5], reach: 0.8, count: 5, spacing: 0.24, size: [0.14, 0.32], follow: 0.95, tints: BROWNS },
+  // sườn phải: loài khác chen giữa sừng hươu
+  { kind: 'soft_coral', at: [3.0, 0.7, 2.0], reach: 1.1, count: 20, spacing: 0.15, size: [0.45, 0.85], follow: 0.6, tints: ['#e88fa0', '#dd8494'] },
+  { kind: 'brain_coral', at: [3.3, 0.8, 0.8], reach: 1.1, count: 7, spacing: 0.3, size: [0.25, 0.5], follow: 0.9, tints: OLIVES },
+  { kind: 'plate_coral', at: [2.0, 1.0, 0.9], reach: 0.7, count: 4, spacing: 0.36, size: [0.4, 0.7], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
   // che mũi đá bên sườn phải
   { kind: 'staghorn', at: [3.75, 0.4, -0.3], reach: 0.7, count: 16, spacing: 0.17, size: [0.45, 0.8], follow: 0.5, tints: OLIVES },
   { kind: 'plate_coral', at: [3.5, 0.6, -0.2], reach: 0.9, count: 6, spacing: 0.34, size: [0.4, 0.75], follow: 0.3, tints: ['#b89f80', '#ab9274'] },
@@ -155,11 +160,11 @@ const MAT_DETAIL = { light: { near: 9, middle: 22 }, full: { near: 7, middle: 30
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
 /** Tán rộng cả mét, viền là thứ thấy rõ nhất */
-const TABLE_DETAIL = { light: { near: 8, middle: 14 }, full: { near: 4, middle: 14 } }
+const TABLE_DETAIL = { light: { near: 4, middle: 14 }, full: { near: 4, middle: 14 } }
 const LAYOUT_SEEDS = [7, 41, 89]
 /** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
 const TURF_PATCH = 0.5
-const TURF: Record<Quality, number> = { low: 900, medium: 1200, high: 5000 }
+const TURF: Record<Quality, number> = { low: 700, medium: 1000, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -374,7 +379,6 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   if (light) {
     KINDS.forEach((kind, i) => dropHeaviest(corals[i], kind))
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
-    Object.entries(roots).forEach(([name, root]) => dropHeaviest(root, name))
     dropHeaviest(hang, 'hang_tao')
   }
   const rockMaterials = new Set<THREE.Material>()
@@ -391,7 +395,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 5.5 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 1.8 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -420,7 +424,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
     const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, ...(kind === 'brain_coral' ? BRAIN_DETAIL : {}), ...(kind === 'table_coral' ? TABLE_DETAIL[light ? 'light' : 'full'] : {}), lightShadow: true, shadow: quality === 'high' || !plant })
-    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low' || kind === 'soft_mound', FLAT.includes(kind) ? 1.6 : 0))
+    materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low' || kind === 'soft_mound', FLAT.includes(kind) ? 1.1 : 0))
     cells.push(...coral)
   })
   const crustSpots = new Map<string, THREE.Matrix4[]>()
@@ -431,7 +435,9 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { ...(isMat ? MAT_DETAIL : LEAF_DETAIL)[light ? 'light' : 'full'], reach: 130, shadow: false }))
+    const crust = buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { ...(isMat ? MAT_DETAIL : LEAF_DETAIL)[light ? 'light' : 'full'], reach: 130, shadow: false })
+    if (isMat) materialsOf(crust).forEach(growRelief)
+    cells.push(...crust)
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
