@@ -1,0 +1,9 @@
+// node canh.cjs <tien to> <port> <views> : chup canh ran qua dev.html, may tinh + dien thoai
+const {chromium}=require('playwright');const [,,out,port,want]=process.argv;
+const D=[[4.6,8.2,Math.PI+.35],[9,32,Math.PI],[2,50,Math.PI],[-20,53,Math.PI]];
+const S={cua:[0,2.3,.75,0,.25],vachgan:[1,5.5,1.4,3,1.6],v50:[2,9,1.6,1,2.2],v53:[3,7,1.4,-2,1.8],chan:[1,4.3,.8,-1,.9]};
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+for(const [n,w,h,q,s] of [['may',1920,1080,'high',1],['dt',844,390,'low',2]]){if(process.env.MAY&&process.env.MAY!=n)continue;const c=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:s,hasTouch:n=='dt',isMobile:n=='dt'});const p=await c.newPage();p.on('pageerror',e=>console.log('LOI',e.message));
+await p.goto(`http://127.0.0.1:${port}/dev.html?zone=zone_reef&quality=${q}`);await p.waitForFunction('window.__ready',null,{timeout:400000});await p.addStyleTag({content:'body *:not(canvas):not(:has(canvas)){opacity:0!important}'});
+for(const k of want.split(',')){const st=await p.evaluate(([v,D])=>{const g=__qa.game,H=g.world.site.height;const [x,z,y]=D[v[0]],s=Math.sin(y),c=Math.cos(y),G=H(x,z),P=[x+s*v[1]+c*v[3],0,z+c*v[1]-s*v[3]];P[1]=Math.max(G,H(P[0],P[2]))+v[2];const dx=x-P[0],dy=G+v[4]-P[1],dz=z-P[2];__qa.setState({view:'first',autoView:false});__qa.place(...P,Math.atan2(-dx,-dz),Math.atan2(dy,Math.hypot(dx,dz)));g.renderer.setAnimationLoop(null);if(!g.hh){g.hh=1;Object.defineProperty(g.hands.root,'visible',{get:()=>false,set:()=>{}})}const t=performance.now();for(const e of[0,16,32,48]){g.player.position.set(...P);g.frame(t+e)}return __qa.stats()},[S[k],D]);await p.screenshot({path:`${out}-${n}-${k}.jpg`,type:'jpeg',quality:93,timeout:120000});console.log(n,k,st.drawCalls,st.triangles,st.textures)}
+await c.close()}await b.close()})()

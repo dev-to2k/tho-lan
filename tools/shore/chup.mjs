@@ -19,6 +19,8 @@ for (const name of device.split(',')) {
   page.setDefaultTimeout(400000)
   page.on('pageerror', (e) => console.log('LỖI', e.message))
   page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)))
+  // người ở bến tải lần lượt, con mèo sau cùng: chụp sớm thì dính khối tạm
+  const allHere = page.waitForResponse((reply) => reply.url().includes('npc/cat.glb'), { timeout: 400000 })
   await page.goto(`http://localhost:5199/?qa=1&ngay=1${q && `&quality=${q}`}`)
   await page.waitForFunction(() => window.__qa)
   console.log('đã mở', process.uptime())
@@ -32,6 +34,7 @@ for (const name of device.split(',')) {
     window.__part = part
   }, part)
   await page.waitForFunction(() => window.__qa.game.shore)
+  await allHere
   console.log('đã lên bến', process.uptime())
   for (const view of wanted.split(',')) {
     const [at, look, fov] = VIEWS[view]
