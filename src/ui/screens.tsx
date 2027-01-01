@@ -23,14 +23,16 @@ import {
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
+import { enterLandscape } from '../input/landscape.ts'
+import { Icon } from './icons.tsx'
 import { Legal } from './Legal.tsx'
-import { CatchPicture, GearPicture } from './pictures.tsx'
 import { setUi, useUi } from './uiState.ts'
 
 /** Mọi nút vào game đều là thao tác của người chơi: mở tiếng và khóa chuột tại đây. */
 function enter(action: () => void) {
   return () => {
     initAudio()
+    void enterLandscape()
     action()
     setUi({ confirmingNewGame: false, lastSale: null })
     requestLook()
@@ -65,17 +67,9 @@ function Controls() {
   )
   return (
     <>
-      <dl className="controls sheet for-mouse">{KEYS.map(row)}</dl>
-      <dl className="controls sheet for-touch">{GESTURES.map(row)}</dl>
+      <dl className="controls for-mouse">{KEYS.map(row)}</dl>
+      <dl className="controls for-touch">{GESTURES.map(row)}</dl>
     </>
-  )
-}
-
-function Sign() {
-  return (
-    <h1 className="sign">
-      <img src="./assets/ui/khung/bang-hieu.webp" width="1088" height="816" alt="Thợ Lặn" />
-    </h1>
   )
 }
 
@@ -83,7 +77,7 @@ export function LoadingScreen() {
   const percent = useUi((state) => Math.round(state.loading * 100))
   return (
     <main className="screen loading">
-      <Sign />
+      <h1>Thợ Lặn</h1>
       <div className="loading-bar" role="progressbar" aria-valuenow={percent}>
         <i style={{ scale: `${percent / 100} 1` }} />
       </div>
@@ -104,10 +98,8 @@ export function TitleScreen() {
   return (
     <main className="screen title">
       <div className="title-body">
-        <header>
-          <Sign />
-          <p className="tagline sheet">Hai bàn tay trắng, một hơi thở, và cả vùng biển trước mặt.</p>
-        </header>
+        <h1>Thợ Lặn</h1>
+        <p className="tagline">Hôm qua còn vác tôm thuê, nợ chủ vựa hai mươi triệu. Hôm nay tự xuống nước.</p>
         <nav>
           {saved && (
             <button className="primary" onClick={enter(continueGame)}>
@@ -152,7 +144,6 @@ function Receipt() {
       <ul>
         {bag.map((item) => (
           <li key={item.id}>
-            <CatchPicture species={item.species} />
             <span>
               {SPECIES[item.species].name}
               {item.damaged && <em>gãy râu</em>}
@@ -183,12 +174,11 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
         <h3>{upgrade.name}</h3>
         <p>Bơi nhanh hơn {gain}%</p>
       </div>
-      <GearPicture id={upgrade.id} />
       {owned && <span className="owned">Đang dùng</span>}
       {!owned && (
-        <button className="price" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
+        <button className="primary" disabled={missing > 0} onClick={() => buyUpgrade(upgrade.id)}>
           {formatMoney(upgrade.price)}
-          {missing > 0 && <small>Thiếu {formatMoney(missing)}</small>}
+          {missing > 0 && <small>còn thiếu {formatMoney(missing)}</small>}
         </button>
       )}
     </li>
@@ -197,6 +187,7 @@ function UpgradeRow({ upgrade }: { upgrade: (typeof UPGRADES)[number] }) {
 
 export function MarketScreen() {
   const money = useGame((state) => state.money)
+  const debt = useGame((state) => state.debt)
   const day = useGame((state) => state.day)
   return (
     <main className="screen market">
@@ -205,6 +196,7 @@ export function MarketScreen() {
         <p className="money" key={money}>
           {formatMoney(money)}
         </p>
+        <p>Còn nợ {formatMoney(debt)}</p>
       </header>
       <Receipt />
       <section className="shop">
@@ -230,22 +222,13 @@ const QUALITIES: [Quality, string][] = [
   ['high', 'Đẹp'],
 ]
 
-function OnOff({ on, toggle }: { on: boolean; toggle: () => void }) {
-  return (
-    <div className="segments">
-      <button aria-pressed={!on} onClick={() => on && toggle()}>Tắt</button>
-      <button aria-pressed={on} onClick={() => !on && toggle()}>Bật</button>
-    </div>
-  )
-}
-
 export function PauseScreen() {
   const quality = useGame((state) => state.quality)
   const muted = useGame((state) => state.muted)
   const autoView = useGame((state) => state.autoView)
   return (
     <main className="screen pause">
-      <div className="pause-main board">
+      <div className="pause-main">
         <h2>Tạm dừng</h2>
         <button className="primary" onClick={enter(resume)}>
           Lặn tiếp
@@ -263,11 +246,16 @@ export function PauseScreen() {
         <small>Đồ họa đổi khi mở lại trò chơi.</small>
         <div className="setting">
           <span>Âm thanh</span>
-          <OnOff on={!muted} toggle={toggleMute} />
+          <button className="sound" aria-pressed={!muted} onClick={toggleMute}>
+            <Icon name={muted ? 'soundOff' : 'soundOn'} />
+            {muted ? 'Đang tắt' : 'Đang bật'}
+          </button>
         </div>
         <div className="setting">
           <span>Tự nhìn gần khi bắt</span>
-          <OnOff on={autoView} toggle={toggleAutoView} />
+          <button className="sound" aria-pressed={autoView} onClick={toggleAutoView}>
+            {autoView ? 'Đang bật' : 'Đang tắt'}
+          </button>
         </div>
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
