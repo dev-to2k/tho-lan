@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import { setWaterZone } from '../engine/water'
+import { createReefBlocks, lightGrotto } from '../hero/block'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
@@ -48,6 +49,7 @@ export class World {
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
+  private reef: Awaited<ReturnType<typeof createReefBlocks>> | null = null
   private fish: Awaited<ReturnType<typeof createFish>> | null = null
 
   private constructor(zone: ZoneId, quality: Quality) {
@@ -60,11 +62,12 @@ export class World {
     const world = new World(zone, quality)
     const cold = zone === 'zone_fjord'
     setWaterZone(zone)
-    const [terrain, scenery, boat, fish] = await Promise.all([
+    const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
       cold ? createFjordScenery(world.site, quality) : createScenery(world.site, quality, DENS, cold),
       createBoat(),
       createFish(world.site, zone, quality),
+      cold ? null : createReefBlocks(world.site, quality, DENS),
     ])
     world.boat = boat
     world.fish = fish
@@ -73,6 +76,12 @@ export class World {
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
+    if (reef) {
+      world.reef = reef
+      world.obstacles.push(...reef.obstacles)
+      world.seabed.add(reef.group)
+      lightGrotto(terrain)
+    }
     return world
   }
 
@@ -110,6 +119,7 @@ export class World {
   update(time: number, dt: number, camera: THREE.Vector3) {
     this.surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
     this.scenery?.update(camera)
+    this.reef?.update(camera)
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
     this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)

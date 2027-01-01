@@ -15,7 +15,7 @@ import { PostPipeline } from './post'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
-const SHADOW_RANGE = 17
+const SHADOW_RANGE = 11
 const HUD_INTERVAL = 0.1
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
