@@ -1,6 +1,6 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
-import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
+import type { BizId, CareerCatch, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
 import { careerStore, forgetDive, save } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
@@ -8,6 +8,7 @@ import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, dueTreasures, GEAR, initialCareer, meetsContract,
   canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, TREASURES, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
+import { t } from '../../i18n/i18n.ts'
 
 export const getCareer = careerStore.getState
 export const setCareer = careerStore.setState
@@ -56,7 +57,7 @@ function offer(price: number, requires: Requires): Offer {
 
 export function gearOffer(id: GearId): Offer {
   const item = GEAR.find((gear) => gear.id === id)
-  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  if (!item) return { kind: 'locked', price: 0, reason: t('Chưa bán') }
   if (getCareer().gear.includes(id)) return { kind: 'owned' }
   if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item.requires, getCareer()) ?? '' }
   return offer(item.price, item.requires)
@@ -64,7 +65,7 @@ export function gearOffer(id: GearId): Offer {
 
 export function treasureOffer(id: string): Offer {
   const item = TREASURES.find((treasure) => treasure.id === id)
-  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  if (!item) return { kind: 'locked', price: 0, reason: t('Chưa bán') }
   if (getCareer().treasures.includes(id)) return { kind: 'owned' }
   if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item, getCareer()) ?? '' }
   return offer(item.price, item)
@@ -119,6 +120,13 @@ export function payDebt(amount: number) {
 // --- Bán ---
 
 export const careerSaleAmount = () => Math.round(quoteBag(getState().bag, getCareer()).total * getState().saleMult)
+
+/** Giá một con theo chợ hôm nay. Con đã ở trong túi thì tính cả thứ tự bán, nên khớp với phiếu cân. */
+export function careerPrice(item: CareerCatch) {
+  const career = getCareer()
+  const line = quoteBag(getState().bag, career).lines.find((sale) => sale.item.id === item.id)
+  return line ? line.amount : quoteBag([item], career).total
+}
 
 /** Tiền thưởng của đơn, còn chờ tới lúc bán. */
 export const pendingReward = () => (getCareer().orderPaid ? 0 : orderReward(getCareer()))
@@ -181,7 +189,7 @@ function todayPayout() {
 
 function tripOffer(zone: CareerZone, budget: number): Offer {
   const price = tripCost(zone)
-  if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: 'Sắp mở' }
+  if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: t('Sắp mở') }
   const reason = missingRequirement(ZONE_REQUIRES[zone], getCareer())
   if (reason) return { kind: 'locked', price, reason }
   return price > budget ? { kind: 'poor', price, missing: price - budget } : { kind: 'ready', price }

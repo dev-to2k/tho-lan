@@ -1,7 +1,7 @@
 // Cho lõi Rust điều khiển đàn cá và rạn của cảnh three.js có sẵn: Rust tính, chỗ này chép danh sách vẽ lên InstancedMesh.
 import * as THREE from 'three'
 import type { School } from '../world/fish'
-import { shadowLimits, type Cell, type Item } from '../world/scatter'
+import type { Cell, Item } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
@@ -92,7 +92,7 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
       targets.set(batch * 4 + level, createTarget(meshes, cell.items.length, cell.items[0].color ? 'color' : null))
     })
     if (cell.shadows.length === 0) continue
-    const casters = core.addBatch(cell.shadows.length, packItems(cell.items, shadowLimits))
+    const casters = core.addBatch(cell.shadows.length, packItems(cell.items, (item) => item.shadowLimits))
     cell.shadows.forEach((meshes, level) => targets.set(casters * 4 + level, createTarget(meshes, cell.items.length, null)))
   }
   if (schools.length > 0) core.setGround(sampleGround(site, schools))
