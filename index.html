@@ -21,12 +21,16 @@
     <div id="ui"></div>
     <div id="boot-error" role="alert" hidden>
       <p>Game chưa mở được. Bạn kiểm tra mạng rồi tải lại nhé. Nếu vẫn vậy, hãy thử trình duyệt khác.</p>
+      <small id="boot-reason"></small>
       <button type="button" onclick="location.reload()">Tải lại</button>
     </div>
     <script>
       // Nằm ngoài gói game để vẫn báo được khi chính gói game không tải về
-      window.showBootError = () => { document.querySelector('#boot-error').hidden = false }
-      window.addEventListener('error', (event) => { if (event.target.tagName === 'SCRIPT') window.showBootError() }, true)
+      window.showBootError = (error) => {
+        document.querySelector('#boot-error').hidden = false
+        if (error) document.querySelector('#boot-reason').textContent = String(error).slice(0, 160)
+      }
+      window.addEventListener('error', (event) => { if (event.target.tagName === 'SCRIPT') window.showBootError(`Không tải được ${event.target.src.split('/').pop()}`) }, true)
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,7 +1,7 @@
 // Sinh bản nhẹ của public/assets: cùng tên file, cùng tên node.
 // Điện thoại đọc public/assets-phone. Máy tính: bản build thay dist/assets bằng bản đã bỏ phần thừa.
 // Chạy tự động qua plugin trong vite.config.ts, chỉ làm lại file nào vừa đổi.
-import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { type Document, NodeIO, VertexLayout } from '@gltf-transform/core'
@@ -57,7 +57,7 @@ const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
-  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 2048, quality: { color: 45, data: 50 } },
+  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 1792, quality: { color: 50, data: 50 } },
   // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được
   'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 68, data: 50 } },
 }
@@ -119,7 +119,14 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
 async function shrinkFile(file: string, profile: Profile) {
   const source = path.join(SOURCE, file)
   const target = path.join(profile.target, file)
+  // viết ra file nháp rồi mới đổi tên: build bị cắt ngang thì không để lại file rỗng
+  const draft = `${target}.tmp`
   await mkdir(path.dirname(target), { recursive: true })
+  await writeSmaller(file, source, draft, profile)
+  await rename(draft, target)
+}
+
+async function writeSmaller(file: string, source: string, target: string, profile: Profile) {
   if (file.endsWith('.glb')) return shrinkModel(source, target, profile)
   const quality = file.match(/_color|sky/) ? profile.quality.color : profile.quality.data
   const smallestSide = file.match(/reefrock|sky/) ? MIN_SIDE_ROCK : MIN_SIDE

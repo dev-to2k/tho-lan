@@ -1,11 +1,13 @@
 // Ghép shader cho vật liệu kiểu three. Khung shader là của engine (src/shaders/mesh.js); ở đây là phần ánh sáng,
 // đặt tên biến và mốc như three để các đoạn mã game chèn qua onBeforeCompile chạy nguyên văn.
+import { GLSL3 } from './materials.js';
 import { CHUNKS, MESH_FS_SOURCE, MESH_VS_SOURCE, SHADOW_FS, SHADOW_VS, resolveChunks } from '../src/shaders/mesh.js';
 
 export const MAX_SPOTS = 2;
 
 // Chất liệu bề mặt; game chỉnh độ bóng ngay sau mốc này.
 const PHYSICAL = /* glsl */ `
+  N = normalize(normal * mat3(uView)); // mã game ngay trước mốc này có thể vừa sửa normal
   float metalnessFactor = metallic;
   PhysicalMaterial material = PhysicalMaterial(diffuseColor.rgb * (1.0 - metallic), vec3(0.04), mix(vec3(0.04), diffuseColor.rgb, metallic));`;
 
@@ -17,6 +19,7 @@ const LIGHTS_BEGIN = /* glsl */ `
   vec3 geometryNormal = mat3(viewMatrix) * N;
   vec3 geometryPosition = -vViewPosition;
   vec3 eyeDir = normalize(cameraPosition - vWorld);
+  vec3 geometryViewDir = normalize(vViewPosition);
   float ndv = max(dot(N, eyeDir), 1e-3);
   // Mặt cong gắt trong một điểm ảnh thì coi như nhám hơn, khỏi lấp lánh
   vec3 dn = max(abs(dFdx(geoN)), abs(dFdy(geoN)));
@@ -25,17 +28,19 @@ const LIGHTS_BEGIN = /* glsl */ `
   vec3 f0 = material.specularColorBlended, diffuse = material.diffuseContribution;
   ReflectedLight reflectedLight = ReflectedLight(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
   IncidentLight directLight;
+  DirectionalLight directionalLights[NUM_DIR_LIGHTS];
+  directionalLights[0] = DirectionalLight(mat3(viewMatrix) * uSunDir, uSunColor);
   {
-    DirectionalLight directionalLight = DirectionalLight(uSunDir, uSunColor);
+    DirectionalLight directionalLight = directionalLights[0];
     getDirectionalLightInfo( directionalLight, directLight );
-    float ndl = dot(N, directLight.direction), shadow = 0.0;
-    if (ndl > 0.0) shadow = shadowAt(vWorld, geoN, max(dot(geoN, directLight.direction), 0.0), detail > 0.5 ? SHADOW_TAPS : 3);
-    if (shadow > 0.0) addLight(reflectedLight, directLight, shadow, N, eyeDir, ndv, diffuse, f0, alphaR);
+    float ndl = dot(geometryNormal, directLight.direction), shadow = 0.0;
+    if (ndl > 0.0) shadow = sunShadow();
+    if (shadow > 0.0) addLight(reflectedLight, directLight, shadow, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
   }
   for (int i = 0; i < uSpotCount; i++) {
     SpotLight spotLight = SpotLight(uSpotPos[i], uSpotDir[i], uSpotColor[i], uSpotCone[i]);
     getSpotLightInfo( spotLight, geometryPosition, directLight );
-    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, N, eyeDir, ndv, diffuse, f0, alphaR);
+    if (directLight.visible) addLight(reflectedLight, directLight, 1.0, geometryNormal, geometryViewDir, ndv, diffuse, f0, alphaR);
   }
   vec3 irradiance = skyLight(N) * 3.14159265;
   vec3 radiance = skyLight(reflect(-eyeDir, N));`;
@@ -54,6 +59,10 @@ export const ShaderChunk = { lights_physical_fragment: PHYSICAL, lights_fragment
 
 const LIGHT_GLSL = /* glsl */ `
 #define RE_IndirectSpecular
+#define map uMap
+#define vMapUv uv
+#define NUM_DIR_LIGHTS 1
+#define faceDirection (gl_FrontFacing ? 1.0 : -1.0)
 uniform vec3 uEye;
 uniform mat4 uView;
 uniform vec3 uSunDir, uSunColor;
@@ -73,13 +82,14 @@ struct PhysicalMaterial { vec3 diffuseContribution; vec3 specularColor; vec3 spe
 struct IncidentLight { vec3 color; vec3 direction; bool visible; };
 struct ReflectedLight { vec3 directDiffuse; vec3 directSpecular; vec3 indirectDiffuse; vec3 indirectSpecular; };
 struct DirectionalLight { vec3 direction; vec3 color; };
+// Như three: vị trí và hướng của đèn nằm trong hệ tọa độ của mắt
 struct SpotLight { vec3 position; vec3 direction; vec3 color; vec4 cone; };
 void getDirectionalLightInfo(DirectionalLight l, out IncidentLight o) { o = IncidentLight(l.color, l.direction, true); }
 void getSpotLightInfo(SpotLight l, vec3 viewPosition, out IncidentLight o) {
-  vec3 v = l.position - vWorld;
+  vec3 v = l.position - viewPosition;
   float d = length(v);
   v /= max(d, 1e-4);
-  float cone = smoothstep(l.cone.y, l.cone.x, dot(-v, l.direction));
+  float cone = smoothstep(l.cone.y, l.cone.x, dot(v, l.direction));
   float window = l.cone.z > 0.0 ? clamp(1.0 - pow(d / l.cone.z, 4.0), 0.0, 1.0) : 1.0;
   float power = cone * window * window / max(pow(d, l.cone.w), 0.01);
   o = IncidentLight(l.color * power, v, power > 0.0);
@@ -90,6 +100,7 @@ vec3 skyLight(vec3 n) {
     + uSkyLight[6] * (3.0 * n.z * n.z - 1.0) + uSkyLight[7] * (n.x * n.z) + uSkyLight[8] * (n.x * n.x - n.y * n.y), vec3(0.0));
 }
 float specularGGX(float ndl, float ndv, float ndh, float a);
+float sunShadow();
 void addLight(inout ReflectedLight o, IncidentLight l, float amount, vec3 n, vec3 v, float ndv, vec3 diffuse, vec3 f0, float a) {
   float ndl = dot(n, l.direction);
   if (ndl <= 0.0) return;
@@ -100,9 +111,28 @@ void addLight(inout ReflectedLight o, IncidentLight l, float amount, vec3 n, vec
 }
 `;
 
+// Bóng theo đúng thông số đèn của game (radius, bias, normalBias) để giống bản three.
+// uShadowInfo: bán kính lọc, normalBias, bật/tắt. bias đã cộng sẵn vào uShadowMatrix.
+const SUN_SHADOW = /* glsl */ `
+#undef vNormal
+uniform float uReceiveShadow; // theo từng vật
+float sunShadow() {
+  if (uShadowInfo.z * uReceiveShadow < 0.5) return 1.0;
+  vec3 s = (uShadowMatrix * vec4(vWorld + normalize(vNormal) * uShadowInfo.y, 1.0)).xyz;
+  if (any(greaterThan(abs(s - 0.5), vec3(0.5)))) return 1.0;
+  float turn = ign(gl_FragCoord.xy) * 6.2831853, sum = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float a = float(i) * 2.3999632 + turn;
+    sum += texture(uShadow, vec3(s.xy + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) * 0.2) * uShadowInfo.x, s.z));
+  }
+  return sum * 0.2;
+}
+`;
+
 // Như engine, thêm độ lớn hai chiều riêng và mặt sau: three lật pháp tuyến rồi lật cả hai trục ảnh.
 const NORMAL_MAP = /* glsl */ `{
   #ifdef HAS_NORMAL_MAP
+  geoN = N = normalize(normal * mat3(uView)); // mã game có thể vừa sửa normal
   vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld);
   vec2 du1 = dFdx(uv), du2 = dFdy(uv);
   if (detail > 0.0) {
@@ -118,9 +148,9 @@ const NORMAL_MAP = /* glsl */ `{
     #endif
     N = normalize(geoN * nm.z + (T * nm.x * uNormalScale.x + B * nm.y * uNormalScale.y) * inv);
   }
+  normal = mat3(uView) * N;
   #endif
-  }
-  normal = mat3(uView) * N;`;
+  }`;
 
 const FRAGMENT_CHUNKS = {
   ...CHUNKS,
@@ -129,7 +159,19 @@ const FRAGMENT_CHUNKS = {
   // Xa thì bớt vân nổi, bóng mềm; lớp nước thật do game tính
   clarity: 'float clear = exp(-0.06 * distance(uEye, vWorld));',
   lighting: '#include <lights_physical_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>',
+  // ở three, vNormal trong shader điểm ảnh nằm trong hệ tọa độ của mắt
+  normal_fragment_begin: 'vec3 viewNormal = mat3(uView) * vNormal;\n#define vNormal viewNormal\n',
   normal_fragment_maps: NORMAL_MAP,
+  alphatest_fragment: `#ifdef MASK
+  #ifdef ALPHA_TO_COVERAGE
+  diffuseColor.a = smoothstep(uAlphaCutoff, uAlphaCutoff + fwidth(diffuseColor.a), diffuseColor.a);
+  if (diffuseColor.a == 0.0) discard;
+  #else
+  if (diffuseColor.a < uAlphaCutoff) discard;
+  #endif
+  #endif`,
+  emissivemap_fragment: '#ifdef HAS_EMISSIVE_MAP\n  totalEmissiveRadiance *= SAMPLE(uEmissiveMap).rgb;\n  #endif',
+  opaque_fragment: 'vec4 fragColor = vec4(outgoingLight, diffuseColor.a);',
   fog_fragment: '',
 };
 
@@ -139,7 +181,12 @@ const VERTEX_PREFIX = `
 #define position aPosition
 #define normal aNormal
 #define uv aUv
+#ifdef SKINNED
+uniform mat4 uModel; // xương tính thẳng ra world nên uWorld là đơn vị; mã game trước project_vertex vẫn cần ma trận thật
+#define modelMatrix uModel
+#else
 #define modelMatrix uWorld
+#endif
 #define instanceMatrix aInstance
 #define viewMatrix uView
 #define cameraPosition uEye
@@ -149,10 +196,21 @@ const VERTEX_CHUNKS = { ...CHUNKS, common: '' };
 // Lưới có xương: như three, tới mốc project_vertex thì transformed đã theo xương (uWorld khi đó là đơn vị)
 const VERTEX_SOURCE = insert(MESH_VS_SOURCE, VERTEX_PREFIX)
   .replace('#include <common>', 'uniform mat4 uView;\nuniform vec3 uEye;\n#include <common>')
-  .replace('#include <project_vertex>', '#ifdef SKINNED\n  transformed = vWorld;\n  #endif\n  #include <project_vertex>');
-const FRAGMENT_SOURCE = MESH_FS_SOURCE
-  .replace('#include <lighting>', FRAGMENT_CHUNKS.lighting)
-  .replace('in vec3 vWorld;\n', '');
+  .replace('#include <project_vertex>', '#ifdef SKINNED\n  transformed = vWorld;\n  #undef modelMatrix\n  #define modelMatrix uWorld\n  #endif\n  #include <project_vertex>');
+/** Thêm vào khung shader của engine các mốc có ở three mà engine không cần. Engine đổi chữ thì báo ngay. */
+function swap(src, from, to) {
+  if (!src.includes(from)) throw new Error(`three-compat: khung shader không còn đoạn "${from}"`);
+  return src.replace(from, to);
+}
+const FRAGMENT_SOURCE = [
+  ['#include <lighting>', FRAGMENT_CHUNKS.lighting],
+  ['in vec3 vWorld;\n', ''],
+  ['vec3 normal = mat3(uView) * N;', 'vec3 normal = mat3(uView) * N;\n  #include <normal_fragment_begin>'],
+  ['#ifdef MASK\n  if (diffuseColor.a < uAlphaCutoff) discard;\n  #endif', '#include <alphatest_fragment>'],
+  ['vec3 emissive = uEmissive;\n  #ifdef HAS_EMISSIVE_MAP\n  emissive *= SAMPLE(uEmissiveMap).rgb;\n  #endif', 'vec3 totalEmissiveRadiance = uEmissive;\n  #include <emissivemap_fragment>'],
+  ['vec4 fragColor = vec4(color + emissive, diffuseColor.a);', 'vec3 outgoingLight = color + totalEmissiveRadiance;\n  #include <opaque_fragment>'],
+  ['outColor = vec4(min(color, vec3(60.0)) * alpha, alpha);', 'outColor = vec4(min(color, vec3(60.0)) * alpha, alpha);\n  #ifdef ALPHA_TO_COVERAGE\n  outColor.a = diffuseColor.a;\n  #endif'],
+].reduce((src, [from, to]) => swap(src, from, to), MESH_FS_SOURCE) + SUN_SHADOW;
 
 function insert(src, text) { return src.replace(/^#version 300 es\s*\n/, (head) => head + text); }
 
@@ -182,6 +240,7 @@ export const shadowShader = (defines) => ({ sources: [SHADOW_VS, SHADOW_FS, defi
 const RAW_VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D; // mặc định là lowp: điện thoại đọc độ sâu, ảnh HDR chỉ còn 16 bit
 #define varying out
 #define texture2D texture
 uniform mat4 modelMatrix, viewMatrix, projectionMatrix;
@@ -192,10 +251,46 @@ layout(location = 2) in vec2 uv;
 #ifdef USE_INSTANCING
 layout(location = 6) in mat4 instanceMatrix;
 #endif
+#ifdef USE_SKINNING
+layout(location = 4) in uvec4 aJoints;
+layout(location = 5) in vec4 aWeights;
+uniform highp sampler2D uJoints;
+#endif
 `;
+// Các mốc game dùng trong ShaderMaterial. Xương tính thẳng ra world nên modelMatrix của lưới có xương là đơn vị.
+const RAW_CHUNKS = {
+  common: '#define PI 3.141592653589793\n#define saturate(a) clamp(a, 0.0, 1.0)',
+  batching_pars_vertex: '',
+  skinning_pars_vertex: `#ifdef USE_SKINNING
+  mat4 jointMatrix(uint joint) {
+    int i = int(joint) * 4;
+    return mat4(texelFetch(uJoints, ivec2(i, 0), 0), texelFetch(uJoints, ivec2(i + 1, 0), 0), texelFetch(uJoints, ivec2(i + 2, 0), 0), texelFetch(uJoints, ivec2(i + 3, 0), 0));
+  }
+  #endif`,
+  beginnormal_vertex: 'vec3 objectNormal = normal;',
+  skinbase_vertex: `#ifdef USE_SKINNING
+  mat4 skin = jointMatrix(aJoints.x) * aWeights.x + jointMatrix(aJoints.y) * aWeights.y + jointMatrix(aJoints.z) * aWeights.z + jointMatrix(aJoints.w) * aWeights.w;
+  #endif`,
+  skinnormal_vertex: '#ifdef USE_SKINNING\n  objectNormal = mat3(skin) * objectNormal;\n  #endif',
+  defaultnormal_vertex: `#ifdef USE_INSTANCING
+  mat3 toView = mat3(viewMatrix * modelMatrix * instanceMatrix);
+  #else
+  mat3 toView = mat3(viewMatrix * modelMatrix);
+  #endif
+  vec3 transformedNormal = transpose(inverse(toView)) * objectNormal;`,
+  begin_vertex: 'vec3 transformed = position;',
+  skinning_vertex: '#ifdef USE_SKINNING\n  transformed = (skin * vec4(transformed, 1.0)).xyz;\n  #endif',
+  project_vertex: `vec4 mvPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+  #endif
+  mvPosition = viewMatrix * modelMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition;`,
+};
 const RAW_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D; // mặc định là lowp: điện thoại đọc độ sâu, ảnh HDR chỉ còn 16 bit
 precision highp sampler2DArray;
 #define varying in
 #define texture2D texture
@@ -205,12 +300,17 @@ uniform vec3 cameraPosition;
 out vec4 fragColor;
 `;
 /** ShaderMaterial: mã của game chạy nguyên văn, chỉ thêm phần đầu. */
-export function rawShader(material, instanced, renderer) {
+export function rawShader(material, instanced, skinned, renderer) {
   const shader = { name: material.type, vertexShader: material.vertexShader, fragmentShader: material.fragmentShader, uniforms: material.uniforms, defines: { ...material.defines } };
   material.onBeforeCompile(shader, renderer);
   if (instanced) shader.defines.USE_INSTANCING = 1;
+  if (skinned) shader.defines.USE_SKINNING = 1;
+  if (material.isRawShaderMaterial) {
+    if (material.glslVersion !== GLSL3) throw new Error('three-compat: RawShaderMaterial cần glslVersion GLSL3');
+    return { sources: [shader.vertexShader, shader.fragmentShader].map((src) => `#version 300 es\n${src}`).concat(shader.defines), uniforms: shader.uniforms };
+  }
   return {
-    sources: [placeAttributes(RAW_VERTEX + resolveChunks(shader.vertexShader, {})), RAW_FRAGMENT + resolveChunks(shader.fragmentShader, {}), shader.defines],
+    sources: [placeAttributes(RAW_VERTEX + resolveChunks(shader.vertexShader, RAW_CHUNKS)), RAW_FRAGMENT + resolveChunks(shader.fragmentShader, RAW_CHUNKS), shader.defines],
     uniforms: shader.uniforms,
   };
 }

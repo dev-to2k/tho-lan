@@ -7,6 +7,7 @@ Tải qua bản sao GitHub `zuujis-cc0` của Poly Haven và ambientCG.
 | textures/rubble | Poly Haven `coast_sand_03`; mảnh san hô gãy tự tính |
 | textures/reefrock | Poly Haven `coral_fort_wall_02`; lớp tảo tự tính |
 | textures/darkrock | Poly Haven `dark_rock_02`; lớp tảo tự tính |
+| env/seagrass.glb | Tự dựng bằng Blender (`tools/ground/src/grass.py`) |
 | textures/sky.jpg | Poly Haven HDRI `kloofendal_48d_partly_cloudy_puresky` |
 | env/rocks.glb | Poly Haven `boulder_01`, `coast_rocks_05`, `namaqualand_boulder_02`, `namaqualand_cliff_01`, `rock_moss_set_01`, `rock_moss_set_02`, `moon_rock_01`, `moon_rock_06`, `moon_rock_07`, `rock_09`, texture `coral_fort_wall_02` |
 | env/boat.glb | Tự dựng (`boat.py`); Poly Haven `old_tyre`, `lifebuoy`, texture `brown_planks_03`; ambientCG `Rope001` |
