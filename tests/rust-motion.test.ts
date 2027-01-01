@@ -18,7 +18,7 @@ const SAND_LIMIT = 0.35
 const MOTIONS: Record<keyof typeof SPECIES, () => Motion> = {
   top_shell: () => new StillMotion(),
   green_lobster: () => new LobsterMotion(0.07),
-  ornate_lobster: () => new LobsterMotion(0.8),
+  ornate_lobster: () => new LobsterMotion(0.8, 1), // nằm ngoài hang, chỉ có một mét trống
   king_crab: () => new KingCrabMotion(),
   blue_crab: () => new CrabMotion(true),
 }

@@ -17,7 +17,8 @@ interface SpeciesLook {
   file: string
   /** Có `<file>_lod1.glb` cùng xương, cùng clip */
   hasLod: boolean
-  motion: () => Motion
+  /** roomM: khoảng trống quanh con nằm ngoài hang, xem Placement */
+  motion: (roomM?: number) => Motion
   /** Ngang và dài của vệt bóng dưới bụng, mét */
   shadow?: [number, number]
   /** Xương cuối của các chân chạm đáy, mỗi chân thêm một vệt bóng nhỏ */
@@ -26,9 +27,9 @@ interface SpeciesLook {
 
 const LOOKS: Record<SpeciesId, SpeciesLook> = {
   top_shell: { file: 'top_shell', hasLod: false, motion: () => new StillMotion() },
-  green_lobster: { file: 'blue_lobster', hasLod: true, motion: () => new LobsterMotion(0.07), shadow: [0.26, 0.4] },
+  green_lobster: { file: 'blue_lobster', hasLod: true, motion: (roomM) => new LobsterMotion(0.07, roomM), shadow: [0.26, 0.4] },
   blue_crab: { file: 'blue_crab', hasLod: true, motion: () => new CrabMotion(true), shadow: [0.42, 0.28] },
-  ornate_lobster: { file: 'ornate_lobster', hasLod: true, motion: () => new LobsterMotion(0.8), shadow: [0.34, 0.6] },
+  ornate_lobster: { file: 'ornate_lobster', hasLod: true, motion: (roomM) => new LobsterMotion(0.8, roomM), shadow: [0.34, 0.6] },
   king_crab: { file: 'king_crab', hasLod: true, motion: () => new KingCrabMotion(), shadow: [0.75, 0.6], footBones: /^leg\dc_/ },
 }
 
@@ -84,7 +85,7 @@ export class Creature {
   private casters: THREE.Object3D[] = []
   private feet: FootShadows | undefined
 
-  constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[], roomM?: number) {
     this.species = species
     this.prey = prey
     this.weightKg = weightKg
@@ -92,7 +93,7 @@ export class Creature {
     this.size = object.scale.x
     const { motion, shadow, footBones } = LOOKS[species]
     this.outlines = findOutlines(object)
-    this.motion = motion()
+    this.motion = motion(roomM)
     if (shadow) this.shadow = createContactShadow(shadow, footBones !== undefined)
     if (this.shadow) object.add(this.shadow)
     const skin = footBones && findSkin(object)
@@ -177,6 +178,8 @@ export interface Placement {
   x: number
   z: number
   yaw: number
+  /** Khoảng trống quanh con được rải ngoài hang, mét. Không có là chỗ đặt tay, như trong hang */
+  roomM?: number
 }
 
 const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 2 }
@@ -268,12 +271,12 @@ export async function createCreatures(
   })
   // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
   if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
-  return places.map(({ x, z, yaw }) => {
+  return places.map(({ x, z, yaw, roomM }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
     const middle = (params.kgMin + params.kgMax) / 2
     object.scale.setScalar(Math.cbrt(weight / middle))
     const prey = createPrey(params, { x, y: height(x, z), z }, yaw)
-    return new Creature(species, prey, weight, object, gltf.animations)
+    return new Creature(species, prey, weight, object, gltf.animations, roomM)
   })
 }

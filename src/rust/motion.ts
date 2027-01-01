@@ -1,15 +1,21 @@
 // Cử động con vật tính bằng lõi Rust (rust/src/motion.rs), cùng cách gọi với các lớp trong src/world/motion.ts.
 import { CrabMotion, KingCrabMotion, LobsterMotion, type Motion, type MotionWorld, type Pose } from '../world/motion'
-import type { Prey } from '../world/prey'
+import type { Prey, PreyParams } from '../world/prey'
 import type { Core } from './core'
 import { numbersOf, writePrey } from './prey'
 
 const CLIPS = ['idle', 'walk', 'alert', 'threat', 'flee', 'buried', 'grabbed']
 const STILL = { code: 0, walkSpeed: 1, escape: [0, Math.PI, 0, 1, 0] }
 
+/** Phần quãng chạy hết sức mà tôm búng lùi khi ở trong hang, như LOBSTER.fleeScale trong motion.ts */
+const LOBSTER_SCALE = 0.45
+
 /** escape: có tự tìm đường không, hướng chạy so với mặt, hệ số quãng đường, độ vọt, độ dài một cú búng đuôi */
-function kindOf(motion: Motion) {
-  if (motion instanceof LobsterMotion) return { code: 1, walkSpeed: motion.walkSpeed, escape: [0, Math.PI, 0.45, 1, 0.45] }
+function kindOf(motion: Motion, { fleeSpeed = 1, fleeDurationSec = 1 }: PreyParams) {
+  if (motion instanceof LobsterMotion) {
+    const scale = Math.min(LOBSTER_SCALE, motion.fleeM / (fleeSpeed * fleeDurationSec))
+    return { code: 1, walkSpeed: motion.walkSpeed, escape: [0, Math.PI, scale, 1, 0.45] }
+  }
   if (motion instanceof KingCrabMotion) return { ...STILL, code: 2, escape: [0, Math.PI / 2, 1, 1, 0] }
   if (motion instanceof CrabMotion) return { ...STILL, code: 3, escape: [1, 0, 1, 2.2, 0] }
   return STILL
@@ -28,7 +34,7 @@ class RustMotion implements Motion {
   }
 
   private register({ params }: Prey) {
-    const { code, walkSpeed, escape } = kindOf(this.original)
+    const { code, walkSpeed, escape } = kindOf(this.original, params)
     return this.core.addMover(this.core.addPreyKind(numbersOf(params, escape)), code, walkSpeed)
   }
 

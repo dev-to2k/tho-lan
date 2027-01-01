@@ -14,6 +14,8 @@ const DIG_SEC: f64 = 0.9;
 const MAX_STRIDE: f64 = 4.0;
 /// Mét mỗi giây mà clip flee của cua hoàng đế bước khi chạy đúng nhịp
 const KING_CRAB_STEP: f64 = 0.5;
+/// Tôm trốn xong thì bò về chỗ cũ trong ngần này giây
+const RETURN_SEC: f64 = 4.0;
 
 /// Thứ tự là mã số đưa sang JavaScript
 #[repr(u8)]
@@ -83,8 +85,8 @@ impl Motion {
     }
 }
 
-fn lobster(prey: &Prey, walk_speed: f64) -> Pose {
-    let params = &prey.params;
+fn lobster(prey: &mut Prey, walk_speed: f64) -> Pose {
+    let params = prey.params;
     let stride = |speed: f64| (speed / walk_speed).min(MAX_STRIDE);
     match prey.state {
         State::Lured if prey.timer < params.lured_crawl_sec => Pose::of(Clip::Walk, stride(params.lured_crawl_m / params.lured_crawl_sec)),
@@ -93,6 +95,12 @@ fn lobster(prey: &Prey, walk_speed: f64) -> Pose {
         State::Flee => {
             let flips = (params.flee_sec / params.flip_sec).round().max(1.0);
             Pose { kicks_sand: prey.timer < 0.15, ..Pose::of(Clip::Flee, flips * params.flip_sec / params.flee_sec) }
+        }
+        // con ở ngoài hang không biến mất: dựng râu canh chừng rồi bò về, tới nơi thì luật coi là hết trốn
+        State::Hidden => {
+            let left = params.hide_sec - prey.timer;
+            prey.place_along_escape((left / RETURN_SEC).clamp(0.0, 1.0));
+            if left > RETURN_SEC { Pose::of(Clip::Alert, 1.2) } else { Pose::of(Clip::Walk, stride(prey.escape_length() / RETURN_SEC)) }
         }
         _ if prey.alert >= 0.5 => Pose::of(Clip::Alert, 0.6 + prey.alert),
         _ => Pose::of(Clip::Idle, 1.0 + prey.alert),
