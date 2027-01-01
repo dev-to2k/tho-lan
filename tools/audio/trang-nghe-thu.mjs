@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 
 const [input, out, round, changed = ''] = process.argv.slice(2)
-const TITLES = { scene: 'Cảnh trong game, đủ mọi lớp', ambience: 'Tiếng nước theo độ sâu', breath: 'Hơi thở và cơ thể', catch: 'Con vật, bắt và bán', music: 'Nhạc nền', shore: 'Trên bến: mua sắm và làm ăn' }
+const TITLES = { scene: 'Cảnh trong game, đủ mọi lớp', ambience: 'Tiếng nước theo độ sâu', breath: 'Hơi thở và cơ thể', catch: 'Con vật, bắt và bán', music: 'Nhạc nền', day: 'Một ngày trên bến', step: 'Bước chân và lội nước', shore: 'Mua sắm và làm ăn' }
 
 const rows = readdirSync(input).flatMap((folder) => JSON.parse(readFileSync(join(input, folder, 'do.json'), 'utf8')))
 mkdirSync(join(out, 'tieng'), { recursive: true })

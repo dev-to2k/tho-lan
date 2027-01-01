@@ -39,7 +39,11 @@
   animation: fade-in 0.35s ease-out;
 }
 
-/* Trên bờ: làm tối màn chợ phía sau để chữ và mặt người nổi lên */
+/* Trên bờ: làm tối và nhòe màn chợ phía sau để chữ và mặt người nổi lên */
+.ui:has(.scene-overlay) :is(.market, .shore) {
+  filter: blur(6px);
+}
+
 .ui:has(.market, .shore) .scene-overlay {
   background: rgb(6 10 12 / 0.72);
 }
@@ -67,8 +71,7 @@
   right: 12px;
   bottom: calc(100% - 14px);
   height: min(44cqh, 420px);
-  mask: linear-gradient(#000 84%, transparent), linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
-  mask-composite: intersect;
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.5));
   animation: fade-in 0.35s ease-out;
 }
@@ -87,10 +90,10 @@
   animation: fade-in 0.25s ease-out;
 }
 
-/* Bảng tên: thẻ gỗ đóng chồm lên mép giấy */
+/* Bảng tên: thẻ gỗ đóng chồm lên mép giấy, ngay dưới mặt người nói */
 .ui .scene-line h2 {
-  align-self: flex-start;
-  margin: -24px 0 0 -18px;
+  align-self: flex-end;
+  margin: -24px -18px 0 0;
   padding: 10px 30px 11px;
   border: 0 solid transparent;
   border-image: var(--brown-plank);
@@ -192,7 +195,7 @@
 /* --- Nhắc ở màn bán: nút cần bấm sáng lên và nhún nhẹ --- */
 
 .ui:has([data-coach='sell']) .sell,
-.ui:has([data-coach='buy']) .shop .price:not(:disabled),
+.ui:has([data-coach='buy']) .shop :is(.price, .primary):not(:disabled),
 .ui:has([data-coach='buy']) #shore-tab-gear,
 .ui:has([data-coach='next_day']) :is(.market footer .primary, .shore .go) {
   animation: coach 1.4s ease-in-out infinite;
@@ -278,7 +281,7 @@
   }
 
   .ui .scene-line h2 {
-    margin: -20px 0 0 -10px;
+    margin: -20px -10px 0 0;
     padding: 7px 26px 8px;
     font-size: 19px;
   }

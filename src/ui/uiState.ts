@@ -9,7 +9,7 @@ interface Toast {
   text?: string
 }
 
-export type ShoreTab = 'sell' | 'gear' | 'business' | 'chapters'
+export type ShoreTab = 'sell' | 'gear' | 'treasures' | 'business' | 'chapters'
 
 interface UiState {
   loading: number

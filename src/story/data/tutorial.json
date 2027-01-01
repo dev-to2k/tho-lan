@@ -96,7 +96,8 @@
       "hintTouch": "Nổi lên và về thuyền theo la bàn",
       "voice": "Được rồi, về thuyền đi con.",
       "targetSec": 240,
-      "hintWade": "Hết ca: bơi vào bờ"
+      "hintWade": "Hết ca: bơi vào bờ",
+      "voiceWade": "Được rồi, vô bờ đi con."
     },
     {
       "id": "sell",

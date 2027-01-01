@@ -1,9 +1,11 @@
-import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
-import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, rescueFee, UPGRADES } from './balance.ts'
-import { careerKit, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
+import type { CatchItem, Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
+import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, priceOf, rescueFee, UPGRADES } from './balance.ts'
+import { careerKit, careerPrice, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
+import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
 import type { SavedDive } from './save.ts'
 import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
+import { formatNumber, locale } from '../i18n/i18n.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
 
@@ -13,15 +15,14 @@ const freshDive = (day: number) => ({ oxygen: DIVE.airMaxSec, oxygenMax: DIVE.ai
 let phaseBeforePause: Phase = 'surface'
 
 export function formatMoney(amount: number) {
-  const digits = Math.round(amount).toFixed(0)
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ'
+  return Math.round(amount).toLocaleString(locale) + 'đ'
 }
 
-export const formatKg = (kg: number) => kg.toFixed(1).replace('.', ',')
+export const formatKg = (kg: number) => formatNumber(kg, 1)
 
 export function isPlaying() {
   const { phase } = getState()
-  return phase === 'surface' || phase === 'diving'
+  return phase === 'surface' || phase === 'diving' || phase === 'shore'
 }
 
 /** Đã xuống nước hôm nay mà chưa lên bờ. */
@@ -43,7 +44,7 @@ subscribe(() => {
 export function addCatch(species: SpeciesId, weightKg: number, damaged = false) {
   const { bag, bagCapacityKg } = getState()
   const item = { id: Date.now() + Math.random(), species, weightKg, damaged }
-  const next = fitIntoBag(bag, item, bagCapacityKg)
+  const next = fitIntoBag(bag, item, bagCapacityKg, catchPrice)
   if (!next) return false
   setState({ bag: next })
   saveDive()
@@ -114,9 +115,10 @@ export function handleBlackout() {
 
 /** Lên thuyền, cũng là bước kế sau khi ngất. Cảnh thử Vịnh Sương thì về màn hình chính. */
 export function finishDive() {
-  if (!isPlaying() && getState().phase !== 'blackout') return
+  const { phase } = getState()
+  if (!isPlaying() && phase !== 'blackout') return
   if (isTrialBay()) return backToTitle()
-  setState({ phase: 'market', lightOn: false, ...CLEAR_TARGET })
+  setState({ phase: getDay().active ? phaseAfterDive(phase === 'blackout') : 'market', lightOn: false, ...CLEAR_TARGET })
   const { oxygen, oxygenMax } = getState()
   refillAtBoat()
   if (isCareer()) {
@@ -125,6 +127,9 @@ export function finishDive() {
   }
   save()
 }
+
+/** Tiền bán của một con đang ở trong túi, khớp với phiếu cân ở chợ. */
+export const catchPrice = (item: CatchItem) => (isCareer() ? careerPrice(item) : priceOf(item))
 
 export function saleAmount() {
   if (isCareer()) return careerSaleAmount()
@@ -180,7 +185,8 @@ export function newGame() {
   session.isTrial = false
   backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), ...settings, ...freshDive(1), ...fresh, phase: 'surface' })
+  setState({ ...initialState(), ...settings, ...freshDive(1), ...fresh, phase: getDay().active ? 'shore' : 'surface' })
+  startMorning(true)
   save()
 }
 
@@ -212,6 +218,11 @@ function continueCareer() {
   if (!saved || !load()) return newGame()
   forgetDive()
   setState({ ...diveSetup() })
+  if (getDay().active) loadDay()
+  // bản có bến: đang lặn dở theo việc đã nhận thì lặn tiếp, còn lại về bến
+  const { active, job, isBack } = getDay()
+  const isMidJob = saved.diving && job !== null && !isBack
+  if (active && !isMidJob) return setState({ phase: 'shore' })
   if (saved.diving) return resumeDive(saved.dive)
   setState({ phase: saved.ashore ? 'market' : 'surface' })
 }
