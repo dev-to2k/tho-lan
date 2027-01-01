@@ -6,7 +6,7 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 
 /** compress (hoặc biến môi trường NEN=1): nén hình trên card, đỡ bộ nhớ 4 đến 8 lần, hình lệch rất nhẹ. */
 export function threeCompat({ compress = process.env.NEN === '1' } = {}) {
-  let names, rendererNames; // mọi tên engine có; mọi thuộc tính và hàm của WebGLRenderer
+  let names, rendererNames, root, isBuild; // mọi tên engine có; mọi thuộc tính và hàm của WebGLRenderer
   return {
     name: 'three-compat',
     enforce: 'post', // đọc code sau khi bỏ kiểu TypeScript, tên chỉ dùng làm kiểu thì không tính
@@ -19,7 +19,9 @@ export function threeCompat({ compress = process.env.NEN === '1' } = {}) {
         ],
       },
     }),
+    configResolved(config) { ({ root } = config); isBuild = config.command === 'build'; },
     async buildStart() {
+      if (isBuild) await checkClasses(root, (text) => this.error(text));
       const engine = await import('./index.js'), { WebGLRenderer } = engine;
       names = new Set(Object.keys(engine));
       const fields = [...WebGLRenderer.toString().matchAll(/\bthis\.(\w+) = /g)].map((m) => m[1]);
@@ -36,6 +38,13 @@ export function threeCompat({ compress = process.env.NEN === '1' } = {}) {
       stop([...new Set(used)].filter((name) => !names.has(name)));
     },
   };
+}
+
+/** Soát cả hàm nằm trong lớp bằng TypeScript của game, khoảng một giây. Game không có TypeScript 7 thì chỉ còn phép soi tên ở dưới. */
+async function checkClasses(root, stop) {
+  let result;
+  try { result = await (await import('./check.mjs')).check(root); } catch (error) { console.warn(`three-compat: không soát được hàm trong lớp (${error.message})`); return; }
+  if (result.missing.length) stop(`Engine riêng chưa có:\n${result.missing.map(({ name, at }) => `  ${name}  ${at.join('  ')}`).join('\n')}`);
 }
 
 /** Những gì mã game lấy từ renderer: renderer.x, renderer?.x, { x } = renderer, và biến gán từ new WebGLRenderer. */

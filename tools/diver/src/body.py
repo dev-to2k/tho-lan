@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
-import target
+import target_bay
 from bakelib import fbm, fill, frames, height_normal, img, interp, lin, mix, noise, raster, srgb, ss, vnormals
 
 SIZE = 1024
@@ -311,7 +311,7 @@ def weight_of(*names):
 
 def raw_head():
     """Vị trí đỉnh trên base.obj gốc, mét, tính từ giữa hai mắt"""
-    V, eyes = target.base()
+    V, eyes = target_bay.base()
     V = V * .1
     return V - [0, *np.mean([(V[e].max(0) + V[e].min(0)) / 2 for e in eyes], 0)[1:]]
 

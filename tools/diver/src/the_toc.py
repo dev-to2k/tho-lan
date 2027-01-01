@@ -22,6 +22,8 @@ from bakelib import fill, img, lin, mix, srgb, ss
 
 EYE, unit = B.J_EYE, B.unit
 SOI = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh', 'toc', 'soi.png')
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soi.png')):      # bộ chép cho người ở bến: ảnh sợi nằm cạnh file
+    SOI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soi.png')
 SIZE = 1024
 NEN = .50                         # khối nền tối dưới thẻ cao bằng mấy phần toc.volume (hero.make_skin dùng)
 # ô ảnh, điểm ảnh: (x, rộng, y từ dưới lên, cao). Gốc sợi ở đáy ô.
@@ -71,7 +73,7 @@ def brow_hairs(rng, box, n):
     step = L[:, None] / (K - 1)
     x, y = px[:, None] + np.cumsum(np.cos(a) * step, 1), py[:, None] + np.cumsum(np.sin(a) * step, 1)
     z = rng.random(n)[:, None] * 12 + 8 * np.sin(t * np.pi)
-    return np.stack([X0 + 3 + np.clip(x, 0, w) * (W - 6) / w, Y0 + np.clip(y, 2, h - 2) * H / h, z], -1), 2.0 * rng.uniform(.8, 1.15, n)[:, None] * (1 - .80 * t ** 1.6)
+    return np.stack([X0 + 3 + np.clip(x, 0, w) * (W - 6) / w, Y0 + np.clip(y, 2, h - 2) * H / h, z], -1), 2.5 * rng.uniform(.8, 1.15, n)[:, None] * (1 - .80 * t ** 1.6)
 
 
 def strands():
@@ -85,7 +87,7 @@ def strands():
         out.append(lock(rng, b, 52, .8, 7, .5, (.55, 1.0), .16, 1.7))
     for i, b in enumerate(O['ngan']):
         out.append(lock(rng, b, [120, 60, 30][i], 1., [22, 20, 16][i], .22, (.35, 1.0), .10, 1.7, .50))
-    for b, n in zip(O['may'], (250, 130)):
+    for b, n in zip(O['may'], (430, 230)):
         out.append(brow_hairs(rng, b, n))
     return out
 
@@ -389,6 +391,125 @@ def brows(tree, may):
     return out
 
 
+# ---------- kiểu búi, tóc dài chải về một chỗ buộc ----------
+class Skull:
+    """Mặt đầu bất kỳ (không cần đầu của thợ lặn). h: cao hơn chân tóc bao nhiêu dm, âm là không có tóc, -9 là vành tai (tóc tránh ra)."""
+    def __init__(s, P, N, h):
+        ok = h > -.2
+        s.P, s.N, s.h = P[ok], N[ok], h[ok]
+        s.scalp = T.Scalp(s.P, s.N)
+        s.ear = cKDTree(P[h < -5]) if (h < -5).any() else None
+        s.brim = P[h < -5][:, 1].max() if s.ear else None                     # đỉnh vành tai
+
+    def near(s, p):
+        return s.scalp.near(p)
+
+    def free(s, path, gap=.0035):
+        """Thẻ không đè lên vành tai"""
+        return np.ones(len(path), bool) if s.ear is None else (s.ear.query(path.reshape(-1, 3))[0] > gap).reshape(path.shape[:2]).all(1)
+
+
+def sweep(head, root, tie, toc, K, lift, rng):
+    """Đường đi từ chân tóc: toả hai bên đường ngôi rồi ôm đầu về chỗ buộc. Bước chia đều theo quãng còn lại nên thẻ nào cũng tới nơi."""
+    sub, m = 3, len(root)
+    steps = (K - 1) * sub
+    lane = rng.normal(0, toc.get('roi', .10), m)
+    dist0 = np.linalg.norm(root - tie, axis=1)
+    p, path, nor, prev = root.copy(), [], [], None
+    for k in range(steps + 1):
+        h, n = head.near(p)
+        t = k / steps
+        goal = .0006 + lift * ss(0, .18, t) * (1 - .45 * ss(.7, 1, t))
+        p = p + n * (goal - h)[:, None]
+        if k % sub == 0:
+            path.append(p.copy()), nor.append(n)
+        if k == steps:
+            break
+        to = tie - p
+        far = np.linalg.norm(to, axis=1)
+        d = to / far[:, None]
+        x = p[:, 0] - toc.get('ngoi', 0)
+        open_ = ss(.45, .95, far / dist0.max())[:, None]                      # chỉ phần trước mới toả ngang
+        d = d + open_ * np.stack([np.tanh(x / .004) * toc.get('toa', .6), .25 * np.exp(-(x / .03) ** 2), 0 * x], 1)
+        d[:, 1] += .6 * toc.get('dung', 1) * ss(.30, 0, t) * open_[:, 0]                      # chân tóc trán hất lên trước rồi mới ngả, không nằm dọc theo mép
+        d = unit(d - n * (d * n).sum(1, keepdims=True))
+        d = unit(d + np.cross(n, d) * (lane * (1 - t))[:, None])
+        if prev is not None:
+            d = unit(d + .8 * prev)
+        if head.ear is not None:                                              # vòng qua phía trên vành tai
+            e, i = head.ear.query(p)
+            off = unit(p - head.ear.data[i]) + [0, 1.0, 0]
+            d = unit(d + off * (1.6 * ss(.030, .010, e) * (p[:, 1] > head.brim - .035))[:, None])
+            d = unit(d - n * (d * n).sum(1, keepdims=True))
+        prev = d
+        p = p + d * (far * 1.12 / (steps - k))[:, None]
+    path, nor = np.stack(path, 1), np.stack(nor, 1)
+    for _ in range(3):
+        path[:, 1:-1] = .5 * path[:, 1:-1] + .25 * (path[:, :-2] + path[:, 2:])
+    seg = np.linalg.norm(np.diff(path, axis=1), axis=2).mean(1)               # dây cung giữa hai điểm lún vào đầu tròn: bù đúng phần lún
+    lift2 = (seg ** 2 / (8 * .085) * .7 + .0006)[:, None] * ss(0, .2, np.linspace(0, 1, K))[None]
+    t = np.linspace(0, 1, K)[None]
+    h, n = head.near(path.reshape(-1, 3))                                     # làm mượt kéo đường lún vào đầu: đặt lại đúng độ cao
+    want = .0006 + lift * ss(0, .18, t) * (1 - .45 * ss(.7, 1, t)) + lift2
+    return path + (n * (np.broadcast_to(want, (m, K)).ravel() - h)[:, None]).reshape(path.shape), n.reshape(path.shape)
+
+
+def knot(o, size, rng, wide=.017, many=22):
+    """Búi tóc: lõi đặc và các lọn cuộn quanh, hai lọn xoáy che tâm phía sau. size: bán kính ngang, cao, dày (mét)"""
+    size = np.array(size)
+    a, b = np.meshgrid(np.linspace(0, 2 * np.pi, 13), np.linspace(-np.pi / 2, np.pi / 2, 7), indexing='ij')
+    n = np.stack([np.cos(a) * np.cos(b), np.sin(a) * np.cos(b), np.sin(b)], -1).reshape(-1, 3)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(12), np.arange(6), indexing='ij'))
+    q = i * 7 + j
+    F = np.concatenate([np.stack([q, q + 7, q + 8], 1), np.stack([q, q + 8, q + 1], 1)])
+    x0, w, y0, h = O['nen'][0]
+    uv = np.stack([x0 + w * (.35 + .3 * (b.ravel() / np.pi + .5)), y0 + h * (.25 + .35 * np.abs(a.ravel() / np.pi - 1))], 1) / SIZE
+    P = o + n * size * .93
+    g = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    ok = np.linalg.norm(g, axis=1) > 1e-9
+    F, g = F[ok], g[ok]
+    bad = (g * n[F].mean(1)).sum(1) < 0
+    F[bad] = F[bad][:, ::-1]
+    out = [(P, unit(n / size), uv, F)]
+    K = 8
+    tilt, t = rng.uniform(-.95, .95, many)[:, None], np.linspace(0, 1, K)[None] * rng.uniform(2.3, 3.1, many)[:, None] + rng.uniform(0, 6.28, many)[:, None]
+    turn = unit(np.stack([np.cos(t) * np.cos(tilt), np.sin(t) * np.cos(tilt), np.sin(tilt) - .28 * np.sin(t * .5)], -1))
+    out.append(cards(o + turn * size * rng.uniform(.98, 1.05, many)[:, None, None], unit(turn / size), wide, O['nen'] + O['lon'][:1], rng, taper=(.5, 1, 1, .5)))
+    t, s = np.linspace(0, 1, 10)[None], np.array([0, np.pi])[:, None]
+    turn = unit(np.stack([t * np.cos(s + t * 6), t * np.sin(s + t * 6), -1.05 + .35 * t + 0 * s], -1))
+    out.append(cards(o + turn * size * 1.06, unit(turn / size), wide * 1.05, O['nen'], rng, taper=(.45, 1, 1, .5)))
+    return out
+
+
+def tied(P, N, h, tie, toc):
+    """Kiểu "bui". P, N: mặt đầu đã nâng khối nền; h: dm trên chân tóc; tie: chỗ buộc (mét). -> các bộ (P, N, UV, F)"""
+    head, rng = Skull(P, N, h), np.random.default_rng(toc.get('hat', 3))
+    gap, out = 1 / np.sqrt(toc.get('day', 1)), []
+
+    def layer(lo, hi, radius, lift, width, boxes, K, **kw):
+        w = ((head.h > lo) & (head.h < hi) & (np.linalg.norm(head.P - tie, axis=1) > .055)) * 1.
+        root = sow(head.P, w, radius * gap, rng)
+        root = root[head.free(root[:, None], .012)]
+        if len(root):
+            path, nor = sweep(head, root, tie, toc, K, lift, rng)
+            ok = head.free(path)
+            out.append(cards(path[ok], nor[ok], width, boxes, rng, **kw))
+    layer(.10, 9, .0262, .0012, .0240, O['nen'], 9, taper=(.5, 1, 1, .5), soft=.85, arch=.10)
+    layer(.02, .12, .0112, .0016, .0140, O['lon'], 9, taper=(.8, 1, 1.1, .5), soft=.85, arch=.10)
+    layer(.10, 9, .0300, .0022, .0160, O['lon'], 9, taper=(.5, 1, 1, .5), soft=.8, tilt=.06, arch=.10)
+    layer(.05, 9, .0450, .0026, .0120, O['bay'], 7, cols=2, arch=0, tilt=.2)
+    for lo, hi, r, box in ((-.01, .05, .0075, 2), (.02, .09, .0070, 1)):        # lông tơ chân tóc
+        root = sow(head.P, 1. * (head.h > lo) * (head.h < hi), r, rng)
+        root = root[head.free(root[:, None], .010)]
+        if len(root):
+            full, n = sweep(head, root, tie, toc, 25, .0010, rng)
+            ok = head.free(full[:, :4])
+            out.append(cards(full[ok, :4], n[ok, :4], .0070, O['ngan'][box:box + 1], rng, cols=2, arch=0, soft=.9))
+    b = toc.get('bui', {})
+    size = b.get('co', [.050, .042, .030])
+    return out + knot(np.asarray(tie) + b.get('lech', [0, -.003, -size[2] * .75]), size, rng, b.get('lon', .017), b.get('so', 22))
+
+
 def paint(nguoi):
     """Ảnh sợi chung + màu của người -> màu RGBA, normal, ORM"""
     toc, sheet = nguoi['toc'], np.asarray(Image.open(SOI)).astype(float) / 255
@@ -400,7 +521,7 @@ def paint(nguoi):
     brow = y >= O['may'][0][2]
     c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
-    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 3.0, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
+    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 4.2, c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
     c = c * (.30 + 1.15 * own)[..., None] * (.35 + .75 * high)[..., None] * (1 - .45 * ss(.22, 0, along) * ~brow)[..., None]
     nm = fill(nm, solid) * 2 - 1
     nm[..., :2] *= 1.25
@@ -413,18 +534,21 @@ def paint(nguoi):
 
 
 def build(P, N, tree, nguoi):
-    """P, N: da đầu dày chưa nâng. tree: BVH da mặt (để đặt lông mày)."""
+    """Thợ lặn. P, N: da đầu dày chưa nâng. tree: BVH da mặt (để đặt lông mày)."""
+    return part(hair(P, N, nguoi['toc']) + brows(tree, nguoi['long_may']), nguoi)
+
+
+def part(sets, nguoi, name='toc', parent='body'):
+    """Gom các bộ thẻ thành một node, vật liệu MASK, gắn cứng vào xương đầu."""
     from build import Part
-    sets = hair(P, N, nguoi['toc'])
     count = [len(k[3]) for k in sets]
-    sets += brows(tree, nguoi['long_may'])
     off = np.cumsum([0] + [len(k[0]) for k in sets])
     P, N, UV = (np.concatenate([k[i] for k in sets]) for i in range(3))
     F = np.concatenate([k[3] + o for k, o in zip(sets, off)])
     W = B.head_only(len(P))
     J = np.argsort(-W, 1)[:, :4]
     print('thẻ tóc:', len(F), 'tam giác, từng lớp', count)
-    return Part('toc', P, N, UV, F, J, np.take_along_axis(W, J, 1), *paint(nguoi), True, 'body', 'MASK')
+    return Part(name, P, N, UV, F, J, np.take_along_axis(W, J, 1), *paint(nguoi), True, parent, 'MASK')
 
 
 if __name__ == '__main__' and sys.argv[1:] == ['nuong']:

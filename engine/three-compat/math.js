@@ -185,6 +185,7 @@ export class Quaternion {
       a._z * b._w + a._w * b._z + a._x * b._y - a._y * b._x,
       a._w * b._w - a._x * b._x - a._y * b._y - a._z * b._z);
   }
+  slerpQuaternions(from, to, t) { return this.copy(from).slerp(to, t); }
   slerp(q, t) {
     let dot = this.dot(q), s0 = 1 - t, s1 = t;
     const sign = dot < 0 ? -1 : 1;
@@ -500,6 +501,7 @@ export class Box3 {
   }
   expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
   union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
+  distanceToPoint(p) { return Math.hypot(Math.max(this.min.x - p.x, 0, p.x - this.max.x), Math.max(this.min.y - p.y, 0, p.y - this.max.y), Math.max(this.min.z - p.z, 0, p.z - this.max.z)); }
   containsPoint(p) {
     return p.x >= this.min.x && p.x <= this.max.x && p.y >= this.min.y && p.y <= this.max.y
       && p.z >= this.min.z && p.z <= this.max.z;
@@ -655,6 +657,22 @@ export class Line3 {
 
 export class Triangle {
   constructor(a = new Vector3(), b = new Vector3(), c = new Vector3()) { this.a = a; this.b = b; this.c = c; }
+  /** Điểm trên tam giác gần p nhất: chiếu xuống mặt, lọt ra ngoài thì lấy điểm gần nhất trên ba cạnh. */
+  closestPointToPoint(p, out) {
+    const { a, b, c } = this, ab = _x.subVectors(b, a), ac = _y.subVectors(c, a), ap = _z.subVectors(p, a);
+    const d00 = ab.dot(ab), d01 = ab.dot(ac), d11 = ac.dot(ac), d20 = ap.dot(ab), d21 = ap.dot(ac), denom = d00 * d11 - d01 * d01;
+    const v = (d11 * d20 - d01 * d21) / denom, w = (d00 * d21 - d01 * d20) / denom;
+    if (v >= 0 && w >= 0 && v + w <= 1) return out.copy(a).addScaledVector(ab, v).addScaledVector(ac, w);
+    out.copy(a);
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const from = i === 0 ? a : i === 1 ? b : c, edge = _x.subVectors(i === 0 ? b : i === 1 ? c : a, from), long = edge.dot(edge);
+      const t = long ? Math.max(0, Math.min(1, _y.subVectors(p, from).dot(edge) / long)) : 0;
+      const near = _a.copy(from).addScaledVector(edge, t), far = near.distanceToSquared(p);
+      if (far < best) { best = far; out.copy(near); }
+    }
+    return out;
+  }
   set(a, b, c) { this.a.copy(a); this.b.copy(b); this.c.copy(c); return this; }
   getArea() { return _x.subVectors(this.b, this.a).cross(_y.subVectors(this.c, this.a)).length() / 2; }
   /** Pháp tuyến dài 1, tam giác dẹt thì là 0. */
