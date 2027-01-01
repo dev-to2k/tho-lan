@@ -1,4 +1,4 @@
-import { startAmbience } from '../../../src/audio/ambience.ts'
+import { startAmbience, type Place } from '../../../src/audio/ambience.ts'
 import type { ZoneId } from '../../../src/game/types.ts'
 import type { Cue } from './types.ts'
 
@@ -7,6 +7,13 @@ const at = (name: string, label: string, depth: number | null, zone: ZoneId): Cu
   label,
   seconds: 30,
   play: (mixer) => startAmbience(mixer).setDepth(depth, zone),
+})
+
+const ashore = (name: string, label: string, place: Place): Cue => ({
+  name,
+  label,
+  seconds: 12,
+  play: (mixer) => startAmbience(mixer).setPlace(place),
 })
 
 /** Trên mặt 4 giây, nhảy xuống, chìm dần tới 12 m, rồi ngoi vọt lên ở giây 18. */
@@ -35,14 +42,10 @@ const dock: Cue = {
   seconds: 24,
   play: (mixer) => {
     const ctx = mixer.ctx as OfflineAudioContext
-    const { setDepth, setAshore } = startAmbience(mixer)
-    const tell = (ashore: boolean) => {
-      setAshore(ashore)
-      setDepth(null, 'zone_reef')
-    }
-    tell(true)
+    const { setPlace } = startAmbience(mixer)
+    setPlace('market')
     void ctx.suspend(20).then(() => {
-      tell(false)
+      setPlace('sea')
       return ctx.resume()
     })
   },
@@ -56,5 +59,9 @@ export const ambienceCues = [
   at('nen-hon-may-10m', 'Vách Hòn Mây, sâu 10 m', 10, 'zone_wall'),
   at('nen-hon-may-22m', 'Vách Hòn Mây, sâu 22 m', 22, 'zone_wall'),
   dock,
+  ashore('nen-ben-5h-sang', 'Bến Gành Rạn lúc 5 giờ sáng', 'dawn'),
+  ashore('nen-ben-chieu', 'Chiều về bến', 'dusk'),
+  ashore('nen-thuyen-chay', 'Ghe máy chạy ra khơi', 'voyage'),
+  ashore('nen-nha-buoi-toi', 'Buổi tối ở nhà lá', 'home'),
   dive,
 ]
