@@ -2,6 +2,7 @@ import data from './data/tutorial.json' with { type: 'json' }
 import type { Phase } from '../game/types.ts'
 import type { Coach, StoryGame, TutorialStep } from './types.ts'
 import { bagWeight, SPECIES, UPGRADES } from '../game/balance.ts'
+import { getCareer } from '../game/career/career.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { showToast } from '../ui/uiState.ts'
 import { getProgress, setProgress } from './progress.ts'
@@ -70,7 +71,7 @@ interface Rule {
 const isSwimming = (phase: Phase) => phase === 'surface' || phase === 'diving'
 const hasLobster = ({ bag }: Sense) => bag.some((item) => item.species === 'green_lobster')
 const countShells = ({ bag }: Sense) => bag.filter((item) => item.species === 'top_shell').length
-const ownsFins = () => getState().upgrades.includes(FINS.id)
+const ownsFins = () => getState().upgrades.includes(FINS.id) || getCareer().gear.includes(FINS.id)
 const canBuyFins = () => !ownsFins() && getState().money >= FINS.price
 
 /** Không nhét thêm nổi một ổ ốc nhỏ nhất */

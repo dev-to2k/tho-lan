@@ -97,11 +97,12 @@ export function Dialogue() {
   const subtitle = useStoryView((state) => state.subtitles[0])
   const coach = useStoryView((state) => state.coach)
   const isPlaying = useGame((state) => state.phase === 'surface' || state.phase === 'diving')
+  const isAshore = useGame((state) => state.phase === 'market')
   if (scene) return <SceneOverlay scene={scene} />
   return (
-    <div className="story" data-coach={coach}>
+    <div className="story" data-coach={coach} data-ashore={isAshore}>
       {isPlaying && <Hint />}
-      {isPlaying && subtitle && <Subtitle key={subtitle.text} line={subtitle} />}
+      {(isPlaying || isAshore) && subtitle && <Subtitle key={subtitle.text} line={subtitle} />}
     </div>
   )
 }
