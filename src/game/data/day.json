@@ -158,7 +158,11 @@
         "has": "tool_lure",
         "notCaught": "green_lobster"
       },
-      "partOfDay": "morning"
+      "partOfDay": "morning",
+      "spawn": {
+        "green_lobster": 5,
+        "why": "Con tôm đầu tiên phải dễ gặp. Xong bước này thì về số trong species.json."
+      }
     }
   ],
   "orders": {
