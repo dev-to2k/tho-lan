@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
-import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { breathingKit, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
+import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, SPECIES } from '../game/balance.ts'
+import { breathingKit, catchPrice, formatKg, formatMoney, pause, saleAmount, toggleLight, toggleView } from '../game/actions.ts'
 import { useCareer } from '../game/career/career.ts'
 import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
@@ -167,7 +167,7 @@ export function Toast() {
       <span>
         {item.weightKg.toFixed(2).replace('.', ',')} kg{item.damaged && ', gãy râu'}
       </span>
-      <strong>{formatMoney(priceOf(item))}</strong>
+      <strong>{formatMoney(catchPrice(item))}</strong>
     </div>
   )
 }
@@ -200,7 +200,9 @@ function TopButtons() {
   const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
-      <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      {breathingKit().hasLight && (
+        <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      )}
       <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView} style={knob(1)} />
       <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
     </div>

@@ -84,6 +84,15 @@ test('lọc vật: bỏ vật ngoài khung nhìn và quá xa, chọn đúng mứ
   assert.ok(Math.abs(extras[2] - 0.3) < 1e-6)
 })
 
+test('ngưỡng gần là số âm thì không bao giờ dùng mức 0', async () => {
+  const core = await Core.load(wasm)
+  const values = new Float32Array(ITEM_FLOATS)
+  values.set(IDENTITY)
+  values.set([0.5, 0, 0, 0.05, -2, 3, 3], 20)
+  const batch = core.addBatch(2, values)
+  assert.equal(core.frame(0, 0, [0, 0, 0], IDENTITY, 0).draws[0], batch * 4 + 1)
+})
+
 test('lượt bóng: giữ vật nằm ngoài khung nhìn nhưng đổ bóng vào vùng, bỏ lô không đổ bóng', async () => {
   const core = await Core.load(wasm)
   const item = (x: number) => {

@@ -84,7 +84,7 @@ impl Batch {
             .map(|item| Bound {
                 center: item.center,
                 radius: item.radius,
-                near: item.near * item.near,
+                near: item.near.max(0.0).powi(2), // âm nghĩa là không bao giờ dùng mức 0
                 middle: item.middle * item.middle,
                 reach: item.reach * item.reach,
             })
