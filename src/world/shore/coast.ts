@@ -9,7 +9,7 @@ const OFFSET = new THREE.Vector3(12.8, 0, -30)
 const SHELF = -0.6
 const SHELF_DROP = 3
 
-/** Bờ nhìn từ dưới nước lên: cả bến gộp thành một lưới tô màu, một lượt vẽ. File riêng chỉ có khối và màu, không có ảnh. */
+/** Bờ nhìn từ dưới nước lên: cả bến gộp thành một lưới tô màu, một lượt vẽ. File riêng ghi màu vào đỉnh, không có ảnh; dựng bằng tools/shore/ben-xa.mjs. */
 export async function createCoast() {
   const gltf = await loadOptional('shore/ben-xa.glb')
   if (!gltf) return null
@@ -20,7 +20,7 @@ export async function createCoast() {
   })
   const geometry = mergeGeometries(parts)
   parts.forEach((part) => part.dispose())
-  const coast = new THREE.Mesh(geometry, underwater(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })))
+  const coast = new THREE.Mesh(geometry, underwater(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })))
   coast.position.copy(OFFSET)
   return coast
 }
@@ -33,11 +33,15 @@ function paintPart({ geometry, material, matrixWorld }: THREE.Mesh) {
   const color = new THREE.Float32BufferAttribute(source.attributes.position.count * 3, 3)
   const point = new THREE.Vector3()
   const paint = (material as THREE.MeshStandardMaterial).color
+  const tone = new THREE.Color()
+  const vertex = new THREE.Color()
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(source.attributes.position, i).applyMatrix4(matrixWorld)
     if (point.y < SHELF) point.y = SHELF + (point.y - SHELF) * SHELF_DROP
     position.setXYZ(i, point.x, point.y, point.z)
-    color.setXYZ(i, paint.r, paint.g, paint.b)
+    tone.copy(paint)
+    if (source.attributes.color) tone.multiply(vertex.fromBufferAttribute(source.attributes.color, i))
+    color.setXYZ(i, tone.r, tone.g, tone.b)
   }
   part.setAttribute('position', position)
   part.setAttribute('color', color)

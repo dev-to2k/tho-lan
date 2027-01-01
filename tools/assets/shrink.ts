@@ -60,6 +60,8 @@ const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quali
   'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 1792, quality: { color: 50, data: 50 } },
   // cầu dài 26 m, mái nhà 7 m: mức chung làm ván và mái lệch thấy được
   'shore/ben.glb': { simplifyError: 0.0008, colorSide: 1024, quality: { color: 60, data: 32 } },
+  // cả bến là một lưới 200 m, bớt theo mức chung là lệch cả mét
+  'shore/ben-xa.glb': { simplifyError: 0.00002, colorSide: 64, quality: { color: 50, data: 50 } },
 }
 /** Cảnh rộng có bản ráp riêng cho điện thoại, tên file game tải vẫn như cũ */
 const PHONE_SOURCE: Record<string, string> = { [path.join(SOURCE, 'shore/ben.glb')]: 'tools/shore/ben-dien-thoai.glb' }

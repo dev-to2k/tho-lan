@@ -5,11 +5,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const MOVING = ['can_kim', 'can_thau', 'thuyen_tu', 'thuyen_cha', 'day_phoi', 'nui_xa_sang', 'nui_xa_chieu']
 
 /** Chia bến thành ô vuông cạnh chừng này mét rồi gộp trong từng ô, để ô nằm ngoài khung hình khỏi phải vẽ */
-const CELL = 40
+const CELL = 30
+
+const cellOf = ({ elements }: THREE.Matrix4) => `${Math.round(elements[12] / CELL)} ${Math.round(elements[14] / CELL)}`
 
 /** Lưới gộp được với nhau khi cùng ô, cùng vật liệu, cùng thuộc tính và cùng cách đổ bóng */
-const keyOf = (mesh: THREE.Mesh, { elements }: THREE.Matrix4) =>
-  [Math.round(elements[12] / CELL), Math.round(elements[14] / CELL), (mesh.material as THREE.Material).uuid, mesh.castShadow, ...Object.keys(mesh.geometry.attributes).sort()].join(' ')
+const keyOf = (mesh: THREE.Mesh, place: THREE.Matrix4) =>
+  [cellOf(place), (mesh.material as THREE.Material).uuid, mesh.castShadow, ...Object.keys(mesh.geometry.attributes).sort()].join(' ')
 
 /** Mỗi bản của lưới là một ma trận: lưới thường một bản, cây cối nhiều bản */
 function placesOf(mesh: THREE.Mesh) {
@@ -32,7 +34,7 @@ function unpacked(geometry: THREE.BufferGeometry) {
   return result
 }
 
-/** Vật đục chỉ cần khối đen để đổ bóng: gộp hết thành một lưới, chỉ hiện trong lượt vẽ bóng. */
+/** Vật đục chỉ cần khối đen để đổ bóng: mỗi ô gộp thành một lưới, chỉ hiện trong lượt vẽ bóng. */
 function createCaster(parts: THREE.BufferGeometry[], side: THREE.Side) {
   const geometry = mergeGeometries(parts.map((part) => new THREE.BufferGeometry().setIndex(part.index).setAttribute('position', part.attributes.position)))
   const caster = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side }))
@@ -54,28 +56,29 @@ export function mergeStill(scene: THREE.Object3D) {
     node.children.forEach(collect)
   }
   collect(scene)
-  const groups = new Map<string, { like: THREE.Mesh; parts: THREE.BufferGeometry[] }>()
+  const groups = new Map<string, { like: THREE.Mesh; cell: string; parts: THREE.BufferGeometry[] }>()
   for (const mesh of meshes) {
     const plain = unpacked(mesh.geometry)
     for (const place of placesOf(mesh)) {
       const key = keyOf(mesh, place)
-      const group = groups.get(key) ?? { like: mesh, parts: [] }
+      const group = groups.get(key) ?? { like: mesh, cell: cellOf(place), parts: [] }
       group.parts.push(plain.clone().applyMatrix4(place))
       groups.set(key, group)
     }
   }
-  const solids = new Map<THREE.Side, THREE.BufferGeometry[]>()
-  for (const { like, parts } of groups.values()) {
+  const solids = new Map<string, { side: THREE.Side; parts: THREE.BufferGeometry[] }>()
+  for (const { like, cell, parts } of groups.values()) {
     const merged = new THREE.Mesh(mergeGeometries(parts), like.material)
     const { alphaTest, side } = like.material as THREE.Material
     const isSolid = like.castShadow && alphaTest === 0
-    if (isSolid) solids.set(side, [...(solids.get(side) ?? []), ...parts])
+    const solid = solids.get(`${cell} ${side}`) ?? { side, parts: [] }
+    if (isSolid) solids.set(`${cell} ${side}`, { side, parts: [...solid.parts, ...parts] })
     merged.castShadow = like.castShadow && !isSolid
     merged.receiveShadow = like.receiveShadow
     merged.userData = { ...like.userData }
     scene.add(merged)
   }
-  solids.forEach((parts, side) => scene.add(createCaster(parts, side)))
+  solids.forEach(({ parts, side }) => scene.add(createCaster(parts, side)))
   for (const mesh of meshes) {
     // món treo bên dưới thì chuyển lên node cha, giữ nguyên chỗ
     mesh.children.slice().forEach((child) => mesh.parent?.attach(child))
