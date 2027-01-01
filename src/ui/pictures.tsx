@@ -12,3 +12,7 @@ export function CatchPicture({ species }: { species: string }) {
 export function GearPicture({ id }: { id: string }) {
   return <img src={`./assets/ui/gear/${id}.webp`} alt="" draggable={false} onError={hideBroken} />
 }
+
+export function TreasurePicture({ id }: { id: string }) {
+  return <img src={`./assets/ui/treasure/${id}.webp`} alt="" draggable={false} onError={hideBroken} />
+}
