@@ -134,6 +134,14 @@ pub unsafe extern "C" fn add_batch(core: &mut Core, levels: usize, casts_shadow:
     id
 }
 
+/// Co ngưỡng đổi mức của một lô `add_batch`: 1 là như lúc nạp
+#[unsafe(no_mangle)]
+pub extern "C" fn set_detail_scale(core: &mut Core, batch: u32, scale: f32) {
+    if let Some((_, batch)) = core.batches.iter_mut().find(|(id, _)| *id == batch) {
+        batch.detail_scale = scale;
+    }
+}
+
 /// Một đàn cá. Trả về mã lô.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
