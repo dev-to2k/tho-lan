@@ -28,6 +28,11 @@ test('món chưa có hình thì bỏ qua', () => {
   assert.deepEqual(parts(['tool_lure', 'suit_none'], false), ['hands', 'shorts', 'skin'])
 })
 
+test('đeo kính cũ, có kính mới thì cất kính cũ', () => {
+  assert.deepEqual(parts(['mask_old'], false), ['hands', 'mask_old', 'shorts', 'skin'])
+  assert.ok(!wornParts(['mask_old'], true).has('mask_old'))
+})
+
 test('mỗi phần chỉ mặc món xịn nhất', () => {
   const pro = proParts(['tank_small', 'tank_big', 'tank_twin', 'fins_basic', 'fins_pro'])
   assert.deepEqual([...pro].sort(), [

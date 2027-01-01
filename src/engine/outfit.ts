@@ -1,9 +1,10 @@
 /** Tên node trong diver.glb được bật tắt theo đồ đang mặc; body luôn hiện */
-export const PARTS = ['skin', 'hands', 'shorts', 'gloves', 'mask', 'snorkel', 'fins', 'belt', 'bag', 'tank', 'suit'] as const
+export const PARTS = ['skin', 'hands', 'shorts', 'gloves', 'mask', 'mask_old', 'snorkel', 'fins', 'belt', 'bag', 'tank', 'suit'] as const
 export type Part = (typeof PARTS)[number]
 
-/** Món trong economy.json làm hiện phần nào trên người. Mặt nạ, ống thở, đai chì chưa có món nào bán nên chưa hiện */
+/** Món trong economy.json làm hiện phần nào trên người. Kính mới (mask), ống thở, đai chì chưa có món nào bán nên chưa hiện */
 const WORN: Record<string, Part> = {
+  mask_old: 'mask_old',
   fins_basic: 'fins',
   fins_pro: 'fins',
   suit_wet: 'suit',
@@ -37,6 +38,7 @@ export function wornParts(owned: readonly string[], isTrial: boolean): Set<Part>
   owned.forEach((id) => {
     if (WORN[id]) worn.add(WORN[id])
   })
+  if (worn.has('mask')) worn.delete('mask_old')
   if (worn.has('suit')) {
     worn.delete('gloves')
     return worn
