@@ -4,7 +4,7 @@ import { careerStore, isCareer } from '../game/save'
 import type { ZoneId } from '../game/types'
 import { loadOptional } from './assets'
 import { wornParts } from './outfit'
-import { underwater } from './water'
+import { type ShaderPatch, underwater } from './water'
 
 export type HandPose = 'idle' | 'swim' | 'reach' | 'grab' | 'hold' | 'hold_rod'
 const ONE_SHOT: HandPose[] = ['reach', 'grab']
@@ -20,6 +20,15 @@ function pickFile(zone: ZoneId) {
   if (worn.has('suit')) return 'hands/diver-hands.glb'
   if (worn.has('gloves')) return 'hands/diver-hands-gloves.glb'
   return 'hands/diver-hands-start.glb'
+}
+
+/** Da sáng ở sát mắt: bớt nắng gắt, thêm sáng nền ở vùng nông để hai tay không lệch nhau,
+ *  xuống sâu thì bớt lại cho tay khỏi phát sáng, da ướt bóng hơn đá */
+const softenLight: ShaderPatch = (shader) => {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('vec3 uwSun = uwDown * uwCaustic;', 'vec3 uwSun = uwDown * (0.3 + 0.25 * uwCaustic);')
+    .replace('vec3 uwAmb = uwDown * mix(0.45, 1.25,', 'vec3 uwAmb = uwDown * mix(vec3(1.5), vec3(0.95, 0.66, 0.6), smoothstep(4.0, 14.0, uwDepth)) * mix(0.75, 1.15,')
+    .replace('mix(0.2, 1.0, metalnessFactor)', 'mix(0.5, 1.0, metalnessFactor)')
 }
 
 function disposeModel(model: THREE.Object3D) {
@@ -60,7 +69,7 @@ export class Hands {
         if (!mesh.isMesh) return
         mesh.frustumCulled = false
         mesh.receiveShadow = true
-        underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
+        underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true, key: 'hands', patch: softenLight })
       })
       await warmUp(gltf.scene)
     }

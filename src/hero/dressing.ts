@@ -5,7 +5,7 @@ import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
-import { createPebbles, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
+import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
 import { flows, PLANTS, type Plant } from '../world/flow'
 import { bending, buildCells, obstacleFor, solid, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
@@ -98,6 +98,8 @@ const THICKETS: Thicket[] = [
 ]
 /** phần chân chìm vào đá, tính theo cỡ */
 const SINK: Record<Kind, number> = { staghorn: 0.03, table_coral: 0.03, plate_coral: 0.05, brain_coral: 0.35, sea_fan: 0.03, tube_sponge: 0.03, soft_coral: 0.04, anemone: 0.06 }
+/** san hô bẹt: bản nhẹ nhất chỉ hợp khi ở xa, tới gần là lộ mảng */
+const FLAT: Kind[] = ['table_coral', 'plate_coral']
 /** đầu nhánh, mép phiến sáng hơn gốc */
 const TIPS: Partial<Record<Kind, number>> = { staghorn: 0.9, table_coral: 0.25, plate_coral: 0.5, brain_coral: 0.1 }
 
@@ -134,7 +136,7 @@ const DETAIL: Record<Quality, Detail> = {
   high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41, 89]
-const TURF: Record<Quality, number> = { low: 1200, medium: 4000, high: 5000 }
+const TURF: Record<Quality, number> = { low: 900, medium: 4000, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -207,19 +209,9 @@ function addLighterLevel(root: THREE.Object3D, name: string, far: THREE.Object3D
   root.add(light)
 }
 
-/** Máy yếu: bỏ bản nặng nhất, mỗi bản lùi xuống một bậc; dáng, màu và chỗ mọc giữ y như máy mạnh */
-function dropHeaviest(root: THREE.Object3D, name: string) {
-  const levels = [root.getObjectByName(name), ...[1, 2, 3].map((level) => root.getObjectByName(`${name}_lod${level}`))].filter((node) => node !== undefined)
-  if (levels.length < 2) return
-  levels.forEach((node, i) => {
-    if (i === 0) node.name = `${name}_unused`
-    else node.name = i === 1 ? name : `${name}_lod${i - 1}`
-  })
-}
-
-/** Mảnh nhánh san hô gãy: que ba nhánh vài chục tam giác, nhỏ nên không cần hơn */
+/** Mảnh nhánh san hô gãy: que ba nhánh 18 tam giác, dài 5-13 cm nên không cần hơn */
 function twigGeometry() {
-  const stick = (length: number, thick: number) => new THREE.CylinderGeometry(thick * 0.55, thick, length, 5, 1).translate(0, length / 2, 0)
+  const stick = (length: number, thick: number) => new THREE.CylinderGeometry(thick * 0.55, thick, length, 3, 1, true).translate(0, length / 2, 0)
   return mergeGeometries([stick(1, 0.1), stick(0.45, 0.08).rotateZ(0.8).translate(0, 0.4, 0), stick(0.35, 0.07).rotateZ(-0.9).translate(0, 0.62, 0)])
 }
 
@@ -244,6 +236,9 @@ interface Layout {
 
 const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
+
+/** Máy yếu: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
+const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a', tao_voi_b: 'tao_voi_a' }
 
 const isMatKind = (kind: string) => kind.startsWith('mang_reu')
 const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
@@ -355,14 +350,19 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     )
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, lightShadow: true })
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, lightShadow: true })
     materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
     cells.push(...coral)
   })
+  const crustSpots = new Map<string, THREE.Matrix4[]>()
   CRUSTS.forEach(({ kind }, i) => {
+    const shape = quality === 'low' ? (LOOKALIKES[kind] ?? kind) : kind
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
+    crustSpots.set(shape, [...(crustSpots.get(shape) ?? []), ...matrices])
+  })
+  crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 2 : 5, middle: quality === 'low' ? 7 : 14, reach: 130, shadow: false }))
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 1 : 5, middle: quality === 'low' ? 5 : 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>

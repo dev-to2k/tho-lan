@@ -9,8 +9,8 @@ after(closeAll)
 const phaseIs = ({ page }: Session, phase: string) =>
   page.waitForFunction((wanted: string) => (window as any).__qa.getState().phase === wanted, phase)
 
-async function startNewGame(profile: ProfileName) {
-  const session = await openGame(profile, { story: true })
+async function startNewGame(profile: ProfileName, realMouse = false) {
+  const session = await openGame(profile, { story: true, realMouse })
   await press(session, 'Bắt đầu')
   await session.page.locator('.scene-overlay').waitFor()
   await phaseIs(session, 'paused')
@@ -19,7 +19,7 @@ async function startNewGame(profile: ProfileName) {
 
 for (const profile of ['desktop', 'phone'] as const) {
   test(`${profile}: đọc hết cảnh mở màn rồi lặn`, async () => {
-    const session = await startNewGame(profile)
+    const session = await startNewGame(profile, true)
     const lines = new Set<string>()
     while (await session.page.locator('.scene-overlay').count()) {
       lines.add(await session.page.locator('.scene-line p').innerText())
@@ -27,6 +27,8 @@ for (const profile of ['desktop', 'phone'] as const) {
     }
     assert.ok(lines.size > 1, 'cảnh mở màn phải có nhiều câu')
     await phaseIs(session, 'surface')
+    // bài duy nhất dùng khóa chuột thật, các bài khác dùng bản giả trong browser.ts
+    if (profile === 'desktop') await session.page.waitForFunction(() => document.pointerLockElement !== null)
     assert.deepEqual(session.errors, [])
     await session.context.close()
   })
