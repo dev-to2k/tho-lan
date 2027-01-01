@@ -54,7 +54,7 @@ const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
-  'env/ghe-tu.glb': { simplifyError: 0.0013, colorSide: 1536, quality: { color: 62, data: 40 } },
+  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 2048, quality: { color: 45, data: 50 } },
 }
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */

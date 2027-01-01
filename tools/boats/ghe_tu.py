@@ -6,7 +6,7 @@ TEAL=lin('#2b8a8c'); RED=lin('#b8402c'); CREAM=lin('#e6d8b4'); BLUE=lin('#1f5f9c
 hull=wood('hull',strip=[(0,TEAL),(.775,CREAM),(.865,RED)],wear=.62,plank=.155,wet=True,gap=1.15)
 inn=wood('inn',lin('#4f8f84'),wear=.95,plank=.155); deck=wood('deck',plank=.17); bare=wood('bare',plank=.5,bare=((.16,.10,.055),(.30,.22,.14))); redw=wood('redw',RED,wear=.55,plank=.5); keel=wood('keel',RED,wear=.6,plank=.5,wet=True); cream=wood('cream',CREAM,wear=.5,plank=.5)
 bam=wood('bam',plank=.5,bare=((.30,.20,.08),(.46,.34,.16)),rough=.35); tre=weave('tre',(.40,.28,.13),(.24,.15,.065),.030,fade=.45); tre2=weave('tre2',(.34,.22,.095),(.17,.10,.04),.030,fade=.1)
-day=rope('day'); dayx=rope('dayx',(.07,.22,.24),30); iron=steel('iron',(.06,.065,.07),.75,rough=.45); eng=steel('eng',lin('#a8392a'),.6,rough=.35); alu=metal('alu',rust=.25); rub=tyre('rub'); neo=rope('neo',wet=True); rong=plain('rong',(.11,.15,.035),.45,.5,12); ha=plain('ha',(.60,.56,.46),.85,.35,30,bump=.01); tarp=plain('tarp',lin('#2f6fae'),.55,.35,4,bump=.006,bs=9,dirt=.5)
+day=rope('day'); dayx=rope('dayx',(.07,.22,.24),30); iron=steel('iron',(.06,.065,.07),.75,rough=.45); eng=steel('eng',lin('#a8392a'),.6,rough=.35); alu=metal('alu',rust=.25); rub=tyre('rub'); neo=rope('neo',wet=True); rong=plain('rong',(.11,.15,.035),.45,.5,12); ha=plain('ha',(.36,.34,.29),.9,.35,30,bump=.01); tarp=plain('tarp',lin('#2f6fae'),.55,.35,4,bump=.006,bs=9,dirt=.5)
 bk=plain('bk',(.016,.014,.014),.4); wh=plain('wh',lin('#efe6cf'),.45,.15); nred=plain('nred',lin('#b93a2a'),.38,.15); nblue=plain('nblue',lin('#2a62a5'),.38,.15); orange=plain('orange',lin('#d9651f'),.5); glass=plain('glass',(.55,.62,.55),.08,.1,dirt=.3); leaf=weave('leaf',(.56,.45,.25),(.42,.32,.16),.02,fade=.05); gnet=weave('gnet',(.035,.20,.15),(.02,.11,.09),.022,.75,.15)
 # ---- than
 def Y(t): return L/2-L*t
@@ -117,7 +117,12 @@ for k in range(2):
         q=i/5; r_=.02+.115*q; w=.045*math.sin(math.pi*min(1,.25+q*.8)); tw=math.radians(62-38*q); a=k*math.pi+.3; e=Vector((math.cos(a),0,math.sin(a))); s_=Vector((-math.sin(a),0,math.cos(a))); P.append([tuple(rel(*(e*r_+(s_*math.cos(tw)+Vector((0,1,0))*math.sin(tw))*w*j+Vector((0,2.52,-.02))))) for j in(-1,0,1)])
     o=grid(np.array(P),alu,ang=70); sm=o.modifiers.new('s','SOLIDIFY'); sm.thickness=.008; sm.offset=0; sel(o); bpy.ops.object.modifier_apply(modifier='s')
 # ---- do dac
-def lop(c,rot): o=tube([(.235*math.cos(a),.235*math.sin(a),0) for a in np.linspace(0,2*math.pi,22,False)],.078,rub,8,True); return xf(o,c,rot)
+def lop(c,rot):
+    o=tube([(.235*math.cos(a),.235*math.sin(a),0) for a in np.linspace(0,2*math.pi,32,False)],.078,rub,10,True)
+    for v in o.data.vertices:                           # mat ngoai bet nhu lop that, khong phong nhu phao
+        d=math.hypot(v.co.x,v.co.y)
+        if d>.292: k=(.292+(d-.292)*.25)/d; v.co.x*=k; v.co.y*=k
+    return xf(o,c,rot)
 for sd,tt in((1,(.27,.60)),(-1,(.22,.44,.66))):
     for t in tt:
         p=pt(t,.66); e=pt(t,1); q=pt(t,.50); tl=math.degrees(math.atan2(e.x-q.x,e.z-q.z)); yw=math.degrees(math.atan2(pt(t+.03,.7).x-pt(t-.03,.7).x,.06*L)); lop((sd*(p.x+.085),p.y,p.z+.02),(0,sd*(90+tl*.0),sd*yw*1.)); 
@@ -155,21 +160,21 @@ z=prof(.6)[2]-.13+.045; paddle((.50,Y(.48),z),(.42,Y(.80),z+.09),bare); paddle((
 tube(spl([(.66,Y(.50),z+.03),(.60,Y(.70),z+.07),(.38,Y(.92),z+.42)],9),[.021]*9,bam,6)
 tube([(-.66,Y(.53),prof(.53)[2]+.05),(-.66,Y(.53),prof(.53)[2]-.35)],.0,day,4) if 0 else None
 V=[];F=[]
-for c_ in range(26):                                 # ha moc thanh cum, khong rai deu
+for c_ in range(24):                                 # ha moc thanh cum, khong rai deu
     t0=R.uniform(.05,.80); u0=R.choice([.06,.14,.30,.46,.52])+R.uniform(-.03,.03); sd=R.choice((-1,1))
     for _ in range(R.integers(4,12)):
         t=t0+R.normal(0,.012); u=min(.60,max(.01,u0+R.normal(0,.03))); t=min(.9,max(.01,t)); p=pt(t,u)
         if p.z>.05: continue
-        n_=(pt(t+.01,u)-pt(t-.01,u)).cross(pt(t,u+.02)-pt(t,max(0,u-.02))).normalized(); n_=n_ if n_.x>0 else -n_; x_=n_.orthogonal().normalized(); y_=n_.cross(x_); r_=R.uniform(.010,.024); h_=r_*R.uniform(.7,1.2); b=len(V)
-        for rr,hh in((1,-.1),(.45,1)):
-            for j in range(5): w=j*math.pi*.4; q=p+(x_*math.cos(w)+y_*math.sin(w))*r_*rr+n_*h_*hh; V.append((q.x*sd,q.y,q.z))
+        n_=(pt(t+.01,u)-pt(t-.01,u)).cross(pt(t,u+.02)-pt(t,max(0,u-.02))).normalized(); n_=n_ if n_.x>0 else -n_; x_=n_.orthogonal().normalized(); y_=n_.cross(x_); r_=R.uniform(.010,.024); h_=r_*R.uniform(.45,.8); b=len(V)
+        for rr,hh in((1,-.1),(.5,1)):
+            for j in range(7): w=j*math.pi*2/7; q=p+(x_*math.cos(w)+y_*math.sin(w))*r_*rr+n_*h_*hh; V.append((q.x*sd,q.y,q.z))
         q=p+n_*h_*.45; V.append((q.x*sd,q.y,q.z))
-        for j in range(5): k=(j+1)%5; f_=[(b+j,b+k,b+5+k,b+5+j),(b+5+j,b+5+k,b+10)]; F+=f_ if sd>0 else [f[::-1] for f in f_]
-o=mesh(V,F,ha,ang=30)
+        for j in range(7): k=(j+1)%7; f_=[(b+j,b+k,b+7+k,b+7+j),(b+7+j,b+7+k,b+14)]; F+=f_ if sd>0 else [f[::-1] for f in f_]
+o=mesh(V,F,ha,ang=50)
 for i in range(46):                                  # rong
     t=R.uniform(.03,.82); kl_=i%3==0; sd=R.choice((-1,1)); u=0. if kl_ else float(R.uniform(.34,.58)); p=pt(t,u); z=p.z-(.07 if kl_ else 0)
     if z>.03: continue
-    ln=R.uniform(.10,.38); w=R.uniform(.006,.014); x=p.x*sd+(0 if kl_ else .01*sd); a=R.uniform(0,3); tube([(x+.012*sd*k+.02*math.sin(a+k),p.y+ln*.45*(k/4)**1.3,z-ln*k/4*.9) for k in range(5)],[w,w*1.2,w,w*.7,w*.2],rong,3,cap=False)
+    ln=R.uniform(.10,.38); w=R.uniform(.006,.014); x=p.x*sd+(0 if kl_ else .01*sd); a=R.uniform(0,3); cu=R.uniform(.02,.045); tube([(x+.02*sd*k/7+cu*(k/7)*math.sin(a+k*.9),p.y+ln*.22*(k/7)**2+cu*(k/7)*math.cos(a*1.7+k*.8),z-ln*k/7) for k in range(8)],[w*.8,w*1.1,w*1.1,w,w*.9,w*.8,w*.6,w*.3],rong,3,cap=False)  # ru xuong, luon nhe
 main=PARTS[:]; PARTS.clear()
 # ---- thang day bac go (node rieng)
 xl=pt(.56,1).x; yl=Y(.56); zt=pt(.56,1).z
@@ -187,7 +192,7 @@ MA=unwrap(main,'boat',weight=W) if MODE=='glb' else join(main,'boat'); LA=unwrap
 if MODE=='glb':
     if 'UV' in os.environ: MA.data.uv_layers['UVMap'].active=True; sel(MA); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.export_layout(filepath=OUT+'uv.png',export_all=True,mode='PNG',size=(1000,1000)) ; sys.exit()
     bake(MA,2048,'ghe_tu',aod=.9,q=84); bake(LA,256,'ghe_tu_thang',aod=.5); bake(AN,256,'ghe_tu_neo',aod=.3)
-    off=Vector((xl,yl,zt)); LA.data.transform(Matrix.Translation(-off)); LA.location=off; export([MA,LA,AN],'ghe_tu.glb',70)
+    off=Vector((xl,yl,zt)); LA.data.transform(Matrix.Translation(-off)); LA.location=off; export([MA,LA,AN],'ghe_tu.glb',76)
 if MODE=='dep':
     from mathutils import noise as NZ
     for k,(d,h,col) in enumerate(((520,46,(.16,.23,.22)),(900,95,(.27,.34,.36)),(1600,190,(.42,.48,.52)))):      # doi bien tron, nhieu lop mu
