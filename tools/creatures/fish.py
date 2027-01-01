@@ -28,7 +28,7 @@ ez, ey, er = D['eye']
 def eye_x(z, y):
     c = I[4](-z); t = (y - c) / (top(z) - c if y > c else c - bot(z)); return hw(z) * (1 - abs(t) ** 1.9) ** (1 / 1.9)
 _U, _W = np.meshgrid(np.linspace(.005, .6, 700), np.linspace(.1, .99, 300), indexing='ij'); _q = half(_U, _W); _i = np.unravel_index(((_q[..., 2] - ez) ** 2 + (_q[..., 1] - ey) ** 2).argmin(), _U.shape)
-_n = np.cross(_q[_i[0] + 2, _i[1]] - _q[_i[0] - 2, _i[1]], _q[_i[0], _i[1] + 2] - _q[_i[0], _i[1] - 2]); fwd = unit(_n * np.sign(_n[0])); EC = _q[_i] - fwd * er * .18
+_n = np.cross(_q[_i[0] + 2, _i[1]] - _q[_i[0] - 2, _i[1]], _q[_i[0], _i[1] + 2] - _q[_i[0], _i[1] - 2]); fwd = unit(_n * np.sign(_n[0])); EC = _q[_i] - fwd * er * (.18 if not gro else -.06)
 def scales(z, v):
     """overlapping scale field: height 0..1, per-scale random, edge mask"""
     a = -z / D['sz'] + 200; b = v * D['rows']; best = np.full(z.shape, 1e9); hgt = np.zeros(z.shape); rid = np.zeros(z.shape); ed = np.zeros(z.shape)
@@ -108,7 +108,7 @@ ln = lambda fn, z0, z1, d=0.: (lambda s: np.stack([0 * s, fn(z0 + (z1 - z0) * s)
 if NAME == 'fish_a':
     yel = lambda u, v, P, n: mix(H('c28a12'), H('a8730f'), u); blu = lambda u, v, P, n: mix(H('5f8fa8'), H('a9c0c4'), u); pale = lambda u, v, P, n: mix(H('d8d2c4'), H('cfd8d8'), u)
     fin('caud', L((0, .029, -.345), (0, .010, -.355), (0, 0, -.357), (0, -.010, -.355), (0, -.027, -.345)), L((0, .145, -.5), (0, .070, -.440), (0, 0, -.402), (0, -.068, -.440), (0, -.140, -.498)), 6, 14, lambda u, v, P, n: mix(yel(u, v, P, n), H('3a3a30'), sstep(.90, .99, u) * .4), rays=18, res=.9)
-    fin('dors', ln(top, .175, -.235, -.006), L((0, .135, .15), (0, .178, .09), (0, .165, .0), (0, .134, -.12), (0, .095, -.215), (0, .060, -.275)), 3, 20, lambda u, v, P, n: mix(blu(u, v, P, n), yel(u, v, P, n), sstep(.15, .5, v)), rays=22)
+    fin('dors', ln(top, .175, -.235, -.006), L((0, .130, .15), (0, .156, .10), (0, .147, .0), (0, .121, -.12), (0, .088, -.215), (0, .060, -.275)), 3, 20, lambda u, v, P, n: mix(blu(u, v, P, n), yel(u, v, P, n), sstep(.15, .5, v)), rays=22)
     fin('anal', ln(bot, -.055, -.245, .006), L((0, -.115, -.075), (0, -.140, -.110), (0, -.102, -.185), (0, -.056, -.285)), 3, 10, pale, rays=12)
     PE, PL = (.062, -.022, .285), (.018, -.095, .19)
 elif NAME == 'fish_b':
