@@ -99,7 +99,9 @@ export function checkFramebuffer(gl) {
 export function bindTexture(gl, unit, tex, location) {
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  if (location) gl.uniform1i(location, unit);
+  if (!location || location.unit === unit) return; // số unit nằm lại trong program, chỉ gán lần đầu
+  gl.uniform1i(location, unit);
+  location.unit = unit;
 }
 
 /** Đưa Texture của cảnh lên card đồ họa, kèm mipmap. */
