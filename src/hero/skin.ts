@@ -43,7 +43,7 @@ void addRelief(vec3 p, float eye, inout vec3 color, inout vec3 n) {
   if (grit > 0.0) {
     float coarse = skNoise(bent * 23.0), middle = skNoise(bent * 57.0 + 7.0), fine = skNoise(bent * 141.0 + 3.0);
     float speck = coarse * 0.4 + middle * 0.34 + fine * 0.26;
-    shade += grit * 1.05 * (smoothstep(0.36, 0.64, speck) - 0.52);
+    shade += grit * 0.35 * (smoothstep(0.36, 0.64, speck) - 0.52);
     color = mix(color, color * vec3(0.8, 0.84, 0.82), grit * smoothstep(0.55, 0.42, coarse));
   }
   if (wide > 0.0) { vec4 k = knobs(bent * 8.0 + 5.0) * wide; slope += k.xyz * 0.14; shade += 0.3 * min(k.w, 0.3); }
@@ -100,7 +100,7 @@ export function growSkin(material: THREE.Material) {
       // cát trắng hắt ánh xanh lên sườn và mặt dưới đá: chỗ khuất nắng vẫn thấy hình khối
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.09, 0.16, 0.16) * (0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y) * openness(vWPos);\n// vệt nắng dồn vào một chỗ thì cháy trắng, mất hết vân đá: nén phần quá sáng\nfloat hot = max(reflectedLight.directDiffuse.r, max(reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b));\nreflectedLight.directDiffuse *= hot > 0.42 ? (0.42 + (hot - 0.42) / (1.0 + 2.5 * (hot - 0.42))) / hot : 1.0;')
   }
-  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-skin6`
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-skin7`
 }
 
 /** Mảng bám mỏng gồ lên lõm xuống cùng nhịp với đá bên dưới, không còn như miếng dán phẳng */
@@ -112,5 +112,5 @@ export function growRelief(material: THREE.Material) {
       .replace('void main() {', `${NOISE_GLSL}${RELIEF_GLSL}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', `${RELIEF_CALL}\n#include <lights_physical_fragment>`)
   }
-  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-relief5`
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-relief6`
 }

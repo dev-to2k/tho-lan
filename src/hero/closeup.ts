@@ -18,8 +18,6 @@ interface CloseUpLook {
   calm?: number
   /** lớp khe nứt to hiện từ mấy mét trở vào, 0 là không có */
   midway?: number
-  /** giữ lại bao nhiêu lớp này khi lại gần dưới 3 m, 0 tới 1 */
-  nearby?: number
 }
 
 const GRAIN_GLSL = /* glsl */ `
@@ -40,7 +38,7 @@ async function loadGrain(name: string): Promise<Grain> {
   return { color, normal }
 }
 
-export async function createCloseUp(name: string, { repeat, strength, bump, calm = 0, midway = 0, nearby = 1 }: CloseUpLook) {
+export async function createCloseUp(name: string, { repeat, strength, bump, calm = 0, midway = 0 }: CloseUpLook) {
   const grain = await loadGrain(name)
   return (material: THREE.Material) => {
     const { onBeforeCompile, customProgramCacheKey } = material
@@ -54,15 +52,14 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
           '#include <lights_physical_fragment>',
           /* glsl */ `
           float eye = distance(cameraPosition, vWPos);
-          float closeBy = smoothstep(3.2, 0.6, eye);
           float midway = ${midway.toFixed(1)} * smoothstep(1.0, 0.5, eye / ${Math.max(midway, 1).toFixed(1)}) / ${Math.max(midway, 1).toFixed(1)};
-          // lại gần thì bớt lớp chiếu ba mặt, vì nó dễ kéo sọc trên mặt nghiêng; đứng xa cần nó cho nét
+          // lại gần thì vân lấy hết từ lớp chiếu ba mặt, ảnh trải chỉ còn cho mảng màu
           float handy = smoothstep(4.8, 2.6, eye);
-          if (max(closeBy, midway) > 0.0) {
+          if (max(handy, midway) > 0.0) {
             vec3 wx = dFdx(vWPos), wy = dFdy(vWPos);
-            // Hướng mặt thật của tam giác: dùng normal đã bẻ theo ảnh thì chiếu nhầm trục, vân bị kéo thành sọc
+            // Hướng mặt thật của tam giác pha chút normal mềm của lưới: dùng normal đã bẻ theo ảnh thì chiếu nhầm trục, vân bị kéo thành sọc
             vec3 face = normalize(cross(wx, wy));
-            vec3 cn = normalize(face + 0.35 * inverseTransformDirection(normal, viewMatrix));
+            vec3 cn = normalize(face + 0.35 * inverseTransformDirection(nonPerturbedNormal, viewMatrix));
             vec3 cw = pow(abs(cn), vec3(9.0)); cw /= cw.x + cw.y + cw.z;
             #ifdef USE_MAP
               // Chỗ ảnh trải bị kéo: cùng một quãng trên đá mà chiều này ăn nhiều ảnh hơn hẳn chiều kia, kể cả chiều chéo.
@@ -71,26 +68,26 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
               float xx = dot(wx, wx), xy = dot(wx, wy), yy = dot(wy, wy);
               // vết và định thức của ma trận độ kéo: bằng 4 khi trải đều, kéo gấp rưỡi là 4,7, gấp đôi là 6,25
               float spread = yy * dot(ux, ux) - 2.0 * xy * dot(ux, uy) + xx * dot(uy, uy), turn = ux.x * uy.y - ux.y * uy.x;
-              float pulled = smoothstep(4.2, 5.2, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
+              float pulled = smoothstep(4.1, 4.8, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
               float lx = length(ux) / max(sqrt(xx), 1e-5), ly = length(uy) / max(sqrt(yy), 1e-5);
               pulled = mix(smoothstep(1.4, 2.3, max(lx, ly) / max(min(lx, ly), 1e-5)), pulled, handy);
-              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.35 * closeBy, 1.0, pulled);
+              float calm = max(handy, midway) * ${calm.toFixed(2)} * mix(0.9 * handy, 1.0, pulled);
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
-              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 2.5 * pulled * handy).rgb / sharp, 0.3, 3.0), calm);
+              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 1.5 * handy).rgb / sharp, 0.3, 3.0), calm);
               #ifdef USE_NORMALMAP_TANGENTSPACE
-                vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0 + 3.5 * pulled * handy).xyz * 2.0 - 1.0;
+                vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0 + 2.0 * handy).xyz * 2.0 - 1.0;
                 broad.xy *= normalScale;
                 normal = normalize(mix(normal, normalize(tbn * broad), calm));
               #endif
             #endif
             vec3 gm = textureLod(uCloseC, vWPos.xz, 7.0).rgb;
             // hai cỡ vân: hạt nhỏ khi dí sát, khe nứt to khi đứng cách vài mét
-            if (midway > 0.0) addGrain(vWPos * ${(repeat * 0.27).toFixed(2)}, cw, gm, midway * mix(${strength.toFixed(2)}, ${(strength * nearby).toFixed(2)}, handy), midway * mix(${bump.toFixed(2)}, ${(bump * nearby).toFixed(2)}, handy), diffuseColor.rgb, normal);
-            if (closeBy > 0.0) addGrain(vWPos * ${repeat.toFixed(2)}, cw, gm, closeBy * ${(strength * nearby).toFixed(2)}, closeBy * ${(bump * nearby).toFixed(2)}, diffuseColor.rgb, normal);
+            if (midway > 0.0) addGrain(vWPos * ${(repeat * 0.27).toFixed(2)}, cw, gm, midway * (1.0 - 0.6 * handy) * ${strength.toFixed(2)}, midway * (1.0 - 0.6 * handy) * ${bump.toFixed(2)}, diffuseColor.rgb, normal);
+            if (handy > 0.0) addGrain(vWPos * ${repeat.toFixed(2)}, cw, gm, handy * ${strength.toFixed(2)}, handy * ${bump.toFixed(2)}, diffuseColor.rgb, normal);
           }
           #include <lights_physical_fragment>`,
         )
     }
-    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close6-${name}-${repeat}-${calm}-${midway}-${nearby}`
+    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close9-${name}-${repeat}-${calm}-${midway}`
   }
 }
