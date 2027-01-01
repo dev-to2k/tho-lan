@@ -1,16 +1,16 @@
 import * as THREE from 'three'
-import { loadOptional } from '../engine/assets'
 import type { Quality } from '../game/types'
 import { createFish } from '../world/fish'
 import { fbm, noise2 } from '../world/noise'
 import { createMarineSnow } from '../world/particles'
-import { showCells, solid } from '../world/scatter'
+import { showCells } from '../world/scatter'
 import { createBackdrop, createSurface } from '../world/surface'
 import { createTerrain, type Site } from '../world/terrain'
 import { createCloseUp } from './closeup'
 import { createDressing } from './dressing'
 import { inGrotto, setGrotto } from './grotto'
 import { createLobster } from './lobster'
+import { growSkin } from './skin'
 
 export const GROUND = -4
 
@@ -32,37 +32,32 @@ function createHeroSite(): Site {
   return { height, mask, normal }
 }
 
-const DEN = { x: 0, z: 0, yaw: Math.PI }
+// Đàn cá đặt theo toạ độ vùng rạn của game, dời về quanh hang
+const FISH_SHIFT = new THREE.Vector3(-4.9, 0.1, -8.6)
 
-async function createDen() {
-  const rocks = await loadOptional('env/rocks.glb')
-  const node = rocks!.scene.getObjectByName('den_0') as THREE.Mesh
-  const mesh = new THREE.Mesh(node.geometry, solid(node.material as THREE.MeshStandardMaterial))
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.position.set(DEN.x, GROUND - 0.03, DEN.z)
-  mesh.rotation.y = DEN.yaw
-  return mesh
-}
+const DEN = { x: 0, z: 0, yaw: Math.PI }
 
 export async function createReefScene(quality: Quality) {
   const site = createHeroSite()
   setGrotto({ position: new THREE.Vector3(DEN.x, GROUND, DEN.z), yaw: DEN.yaw, size: new THREE.Vector3(0.95, 0.5, 0.95) })
-  const [terrain, den, lobster, fish, cells, sandGrain, rockGrain] = await Promise.all([
+  const [terrain, lobster, fish, dressing, sandGrain, rockGrain] = await Promise.all([
     createTerrain(site, quality),
-    createDen(),
     createLobster(),
-    createFish(site),
-    createDressing(site, quality),
+    createFish({ ...site, height: (x, z) => site.height(x + FISH_SHIFT.x, z + FISH_SHIFT.z) }, 'zone_reef', quality),
+    createDressing(site, quality, GROUND),
     createCloseUp('sand', { repeat: 2.3, strength: 0.75, bump: 0.5 }),
     createCloseUp('reefrock', { repeat: 2.6, strength: 0.85, bump: 0.9 }),
   ])
   sandGrain((terrain.children[0] as THREE.Mesh).material as THREE.Material)
-  rockGrain(den.material)
+  dressing.rockMaterials.forEach((material) => {
+    growSkin(material)
+    rockGrain(material)
+  })
   const near = new THREE.Group()
-  near.add(terrain, den, lobster.object)
+  near.add(terrain, ...dressing.fixed, lobster.object)
   lobster.object.position.set(0.02, GROUND + 0.005, -0.02)
   lobster.object.rotation.y = DEN.yaw - 0.28
-  cells.forEach((cell) => {
+  dressing.cells.forEach((cell) => {
     near.add(cell.near)
     if (cell.far) near.add(cell.far)
   })
@@ -70,6 +65,8 @@ export async function createReefScene(quality: Quality) {
     const mesh = node as THREE.Mesh
     if (mesh.isMesh) inGrotto(mesh.material as THREE.Material)
   })
+  fish.group.position.copy(FISH_SHIFT)
+  const diver = new THREE.Vector3()
   const surface = createSurface()
   const group = new THREE.Group()
   group.add(createBackdrop(), near, surface, fish.group, createMarineSnow(quality))
@@ -77,9 +74,9 @@ export async function createReefScene(quality: Quality) {
     group,
     update(time: number, dt: number, camera: THREE.Vector3) {
       surface.position.set(Math.round(camera.x), 0, Math.round(camera.z))
-      showCells(cells, camera)
+      showCells(dressing.cells, camera)
       lobster.update(dt)
-      fish.update(time, dt, camera)
+      fish.update(time, dt, diver.subVectors(camera, FISH_SHIFT))
     },
   }
 }

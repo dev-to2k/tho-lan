@@ -1,144 +1,259 @@
 import * as THREE from 'three'
-import { loadOptional } from '../engine/assets'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { loadModel } from '../engine/assets'
+import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
-import { seeded } from '../world/noise'
+import { fbm, seeded } from '../world/noise'
 import { buildCells, solid, swaying, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
+import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
 
-type Spot = { kind: string; x: number; z: number; size: number; yaw?: number; lift?: number; tint?: string; lean?: [number, number] }
+interface Stone {
+  kind: 'hang' | 'boulder' | 'cliff' | 'rock_3' | 'rock_0'
+  /** x, y so với mặt cát, z. Nhìn từ người chơi, x dương ở bên trái màn hình */
+  at: [number, number, number]
+  turn: [number, number, number]
+  scale: [number, number, number]
+}
 
-// Bố cục đặt tay. Nhìn từ người chơi, x dương ở bên trái màn hình.
-// Màu: nền trung tính, mỗi vùng mắt chỉ một điểm màu mạnh để tôm vẫn là nhân vật chính.
-const SPOTS: Spot[] = [
-  // khung bên trái, gần mắt
-  { kind: 'staghorn', x: 1.42, z: -0.92, size: 0.85, yaw: 0.4, tint: '#c99a62' },
-  { kind: 'staghorn', x: 1.75, z: -0.5, size: 1.0, yaw: 2.1, tint: '#b98a58' },
-  { kind: 'staghorn', x: 1.2, z: -0.62, size: 0.5, yaw: 4.0, tint: '#d8b078' },
-  { kind: 'tube_sponge', x: 1.02, z: -0.3, size: 0.55, yaw: 1.0, tint: '#b06fc4' },
-  { kind: 'brain_coral', x: 2.2, z: -1.0, size: 0.5, yaw: 0.2, tint: '#a98a5c' },
-  // bên phải: quạt biển đỏ làm điểm màu, san hô mềm dưới chân
-  { kind: 'sea_fan', x: -1.42, z: -0.12, size: 0.95, yaw: 0.35, tint: '#c2452f' },
-  { kind: 'sea_fan', x: -1.72, z: 0.25, size: 0.7, yaw: -0.3, tint: '#8d3f8c' },
-  { kind: 'soft_coral', x: -1.2, z: -0.5, size: 0.5, yaw: 2.0, tint: '#d99aa8' },
-  { kind: 'brain_coral', x: -1.75, z: -0.72, size: 0.42, yaw: 1.2, tint: '#9c8fb0' },
-  { kind: 'staghorn', x: -2.1, z: -0.2, size: 0.8, yaw: 1.2, tint: '#a5a06c' },
-  // trên mái hang
-  { kind: 'table_coral', x: 0.35, z: 0.55, size: 0.62, yaw: 0.8, lift: 1.05, tint: '#b7ad72' },
-  { kind: 'staghorn', x: -0.5, z: 0.62, size: 0.5, yaw: 2.6, lift: 1.0, tint: '#c98f7c' },
-  { kind: 'soft_coral', x: -0.15, z: 0.25, size: 0.38, yaw: 0.5, lift: 0.98, tint: '#c9b77a' },
-  { kind: 'soft_coral', x: 0.72, z: 0.3, size: 0.42, yaw: 3.5, lift: 0.92, tint: '#b98fc0' },
+// Khối rạn ôm lấy hang: hang phải là khe trong rạn, không phải hòn đá đứng một mình trên bãi cát
+const STONES: Stone[] = [
+  { kind: 'hang', at: [0, -0.02, 0], turn: [0, Math.PI, 0], scale: [1, 1, 1] },
+  // tầng trên lùi dần ra sau
+  { kind: 'boulder', at: [0.85, 0.72, 1.35], turn: [0.1, 0.7, 0.1], scale: [1.6, 1.9, 1.6] },
+  { kind: 'boulder', at: [-0.95, 0.7, 1.5], turn: [0.1, 2.2, -0.12], scale: [1.8, 2.2, 1.7] },
+  { kind: 'rock_3', at: [0.05, 0.95, 2.1], turn: [0, 1.1, 0], scale: [1.0, 0.95, 1.0] },
+  // hai cánh thoải xuống cát
+  { kind: 'boulder', at: [1.95, -0.25, 0.75], turn: [0, 2.7, 0.08], scale: [1.7, 2.6, 1.8] },
+  { kind: 'boulder', at: [-2.0, -0.25, 0.8], turn: [0, 0.5, -0.1], scale: [1.8, 2.8, 1.8] },
+  { kind: 'boulder', at: [1.55, -0.12, -0.3], turn: [0, 5.2, 0.05], scale: [0.85, 1.1, 0.85] },
+  { kind: 'boulder', at: [-1.5, -0.12, -0.25], turn: [0, 3.9, 0], scale: [0.8, 1.0, 0.85] },
+  { kind: 'boulder', at: [3.2, -0.25, 0.1], turn: [0, 1.0, 0], scale: [1.5, 2.4, 1.6] },
+  { kind: 'boulder', at: [-3.3, -0.25, 0.3], turn: [0, 2.0, 0], scale: [1.6, 2.5, 1.5] },
+  { kind: 'rock_0', at: [3.1, 0.5, 1.3], turn: [0, 0.4, 0], scale: [0.8, 0.9, 0.8] },
+  { kind: 'rock_3', at: [-3.1, 0.5, 1.6], turn: [0, 3.4, 0], scale: [0.9, 0.9, 0.9] },
+  // tiền cảnh hai bên, đóng khung cho cửa hang
+  { kind: 'boulder', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.95, 1.5, 0.95] },
+  { kind: 'boulder', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.7, 1.0, 0.75] },
+  // vách sau lưng
+  { kind: 'cliff', at: [1.9, -0.5, 3.1], turn: [0, 3.35, 0], scale: [0.3, 0.42, 0.36] },
+  { kind: 'cliff', at: [-3.2, -0.5, 3.5], turn: [0, 2.85, 0], scale: [0.34, 0.46, 0.4] },
 ]
 
-const KINDS = ['staghorn', 'table_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral']
-const SOFT = ['sea_fan', 'tube_sponge', 'soft_coral']
-const BACK_TINTS = ['#c9a06a', '#a98a5c', '#9c8fb0', '#b7ad72', '#c98f7c', '#8fa08a']
+const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral'] as const
+type Kind = (typeof KINDS)[number]
+const SOFT: Kind[] = ['sea_fan', 'tube_sponge', 'soft_coral']
+
+interface ColonyRule {
+  kind: Kind
+  count: number
+  spacing: number
+  size: [number, number]
+  /** độ ngửa của mặt đá, 1 là nằm ngang */
+  facing: [number, number]
+  follow: number
+  tints: string[]
+}
+
+// Màu: nền vàng nâu ô liu, vài cụm hồng, tím, vàng nghệ, đỏ cam cho rạn có nhịp
+const RULES: ColonyRule[] = [
+  { kind: 'table_coral', count: 14, spacing: 0.6, size: [0.45, 0.95], facing: [0.45, 1], follow: 0.2, tints: ['#c9b46a', '#b08cc0', '#c98a5a'] },
+  { kind: 'plate_coral', count: 34, spacing: 0.34, size: [0.35, 0.8], facing: [0.05, 0.9], follow: 0.5, tints: ['#d0a050', '#9f7fc0', '#d98a70'] },
+  { kind: 'staghorn', count: 90, spacing: 0.17, size: [0.35, 0.85], facing: [0.3, 1], follow: 0.4, tints: ['#e0a850', '#d0905a', '#a58fd8', '#d8c070'] },
+  { kind: 'sea_fan', count: 20, spacing: 0.4, size: [0.35, 0.75], facing: [-0.3, 0.55], follow: 0.45, tints: ['#e04a2c', '#a83fa0', '#f09a28'] },
+  { kind: 'brain_coral', count: 80, spacing: 0.13, size: [0.08, 0.36], facing: [0, 1], follow: 0.8, tints: ['#c9a04c', '#8fb07a', '#d98a6a'] },
+  { kind: 'soft_coral', count: 130, spacing: 0.12, size: [0.25, 0.7], facing: [-0.3, 0.95], follow: 0.6, tints: ['#f08aa8', '#e8c860', '#c080d8', '#f0a070'] },
+  { kind: 'tube_sponge', count: 46, spacing: 0.14, size: [0.2, 0.55], facing: [-0.3, 0.7], follow: 0.5, tints: ['#c060d8', '#f0b020', '#e85a3a'] },
+]
+
+interface CrustRule {
+  kind: string
+  count: number
+  spacing: number
+  size: [number, number]
+  facing: [number, number]
+}
+
+// Vật bám nhỏ, màu đã nằm trong ảnh. Kích thước gốc là thật, 5 đến 12 cm
+const CRUSTS: CrustRule[] = [
+  { kind: 'hai_mien_cam_a', count: 90, spacing: 0.1, size: [0.7, 1.9], facing: [-1, 0.5] },
+  { kind: 'hai_mien_cam_b', count: 70, spacing: 0.08, size: [0.7, 1.7], facing: [-1, 0.5] },
+  { kind: 'hai_tieu', count: 60, spacing: 0.06, size: [0.8, 1.8], facing: [-0.6, 0.7] },
+  { kind: 'san_ho_coc', count: 80, spacing: 0.07, size: [0.8, 1.8], facing: [-1, 0.5] },
+  { kind: 'giun_quat', count: 50, spacing: 0.12, size: [0.8, 1.7], facing: [0, 1] },
+  { kind: 'tao_voi_a', count: 130, spacing: 0.09, size: [0.8, 2.0], facing: [-0.2, 1] },
+  { kind: 'tao_voi_b', count: 130, spacing: 0.08, size: [0.8, 2.0], facing: [-0.2, 1] },
+  { kind: 'bo_tao', count: 520, spacing: 0.06, size: [0.7, 1.9], facing: [-0.1, 1] },
+]
+
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2.5, middle: 9, reach: 40 },
-  medium: { near: 4, middle: 12, reach: 50 },
-  high: { near: 6, middle: 18, reach: 60 },
+  low: { near: 2, middle: 7, reach: 50 },
+  medium: { near: 3, middle: 9, reach: 60 },
+  high: { near: 4.5, middle: 14, reach: 80 },
 }
-
-/** Rạn phía sau: gò đá có san hô bám, mờ dần vào nước */
-function backReef(random: () => number) {
-  const spots: Spot[] = []
-  const stones: Spot[] = []
-  for (let i = 0; i < 34; i++) {
-    const side = random() < 0.5 ? -1 : 1
-    const x = side * (1.8 + random() * 9)
-    const z = 1.2 + random() * 13
-    const size = 0.7 + random() * 1.9
-    stones.push({ kind: 'boulder', x, z, size, yaw: random() * 6.28 })
-    const colonies = 2 + Math.floor(random() * 4)
-    for (let k = 0; k < colonies; k++) {
-      const angle = random() * 6.28
-      const away = size * (0.2 + random() * 0.6)
-      const kind = KINDS[Math.floor(random() ** 1.6 * KINDS.length)]
-      spots.push({
-        kind,
-        x: x + Math.cos(angle) * away,
-        z: z + Math.sin(angle) * away,
-        size: 0.5 + random() * 0.8,
-        yaw: random() * 6.28,
-        lift: Math.max(0, 0.42 * size * (1 - away / size) - 0.08),
-        tint: BACK_TINTS[Math.floor(random() * BACK_TINTS.length)],
-      })
-    }
-  }
-  return { spots, stones }
-}
-
-/** Sỏi và mảnh san hô gãy dồn vào chân đá, thưa dần ra bãi cát */
-function rubble(random: () => number) {
-  const list: Spot[] = []
-  while (list.length < 230) {
-    const x = (random() - 0.5) * 5
-    const z = -1.9 + random() * 2.6
-    const wall = Math.abs(Math.abs(x) - 0.75)
-    const lane = Math.abs(x) < 0.32 && z < 0.5
-    if (random() > Math.exp(-wall * 2.2) || (lane && random() < 0.85)) continue
-    const branch = random() < 0.35
-    list.push({
-      kind: branch ? 'branch' : 'boulder',
-      x,
-      z,
-      size: branch ? 0.05 + random() * 0.07 : 0.015 + random() ** 2.5 * 0.13,
-      yaw: random() * 6.28,
-      lean: branch ? [1.45, random() * 0.4] : [random() * 0.5, random() * 0.5],
-    })
-  }
-  return list
-}
+const CRUST_SHARE: Record<Quality, number> = { low: 0.3, medium: 0.7, high: 1 }
+const TURF: Record<Quality, number> = { low: 1500, medium: 5000, high: 12000 }
 
 const lighten = (hex: string) => {
   const color = new THREE.Color(hex)
-  return color.multiplyScalar(1 / Math.max(color.r, color.g, color.b)).lerp(new THREE.Color(1, 1, 1), 0.12).multiplyScalar(1.7)
+  return color.multiplyScalar(1 / Math.max(color.r, color.g, color.b)).lerp(new THREE.Color(1, 1, 1), 0.12).multiplyScalar(1.5)
 }
 
-function matrixOf(site: Site, { x, z, size, yaw = 0, lift = 0, lean = [0, 0] }: Spot, sink: number) {
-  const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(lean[0], yaw, lean[1], 'YXZ'))
-  return new THREE.Matrix4().compose(new THREE.Vector3(x, site.height(x, z) + lift - sink * size, z), turn, new THREE.Vector3(size, size, size))
+/** Mọc thành đám: mỗi loài có vùng riêng, chỗ rậm chỗ thưa */
+const inPatch = ({ point }: Perch, species: number, share: number) =>
+  fbm(point.x * 0.9 + species * 7.3, point.z * 0.9 + point.y * 0.8 + species * 3.1, 2) > share
+
+/** Lưới nhẹ của một node, đã nướng mọi phép biến đổi vào đỉnh */
+function bakedGeometry(root: THREE.Object3D, name: string) {
+  const node = root.getObjectByName(`${name}_lod1`) ?? root.getObjectByName(name)!
+  node.updateWorldMatrix(true, true)
+  let baked: THREE.BufferGeometry | undefined
+  node.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (mesh.isMesh) baked ??= mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
+  })
+  return baked!
 }
 
-const BOULDER_WIDTH = 1.37
+/** Lưng rạn không ai thấy, trong lòng hang thì tối: không mọc gì ở đó */
+function isSeen({ point, normal }: Perch, ground: number) {
+  const insideDen = Math.abs(point.x) < 0.66 && point.y < ground + 0.6 && point.z > 0.16
+  const buried = point.y < ground + 0.03
+  const behind = normal.z > 0.55 || point.z > 4.2
+  return !insideDen && !buried && !behind
+}
 
-async function loadBoulder() {
-  const [near, mid, far] = await Promise.all(['env/rock/rock_boulder_05_lod0.glb', 'env/rock/rock_boulder_05_lod1.glb', 'env/reef_far.glb'].map(loadOptional))
-  const root = new THREE.Group()
-  near!.scene.name = 'boulder'
-  mid!.scene.name = 'boulder_lod1'
-  root.add(near!.scene, mid!.scene)
-  const source = far?.scene.getObjectByName('boulder_lod2') as THREE.Mesh | undefined
-  let material: THREE.Material | undefined
-  near!.scene.traverse((node) => (material ??= (node as THREE.Mesh).material as THREE.Material | undefined))
-  if (source) {
-    const mesh = new THREE.Mesh(source.geometry, material)
-    mesh.name = 'boulder_lod2'
-    root.add(mesh)
+/** Cửa hang phải trống để thấy tôm */
+const coversMouth = ({ point }: Perch, size: number, ground: number) => Math.abs(point.x) < 0.5 + size && point.y < ground + 0.5 + size && point.z < 0.6
+
+/** Sỏi và mảnh san hô gãy dồn vào chân đá, thưa dần ra bãi cát */
+function rubble(site: Site, random: () => number) {
+  const stones: THREE.Matrix4[] = []
+  const branches: THREE.Matrix4[] = []
+  const turn = new THREE.Quaternion()
+  while (stones.length + branches.length < 420) {
+    const x = (random() - 0.5) * 6
+    const z = -2.2 + random() * 2.8
+    const wall = Math.abs(Math.abs(x) - 0.85)
+    const lane = Math.abs(x) < 0.3 && z < 0.5
+    const clump = fbm(x * 1.4 + 5, z * 1.4, 2) + 0.5
+    if (random() > Math.exp(-wall * 1.8) * (0.25 + clump) || (lane && random() < 0.9)) continue
+    const isBranch = random() < 0.4
+    const size = isBranch ? 0.05 + random() * 0.08 : 0.008 + random() ** 3 * 0.1
+    turn.setFromEuler(new THREE.Euler(isBranch ? 1.5 : random(), random() * 6.28, random(), 'YXZ'))
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, site.height(x, z) - size * 0.12, z), turn, new THREE.Vector3(size, size, size))
+    if (isBranch) branches.push(matrix)
+    else stones.push(matrix)
   }
+  return { stones, branches }
+}
+
+const ROCK_FILES = { boulder: 'env/rock/rock_boulder_05', cliff: 'env/rock/rock_cliff_02' }
+
+/** Gắn bản rất xa vào root, mượn vật liệu của bản gần */
+function addFarLevel(root: THREE.Object3D, name: string, far: THREE.Object3D) {
+  const source = far.getObjectByName(`${name}_lod2`) as THREE.Mesh | undefined
+  const near = root.getObjectByName(name)
+  if (!source || !near) return
+  near.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (!mesh.isMesh || root.getObjectByName(source.name)) return
+    const light = new THREE.Mesh(source.geometry, mesh.material)
+    light.name = source.name
+    root.add(light)
+  })
+}
+
+/** Đá quét nằm ở hai file lod0 và lod1, gom về một root */
+async function loadScan(name: keyof typeof ROCK_FILES) {
+  const root = new THREE.Group()
+  const files = await Promise.all([0, 1].map((level) => loadModel(`${ROCK_FILES[name]}_lod${level}.glb`)))
+  files.forEach(({ scene }, level) => {
+    scene.name = level === 0 ? name : `${name}_lod1`
+    root.add(scene)
+  })
   return root
 }
 
-export async function createDressing(site: Site, quality: Quality): Promise<Cell[]> {
+/** Đội mô hình đặt tên _LOD0/1/2, buildCells tìm theo <tên>, <tên>_lod1, <tên>_lod2 */
+async function loadSet(path: string) {
+  const { scene } = await loadModel(path)
+  scene.traverse((node) => (node.name = node.name.replace('_LOD0', '').replace('_LOD', '_lod')))
+  return scene
+}
+
+/** Mảnh nhánh san hô gãy: que ba nhánh vài chục tam giác, nhỏ nên không cần hơn */
+function twigGeometry() {
+  const stick = (length: number, thick: number) => new THREE.CylinderGeometry(thick * 0.55, thick, length, 5, 1).translate(0, length / 2, 0)
+  return mergeGeometries([stick(1, 0.1), stick(0.45, 0.08).rotateZ(0.8).translate(0, 0.4, 0), stick(0.35, 0.07).rotateZ(-0.9).translate(0, 0.62, 0)])
+}
+
+function createTwigs(matrices: THREE.Matrix4[], random: () => number) {
+  const mesh = new THREE.InstancedMesh(twigGeometry(), underwater(new THREE.MeshStandardMaterial({ color: '#b9ad92', roughness: 0.9 })), matrices.length)
+  matrices.forEach((matrix, i) => {
+    mesh.setMatrixAt(i, matrix)
+    mesh.setColorAt(i, new THREE.Color().setScalar(0.55 + random() * 0.6))
+  })
+  mesh.receiveShadow = true
+  return mesh
+}
+
+export interface Dressing {
+  cells: Cell[]
+  fixed: THREE.Object3D[]
+  rockMaterials: THREE.Material[]
+}
+
+export async function createDressing(site: Site, quality: Quality, ground: number): Promise<Dressing> {
   const random = seeded(7)
   const detail = DETAIL[quality]
-  const [boulder, ...corals] = await Promise.all([loadBoulder(), ...KINDS.map((kind) => loadOptional(`env/coral/${kind}.glb`))])
-  const back = backReef(random)
-  const bits = rubble(random)
-  const spots = [...SPOTS, ...back.spots]
-  const stoneSize = (spot: Spot) => ({ ...spot, size: spot.size / BOULDER_WIDTH })
-  const cells = buildCells(boulder, 'boulder', back.stones.map((spot) => matrixOf(site, stoneSize(spot), 0.2)), solid, undefined, detail)
-  const pebbles = bits.filter(({ kind }) => kind === 'boulder').map((spot) => matrixOf(site, stoneSize(spot), 0.12))
-  cells.push(...buildCells(boulder, 'boulder', pebbles, solid, undefined, { near: 0, middle: 9, reach: 90 }))
-  const branches = bits.filter(({ kind }) => kind === 'branch').map((spot) => matrixOf(site, spot, 0))
-  cells.push(...buildCells(corals[0]!.scene, 'staghorn', branches, solid, undefined, { near: 0, middle: 90, reach: 90, shadow: false }))
+  const [boulder, cliff, hang, crusts, oldRocks, far, ...corals] = await Promise.all([
+    loadScan('boulder'),
+    loadScan('cliff'),
+    loadSet('hero/hang.glb'),
+    loadSet('hero/vat-bam.glb'),
+    loadModel('env/rocks.glb'),
+    loadModel('env/reef_far.glb'),
+    ...KINDS.map((kind) => loadModel(`env/coral/${kind}.glb`)),
+  ])
+  const roots = { hang, boulder, cliff, rock_3: oldRocks.scene, rock_0: oldRocks.scene }
+  addFarLevel(boulder, 'boulder', far.scene)
+  const rockMaterials = new Set<THREE.Material>()
+  const keepRock = (material: THREE.MeshStandardMaterial) => {
+    const ready = solid(material)
+    rockMaterials.add(ready)
+    return ready
+  }
+
+  const cells: Cell[] = []
+  const pieces: RockPiece[] = []
+  for (const kind of new Set(STONES.map((stone) => stone.kind))) {
+    const matrices = STONES.filter((stone) => stone.kind === kind).map(({ at: [x, y, z], turn, scale }) =>
+      new THREE.Matrix4().compose(new THREE.Vector3(x, ground + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale)),
+    )
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: 3, middle: 40, reach: 90 }))
+    const geometry = bakedGeometry(roots[kind], kind)
+    matrices.forEach((matrix) => pieces.push({ geometry, matrix }))
+  }
+
+  const perches = createPerches(pieces, random)
   KINDS.forEach((kind, i) => {
-    const mine = spots.filter((spot) => spot.kind === kind)
+    const { count, spacing, size: [small, large], facing: [low, high], follow, tints } = RULES.find((rule) => rule.kind === kind)!
+    const spots = perches(count, spacing, (perch) => isSeen(perch, ground) && !coversMouth(perch, large * 0.35, ground) && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, i, -0.05))
+    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 1.5 * (large - small), random() * 6.28, follow))
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
-    // mỗi màu một nhóm vì buildCells nhận bảng màu chung
-    for (const tint of new Set(mine.map((spot) => spot.tint!))) {
-      const matrices = mine.filter((spot) => spot.tint === tint).map((spot) => matrixOf(site, spot, 0.04))
-      cells.push(...buildCells(corals[i]!.scene, kind, matrices, prepare, random, { ...detail, palette: [lighten(tint)] }))
-    }
+    addFarLevel(corals[i].scene, kind, far.scene)
+    cells.push(...buildCells(corals[i].scene, kind, matrices, prepare, random, { ...detail, palette: tints.map(lighten) }))
   })
-  return cells
+
+  CRUSTS.forEach(({ kind, count, spacing, size: [small, large], facing: [low, high] }, i) => {
+    const spots = perches(Math.ceil(count * CRUST_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && perch.point.z < 1.8 && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, 20 + i, -0.1))
+    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004))
+    cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: 9, middle: 60, reach: 130, shadow: false }))
+  })
+
+  const bits = rubble(site, random)
+  cells.push(...buildCells(oldRocks.scene, 'rock_5', bits.stones, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
+  const turf = createTurf(perches(TURF[quality], 0.025, (perch) => isSeen(perch, ground) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2), random)
+  return { cells, fixed: [turf, createTwigs(bits.branches, random)], rockMaterials: [...rockMaterials] }
 }
