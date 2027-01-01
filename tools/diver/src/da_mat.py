@@ -130,12 +130,12 @@ def face(p, skin, r, h, at, fine, nguoi):
     rough = lerp(r, rough, .25 + .75 * ss(-.12, -.095, y))
 
     # bề mặt: lỗ chân lông dày ở mũi, má trong; nơi khác chỉ là hạt mịn
-    f1, f2, _ = worley(g3 * 470, 71)
-    zone = np.clip(1.1 * nose + .8 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
+    f1, f2, _ = worley(g3 * 560, 71)
+    zone = np.clip(1.1 * nose + .5 * g(.030, -.030, .018, .020) + .5 * g(0, .055, .040, .022) + .30 * front + .25 * g(0, -.095, .025, .015), 0, 1.2)
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
     grain = (fbm(g3 * 520, 2, 72) - .5) * (.085 + .06 * nhan) + (mid - .5) * .08
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .085 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .065 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
     c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
 
