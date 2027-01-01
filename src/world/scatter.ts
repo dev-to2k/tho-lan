@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { loadOptional, loadTexture } from '../engine/assets'
 import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
@@ -636,41 +635,6 @@ function placeCorals(site: Site, random: Random, boulders: Boulder[], topOf: (x:
   return [...heroes, ...onRocks, ...loose, ...onDens]
 }
 
-/** Khóm cỏ biển: nhiều lá mảnh, gốc tối ngọn sáng, pháp tuyến hướng lên để ăn nắng */
-function grassTuft(blades: number, segments: number, width: number, random: Random) {
-  const parts = Array.from({ length: blades }, () => {
-    const length = 0.2 + random() * 0.34
-    const blade = new THREE.PlaneGeometry(width, length, 1, segments).translate(0, length / 2, 0)
-    const position = blade.attributes.position
-    const colors = new Float32Array(position.count * 3)
-    const bend = 0.08 + random() * 0.24
-    for (let i = 0; i < position.count; i++) {
-      const t = position.getY(i) / length
-      position.setX(i, position.getX(i) * (1 - 0.7 * t * t))
-      position.setZ(i, bend * t * t)
-      colors.fill(0.4 + 0.6 * t, i * 3, i * 3 + 3)
-      blade.attributes.normal.setXYZ(i, 0, 0.85, 0.5)
-    }
-    blade.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    const angle = random() * 6.28
-    const away = Math.sqrt(random()) * 0.24
-    return blade.rotateY(random() * 6.28).translate(Math.cos(angle) * away, 0, Math.sin(angle) * away)
-  })
-  return mergeGeometries(parts)
-}
-
-function createGrass() {
-  const root = new THREE.Group()
-  const material = new THREE.MeshStandardMaterial({ color: '#98a552', roughness: 0.6, vertexColors: true })
-  const levels: [number, number, number][] = [[16, 4, 0.014], [11, 2, 0.02], [6, 1, 0.036]]
-  levels.forEach(([blades, segments, width], i) => {
-    const mesh = new THREE.Mesh(grassTuft(blades, segments, width, seeded(5 + i)), material)
-    mesh.name = i === 0 ? 'grass' : `grass_lod${i}`
-    root.add(mesh)
-  })
-  return root
-}
-
 /** Cỏ mọc thành bãi trên cát, viền bãi theo nhiễu chứ không rải đều */
 function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
   const accept = (x: number, z: number, mask: number) =>
@@ -692,12 +656,13 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
-  const [boulder, cliff, corals, rocks, grain] = await Promise.all([
+  const [boulder, cliff, corals, rocks, grain, grassModel] = await Promise.all([
     loadRock('boulder', 'rock_boulder_05', far),
     loadRock('cliff', 'rock_cliff_02', far),
     loadCorals(far),
     loadOptional('env/rocks.glb'),
     loadGrain(),
+    loadOptional('env/seagrass.glb'),
   ])
   const boulders = placeBoulders(site, random, dens)
   const stones = boulders.map((stone) => boulderMatrix(site, stone))
@@ -728,7 +693,7 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   })
   const grass = thin(placeGrass(site, random, dens), DENSITY[quality], random)
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
-  cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
+  if (grassModel) cells.push(...buildCells(grassModel.scene, 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 
   const crags = CRAGS.flatMap((kind) => {
     const node = rocks?.scene.getObjectByName(kind.name)
