@@ -14,6 +14,13 @@ export function onLoadingProgress(listener: (progress: number) => void) {
 }
 
 const textures = new Map<string, Promise<THREE.Texture>>()
+const loadedTextures: THREE.Texture[] = []
+
+/** Lấy ra các ảnh nạp lẻ từ lần gọi trước, để vùng lặn trả lại khi rời đi */
+export function takeLoadedTextures() {
+  textures.clear()
+  return loadedTextures.splice(0)
+}
 
 /** Mỗi ảnh chỉ nằm trong bộ nhớ card một lần dù nhiều nơi dùng */
 export function loadTexture(path: string, color: boolean, repeat = true) {
@@ -28,6 +35,7 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.anisotropy = 8
+  loadedTextures.push(texture)
   return texture
 }
 

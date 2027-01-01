@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#04202c" />
+    <title>Xem con vật - Thợ Lặn</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #04202c; overflow: hidden; overscroll-behavior: none; }
+    </style>
+  </head>
+  <body>
+    <div class="ui viewer">
+      <main class="viewer-stage">
+        <canvas id="scene" tabindex="0" role="img" aria-label="Con vật dưới nước"></canvas>
+        <h1 id="name"></h1>
+        <p id="hint"></p>
+        <div class="viewer-zoom">
+          <button id="closer" type="button" aria-label="Lại gần">+</button>
+          <button id="farther" type="button" aria-label="Ra xa">−</button>
+        </div>
+        <div class="viewer-status">
+          <p id="status" role="status">Đang tải nước và cát…</p>
+          <button id="retry" class="primary" type="button" hidden>Thử lại</button>
+        </div>
+      </main>
+      <aside class="viewer-panel">
+        <section role="group" aria-labelledby="models-label">
+          <h2 id="models-label">Con vật</h2>
+          <div id="models" class="viewer-models"></div>
+        </section>
+        <section id="clips-group" role="group" aria-labelledby="clips-label" hidden>
+          <h2 id="clips-label">Cử động</h2>
+          <div id="clips" class="viewer-choices"></div>
+        </section>
+        <section role="group" aria-labelledby="zones-label">
+          <h2 id="zones-label">Vùng nước</h2>
+          <div id="zones" class="viewer-choices"></div>
+        </section>
+        <section id="versions-group" role="group" aria-labelledby="versions-label" hidden>
+          <h2 id="versions-label">Độ chi tiết</h2>
+          <div id="versions" class="viewer-choices"></div>
+        </section>
+        <button id="lamp" type="button">Bật đèn lặn</button>
+      </aside>
+    </div>
+    <script type="module" src="/src/creatureViewer.ts"></script>
+  </body>
+</html>

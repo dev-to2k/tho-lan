@@ -29,6 +29,9 @@ export async function loadReefModel(path: string) {
   return copy
 }
 
+/** Nạp xong vùng lặn thì thôi giữ, để rời vùng là trả hết bộ nhớ */
+export const forgetReefModels = () => models.clear()
+
 /** Cuội và đá vụn: cùng đá tảng thu nhỏ, lại gần thì 250 tam giác, xa thì 36. Gọi trước khi bỏ bớt mức của stones */
 export function createPebbles(stones: THREE.Object3D, lighter: THREE.Object3D) {
   const near = stones.getObjectByName('tang_a_lod2') as THREE.Mesh
