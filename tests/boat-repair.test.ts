@@ -10,7 +10,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 Object.defineProperty(globalThis, 'location', { configurable: true, value: { hash: '#ngay', search: '' } })
 
 const { getCareer, setCareer } = await import('../src/game/career/career.ts')
-const { boatStage, nextBoatPart, travelSpots } = await import('../src/game/day.ts')
+const { boatStage, hasFatherBoat, nextBoatPart, nextStep, replan, takeJob, travelSpots } = await import('../src/game/day.ts')
 const { payForBoat } = await import('../src/game/dayActions.ts')
 const { getState, setState } = await import('../src/game/store.ts')
 
@@ -21,6 +21,7 @@ test('thuyền của cha góp đủ ba lần, đúng thứ tự, mới xuống n
   setCareer({ gear: [...getCareer().gear, 'boat_basket'] })
   assert.equal(payForBoat('boat_wood'), false, 'không nhảy cóc')
   assert.ok(travelSpots().includes('father_boat'))
+  assert.equal(hasFatherBoat(), false)
   for (const [index, id] of (['boat_fix_1', 'boat_fix_2', 'boat_wood'] as const).entries()) {
     assert.equal(nextBoatPart()?.id, id)
     assert.equal(payForBoat(id), true)
@@ -29,4 +30,8 @@ test('thuyền của cha góp đủ ba lần, đúng thứ tự, mới xuống n
   assert.equal(nextBoatPart(), undefined)
   assert.equal(getState().money, 0)
   assert.ok(!travelSpots().includes('father_boat'))
+  setCareer({ gear: [...getCareer().gear, 'mask_old', 'bag_net', 'tool_lure'] })
+  replan()
+  takeJob()
+  assert.deepEqual(nextStep(), { text: 'Ra cầu, lên thuyền của cha', spot: 'boat' })
 })

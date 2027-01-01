@@ -1,4 +1,4 @@
-import { getDay, nextStep, travelSpots, type SpotId } from '../../game/day.ts'
+import { getDay, hasFatherBoat, nextStep, travelSpots, type SpotId } from '../../game/day.ts'
 import { closePanel, goTo, skipToSea } from '../../game/dayActions.ts'
 import { thenLook } from './thenLook.ts'
 import { t } from '../../i18n/i18n.ts'
@@ -17,7 +17,7 @@ export function TravelList() {
       <div>
         {travelSpots().map((spot) => (
           <button key={spot} className={spot === next ? 'primary' : undefined} autoFocus={spot === next} onClick={thenLook(() => goTo(spot))}>
-            {SPOT_NAMES[spot]}
+            {spot === 'boat' && hasFatherBoat() ? SPOT_NAMES.father_boat : SPOT_NAMES[spot]}
           </button>
         ))}
         {canLeave && <button className="price" onClick={thenLook(skipToSea)}>{t('Ra khơi luôn')}</button>}

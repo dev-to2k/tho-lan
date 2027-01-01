@@ -290,6 +290,9 @@ const BOAT_PARTS = data.activities.boat_repair.gear as GearId[]
 /** Đã góp mấy lần cho thuyền của cha, 0 tới 3. */
 export const boatStage = () => BOAT_PARTS.filter(owns).length
 
+/** Thuyền của cha xuống nước rồi thì khỏi đi nhờ ghe ông Tư. */
+export const hasFatherBoat = () => boatStage() === BOAT_PARTS.length
+
 /** Lần góp kế tiếp, không còn khi thuyền đã xuống nước. */
 export const nextBoatPart = (): Gear | undefined => GEAR.find(({ id }) => id === BOAT_PARTS.find((part) => !owns(part)))
 
@@ -327,6 +330,6 @@ export function nextStep(): { text: string; spot: SpotId } {
   if (buy) return { text: buy, spot: 'shop' }
   if (isBack) return { text: t('Về nhà ăn tối với Mây'), spot: 'home' }
   if (!job) return { text: t('Tới bảng nhận việc'), spot: 'board' }
-  if (todayPlan().go === 'boat') return { text: t('Ra cầu, lên thuyền ông Tư'), spot: 'boat' }
+  if (todayPlan().go === 'boat') return { text: hasFatherBoat() ? t('Ra cầu, lên thuyền của cha') : t('Ra cầu, lên thuyền ông Tư'), spot: 'boat' }
   return { text: t('Lội ra bãi cạn'), spot: 'beach' }
 }

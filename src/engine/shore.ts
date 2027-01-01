@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { boatStage, getDay, nextStep, setFlagSide, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
+import { boatStage, getDay, hasFatherBoat, nextStep, setFlagSide, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
 import { arrive, interact, spotLabel } from '../game/dayActions'
 import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
@@ -32,6 +32,9 @@ const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
 const BEACH_VIEW = { at: [-6.1, -5.7], look: [-2, -5] }
 const AFLOAT_VIEW = { at: [-3.2, 2.2], look: [1.5, 8] }
 
+/** Chỗ bước từ cầu xuống thuyền của cha, neo phía bên kia cầu so với ghe ông Tư */
+const OWN_BOAT = [1.75, 7.8]
+
 const SCALE_PAN = [9.2, 2.26, -2.6] as const
 
 /** Đứng trước mặt người nào thì nói chuyện được với người đó */
@@ -40,8 +43,9 @@ const beside = (id: string) => {
   const turn = facing(at, look)
   return [at[0] + Math.sin(turn), at[2] + Math.cos(turn)]
 }
-const SPOTS = Object.entries({ ...layout.spots, may: beside('npc_may'), hai: beside('npc_hai') }) as [SpotId, number[]][]
-const spotAt = (wanted: SpotId) => SPOTS.find(([id]) => id === wanted)![1]
+const PLACES: Record<SpotId, number[]> = { ...layout.spots, may: beside('npc_may'), hai: beside('npc_hai') }
+const SPOT_IDS = Object.keys(PLACES) as SpotId[]
+const spotAt = (id: SpotId) => (id === 'boat' && hasFatherBoat() ? OWN_BOAT : PLACES[id])
 
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 const shortest = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -221,10 +225,10 @@ export class Shore {
 
   private updateSpot() {
     const distanceTo = ([x, z]: number[]) => Math.hypot(x - this.position.x, z - this.position.z)
-    const open = SPOTS.filter(([id, at]) => distanceTo(at) < REACH && spotLabel(id) !== null)
-    const spot = open.sort(([, a], [, b]) => distanceTo(a) - distanceTo(b))[0]?.[0] ?? null
-    for (const [id, at] of SPOTS) {
-      const isNear = distanceTo(at) < NEAR
+    const open = SPOT_IDS.filter((id) => distanceTo(spotAt(id)) < REACH && spotLabel(id) !== null)
+    const spot = open.sort((a, b) => distanceTo(spotAt(a)) - distanceTo(spotAt(b)))[0] ?? null
+    for (const id of SPOT_IDS) {
+      const isNear = distanceTo(spotAt(id)) < NEAR
       if (isNear && !this.around.has(id)) arrive(id)
       if (isNear) this.around.add(id)
       else this.around.delete(id)
