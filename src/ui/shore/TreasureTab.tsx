@@ -11,6 +11,7 @@ const DRAWN = [
   'dm_dep_lao',
   'dm_thung_xop_ro_nhua',
   'dm_ao_thun',
+  'dm_quat_may',
   'dm_dao_lan',
   'dm_dien_thoai',
   'dm_dong_ho_lan',
