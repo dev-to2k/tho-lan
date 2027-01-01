@@ -46,7 +46,7 @@ def soft(P):
     """Chỗ vuốt phẳng cho trẻ: bọng dưới mắt, rãnh cạnh mũi"""
     x, y, z = np.abs(P[:, 0]), P[:, 1] - EYE[1], P[:, 2] - EYE[2]
     g = lambda cx, cy, rx, ry: np.exp(-((x - cx) / rx) ** 4 - ((y - cy) / ry) ** 4) * (z > -.05)
-    return np.clip(g(.032, -.026, .026, .012) + g(.034, -.050, .014, .020), 0, 1)
+    return np.clip(g(.032, -.026, .026, .012) + g(.039, -.050, .012, .020), 0, 1)
 
 
 def lower(hi, target):
@@ -138,20 +138,30 @@ def double_lid(c, h, at, mi):
 
 def lashes(rims, strips, mi):
     """Mi trên: viền đen liền bám mép mí, mép ngoài tách thành cụm nhọn cong lên, dài dần ra đuôi mắt"""
-    out, n = [], 41
+    out, n, rng = [], 41, np.random.default_rng(8)
     for rim in rims:
         x, u, s = np.linspace(0, 1, len(rim)), np.linspace(0, 1, n), np.sign(rim[0, 0])
         rim = np.stack([np.convolve(np.pad(c, 2, 'edge'), np.ones(5) / 5, 'valid') for c in rim.T], 1)
         root = np.stack([np.interp(np.linspace(.05, 1, n), x, c) for c in rim.T], 1) + [0, 0, .0010]
         low, top = root - [0, .0003, 0], root + np.array([0, 1, .15]) * (.0003 + .0006 * u * ss(1, .9, u))[:, None]
-        way = unit(np.stack([s * (-.35 + 1.5 * u), .75 + 0 * u, .9 - .4 * u], 1))
-        tip = root + way * ((mi['dai'] * (.5 + .7 * u)) * np.where(np.arange(n) % 2, 1., .12) * ss(-.08, .15, u))[:, None]
+        way = unit(np.stack([s * (-.35 + 1.5 * u + rng.normal(0, .22, n)), .75 + 0 * u, .9 - .4 * u], 1))
+        tip = root + way * ((mi['dai'] * (.5 + .7 * u)) * np.where(np.arange(n) % 2, rng.uniform(.65, 1.1, n), .10) * ss(-.08, .15, u))[:, None]
         P, F = np.concatenate([low, top, tip]), []
         for k in range(n - 1):
             for a in (0, n):
                 F += [[a + k, a + k + 1, a + n + k + 1], [a + k, a + n + k + 1, a + n + k]]
         out.append(piece(P, np.tile([0, -.6, .8], (3 * n, 1)), F, strips.T[0], np.tile(u * .2 + .4, 3), np.r_[np.full(2 * n, .5), np.full(n, .6)]))
     return out
+
+
+def mouth_plug(ring, strips):
+    """Tấm tối sau khe miệng: khoang miệng đã bỏ, không có tấm này thì nhìn xuyên qua đầu ở khoé môi"""
+    x = np.linspace(ring[:, 0].min() - .0015, ring[:, 0].max() + .0015, 12)
+    near = np.exp(-((x[:, None] - ring[:, 0]) / .002) ** 2) + 1e-9
+    mid = near @ ring / near.sum(1)[:, None]
+    P = np.concatenate([np.stack([x, mid[:, 1] + d, mid[:, 2] - .0035], 1) for d in (-.0035, .0035)])
+    F = [f for k in range(11) for f in ([k, k + 1, k + 13], [k, k + 13, k + 12])]
+    return [piece(P, np.tile([0, -.9, .44], (24, 1)), F, strips.T[0], np.full(24, .5), np.full(24, .5))]
 
 
 def brow_mask(P, may):
