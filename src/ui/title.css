@@ -211,7 +211,35 @@
   }
 
   .tagline {
-    font-size: max(14px, calc(var(--sign) * 0.036));
+    font-size: max(13px, calc(var(--sign) * 0.036));
+  }
+}
+
+/* Điện thoại nhỏ: nút phụ chỉ còn tên, để có ván cũ vẫn thấy đủ nút */
+@container (max-height: 380px) {
+  .title-menu {
+    padding-top: 8px;
+  }
+
+  .title nav {
+    gap: 6px;
+  }
+
+  .ui .title nav button {
+    min-height: 46px;
+  }
+
+  .ui .title nav .primary {
+    min-height: 62px;
+  }
+
+  .ui .title nav button:not(.primary) small {
+    display: none;
+  }
+
+  .ui .title-links button {
+    margin-top: 2px;
+    padding-inline: 8px;
   }
 }
 
