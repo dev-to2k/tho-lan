@@ -9,6 +9,12 @@ const [out, ...wanted] = process.argv.slice(2)
 const TARGETS = {
   ran_vach_1: ['zone_reef', -20, 15, 11],
   ran_vach_2: ['zone_reef', 25, 27, 12],
+  hang_2: ['zone_reef', -5.4, 10.4, 5],
+  hang_3: ['zone_reef', 11.5, 19, 5],
+  hang_4: ['zone_reef', -13, 22, 5],
+  hang_5: ['zone_reef', 1.5, 27, 5],
+  hang_6: ['zone_reef', 17, 34, 5],
+  hang_7: ['zone_reef', -7.5, 38, 5],
   vinh_vach: ['zone_fjord', -32, 14, 12],
   vach_dong_da: ['zone_wall', -3.2, 40, 6],
   vach_khe: ['zone_wall', -14, 13, 8],

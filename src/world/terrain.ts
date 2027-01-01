@@ -274,7 +274,7 @@ export async function createTerrain(site: Site, quality: Quality) {
           // dưới 2 m thêm một lớp vân mịn lấy từ chính ảnh đó, khỏi tải thêm ảnh
           float close = smoothstep(2.0, 0.6, length(vViewPosition));
           // trộn theo độ cao của bề mặt nên mép cát len vào khe đá
-          float rk = smoothstep(0.38, 0.62, vRock + (ro.b - so.b) * 0.35 + (big - 0.5) * 0.35);
+          float rk = smoothstep(0.38, 0.62, vRock + (ro.b - 0.56) * 0.7 + (0.5 - so.b) * 0.3 + (big - 0.5) * 0.35);
           float rb = (1.0 - rk) * max(steep, smoothstep(0.1, 0.42, vRock + (bo.b - 0.5) * 0.5 + (big - 0.5) * 0.5));
           vec3 sc = mix(texture2D(sandC, su).rgb, texture2D(sandC, su2).rgb, 0.45) * 1.12;
           vec3 rc = triTex(reefrockC, rp, w).rgb * mix(0.75, 1.2, triTex(reefrockC, rp * 0.17, w).g);
