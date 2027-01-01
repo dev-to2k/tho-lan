@@ -34,8 +34,8 @@ def make_skin():
     n = unit(m.smooth(m.normals(), 6))
     h = m.smooth(muscle.sculpt(m.P, n, m.A['W'], 1.3), 1)
     m.A['crease'] = np.clip((m.smooth(h, 14) - h) / 3, -1, 1)           # dương: khe, âm: gồ
-    tuck = ss(B.SHORTS_TOP + .002, B.SHORTS_TOP - .014, m.P[:, 1]) * (m.P[:, 1] > B.SHORTS_TOP - .2) * ss(.5, .3, m.A['arm'].max(1))
-    m.P = m.P + n * (h * .001 * (1 - tuck) - .007 * tuck)[:, None]         # da chui vào trong cạp quần
+    tuck = ss(B.SHORTS_TOP + .012, B.SHORTS_TOP - .006, m.P[:, 1]) * (m.P[:, 1] > B.SHORTS_TOP - .2) * ss(.5, .3, m.A['arm'].max(1))
+    m.P = m.P + n * (h * .001 * (1 - tuck) - .010 * tuck)[:, None]         # da chui vào trong cạp quần
     line = B.hairline(m.P) + .007 * (fbm(m.P * 80, 3) - .5)
     q = np.abs(m.P - [0, EYE[1] - .005, .03])
     ear = (q[:, 0] > .070) & (q[:, 1] < .037) & (q[:, 2] < .034)
@@ -61,7 +61,7 @@ def paint_skin(p, n, at):
     sun = ss(-.35, .95, n[:, 1] * .75 - n[:, 2] * .25 + .35 * (big - .5))                     # vai, lưng, gáy hơi bắt nắng
     c = mix(lin('e8c3a8'), lin('d2a081'), sun * .7)
     c = mix(c, lin('d08a70'), (.5 * ss(.45, .75, mid) + .3 * ss(.4, .7, big)) * .35)          # máu dưới da
-    c = mix(c, lin('b97d62'), np.clip(crease, 0, 1) * .8)
+    c = mix(c, lin('c48d72'), np.clip(crease, 0, 1) * .55)
     c = c * (1 + .14 * np.clip(-crease, 0, 1))[:, None]
     c = c * (.93 + .14 * mid)[:, None] * (.95 + .10 * fine)[:, None] * (.80 + .20 * ao)[:, None]
     # quầng ngực
@@ -103,7 +103,9 @@ def make_parts():
     B.pack([skin, eyes, strips], [1., 1.3, 1.9], 'CONCAVE')
     outfit = [('shorts', shorts), ('glove_l', gloves[0]), ('glove_r', gloves[1])]
     body = [('skin', skin), ('eyes', eyes), ('strips', strips)]
-    B.add_ao(outfit + body, [B.bvh(m.P, m.tri()[0]) for m in (shorts, *gloves, skin)], 16000)
+    tree = {id(m): B.bvh(m.P, m.tri()[0]) for m in (shorts, *gloves, skin)}
+    B.add_ao(outfit, list(tree.values()), 16000)
+    B.add_ao(body, [tree[id(shorts)], tree[id(skin)]], 16000)          # tay trần không bị găng che bóng
 
     lows = [B.lower(shorts, 1900, True), B.lower(gloves[0], 800, True) + B.lower(gloves[1], 800, True)]
     clothes = B.finish('shorts', lows[0] + lows[1], B.bake(outfit, B.paint_outfit), True)

@@ -33,13 +33,13 @@ def make_suit():
     foot = m.A['W'][:, [S.NAMES.index(f'foot_{s}') for s in 'lr']].sum(1)
     toes = ss(.05, .12, m.P[:, 2]) * ss(.6, .9, foot)
     shut = m.smooth(m.P, 220, toes < .01, .6)                               # giày: ngón chân chập làm một
-    m.P = lerp(m.P, shut + unit(m.smooth(m.normals(), 60)) * .010, toes[:, None])
-    m.A['limb'] = m.A['arm'].max(1)
+    m.P = lerp(m.P, shut + unit(m.smooth(m.normals(), 60)) * .004, toes[:, None])
+    m.A['limb'] = m.smooth(m.A['arm'].max(1), 14)
     m = B.subdivide(m, 2)
     n = unit(m.smooth(m.normals(), 6))
     h = m.smooth(muscle.sculpt(m.P, n, m.A['W'], .8), 5)
     foot = m.A['W'][:, [S.NAMES.index(f'foot_{s}') for s in 'lr']].sum(1)
-    h = h + 4.5 + 2.0 * ss(.3, .8, foot)
+    h = h + 4.5 - 2.5 * ss(.3, .8, foot)                                     # giày mỏng để lọt trong chân vịt
     x, y = np.abs(m.P[:, 0]), m.P[:, 1]
     for k, s in enumerate('lr'):
         arm = m.A['W'][:, [S.NAMES.index(f'{b}_{s}') for b in ('upperarm', 'forearm')]].sum(1)
@@ -53,7 +53,7 @@ def make_suit():
     m.P = m.P + n * (m.smooth(h, 1) * .001)[:, None]
     b = m.border()
     m.A['edge'] = m.distance(b)
-    m.A['limb'] = m.smooth(m.A['limb'], 30)
+    m.A['limb'] = m.smooth(m.A['limb'], 80)
     m.P = B.smooth_border(m, 6)
     return m
 

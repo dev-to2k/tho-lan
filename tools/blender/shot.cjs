@@ -24,7 +24,9 @@ const SHOTS = {
   await page.evaluate(() => __qa.game.renderer.setAnimationLoop(null))
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bắt đầu/.test(b.textContent)).click())
   await page.waitForTimeout(1500)
-  await page.addStyleTag({ content: '#root > *:not(canvas), body > pre { opacity: 0 !important }' })
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bỏ qua/.test(b.textContent))?.click())
+  await page.waitForTimeout(500)
+  await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { opacity: 0 !important }' })
   for (const [name, shot] of Object.entries(SHOTS)) {
     if (only && !only.includes(name)) continue
     const info = await page.evaluate(([from, speed, aim, gear]) => {
