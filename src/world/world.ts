@@ -146,7 +146,7 @@ export class World {
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, (cells) => this.reef?.gather(cells))
     this.terrain!.addMounds(this.props.mounds)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
