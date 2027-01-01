@@ -1,6 +1,6 @@
 import type { Business } from '../../game/career/types.ts'
 import { bizOffer, buyBiz, useCareer } from '../../game/career/career.ts'
-import { bizProfit, brandMult, BUSINESSES, dailyProfit } from '../../game/career/rules.ts'
+import { bizProfit, brandMult, BUSINESSES, dailyProfit, repeatMult, ZONE_NAMES } from '../../game/career/rules.ts'
 import { useGame } from '../../game/store.ts'
 import { formatMult, formatShortMoney } from './money.ts'
 import { OfferButton } from './OfferButton.tsx'
@@ -43,6 +43,7 @@ function CompanySummary() {
   const career = useCareer((state) => state)
   const profit = dailyProfit(career.biz)
   const brand = brandMult(career)
+  const repeat = repeatMult(career)
   return (
     <div className="company">
       <dl className="sums">
@@ -60,6 +61,12 @@ function CompanySummary() {
         </div>
       </dl>
       <p>Hàng do chính tay bạn lặn được khách giành nhau mua. Hôm nay bán được nhiều, cả công ty lời theo.</p>
+      {repeat < 1 && (
+        <p>
+          Lặn {career.sameZoneDives} lượt liền ở {ZONE_NAMES[career.diveZone]} nên khách ngán, thương hiệu nhân{' '}
+          {formatMult(repeat)}. Đổi vùng là về đủ.
+        </p>
+      )}
       {career.lastPayout && (
         <p>
           Ngày vừa qua công ty đưa về <b>{formatShortMoney(career.lastPayout.amount)}</b>, thương hiệu{' '}

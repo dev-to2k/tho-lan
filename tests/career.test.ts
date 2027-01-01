@@ -108,6 +108,21 @@ test('thương hiệu: từ đáy chung tới trần riêng của từng vùng',
   }
 })
 
+test('lặn liền một vùng thì khách ngán, đổi vùng là về đủ, số lượt liền được lưu', () => {
+  const mults = [1, 2, 3, 4, 9].map((sameZoneDives) => brandMult(career({ sameZoneDives })) / economy.brand.min)
+  assert.deepEqual(mults.map((mult) => Number(mult.toFixed(4))), [1, 1, 0.85, 0.7, 0.7])
+  setCareer({ gear: allGear })
+  for (const expected of [2, 3]) {
+    dive([])
+    assert.ok(sail('zone_reef'))
+    assert.equal(getCareer().sameZoneDives, expected)
+  }
+  assert.equal(saved().career.sameZoneDives, 3)
+  dive([])
+  assert.ok(sail('zone_wall'))
+  assert.equal(getCareer().sameZoneDives, 1)
+})
+
 test('chặng: thiếu 1 đồng thì chưa lên, lên nhiều chặng một lúc, không tụt', () => {
   const target = CHAPTERS.find((item) => item.id === 'ch2')!.netWorth!
   assert.equal(reachedChapter(target - 1, 0, career()), 'ch1')
@@ -165,10 +180,10 @@ test('ván mới vào thẳng mặt nước ngày 1', () => {
 })
 
 test('mua đồ: thiếu 1 đồng không được, mua xong túi và tốc độ đổi ngay', () => {
-  setState({ money: 1_499_999 })
-  assert.deepEqual(gearOffer('bag_crate'), { kind: 'poor', price: 1_500_000, missing: 1 })
+  setState({ money: 999_999 })
+  assert.deepEqual(gearOffer('bag_crate'), { kind: 'poor', price: 1_000_000, missing: 1 })
   assert.equal(buyGear('bag_crate'), false)
-  setState({ money: 2_300_000 })
+  setState({ money: 1_800_000 })
   assert.ok(buyGear('bag_crate'))
   assert.ok(buyGear('fins_basic'))
   assert.equal(buyGear('fins_basic'), false)

@@ -143,9 +143,11 @@ export function sail(zone: CareerZone) {
   sellCareerBag()
 
   const { money, day, totalEarned } = getState()
+  const { diveZone, sameZoneDives } = getCareer()
   session.hasDived = false
   setCareer({
     market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, diveZone: zone, lastPayout: payout,
+    sameZoneDives: zone === diveZone ? sameZoneDives + 1 : 1,
   })
   setState({
     // types.ts chung chưa có zone_wall

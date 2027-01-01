@@ -1,8 +1,5 @@
 {
-  "status": {
-    "ổn định": "cấu trúc file, gear, debt, market, rescue, zoneTrip, chapters (mốc), contracts (đề bài)",
-    "còn đổi số": "business.items, business.valuationDays, brand.zoneTarget"
-  },
+  "status": "đã mô phỏng",
   "version": 1,
   "contract": "01-vong-choi-loi.md bản 2.0",
   "note": "Đơn vị: đồng, giây, kg, m/s, ngày. 1 lượt lặn = 1 ngày. Kiểm bằng sim/simulate.py. Giải thích ở 02-kinh-te.md. launch=false: giữ id nhưng không bán trong cửa hàng ở bản ra mắt. Chặng đòi trong requires là chặng đã đạt.",
@@ -36,7 +33,7 @@
       "group": "tank",
       "tier": 1,
       "name": "Bình hơi nhỏ",
-      "price": 2500000,
+      "price": 1500000,
       "launch": true,
       "effect": {
         "airMaxSec": 360
@@ -132,7 +129,7 @@
       "group": "bag",
       "tier": 1,
       "name": "Thùng lưới 12 kg",
-      "price": 1500000,
+      "price": 1000000,
       "launch": true,
       "effect": {
         "bagKg": 12
@@ -241,7 +238,7 @@
       "group": "boat",
       "tier": 1,
       "name": "Thuyền thúng máy",
-      "price": 2500000,
+      "price": 1500000,
       "launch": true,
       "effect": {
         "unlocksZone": "zone_wall"
@@ -362,18 +359,24 @@
     ]
   },
   "brand": {
-    "rule": "điểm = min(1, tiền bán thực nhận của lượt / zoneTarget); hệ số = min + (maxByZone[vùng] - min) * điểm. Ngất đã giảm nửa tiền bán nên không nhân thêm lần nữa.",
-    "min": 0.2,
+    "rule": "điểm = min(1, tiền bán thực nhận của lượt / zoneTarget); hệ số = (min + (maxByZone[vùng] - min) * điểm) * repeatMult[số lượt liền nhau ở cùng vùng, tính cả lượt này; quá 4 thì dùng số cuối]. Ngất đã giảm nửa tiền bán nên không nhân thêm lần nữa.",
+    "min": 0.05,
     "zoneTarget": {
       "zone_reef": 2100000,
-      "zone_wall": 13000000,
-      "zone_fjord": 24000000
+      "zone_wall": 17000000,
+      "zone_fjord": 20000000
     },
     "maxByZone": {
       "zone_reef": 1.2,
-      "zone_wall": 1.6,
+      "zone_wall": 1.8,
       "zone_fjord": 2.0
-    }
+    },
+    "repeatMult": [
+      1,
+      1,
+      0.85,
+      0.7
+    ]
   },
   "contracts": {
     "rule": "Đề bài mở ngay khi vào chặng trước (ch5 mở ở ch4, ch6 ở ch5, ch7 ở ch6). Lượt lặn nào đạt đề bài và không ngất thì xong, kể cả lúc chưa đủ tài sản. Lên chặng khi có đủ cả hai. Trượt không mất gì.",

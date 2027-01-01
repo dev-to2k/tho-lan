@@ -36,6 +36,7 @@ export const initialCareer = (): CareerState => ({
   soldToday: {},
   diveRevenue: 0,
   diveZone: 'zone_reef',
+  sameZoneDives: 1,
   blackedOut: false,
   contractsDone: [],
   lastPayout: null,
@@ -89,11 +90,20 @@ export const gearValue = (gear: GearId[]) =>
 export const netWorth = (money: number, debt: number, career: CareerState) =>
   money + gearValue(career.gear) + companyValue(career.biz) - debt
 
+/** Điểm chuyến từ 0 tới 1: bán đủ mục tiêu của vùng là trọn điểm. */
+export const tripScore = (revenue: number, zone: CareerZone) => Math.min(1, revenue / economy.brand.zoneTarget[zone])
+
+/** Lặn mãi một vùng thì khách ngán, đổi vùng là về 1. */
+export function repeatMult({ sameZoneDives }: CareerState) {
+  const steps = economy.brand.repeatMult
+  return steps[Math.min(sameZoneDives, steps.length) - 1]
+}
+
 /** Vùng càng khó thì trần càng cao, để lặn mãi bãi cạn không giàu nhanh bằng Vịnh Sương. */
-export function brandMult({ diveRevenue, diveZone }: CareerState) {
-  const { min, maxByZone, zoneTarget } = economy.brand
-  const score = Math.min(1, diveRevenue / zoneTarget[diveZone])
-  return min + (maxByZone[diveZone] - min) * score
+export function brandMult(career: CareerState) {
+  const { min, maxByZone } = economy.brand
+  const score = tripScore(career.diveRevenue, career.diveZone)
+  return (min + (maxByZone[career.diveZone] - min) * score) * repeatMult(career)
 }
 
 // --- Chợ ---

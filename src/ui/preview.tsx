@@ -56,6 +56,7 @@ function fakeCareer() {
     biz: Object.fromEntries(BUSINESSES.map(({ id, maxLevel }) => [id, Math.min(level, maxLevel)])) as typeof fresh.biz,
     market: rollMarket(),
     diveRevenue: Number(params.get('dive') ?? 0),
+    sameZoneDives: Number(params.get('repeat') ?? 1),
     contractsDone: params.has('done') ? [params.get('done') as ChapterId] : [],
     lastPayout: level > 0 ? { amount: 850_000_000, brand: 1.4 } : null,
   })

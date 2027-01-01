@@ -626,6 +626,14 @@
   color: var(--hose);
 }
 
+.bag-score {
+  font-size: 14px;
+}
+
+.bag-score[data-full='true'] {
+  color: var(--hose);
+}
+
 .bag-bar {
   grid-column: 1 / -1;
   height: 3px;
@@ -1070,6 +1078,11 @@
 @media (max-height: 350px) {
   .title h1 {
     font-size: 56px;
+  }
+
+  /* Nhường chỗ cho tên con vừa bắt */
+  .bag .icon {
+    display: none;
   }
 
   /* Ba nút xếp ngang để không chạm bảng túi phía trên */

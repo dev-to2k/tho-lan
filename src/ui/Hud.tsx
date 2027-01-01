@@ -1,5 +1,7 @@
-import { bagValue, bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
-import { formatKg, formatMoney, pause, toggleLight } from '../game/actions.ts'
+import { bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
+import { formatKg, formatMoney, pause, saleAmount, toggleLight } from '../game/actions.ts'
+import { useCareer } from '../game/career/career.ts'
+import { dailyProfit, tripScore } from '../game/career/rules.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
 import { Icon } from './icons.tsx'
@@ -67,6 +69,19 @@ function DiveComputer() {
   )
 }
 
+/** Chỉ hiện khi đã có cơ sở làm ăn, vì điểm chuyến chỉ nhân tiền làm ăn. */
+function TripScore() {
+  const career = useCareer((state) => state)
+  useGame((state) => state.bag)
+  if (!career.active || dailyProfit(career.biz) === 0) return null
+  const score = tripScore(saleAmount(), career.diveZone)
+  return (
+    <span className="bag-score" data-full={score >= 1}>
+      Điểm chuyến {Math.floor(score * 100)}%
+    </span>
+  )
+}
+
 function BagMeter() {
   const bag = useGame((state) => state.bag)
   const capacity = useGame((state) => state.bagCapacityKg)
@@ -79,7 +94,8 @@ function BagMeter() {
         <span>
           <b>{formatKg(weight)}</b> / {formatKg(capacity)} kg
         </span>
-        <span className="bag-value">{formatMoney(bagValue(bag))}</span>
+        <span className="bag-value">{formatMoney(saleAmount())}</span>
+        <TripScore />
       </div>
       <div className="bag-bar">
         <i style={{ scale: `${Math.min(1, weight / capacity)} 1` }} />
