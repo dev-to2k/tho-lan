@@ -143,16 +143,11 @@ const SOFT_EDGE = /* glsl */ `
   #else
     #include <alphatest_fragment>
   #endif`
-/** Lá mỏng nhận nắng cả hai mặt, mặt lưng chỉ sẫm hơn. Mặc định three.js lật pháp tuyến ở mặt sau nên nửa tán bị đen. */
-const LEAF_NORMAL = /* glsl */ `
-  #include <normal_fragment_begin>
-  normal = normalize(vNormal);
-  if (!gl_FrontFacing) diffuseColor.rgb *= 0.55;`
 const withLeaves = ({ key = '', patch }: WaterOptions): WaterOptions => ({
   key: `${key}-la`,
   patch: (shader) => {
     patch?.(shader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE).replace('#include <normal_fragment_begin>', LEAF_NORMAL)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', KEEP_LEAVES).replace('#include <alphatest_fragment>', SOFT_EDGE)
   },
 })
 
@@ -214,7 +209,20 @@ const forestDetail: WaterOptions = {
   },
 }
 
-const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass], ['nui_xa', forestDetail]]
+/** Lá dừa mỏng nhận nắng cả hai mặt, mặt lưng chỉ sẫm hơn. Mặc định three.js lật pháp tuyến ở mặt sau nên nửa tán bị đen. */
+const palmLeaf: WaterOptions = {
+  key: 'dua',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      /* glsl */ `#include <normal_fragment_begin>
+      normal = normalize(vNormal);
+      if (!gl_FrontFacing) diffuseColor.rgb *= 0.55;`,
+    )
+  },
+}
+
+const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass], ['nui_xa', forestDetail], ['ch_dua', palmLeaf]]
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
