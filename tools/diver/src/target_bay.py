@@ -5,6 +5,7 @@ Mặt nằm ở mục "dang" của mh/nguoi/bay.json, đơn vị dm, toạ độ
 - sculpt: [ngang, lên, trước, bán kính, dời ngang, dời lên, dời trước], đối xứng hai bên.
 - zoom: phóng quanh tâm, hết tác dụng dần từ bán kính trong ra bán kính ngoài.
 - cang (làm cuối, không bắt buộc): [ngang, lên, trước, bán kính ngang, lên, trước, mức 0..1]: căng da phẳng trơn trong vùng, hết chỗ hóp.
+- them (làm sau cùng, không bắt buộc): [file trong mh/, mức 0..1]: cộng thẳng độ dời đỉnh.
 - mid: rút ngắn khoảng mắt tới miệng; cổ kéo bù nên thân không dời.
 """
 import json, os, sys
@@ -102,6 +103,9 @@ def shape(folder, body, face, neck=True):
     V[:, 1] += up
     for x, y, z, a, b, c, amount in face.get('cang', ()):
         V = stretch(V, (((np.abs(V[:, 0]) - x) / a) ** 2 + ((V[:, 1] - ey - y) / b) ** 2 + ((V[:, 2] - ez - z) / c) ** 2) < 1, amount)
+    for name, amount in face.get('them', ()):                                # độ dời đã tính sẵn trong mh/, áp sau cùng
+        ix, d = read(os.path.join(MH, name))
+        V[ix] += d * amount
     return V
 
 
