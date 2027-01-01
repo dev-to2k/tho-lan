@@ -22,12 +22,16 @@ def crop(a, toc):
     return PchipInterpolator(*toc['cao_sat'])(np.abs(a))
 
 
+def margins(P, toc):
+    """-> đã vào trong chân tóc bao xa, đã lên trên mép cắt bao xa (dm)"""
+    a, d = around(P)
+    return d - PchipInterpolator(*toc['chan'])(np.abs(a)) - .016 * np.sin(a * .31) - .05 * (fbm(P * 90, 3) - .5), d - crop(a, toc)
+
+
 def zones(P, toc):
     """-> phần có tóc, phần tóc dài, độ nâng của khối nền; 0 tới 1"""
-    a, d = around(P)
-    over = d - PchipInterpolator(*toc['chan'])(np.abs(a)) - .014 * np.sin(a * .31) - .03 * (fbm(P * 90, 3) - .5)
+    over, side = margins(P, toc)
     hair = ss(-.02, .07, over)
-    side = d - crop(a, toc)
     return hair, ss(.0, .06, over) * ss(-.03, .03, side), ss(.02, .48, over) * ss(-.03, .22, side)
 
 
