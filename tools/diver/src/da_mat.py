@@ -122,7 +122,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .56)
+    c = mix(c, lc, lip * .60)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
@@ -136,18 +136,19 @@ def face(p, skin, r, h, at, fine, nguoi):
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
     grain = (fbm(g3 * 520, 2, 72) - .5) * (.050 + .07 * nhan) + (mid - .5) * .06
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .10 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .15 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
     c, rough = c * (1 - .15 * k * pore)[:, None], rough + .06 * k * pore
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
     c = mix(c, lin(mau['long_may']) * .7, mat.brow_mask(p, nguoi['long_may']) * (.90 + .10 * noise(g3 * [900, 2600, 900], 77)))
     bo = at['bo_mi'][:, 0]                                               # gờ mi ướt ngửa lên trời: hạ sáng, hồng và nhám, không thì thành viền trắng
-    c = mix(c, lin('a8695a'), bo * .75)
+    c = mix(c, lin('7d4a3e'), bo * .92)
     c = mix(c, lin('2a1a16'), lash * .80)
-    c = mix(c, lin('4a201b'), slit * .78)
+    c = mix(c, lin('4a201b'), slit * .92)
     rim = np.maximum.reduce([slit, lash * .6, bo])
-    rough, hh = lerp(rough, .72, rim), hh * (1 - rim)
+    rough, hh = lerp(rough, .95, rim), hh * (1 - rim)
+    at['ao'] = at['ao'] * (1 - .65 * rim)[:, None]                       # gờ mi, khe miệng không soi trời
 
     # chân tóc
     s = B.strands(np.arctan2(p[:, 0], .10 + 0 * x), p[:, 2], 71)                                                         # vệt chải dọc từ trán ra sau

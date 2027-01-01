@@ -152,7 +152,7 @@ def margins(m, eyes):
     """Gờ mi trên và dưới. Trên da: 'bo_mi' 1 ở sát nhãn cầu; trên nhãn cầu: 'mep' là quãng cách tới da (mm) để nướng bóng mi."""
     r = np.linalg.norm(eyes.P[eyes.P[:, 0] > 0] - EYE, axis=1).mean()
     d = np.linalg.norm(np.stack([np.abs(m.P[:, 0]), m.P[:, 1], m.P[:, 2]], 1) - EYE, axis=1) - r
-    m.A['bo_mi'] = ss(.0032, .0010, d) * (m.P[:, 2] > EYE[2])
+    m.A['bo_mi'] = ss(.0042, .0013, d) * (m.P[:, 2] > EYE[2])
     eyes.A['mep'] = np.minimum(cKDTree(m.P).query(eyes.P)[0] * 1e3, 20)
 
 
