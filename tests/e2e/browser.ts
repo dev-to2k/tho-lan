@@ -66,6 +66,8 @@ export interface OpenOptions {
   query?: string
   /** giữ cảnh truyện; mặc định tự bấm Bỏ qua */
   story?: boolean
+  /** dùng khóa chuột thật của trình duyệt */
+  realMouse?: boolean
 }
 
 /**
@@ -85,10 +87,29 @@ function skipStory() {
   }, 50)
 }
 
+/**
+ * Chạy trong trang: khóa chuột giả, trả lời ngay như trình duyệt lúc rảnh.
+ * Khóa thật chạy theo giờ thật và bị Chrome chặn khi xin dồn dập, nên máy chậm sẽ mất chuột giữa lượt lặn.
+ */
+function fakePointerLock() {
+  let locked: Element | null = null
+  const change = (next: Element | null) => {
+    if (locked === next) return
+    locked = next
+    queueMicrotask(() => document.dispatchEvent(new Event('pointerlockchange')))
+  }
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => locked })
+  Document.prototype.exitPointerLock = () => change(null)
+  Element.prototype.requestPointerLock = async function () {
+    change(this)
+  }
+}
+
 /** Mở tới màn hình chính, dừng vòng lặp thật và tắt vẽ. */
 export async function openGame(profile: ProfileName, options: OpenOptions = {}) {
   browser ??= await chromium.launch()
   const context = await browser.newContext({ ...PROFILES[profile], ...options.context })
+  if (!options.realMouse) await context.addInitScript(fakePointerLock)
   if (!options.story) await context.addInitScript(skipStory)
   if (options.initScript) await context.addInitScript(options.initScript)
   const page = await context.newPage()

@@ -30,6 +30,7 @@ import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
 import { useDay } from '../game/day.ts'
+import { isDayMode, switchDayMode } from '../game/mode.ts'
 import { enterLandscape } from '../input/landscape.ts'
 import { Legal } from './Legal.tsx'
 import { CatchPicture, GearPicture } from './pictures.tsx'
@@ -143,6 +144,10 @@ export function TitleScreen() {
             </button>
           )}
           <NewGameButton hasSave={saved !== null} />
+          <button onClick={switchDayMode}>
+            {isDayMode ? t('Bản chơi nhanh') : t('Chơi ngày đầu')}
+            <small>{isDayMode ? t('Xuống nước ngay') : t('Từ bến cá, hai bàn tay trắng')}</small>
+          </button>
           <button onClick={enter(startBay)}>
             {t('Thử Vịnh Sương')}
             <small>{t('Nước lạnh, cua hoàng đế')}</small>
