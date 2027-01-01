@@ -6,6 +6,7 @@ import { createCliff } from './wall/cliff'
 import { createDens } from './wall/dens'
 import { createGrowth } from './wall/growth'
 
+export { openYaw } from './wall/dens'
 export { createWallSite, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall/site'
 
 /** Cùng kiểu trả về với createScenery() */
