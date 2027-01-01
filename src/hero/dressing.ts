@@ -164,7 +164,7 @@ const TABLE_DETAIL = { light: { near: 4, middle: 14 }, full: { near: 4, middle: 
 const LAYOUT_SEEDS = [7, 41, 89]
 /** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
 const TURF_PATCH = 0.5
-const TURF: Record<Quality, number> = { low: 700, medium: 1000, high: 5000 }
+const TURF: Record<Quality, number> = { low: 600, medium: 900, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -395,7 +395,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 1.8 : 2.5, middle: 9, reach: 90, evenShadow: !light }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 1.8 : 2.5, middle: light ? 4 : 9, reach: 90, shadowReach: light ? 5 : undefined, evenShadow: !light }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -433,12 +433,16 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     crustSpots.set(shape, [...(crustSpots.get(shape) ?? []), ...matrices])
   })
+  // các mảng rêu dùng chung chất liệu, mỗi chất liệu chỉ thêm gờ một lần
+  const matSkins = new Set<THREE.Material>()
   crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
     const crust = buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { ...(isMat ? MAT_DETAIL : LEAF_DETAIL)[light ? 'light' : 'full'], reach: 130, shadow: false })
-    if (isMat) materialsOf(crust).forEach(growRelief)
+    if (isMat) materialsOf(crust).forEach((material) => matSkins.add(material))
     cells.push(...crust)
   })
+
+  matSkins.forEach(growRelief)
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
