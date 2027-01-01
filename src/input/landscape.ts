@@ -2,16 +2,16 @@
  * Điện thoại luôn chơi khung ngang. Cầm dọc thì index.html xoay cả trang 90 độ theo chiều kim đồng hồ,
  * nên mọi chỗ cần cỡ màn hình hay tọa độ chạm phải hỏi ở đây thay vì đọc window.
  */
-const turned = window.matchMedia('(pointer: coarse) and (orientation: portrait)')
+const isTurned = () => window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches
 
 export function screenSize() {
   const { innerWidth, innerHeight } = window
-  if (turned.matches) return { width: innerHeight, height: innerWidth }
+  if (isTurned()) return { width: innerHeight, height: innerWidth }
   return { width: innerWidth, height: innerHeight }
 }
 
 export function pointOnScreen({ clientX, clientY }: { clientX: number; clientY: number }) {
-  if (turned.matches) return { x: clientY, y: window.innerWidth - clientX }
+  if (isTurned()) return { x: clientY, y: window.innerWidth - clientX }
   return { x: clientX, y: clientY }
 }
 
