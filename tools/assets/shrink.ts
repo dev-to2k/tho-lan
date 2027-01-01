@@ -68,8 +68,8 @@ const PHONE_SOURCE: Record<string, string> = { [path.join(SOURCE, 'shore/ben.glb
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Lá và lưới ở bến: mặc định WebP giữ độ trong suốt không mất nét, nặng bằng cả phần màu */
 const SHORE_ALPHA_QUALITY = 40
-/** Đồi, bụi cỏ và dừa chỉ thấy từ xa: thu ảnh còn một nửa */
-const SHORE_FAR = /^(doi_|ch_cay_mot|ch_dua)/
+/** Đồi, bụi cỏ và dừa chỉ thấy từ xa; thuyền úp và lưới vắt đã so ở 1 m không thấy khác: thu ảnh còn một nửa */
+const SHORE_FAR = /^(doi_|ch_cay_mot|ch_dua|thuyen_cha_cu|vua_luoi)/
 /** Lệch nửa milimet đã là dưới một điểm ảnh ở 1 mét */
 const SHORE_GRID = { phone: 1 / 1024, desktop: 1 / 2048 }
 /** Bến bản máy tính có gần 100 ảnh lớn: mức chung nặng gấp rưỡi mà mắt không thấy khác */

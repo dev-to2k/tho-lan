@@ -163,6 +163,25 @@ function solidMeshes(scene: THREE.Object3D) {
   return meshes
 }
 
+/** Cỏ đồi: cùng một ảnh đọc ba cỡ, xoay lệch nhau. Gần thấy từng ngọn, xa thấy từng đám, không cỡ nào lộ hàng lặp. */
+const hillGrass: WaterOptions = {
+  key: 'co-doi',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      #ifdef USE_MAP
+        vec3 tufts = texture2D(map, mat2(0.24, 0.13, -0.13, 0.24) * vMapUv).rgb;
+        vec3 clumps = texture2D(map, mat2(0.05, -0.06, 0.06, 0.05) * vMapUv).rgb;
+        const vec3 GREY = vec3(0.3, 0.6, 0.1);
+        diffuseColor.rgb *= (0.4 + 0.6 * dot(tufts, GREY) / 0.27) * (0.65 + 0.35 * dot(clumps, GREY) / 0.27);
+      #endif`,
+    )
+  },
+}
+
+const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass]]
+
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
   const [{ scene }, tuBoat] = await Promise.all([loadModel('shore/ben.glb'), loadOptional('env/ghe-tu.glb'), loadSkies()])
@@ -178,11 +197,13 @@ export async function createHarbour(quality: Quality) {
     // điện thoại chỉ cho cảnh đứng yên đổ bóng, người thì không
     mesh.userData.shadesPhone = true
     const material = mesh.material as THREE.MeshStandardMaterial
-    const options = material.name.startsWith('vai_') ? clothInSun : {}
+    const options = SHADING.find(([name]) => material.name.startsWith(name))?.[1] ?? {}
     const isCutOut = material.alphaTest > 0
     // mép lá mịn nhờ khử răng cưa MSAA, lá khô nhám nên không lóa
     material.alphaToCoverage = isCutOut
     if (isCutOut) material.roughness = 1
+    // sân, mái và đồi hay bị nhìn xiên: đọc ảnh kiểu thường thì nhòe thành vệt
+    for (const image of [material.map, material.normalMap]) if (image) image.anisotropy = quality === 'high' ? 8 : 4
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
   const solids = solidMeshes(scene)
