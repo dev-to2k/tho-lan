@@ -5,13 +5,14 @@ import type { Obstacle } from '../engine/player'
 import { underwater } from '../engine/water'
 import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
+import { loadCoral, loadSet, REMADE_CORALS } from '../world/reefModels'
 import { buildCells, obstacleFor, solid, swaying, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
 import { createPerches, createTurf, perchMatrix, type Perch, type RockPiece } from './growth'
 
 interface Stone {
-  kind: 'hang' | 'tang_a' | 'cliff'
+  kind: 'hang' | 'tang_a'
   /** x, y so với mặt cát, z. Nhìn từ người chơi, x dương ở bên trái màn hình */
   at: [number, number, number]
   turn: [number, number, number]
@@ -38,8 +39,8 @@ const STONES: Stone[] = [
   { kind: 'tang_a', at: [2.3, -0.2, -1.55], turn: [0, 0.3, 0], scale: [0.70, 0.75, 0.57] },
   { kind: 'tang_a', at: [-1.9, -0.2, -1.35], turn: [0, 2.6, 0], scale: [0.52, 0.50, 0.45] },
   // vách sau lưng
-  { kind: 'cliff', at: [1.9, -0.5, 3.1], turn: [0, 3.35, 0], scale: [0.3, 0.42, 0.36] },
-  { kind: 'cliff', at: [-3.2, -0.5, 3.5], turn: [0, 2.85, 0], scale: [0.34, 0.46, 0.4] },
+  { kind: 'tang_a', at: [1.7, -0.3, 2.7], turn: [0, 3.35, 0], scale: [1.9, 1.75, 1.5] },
+  { kind: 'tang_a', at: [-1.9, -0.3, 2.9], turn: [0, 2.85, 0], scale: [1.9, 1.85, 1.5] },
 ]
 
 /** x, z, cỡ, góc: mảng vụn san hô che đường đá cắt cát */
@@ -100,9 +101,9 @@ interface CrustRule {
 // Vật bám nhỏ, màu đã nằm trong ảnh. Kích thước gốc là thật, 5 đến 12 cm
 const CRUSTS: CrustRule[] = [
   // thảm rêu lẫn san hô con, phủ kín mặt đá
-  { kind: 'mang_reu_a', count: 90, spacing: 0.2, size: [0.7, 1.4], facing: [-0.1, 1] },
-  { kind: 'mang_reu_b', count: 90, spacing: 0.2, size: [0.7, 1.4], facing: [-0.1, 1] },
-  { kind: 'mang_reu_c', count: 90, spacing: 0.2, size: [0.7, 1.4], facing: [-0.1, 1] },
+  { kind: 'mang_reu_a', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
+  { kind: 'mang_reu_b', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
+  { kind: 'mang_reu_c', count: 90, spacing: 0.2, size: [0.45, 1], facing: [-0.1, 1] },
   { kind: 'hai_mien_cam_a', count: 34, spacing: 0.1, size: [0.8, 2.2], facing: [-1, 0.15] },
   { kind: 'hai_mien_cam_b', count: 30, spacing: 0.08, size: [0.7, 1.8], facing: [-1, 0.15] },
   { kind: 'hai_tieu', count: 30, spacing: 0.05, size: [0.8, 1.7], facing: [-0.6, 0.5] },
@@ -183,8 +184,6 @@ function rubble(random: () => number, count: number) {
   return { stones, branches }
 }
 
-const ROCK_FILES = { boulder: 'env/rock/rock_boulder_05', cliff: 'env/rock/rock_cliff_02' }
-
 /** Gắn bản nhẹ `<name>_lod<level>` vào root, mượn vật liệu của bản gần */
 function addLighterLevel(root: THREE.Object3D, name: string, far: THREE.Object3D, level: number) {
   const source = far.getObjectByName(`${name}_lod${level}`) as THREE.Mesh | undefined
@@ -205,39 +204,6 @@ function dropHeaviest(root: THREE.Object3D, name: string) {
     if (i === 0) node.name = `${name}_unused`
     else node.name = i === 1 ? name : `${name}_lod${i - 1}`
   })
-}
-
-/** Đá quét nằm ở hai file lod0 và lod1, gom về một root */
-async function loadScan(name: keyof typeof ROCK_FILES) {
-  const root = new THREE.Group()
-  const files = await Promise.all([0, 1].map((level) => loadModel(`${ROCK_FILES[name]}_lod${level}.glb`)))
-  files.forEach(({ scene }, level) => {
-    scene.name = level === 0 ? name : `${name}_lod1`
-    root.add(scene)
-  })
-  return root
-}
-
-/** Đội mô hình đặt tên _LOD0/1/2, buildCells tìm theo <tên>, <tên>_lod1, <tên>_lod2 */
-async function loadSet(path: string) {
-  const { scene } = await loadModel(path)
-  scene.traverse((node) => (node.name = node.name.replace('_LOD0', '').replace('_LOD', '_lod')))
-  return scene
-}
-
-/** Loài đã có model mới do đội mô hình dựng: file và tên node */
-const REMADE: Partial<Record<Kind, [string, string]>> = {
-  brain_coral: ['hero/san-ho-nao.glb', 'san-ho-nao'],
-  table_coral: ['hero/san-ho-ban.glb', 'san_ho_ban'],
-}
-
-async function loadCoral(kind: Kind) {
-  const remade = REMADE[kind]
-  if (!remade) return (await loadModel(`env/coral/${kind}.glb`)).scene
-  const [file, node] = remade
-  const scene = await loadSet(file)
-  scene.traverse((child) => (child.name = child.name.replace(node, kind)))
-  return scene
 }
 
 /** Mảnh nhánh san hô gãy: que ba nhánh vài chục tam giác, nhỏ nên không cần hơn */
@@ -309,22 +275,20 @@ export interface Dressing {
 /** Dựng khối rạn có hang tôm ở mỗi chỗ trong places */
 export async function createDressing(site: Site, quality: Quality, places: THREE.Matrix4[]): Promise<Dressing> {
   const detail = DETAIL[quality]
-  const [cliff, hang, stones, crusts, debris, mats, oldRocks, far, lighter, ...corals] = await Promise.all([
-    loadScan('cliff'),
+  const [hang, stones, crusts, debris, mats, far, lighter, ...corals] = await Promise.all([
     loadSet('hero/hang.glb'),
     loadSet('hero/tang-ran.glb'),
     loadSet('hero/vat-bam.glb'),
     loadSet('hero/vun.glb'),
     loadSet('hero/mang-reu.glb'),
-    loadModel('env/rocks.glb'),
     loadModel('env/reef_far.glb'),
     loadModel('hero/reef-lod.glb'),
     ...KINDS.map(loadCoral),
   ])
-  const roots = { hang, tang_a: stones, cliff }
+  const roots = { hang, tang_a: stones }
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
-    if (REMADE[kind]) return
+    if (REMADE_CORALS[kind]) return
     addLighterLevel(corals[i], kind, far.scene, 2)
     addLighterLevel(corals[i], kind, lighter.scene, 3)
   })
@@ -334,7 +298,6 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     KINDS.forEach((kind, i) => dropHeaviest(corals[i], kind))
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
     Object.entries(roots).forEach(([name, root]) => dropHeaviest(root, name))
-    dropHeaviest(oldRocks.scene, 'rock_5')
     dropHeaviest(hang, 'hang_tao')
     dropHeaviest(debris, 'vun')
   }
@@ -395,7 +358,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   )
   cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
-  cells.push(...buildCells(oldRocks.scene, 'rock_5', pebbles, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
+  cells.push(...buildCells(stones, 'tang_a', pebbles, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))
 
   const tufts = layouts.map((layout) => createTurf(layout.turf, random))
   const twigMaterial = underwater(new THREE.MeshStandardMaterial({ color: '#b9ad92', roughness: 0.9 }))

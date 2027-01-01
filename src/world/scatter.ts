@@ -5,6 +5,7 @@ import { underwater, waterUniforms } from '../engine/water'
 import type { Obstacle } from '../engine/player'
 import type { Quality } from '../game/types'
 import { noise2, seeded } from './noise'
+import { loadCoral, loadSet, REMADE_CORALS } from './reefModels'
 import type { Site } from './terrain'
 
 type Random = () => number
@@ -469,11 +470,8 @@ interface StoneKind {
 }
 
 const PEBBLE: StoneKind = { name: 'boulder', width: 1.37, sink: BOULDER_SINK, shade: 1 }
-// hai tảng góc cạnh, cao, để rạn không chỉ toàn đá tròn dẹt
-const CRAGS: StoneKind[] = [
-  { name: 'rock_3', width: 1.7, sink: 0.25, shade: 1.5 },
-  { name: 'rock_0', width: 1.8, sink: 0.2, shade: 1.5 },
-]
+// đá tảng rạn xếp lớp, cùng bộ với khối rạn có hang. Model cao hơn tảng tròn nên hạ bớt khi kéo cao
+const REEF_STONE: StoneKind = { name: 'tang_a', width: 1.85, sink: 0.25, shade: 1 }
 
 const stoneLook = ({ name, sink, shade }: StoneKind, grain: RockGrain) => reefRock(name, grain, { sandLine: sink, footing: 0.16, shade, scan: 1 })
 
@@ -514,28 +512,27 @@ function outcrop(random: Random, x: number, z: number): Boulder[] {
   const main = 1.3 + random() ** 1.6 * 2.6
   const around = (size: number, away: number): Boulder => {
     const angle = random() * 6.28
-    return { x: x + Math.cos(angle) * away, z: z + Math.sin(angle) * away, size, yaw: random() * 6.28, tall: 0.9 + random() * 0.8, kind: PEBBLE }
+    return { x: x + Math.cos(angle) * away, z: z + Math.sin(angle) * away, size, yaw: random() * 6.28, tall: 0.6 + random() * 0.5, kind: REEF_STONE }
   }
   const middle = Array.from({ length: 2 + Math.floor(random() * 3) }, () => around(main * (0.3 + random() * 0.35), main * (0.5 + random() * 0.3)))
   const pebbles = Array.from({ length: 4 + Math.floor(random() * 5) }, () => around(0.15 + random() ** 2 * 0.5, main * (0.6 + random() * 0.8)))
-  const isCrag = random() < 0.45
   const core = {
     x,
     z,
     size: main,
     yaw: random() * 6.28,
-    tall: isCrag ? 0.7 + random() * 0.3 : 1 + random() * 0.7,
-    kind: isCrag ? CRAGS[Math.floor(random() * CRAGS.length)] : PEBBLE,
+    tall: 0.7 + random() * 0.5,
+    kind: REEF_STONE,
   }
   return [core, ...middle, ...pebbles]
 }
 
 function placeBoulders(site: Site, random: Random, dens: DenSpot[]) {
-  const heroes = HERO_BOULDERS.map(([x, z, size, yaw]) => ({ x, z, size, yaw, tall: 1.25, kind: PEBBLE }))
+  const heroes = HERO_BOULDERS.map(([x, z, size, yaw]) => ({ x, z, size, yaw, tall: 0.85, kind: REEF_STONE }))
   const centers = pickSpots(site, random, { count: 62, halfWidth: 33, from: -10, to: 60, accept: (_x, _z, mask) => mask > 0.3 || random() < 0.1 })
   const groups = centers.flatMap(([x, z]) => outcrop(random, x, z))
   const gravel = pickSpots(site, random, { count: 420, halfWidth: 32, from: -10, to: 58, accept: () => true })
-  const pebbles = gravel.map(([x, z]) => ({ x, z, size: 0.07 + random() ** 3 * 0.45, yaw: random() * 6.28, tall: 1 + random() * 0.6, kind: PEBBLE }))
+  const pebbles = gravel.map(([x, z]) => ({ x, z, size: 0.07 + random() ** 3 * 0.45, yaw: random() * 6.28, tall: 0.7 + random() * 0.4, kind: REEF_STONE }))
   return [...heroes, ...groups, ...pebbles].filter(({ x, z, size }) => isClear(x, z, size / 2, dens))
 }
 
@@ -685,34 +682,31 @@ function placeGrass(site: Site, random: Random, dens: DenSpot[]) {
 const thin = <T,>(list: T[], keep: number, random: Random) => list.filter(() => random() < keep)
 
 async function loadCorals(far: THREE.Object3D | undefined) {
-  const files = await Promise.all(CORALS.map(({ name }) => loadOptional(`env/coral/${name}.glb`)))
-  files.forEach((gltf, i) => gltf && addFarLevel(gltf.scene, CORALS[i].name, far))
-  return files.map((gltf) => gltf?.scene)
+  const roots = await Promise.all(CORALS.map(({ name }) => loadCoral(name)))
+  // model mới đã có sẵn bản rất xa của nó
+  roots.forEach((root, i) => !REMADE_CORALS[CORALS[i].name] && addFarLevel(root, CORALS[i].name, far))
+  return roots
 }
 
 async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const random = seeded(42)
   const detail = DETAIL[quality]
   const far = (await loadOptional('env/reef_far.glb'))?.scene
-  const [boulder, cliff, corals, rocks, grain] = await Promise.all([
-    loadRock('boulder', 'rock_boulder_05', far),
+  const [stoneSet, cliff, corals, grain] = await Promise.all([
+    loadSet('hero/tang-ran.glb'),
     loadRock('cliff', 'rock_cliff_02', far),
     loadCorals(far),
-    loadOptional('env/rocks.glb'),
     loadGrain(),
   ])
   const boulders = placeBoulders(site, random, dens)
   const stones = boulders.map((stone) => boulderMatrix(site, stone))
-  const stonesOf = (kind: StoneKind, minSize = 0) => stones.filter((_, i) => boulders[i].kind === kind && boulders[i].size > minSize)
+  const bigStones = (minSize: number) => stones.filter((_, i) => boulders[i].size > minSize)
   const cliffs = CLIFFS.map(([x, z, scale, yaw]) => groundMatrix(site, x, z, scale, yaw, CLIFF_SINK * scale, 0))
   const cells = [
-    ...buildCells(boulder, 'boulder', stonesOf(PEBBLE), stoneLook(PEBBLE, grain), undefined, detail),
+    ...buildCells(stoneSet, REEF_STONE.name, stones, stoneLook(REEF_STONE, grain), undefined, detail),
     ...buildCells(cliff, 'cliff', cliffs, reefRock('cliff', grain, CLIFF_LOOK), undefined, detail),
   ]
-  if (rocks) CRAGS.forEach((kind) => cells.push(...buildCells(rocks.scene, kind.name, stonesOf(kind), stoneLook(kind, grain), undefined, detail)))
-  const cragProbes = CRAGS.flatMap((kind) => probes(rocks?.scene.getObjectByName(`${kind.name}_lod1`), stonesOf(kind)))
-  const boulderProbes = probes(boulder.getObjectByName('boulder_lod1'), stonesOf(PEBBLE, 0.7))
-  const topOf = createRockTops(site, [...boulderProbes, ...cragProbes])
+  const topOf = createRockTops(site, probes(stoneSet.getObjectByName(`${REEF_STONE.name}_lod1`), bigStones(0.7)))
   const planted = thin(placeCorals(site, random, boulders, topOf, dens), DENSITY[quality], random)
   CORALS.forEach(({ name, soft, palette, reach = detail.reach }, kind) => {
     const root = corals[kind]
@@ -724,13 +718,9 @@ async function createReef(site: Site, quality: Quality, dens: DenSpot[]) {
   const blades = swaying(0.1, 'pow(clamp(position.y / 0.6, 0.0, 1.0), 1.5)', 'grass')
   cells.push(...buildCells(createGrass(), 'grass', grass, blades, undefined, { ...detail, shadow: false }))
 
-  const crags = CRAGS.flatMap((kind) => {
-    const node = rocks?.scene.getObjectByName(kind.name)
-    return node ? stonesOf(kind).flatMap((matrix) => obstacleFor(node, matrix)) : []
-  })
+  const stoneNode = stoneSet.getObjectByName(REEF_STONE.name)!
   const obstacles = [
-    ...stonesOf(PEBBLE, 0.6).flatMap((matrix) => obstacleFor(boulder, matrix)),
-    ...crags,
+    ...bigStones(0.6).flatMap((matrix) => obstacleFor(stoneNode, matrix)),
     ...cliffs.flatMap((matrix) => obstacleFor(cliff, matrix)),
   ]
   return { cells, obstacles }
