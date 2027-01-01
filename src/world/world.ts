@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import { setWaterZone } from '../engine/water'
+import { isWading, wadeNests, weighNests } from '../engine/wade'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
@@ -89,10 +90,13 @@ export class World {
         z: z + Math.cos(yaw) * 0.18,
         yaw,
       }))
+      const wading = isWading()
+      const shellSpots = wading ? wadeNests(SHELLS) : SHELLS
       const [lobsters, shells] = await Promise.all([
         createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
-        createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height),
+        createCreatures('top_shell', SPECIES.top_shell, pickSome(shellSpots, SPECIES.top_shell.count, 4), height),
       ])
+      if (wading) weighNests(shells)
       this.creatures = [...lobsters, ...shells]
     }
     this.creatures.forEach((creature) => this.group.add(creature.object))
@@ -101,6 +105,10 @@ export class World {
   /** Cát tung lên khi chộp con vật */
   stirSand({ x, y, z }: Point) {
     this.sandPuff.emit(new THREE.Vector3(x, y + 0.03, z), this.quality === 'low' ? 6 : 11, 0.3)
+  }
+
+  get boatGroup() {
+    return this.boat!.group
   }
 
   get bounds() {
@@ -113,6 +121,7 @@ export class World {
     // máy yếu: đứng trên mặt nước thì khỏi vẽ đáy
     this.seabed.visible = this.quality !== 'low' || camera.y < waveHeight(camera.x, camera.z, time)
     this.boat?.update(time)
+    this.boatGroup.visible = !isWading()
     this.fish?.update(time, dt, camera)
     this.bubbles.update(dt, time)
     this.sandPuff.update(dt, time)

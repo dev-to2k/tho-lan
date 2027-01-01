@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getDay, nextStep, setNear, todayPlan, type SpotId } from '../game/day'
+import { getDay, nextStep, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
 import { arrive, interact, spotLabel } from '../game/dayActions'
 import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
@@ -65,7 +65,7 @@ export class Shore {
   }
 
   static async create(quality: Quality) {
-    const shore = new Shore(await createHarbour())
+    const shore = new Shore(await createHarbour(quality))
     await shore.walker.load()
     shore.group.add(shore.scene.group, shore.walker.root, shore.marker, shore.basket)
     shore.group.traverse((node) => {
@@ -84,6 +84,14 @@ export class Shore {
     this.standAt(todayPlan().go === 'wade' ? { at: layout.spots.beach, look: [0, -4] } : landing)
   }
 
+  /** Đi nhanh: đứng ngay chỗ vừa chọn, quay mặt vào việc */
+  private travel() {
+    const spot = takeTravel()
+    if (!spot) return
+    const at = spotAt(spot)
+    this.standAt({ at, look: [at[0], at[1] + (spot === 'boat' ? 3 : -3)] })
+  }
+
   standAt({ at, look }: { at: number[]; look: number[] }) {
     this.position.set(at[0], groundHeight(at[0], at[1]), at[1])
     this.heading = facing(at, look) + Math.PI
@@ -94,6 +102,7 @@ export class Shore {
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera) {
+    this.travel()
     this.look()
     this.walk(dt)
     this.placeCamera(dt, camera)
@@ -104,7 +113,7 @@ export class Shore {
   /** Nước, thuyền và cờ chỉ đường vẫn chạy khi người chơi đang đọc thoại hoặc mở bảng. */
   animate(dt: number, camera: THREE.PerspectiveCamera) {
     const time = waterUniforms.uTime.value
-    this.scene.update(time, dt, camera.position, this.position)
+    this.scene.update(time, dt, camera.position, this.position, getDay().part)
     this.daylight.follow(getDay().part, this.group.parent)
     const hasStepped = this.walker.update(dt, dt > 0 ? this.moved / dt : 0, getDay().carrying)
     if (hasStepped) emit({ type: 'step', ground: groundKind(this.position), isRunning: this.speed > WALK + 0.5 })
@@ -192,6 +201,7 @@ export class Shore {
 
   dispose() {
     this.daylight.restore()
+    this.scene.dispose()
     setNear(null)
     this.group.traverse((node) => {
       const mesh = node as THREE.Mesh
