@@ -1,4 +1,4 @@
-"""Đồ lặn đắt tiền: fins_pro, tank_big, tank_twin, suit_dry, mỗi món một node trong gear-pro.glb, cùng bộ xương với diver.glb.
+"""Đồ lặn đắt tiền: fins_pro, tank_big, tank_twin, bag_crate, bag_lift, suit_dry, mỗi món một node trong gear-pro.glb, cùng bộ xương với diver.glb.
 
 Chạy: gear_pro.py <file ra> [cạnh ảnh suit, mặc định 1536] [món,món]
 Đồ cứng dùng công cụ lưới hàng x cột của gear.py, chung một atlas. Đồ khô cắt từ thân MakeHuman, mô phỏng vải bằng Blender
@@ -8,6 +8,7 @@ import os, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bags
 import build
 import gear as G
 import skeleton as sk
@@ -271,7 +272,7 @@ def plate():
     return G.Patch(G.close(A(rows)), polished('aab1b5', 275, .30), CHEST, density=.5, key='pro_plate')
 
 
-def harness(hose_from, gauge_from, extra=.003):
+def harness(hose_from, gauge_from, extra=.008):
     """Quai vai, ống thở, đồng hồ: cùng đường đi với bình cũ, nâng thêm extra cho lọt đồ khô."""
     hold = lambda p: G.skin_near(p, ('chest', 'spine', 'shoulder_l', 'shoulder_r'))
     loose = A([24, 24, 23, 23, 24, 27, 29, 28, 25, 21, 20, 20, 21, 23, 24]) / 1000 + extra
@@ -366,7 +367,7 @@ def hard(groups, size):
     return [build.Part(*p, *images) for p in parts]
 
 
-HARD = dict(fins_pro=fins_pro, tank_big=tank_big, tank_twin=tank_twin)
+HARD = dict(fins_pro=fins_pro, tank_big=tank_big, tank_twin=tank_twin, bag_crate=bags.bag_crate, bag_lift=bags.bag_lift)
 
 
 class NoClips(GLB):

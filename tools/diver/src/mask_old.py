@@ -103,9 +103,6 @@ def frame_rows():
 def strap_path():
     p, n = G.head_path(25, .0215)
     p = p + [0, MID - G.MASK_Y - .012, 0] + n * .0015
-    a = np.degrees(np.arctan2(n[:, 2], n[:, 0]))
-    near = lambda c, w: np.exp(-(((a - c + 180) % 360 - 180) / w) ** 2)
-    p = p - n * (.0068 * near(-9, 20) + .0135 * near(-170, 18))[:, None]       # kéo dây áp vào tóc hai bên, tóc bên phải mỏng hơn
     lug = A([.0800, MID + .002, bow(.0765, FRONT) - .006])
     ends = lambda s: G.spline([lug * [s, 1, 1], A([s * .0865, MID + .001, .140]), p[0] * [s, 1, 1]], 5)
     path = np.vstack([ends(1)[:-1], p, ends(-1)[::-1][1:]])
