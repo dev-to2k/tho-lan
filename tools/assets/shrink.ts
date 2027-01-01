@@ -11,6 +11,8 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
 
 const SOURCE = 'public/assets'
+/** Bảy và đồ mặc trên người luôn ở gần camera: điện thoại dùng đúng lưới của máy tính */
+const FULL_MESH = /[\\/]diver[\\/]/
 
 /** Mức nén cho một loại máy */
 interface Profile {
@@ -83,8 +85,9 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
-  if (profile.simplifyError) {
-    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind] }))
+  if (profile.simplifyError && !FULL_MESH.test(source)) {
+    // khóa mép: các phần ráp nhau (da và tay, da và đầu) không hở
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind], lockBorder: true }))
   }
   roundPositions(document, profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét

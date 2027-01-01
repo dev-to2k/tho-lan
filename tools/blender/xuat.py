@@ -862,8 +862,8 @@ def main():
     a.kb, a.anh = a.kb or kb, a.anh or anh
     if any(x % 4 for x in (a.anh, a.anh_xa, *(c for v in a.co_anh.values() for c in v))):
         sys.exit('cỡ ảnh phải chia hết cho 4')
-    if a.lod and (len(a.lod) < 2 or sorted(a.lod[1:], reverse=True) != a.lod[1:]):
-        sys.exit('--lod cần ít nhất hai số giảm dần, ví dụ 4000,1200,320')
+    if a.lod and a.lod != [0] and (len(a.lod) < 2 or sorted(a.lod[1:], reverse=True) != a.lod[1:]):
+        sys.exit('--lod cần ít nhất hai số giảm dần, ví dụ 4000,1200,320; model có xương chỉ cần LOD0 thì ghi 0')
     a.ra = os.path.abspath(a.ra)
     if a.ra == os.path.abspath(a.nguon):
         sys.exit('file ra trùng file nguồn')
@@ -877,11 +877,14 @@ def main():
         src = blend_co_xuong(a.nguon) if xuong else a.nguon
     else:
         src, xuong = a.nguon, bool(kiem.doc(a.nguon)[0].get('skins'))
+    if a.lod == [0] and (not xuong or a.tach_lod0):
+        sys.exit('--lod 0 chỉ dùng cho model có xương, không đi cùng --tach-lod0')
     cao, _, phan = co_xuong(a, src) if xuong else vat_tinh(a)
     cao = a.cao or float(cao)
     xa = [cao / (2 * t * math.tan(math.radians(FOV / 2))) for t in DOI]
-    print(f'  đổi LOD (vật {cao:.2f} m, fov dọc {FOV}): LOD1 từ {xa[0]:.2f} m, LOD2 từ {xa[1]:.2f} m')
-    if phan > .5 and not a.tach_lod0:
+    if a.lod != [0]:
+        print(f'  đổi LOD (vật {cao:.2f} m, fov dọc {FOV}): LOD1 từ {xa[0]:.2f} m, LOD2 từ {xa[1]:.2f} m')
+    if phan > .5 and not a.tach_lod0 and a.lod != [0]:
         print(f'  LOD0 chiếm {phan:.0%} dung lượng lưới: cân nhắc --tach-lod0 để nạp ngầm')
     hong = False
     for f in [a.ra] + ([a.ra_lod0] if a.tach_lod0 else []):
