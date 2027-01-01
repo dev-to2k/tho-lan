@@ -1,0 +1,64 @@
+// Chụp thợ lặn trong game thật. Dùng: node tools/blender/shot.cjs <thư mục ra> [địa chỉ]
+// Chạy `npx vite --port 4173` trước. Ảnh ra: lung.png, ngang.png, truoc.png, gan.png
+const { chromium } = require('playwright')
+const out = process.argv[2]
+const base = process.argv[3] || 'http://localhost:4173'
+const gear = (process.argv[4] || 'snorkel').split(',') // món mang theo: snorkel,fins,tank
+const only = process.argv[5]?.split(',')
+// mỗi góc: vị trí camera so với mắt thợ lặn (phải, lên, ra sau) và tốc độ bơi
+const SHOTS = {
+  lung: { from: [0.5, 0.75, 2.5], speed: 1.2 },
+  dung: { from: [0.5, 0.25, 2.0], speed: 0 },
+  ngang: { from: [2.3, 0.2, 0.9], speed: 1.2 },
+  truoc: { from: [0.6, -0.1, -1.7], speed: 0 },
+  bung: { from: [0.55, -0.3, -1.25], speed: 0, aim: -0.42 },
+  lungtran: { from: [0.5, 0.0, 1.35], speed: 0, aim: -0.35 },
+  gan: { from: [0.35, 0.05, -0.75], speed: 0, aim: 0.02 },
+}
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page.on('pageerror', (e) => console.log('LỖI', e.message))
+  await page.goto(`${base}/?qa=1&quality=high`)
+  await page.waitForFunction(() => window.__qa && __qa.getState().phase === 'title', null, { timeout: 120000 })
+  await page.evaluate(() => __qa.game.renderer.setAnimationLoop(null))
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bắt đầu/.test(b.textContent)).click())
+  await page.waitForTimeout(1500)
+  await page.addStyleTag({ content: '#root > *:not(canvas), body > pre { opacity: 0 !important }' })
+  for (const [name, shot] of Object.entries(SHOTS)) {
+    if (only && !only.includes(name)) continue
+    const info = await page.evaluate(([from, speed, aim, gear]) => {
+      const { game } = __qa
+      __qa.setState({ view: 'third', autoView: false })
+      game.freeze = true
+      const { player, view, camera } = game
+      __qa.place(2, -2.1, 2, 0.6, 0, true)
+      const V = player.position.constructor
+      if (!game.hideHands) { game.hideHands = true; Object.defineProperty(game.hands.root, 'visible', { get: () => false, set: () => {} }) }
+      player.velocity.set(-Math.sin(0.6) * speed, 0, -Math.cos(0.6) * speed)
+      // game tự tính tốc độ từ velocity; ép thẳng cho chắc
+      Object.defineProperty(player, 'speed', { get: () => speed, configurable: true })
+      const world = game.world
+      view.diver.snap(player)
+      for (let i = 0; i < 90; i++) view.diver.update(1 / 30, player, false, world.site.height)
+      const real = view.update
+      view.update = () => {
+        view.diver.root.visible = true
+        for (const part of ['snorkel', 'fins', 'tank']) view.diver.root.getObjectByName(part).visible = gear.includes(part)
+        const p = new V(from[0], from[1], from[2]).applyAxisAngle(new V(0, 1, 0), 0.6).add(player.position)
+        camera.position.copy(p)
+        const mid = new V(0, aim, 0).add(player.position)
+        if (speed) mid.add(new V(0, 0.1, 0.55).applyAxisAngle(new V(0, 1, 0), 0.6))
+        camera.lookAt(mid)
+        camera.updateMatrixWorld()
+      }
+      const now = performance.now()
+      game.frame(now); game.frame(now + 16)
+      view.update = real
+      return __qa.stats()
+    }, [shot.from, shot.speed, shot.aim ?? -0.35, gear])
+    await page.screenshot({ path: `${out}/${name}.png`, timeout: 120000 })
+    console.log(name, JSON.stringify(info))
+  }
+  await browser.close()
+})()

@@ -104,6 +104,6 @@ if __name__ == '__main__':
             if error.name != name:
                 raise
             return None
-    body, gear, clips = (None if 'tho' in sys.argv and n == 'body' else optional(n) for n in ('body', 'gear', 'clips'))
+    body, gear, clips = (None if 'tho' in sys.argv and n == 'hero' else optional(n) for n in ('hero', 'gear', 'clips'))
     parts = (body.build() if body else plain_body()) + (gear.build() if gear else [])
     build(sys.argv[1], parts, clips.CLIPS if clips else {})

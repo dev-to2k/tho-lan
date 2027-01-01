@@ -314,7 +314,7 @@ CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
-HEM, SHORTS_TOP, SHORTS_HEM = -.045, .02, -.345
+HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
@@ -374,7 +374,7 @@ def make_shorts(body_tree, colliders):
     m = region((CEN[:, 1] < SHORTS_TOP) & (CEN[:, 1] > SHORTS_HEM) & (ON_ARM < .3))
     snap(m, [(np.array([0, y, 0]), np.array([0, 1., 0])) for y in (SHORTS_TOP, SHORTS_HEM)])
     border, edge_y = m.border(), m.P[:, 1].copy()
-    down = ss(-.02, SHORTS_HEM, m.P[:, 1])
+    down = ss(SHORTS_TOP - .04, SHORTS_HEM, m.P[:, 1])
     n = unit(m.smooth(m.normals(), 4) * [1, .15, 1])
     P = m.smooth(m.P + n * (.003 + .024 * down)[:, None], 12, border, .6)
     m.P = keep_out(P, body_tree, .003 + .010 * down)
@@ -391,11 +391,11 @@ def make_shorts(body_tree, colliders):
         ctr = J['shin_' + s] * np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1) + J['thigh_' + s] * (1 - np.clip(hi.P[:, [1]] / J['shin_' + s][1], 0, 1))
         k = .03 + .17 * ss(-.03, -.2, hi.P[:, [1]])
         rest = np.where(hi.P[:, [0]] * sg > 0, rest + (hi.P - ctr) * [1, 0, 1] * k, rest)
-    hi.P = cloth(hi, rest, ss(.0, .02, hi.P[:, 1]), colliders, steps=28)
+    hi.P = cloth(hi, rest, ss(SHORTS_TOP - .02, SHORTS_TOP, hi.P[:, 1]), colliders, steps=28)
     hi.P = keep_out(hi.smooth(hi.P, 2, None, .4), body_tree, .004)
     hi.P = smooth_border(hi, 6)
     n = hi.normals()
-    hi.P = lerp(hi.P, start - n * .0015, ss(-.03, .0, start[:, [1]]))                          # cạp quần bó sát để nằm gọn dưới áo
+    hi.P = lerp(hi.P, start + n * .0025, ss(SHORTS_TOP - .05, SHORTS_TOP - .02, start[:, [1]]))                          # cạp quần bó sát để nằm gọn dưới áo
     return hi
 
 
@@ -690,7 +690,7 @@ def paint_shirt(p, n, at, ao, big, mid, fine):
 
 
 def paint_shorts(p, n, at, ao, big, mid, fine):
-    c = mix(lin('20242b'), lin('4a5058'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
+    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
     c = c * (.72 + .36 * ss(.3, .95, ao))[:, None] * (.9 + .2 * fine)[:, None]
     h = (fbm(p * [40, 26, 40], 4, 8) - .5) * 2.0 + (fine - .5) * .2
     out = ss(.3, .7, np.abs(n[:, 0])) * (np.abs(p[:, 0]) > .1)
