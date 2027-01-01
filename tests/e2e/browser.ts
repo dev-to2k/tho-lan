@@ -67,6 +67,8 @@ export interface OpenOptions {
   context?: Record<string, unknown>
   /** nối thêm vào địa chỉ, ví dụ engine=rust */
   query?: string
+  /** mở bản có bến như người chơi; mặc định là bản chơi nhanh, xuống nước ngay */
+  day?: boolean
   /** giữ cảnh truyện; mặc định tự bấm Bỏ qua */
   story?: boolean
   /** dùng khóa chuột thật của trình duyệt */
@@ -125,7 +127,9 @@ export async function openGame(profile: ProfileName, options: OpenOptions = {}) 
   page.on('console', (message: any) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(`console: ${message.text()}`)
   })
-  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}&${options.query ?? ENGINE}` }
+  const mode = options.day ? '' : '&nhanh'
+  const url = `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}${mode}&${options.query ?? ENGINE}`
+  const session = { page, context, errors, missing, profile, url }
   await page.goto(session.url)
   await takeClock(page)
   // lõi Rust nạp hỏng thì game lặng lẽ chạy bản cũ, bài kiểm sẽ đạt nhầm
