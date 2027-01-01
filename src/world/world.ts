@@ -87,6 +87,12 @@ export class World {
     return world
   }
 
+  /** Nhận nguyên đàn con vật đang sống từ cảnh cũ */
+  adopt(old: World) {
+    this.creatures = old.creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     this.creatures.forEach((creature) => this.group.remove(creature.object))
