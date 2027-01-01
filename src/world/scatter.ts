@@ -102,6 +102,8 @@ export interface Cell {
   detail: Detail
   /** chỗ vẽ các cây đang đổi mức, xếp như levels. Vật nhỏ thì không có */
   fades?: FadeLayer[][]
+  /** camera đứng đâu ở khung hình trước */
+  seenFrom?: THREE.Vector3
 }
 
 /** Khoảng cách đổi mức của một vật, mét, tính tới tâm vật */
@@ -254,11 +256,18 @@ const SWITCH_SLACK = 1.06
 
 const needsFade = ({ levels, items }: Cell) => levels.length > 1 && items.some(({ radius }) => radius > FADE_RADIUS)
 
+/** Camera nhảy xa hơn chừng này trong một khung hình là sang chỗ khác, không có gì để tan vào nhau */
+const JUMP = 1.5
+
 /** Chọn mức cho cây, và nhớ lúc nó đổi mức */
-function chooseLevel(item: Item, now: number) {
+function chooseLevel(item: Item, now: number, isJump: boolean) {
   const distance = item.distance / detailScale
   const wanted = levelAt(distance, item.limits)
-  if (item.level === undefined) item.level = wanted
+  if (isJump || item.level === undefined) {
+    item.changedAt = undefined
+    item.level = wanted
+    return wanted
+  }
   const isGettingCoarser = wanted > item.level && item.level >= 0
   if (isGettingCoarser && levelAt(distance / SWITCH_SLACK, item.limits) === item.level) return item.level
   if (wanted === item.level) return wanted
@@ -290,13 +299,15 @@ export function showCells(cells: Cell[], camera: THREE.Vector3) {
     if (!cell.fades) cell.fades = needsFade(cell) ? levels.map((meshes) => meshes.map((mesh) => new FadeLayer(mesh))) : []
     else cell.fades.flat().forEach((layer) => layer.clear())
     const { fades } = cell
+    const isJump = !cell.seenFrom || cell.seenFrom.distanceTo(camera) > JUMP
+    cell.seenFrom = (cell.seenFrom ?? new THREE.Vector3()).copy(camera)
     const meshes = [...levels, ...shadows].flat()
     meshes.forEach((mesh) => (mesh.count = 0))
     items.forEach((item) => (item.distance = item.center.distanceTo(camera)))
     items.sort((a, b) => a.distance - b.distance)
     for (const item of items) {
       // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
-      const level = chooseLevel(item, now)
+      const level = chooseLevel(item, now, isJump)
       if (level < 0 && fades.length === 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (!viewFrustum.intersectsSphere(viewSphere)) continue

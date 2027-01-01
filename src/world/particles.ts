@@ -65,7 +65,7 @@ function showLive(mesh: THREE.Mesh, { geometry, place, look }: ReturnType<typeof
 }
 
 // Chỉ khoảng 5% lọt vào khung hình, mỗi hạt vài điểm ảnh
-const SNOW_COUNT: Record<Quality, number> = { low: 3000, medium: 8000, high: 16000 }
+const SNOW_COUNT: Record<Quality, number> = { low: 8000, medium: 8000, high: 16000 }
 
 /** Hạt lơ lửng, cuộn vòng quanh camera nên không bao giờ hết */
 export function createMarineSnow(quality: Quality) {
