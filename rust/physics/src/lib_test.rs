@@ -7,13 +7,13 @@ fn real() -> Body {
     Body {
         mass: 82.5, gas: 6.5, dead_weight: 3.3525, drag_swim: 0.05, drag_rest: 0.05,
         buoyancy_share: 1.0, start_push: 1.0, current_share: 1.0,
-        dt: 1.0 / 60.0, ..Body::default()
+        effort: 1.4, dt: 1.0 / 60.0, ..Body::default()
     }
 }
 
 /// Cũng người đó với mục game20
 fn game() -> Body {
-    Body { drag_rest: 0.12, buoyancy_share: 0.5, start_push: 3.0, current_share: 0.4, hold: 9.0, ..real() }
+    Body { drag_rest: 0.12, buoyancy_share: 0.5, start_push: 3.0, current_share: 0.4, hold: 11.0, ..real() }
 }
 
 fn run(body: &mut Body, seconds: f64) -> [f64; 3] {
@@ -92,7 +92,7 @@ fn jacket_keeps_a_scuba_diver_level_but_lags_on_a_fast_ascent() {
 /// Điều kiện của trưởng nhóm kỹ thuật: người mới buông phím thì không trôi khỏi con tôm
 #[test]
 fn a_beginner_stays_put_for_ten_seconds() {
-    for depth in [3.0, 5.0, 7.0, 10.0] {
+    for depth in [2.0, 3.0, 5.0, 7.0, 10.0] {
         let drift = run(&mut Body { depth, ..game() }, 10.0);
         assert!(length(drift) < 0.5, "{depth} m: {drift:?}");
     }
@@ -126,10 +126,17 @@ fn handles_as_the_design_table_promises() {
     assert!(vertical(1.0) > 1.4 && vertical(-1.0) < 1.3 && vertical(-1.0) > 1.15);
 }
 
+/// Đẩy nhẹ cần trên điện thoại ngay dưới mặt nước, chỗ lực nổi mạnh nhất
+#[test]
+fn a_gentle_push_still_dives() {
+    let mut body = Body { depth: 0.2, wish: [0.0, -0.27, 0.0], ..game() };
+    assert!(run(&mut body, 5.0)[1] < -1.2);
+}
+
 #[test]
 fn same_swim_at_every_frame_rate() {
     let swim = |rate: f64| {
-        let mut body = Body { dt: 1.0 / rate, depth: 4.0, wish: [1.0, 0.3, -1.0], ..game() };
+        let mut body = Body { dt: 1.0 / rate, depth: 4.0, wish: [1.0, 0.3, -1.0], effort: 1.45, ..game() };
         let out = run(&mut body, 3.0);
         body.wish = [0.0; 3];
         let rest = run(&mut body, 3.0);
@@ -146,7 +153,7 @@ fn same_swim_at_every_frame_rate() {
 
 #[test]
 fn survives_a_frozen_page() {
-    let mut body = Body { dt: 5.0, depth: 30.0, wish: [2.4, 0.0, 0.0], ..game() };
+    let mut body = Body { dt: 5.0, depth: 30.0, wish: [2.4, 0.0, 0.0], effort: 2.4, ..game() };
     for _ in 0..20 {
         body.advance();
     }

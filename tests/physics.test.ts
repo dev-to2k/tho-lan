@@ -24,7 +24,7 @@ async function swim({ depth, seconds, gear = [], bag = [], wish = still(), rate 
   body.setSpec(bodySpec(gear, bag, keys))
   const position = { x: 0, y: -depth, z: 0 }
   const velocity = still()
-  for (let i = 0; i < seconds * rate; i++) body.swim(position, velocity, wish, 1 / rate)
+  for (let i = 0; i < seconds * rate; i++) body.swim(position, velocity, wish, 1.9, 1 / rate)
   return { ...position, rise: position.y + depth, speed: Math.hypot(velocity.x, velocity.y, velocity.z) }
 }
 
@@ -38,8 +38,8 @@ test('bảng vật lý: Bảy quần đùi nổi 3,3 kg ở mặt nước, đứ
   assert.ok(lift(20) < -1)
 })
 
-test('người mới buông phím 10 giây ở 3 tới 10 mét lệch dưới 0,5 mét, kể cả đang mang 4 kg tôm', async () => {
-  for (const depth of [3, 5, 7, 10]) {
+test('người mới buông phím 10 giây ở 2 tới 10 mét lệch dưới 0,5 mét, kể cả đang mang 4 kg tôm', async () => {
+  for (const depth of [2, 3, 5, 7, 10]) {
     for (const bag of [[], lobsters]) {
       const { rise } = await swim({ depth, seconds: 10, bag })
       assert.ok(Math.abs(rise) < 0.5, `${depth} m lệch ${rise.toFixed(2)} m`)

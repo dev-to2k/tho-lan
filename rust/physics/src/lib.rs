@@ -38,6 +38,8 @@ pub struct Body {
 
     /// Hướng muốn bơi nhân tốc độ bơi đều, so với nước quanh người
     pub wish: [f64; 3],
+    /// Đạp hết sức thì bơi được nhanh chừng này; bơi chậm vẫn còn đủ sức thắng lực nổi
+    pub effort: f64,
     pub current: [f64; 3],
     pub depth: f64,
     pub dt: f64,
@@ -99,7 +101,7 @@ impl Body {
         }
     }
 
-    /// Đạp vừa đủ để tới tốc độ muốn bơi. Sức đạp bơi đều cân đúng lực cản ở tốc độ đó,
+    /// Đạp vừa đủ để tới tốc độ muốn bơi. Hết sức là cân đúng lực cản ở tốc độ `effort`,
     /// lúc chưa tới 80% tốc độ thì mạnh gấp `start_push` lần, tới 90% thì về bình thường.
     fn push(&self, speed: [f64; 3], drag: f64, dt: f64) -> [f64; 3] {
         let cruise = length(self.wish);
@@ -107,7 +109,7 @@ impl Body {
         let along: f64 = (0..3).map(|k| speed[k] * self.wish[k]).sum();
         let progress = along / (cruise * cruise);
         let boost = ((0.9 - progress) / 0.1).clamp(0.0, 1.0);
-        let strength = drag * cruise * cruise * (1.0 + (self.start_push - 1.0) * boost);
+        let strength = drag * self.effort * self.effort * (1.0 + (self.start_push - 1.0) * boost);
         let scale = (strength / length(needed).max(1e-9)).min(1.0);
         needed.map(|n| n * scale)
     }

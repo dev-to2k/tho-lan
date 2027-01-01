@@ -61,7 +61,7 @@ export class Player {
     if (this.wish.lengthSq() > 1) this.wish.normalize()
     this.wish.multiplyScalar(this.topSpeed(input, stats))
     if (this.body) {
-      this.body.swim(this.position, this.velocity, this.wish, dt)
+      this.body.swim(this.position, this.velocity, this.wish, Math.max(this.topSpeed(input, stats), stats.swimSpeed), dt)
       return
     }
     // nước cản: tăng tốc vừa, trôi thêm một đoạn khi thả phím

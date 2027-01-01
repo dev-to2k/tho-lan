@@ -24,7 +24,7 @@
   "cdaReleaseSneakM2": 0.35
  },
  "swim": {"speedRule": "Giữ tốc độ trong economy.json: 1,4 / 1,9 / 2,4 theo chân vịt, nhanh x1,6, nhẹ 0,6. Lực đạp = 0,5 * rho * cdaForward * tocDo^2, nên tốc độ tối đa trên đường ngang không đổi theo bình.", "sprintMult": 1.6, "sneakSpeed": 0.6},
- "game20": {"buoyancyShare": 0.5, "buoyancyShareSneak": 0.15, "buoyancyShareGrab": 0, "startThrustMult": 3, "holdNewton": 9, "currentShare": 0.4, "currentShareSneak": 0.1, "currentShareGrab": 0, "airDepthDivisor": 30},
+ "game20": {"buoyancyShare": 0.5, "buoyancyShareSneak": 0.15, "buoyancyShareGrab": 0, "startThrustMult": 3, "holdNewton": 11, "currentShare": 0.4, "currentShareSneak": 0.1, "currentShareGrab": 0, "airDepthDivisor": 30},
  "current": {
   "zone_reef": {"speed": 0.1, "surgeSpeed": 0.3, "surgePeriodSec": 7, "surgeFadeDepthM": 8},
   "zone_wall": {"speed": 0.25, "surgeSpeed": 0.1, "surgePeriodSec": 9, "surgeFadeDepthM": 12},

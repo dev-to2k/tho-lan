@@ -28,10 +28,10 @@ interface Vector {
 
 // Thứ tự ô theo struct Body, mỗi ô một số f64
 const WISH = 10
-const DEPTH = 16
-const VELOCITY = 18
-const MOVED = 21
-const CELLS = 24
+const DEPTH = 17
+const VELOCITY = 19
+const MOVED = 22
+const CELLS = 25
 
 export class BodyPhysics {
   private wasm: Exports
@@ -56,10 +56,13 @@ export class BodyPhysics {
     this.cells.set([mass, gas, deadWeight, dragSwim, dragRest, jacketLag, buoyancyShare, startPush, currentShare, hold])
   }
 
-  /** Cập nhật vị trí và vận tốc tại chỗ. wish: hướng muốn bơi nhân tốc độ bơi đều. Mặt nước ở y = 0 */
-  swim(position: Vector, velocity: Vector, wish: Vector, dt: number) {
+  /**
+   * Cập nhật vị trí và vận tốc tại chỗ. Mặt nước ở y = 0.
+   * wish: hướng muốn bơi nhân tốc độ muốn bơi. effort: tốc độ khi đạp hết sức
+   */
+  swim(position: Vector, velocity: Vector, wish: Vector, effort: number, dt: number) {
     const cells = this.cells
-    cells.set([wish.x, wish.y, wish.z], WISH)
+    cells.set([wish.x, wish.y, wish.z, effort], WISH)
     cells.set([-position.y, dt, velocity.x, velocity.y, velocity.z], DEPTH)
     this.wasm.body_advance(this.body)
     velocity.x = cells[VELOCITY]
