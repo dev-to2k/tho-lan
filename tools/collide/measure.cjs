@@ -172,7 +172,7 @@ async function audit({ zone, old, sweep }) {
 
   const swimEverywhere = (grid) => {
     const { halfWidth, length } = world.bounds
-    const count = { 'chỗ thử': 0, 'lượt bơi': 0, 'bị đá chặn': 0, 'chặn mà trước mặt trống': 0, 'xuyên đá': 0, 'mép vùng': 0, 'kẹt': 0 }
+    const count = { 'chỗ thử': 0, 'lượt bơi': 0, 'bị đá chặn': 0, 'chặn mà trước mặt trống': 0, 'xuyên đá': 0, 'chui ra từ lưng hở': 0, 'mép vùng': 0, 'kẹt': 0 }
     const empty = [], passed = [], through = new Map(), stuck = []
     const TILE = 9
     for (let tx = -halfWidth + 2; tx < halfWidth - 2; tx += TILE) for (let tz = -6; tz < length - 2; tz += TILE) {
@@ -199,7 +199,15 @@ async function audit({ zone, old, sweep }) {
             move.subVectors(p, last)
             const far = move.length()
             farthest = Math.max(farthest, p.distanceTo(from))
-            const hit = far > 1e-4 ? seen(things, last, move.clone().normalize(), far) : { thing: null }
+            const ray = move.clone().normalize()
+            let hit = far > 1e-4 ? seen(things, last, ray, far) : { thing: null }
+            // đứng ngay đó nhìn lại: vật to đổi bản nặng nhẹ theo khoảng cách
+            if (hit.thing) hit = seen(gather(last.x, last.y, last.z, 2), last, ray, far)
+            // tảng quét từ đá thật hở lưng: từ trong đi ra thì không thấy gì mà cũng không phải xuyên vào
+            if (hit.thing && normalOf(hit).dot(ray) > 0) {
+              count['chui ra từ lưng hở']++
+              break
+            }
             if (hit.thing) {
               count['xuyên đá']++
               through.set(hit.thing.kind, (through.get(hit.thing.kind) ?? 0) + 1)
