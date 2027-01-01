@@ -88,7 +88,7 @@ def strands():
         out.append(lock(rng, b, 60, .8, 7, .5, (.7, 1.0), .16, 2.2))
     for i, b in enumerate(O['ngan']):
         out.append(lock(rng, b, [120, 44, 16][i], 1., [22, 14, 9][i], .30, (.35, 1.0), .10, [1.7, 2.1, 2.5][i], .50))
-    for b, n in zip(O['may'], (270, 120)):
+    for b, n in zip(O['may'], (80, 34)):
         out.append(brow_hairs(rng, b, n))
     return out
 
@@ -338,8 +338,8 @@ def hair(P, N, toc):
         layer(ground[cKDTree(ground).query(back)[1]], 1., 1., .019, O['nen'], 5)
     # lông tơ: thẻ ngắn nằm vắt qua chân tóc và mép cạo sát, che đường ranh
     fore, edge = np.abs(a) < 46, head.over                                      # mép cạo không có lọn con: phần dài tự thuôn sát da, màu da lo phần chuyển
-    for lo, hi, gap, box in ((.04, .11, .0052, 1), (.0, .07, .0072, 2), (-.045, .01, .0125, 2)):       # thưa dần ra ngoài
-        short(head, sow(head.P, 1. * fore * (edge > lo) * (edge < hi), gap, rng), .0155, .0068, O['ngan'][box:box + 1], rng, out, .0010)
+    for lo, hi, gap, box in ((.04, .11, .0050, 1), (.018, .07, .0060, 2), (-.005, .03, .0100, 2)):       # thưa dần ra ngoài
+        short(head, sow(head.P, 1. * fore * (edge > lo) * (edge < hi), gap, rng), .0165, .0052, O['ngan'][box:box + 1], rng, out, .0010)
     return out
 
 
@@ -527,12 +527,13 @@ def paint(nguoi):
     c = mix(lin(toc['mau']), lin(toc.get('mau_ngon', toc['mau'])), ss(.25, 1, along))
     c = mix(c, lin('b9b4ac') * .8, (own > 1 - toc.get('bac', 0)) * .85)
     c = c * ((.62 + .80 * own) * (.55 + .50 * high) * (1 - .30 * ss(.16, 0, along)) * (1 + toc.get('sang', .45) * np.exp(-((along - .40) / .13) ** 2)))[..., None]       # dải sáng ngang giữa lọn
-    c = np.where(brow[..., None], lin(nguoi['mau'].get('long_may', toc['mau'])) * 4.2 * ((.30 + 1.15 * own) * (.35 + .75 * high))[..., None], c)          # sáng hơn nền sơn một chút: nhìn xa sợi tan vào nền, không thành vạch răng cưa
+    may = lin(nguoi['mau'].get('long_may', toc['mau'])) * (1.5 + .9 * own)[..., None] * (.8 + .2 * high)[..., None]
+    c = np.where(brow[..., None], may, c)                                # sợi mày sát màu nền sơn trên da: nhìn xa tan vào nền, không thành chấm đen
     nm = fill(nm, solid) * 2 - 1
     nm[..., :2] *= 1.6
     nm = unit(nm)
     orm = np.stack([np.maximum(.45 + .55 * high, brow), np.where(brow, .68, .30 + .16 * (1 - own) + .14 * (1 - high)), 0 * a], -1)
-    a = np.clip(gaussian_filter(a, 1.3) * 1.55, 0, 1)                          # dốc mềm và nở thêm: mip nhỏ vẫn giữ độ phủ quanh ngưỡng .5
+    a = np.where(brow, a, np.clip(gaussian_filter(a, 1.3) * np.where(np.arange(SIZE)[None] >= O['ngan'][0][0], 1.2, 1.55), 0, 1))                          # dốc mềm và nở thêm: mip nhỏ vẫn giữ độ phủ quanh ngưỡng .5
     color = np.concatenate([srgb(np.clip(c, 0, 1)), a[..., None]], -1)
     color = Image.fromarray((np.clip(color, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA')
     half = lambda m: (m if isinstance(m, Image.Image) else img(m)).resize((SIZE // 2, SIZE // 2), Image.BOX)
