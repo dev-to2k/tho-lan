@@ -179,7 +179,9 @@ export function createBackdrop() {
       ${SKY_GLSL}
       void main(){
         vec3 d = normalize(vD);
-        gl_FragColor = vec4(uCamY < 0.0 ? inscatter(d) : skyAt(d, 0.0), 1.0);
+        // đứng trên nhìn xuống: nền là màu nước, không phải nửa dưới của ảnh trời
+        bool water = uCamY < 0.0 || d.y < -0.01;
+        gl_FragColor = vec4(water ? scatter(uCamY, d, d.y > 0.01 ? -min(uCamY, 0.0) / d.y : 200.0) : skyAt(d, 0.0), 1.0);
       }`,
   })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), material)
