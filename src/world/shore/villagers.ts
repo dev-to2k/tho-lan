@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { underwater } from '../../engine/water'
 import { getDay, type DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
+import { createContactShadow } from '../contactShadow'
+import { createPace, isInView, watchThrough } from './eye'
 import { findPath } from './findPath'
 import { groundHeight, isBlocked } from './ground'
 import { loadNpc, type Npc } from './npc'
@@ -38,7 +40,6 @@ const BODIES = {
 }
 const RUN = 2.6
 const SKINS = ['#a8714c', '#8f5d3e', '#b98158']
-const FAR = 25 // xa hơn chừng này mét thì cử động thưa hơn
 const TALK_RANGE = 3
 const TALK_SEC = 4
 
@@ -284,12 +285,15 @@ function footAt(part: number, length: number) {
 
 // --- Đi đứng ---
 
+type Beat = Parameters<Npc['pose']>[0]
+
 class Villager {
   position = vec(0, 0, 0)
   body = new Body()
   person: Person
-  /** giây dồn lại của người ở xa, tới lượt mới tính */
-  owed = 0
+  /** có bóng nắng hay chỉ có vệt tối dưới chân */
+  hasShadow = false
+  private pace = createPace()
   hasSpoken = false
   /** hết việc trong buổi này, khuất mắt Bảy là về */
   isLeaving = false
@@ -360,13 +364,21 @@ class Villager {
     return this.holdAfter((this.index - 1 + this.route.length) % this.route.length)
   }
 
+  get isSeen() {
+    return this.pace.isSeen
+  }
+
+  /** Đi đứng thì khung nào cũng tính, dáng người chỉ tính khi tới nhịp. */
   update(dt: number, time: number, visitor: THREE.Vector3, crowd: Villager[]) {
-    const isStaying = this.wait > 0
-    if (isStaying) this.rest(dt)
+    if (this.wait > 0) this.rest(dt)
     else this.walk(dt, visitor, crowd)
     const y = groundHeight(this.position.x, this.position.z)
     this.position.y += (y - this.position.y) * damp(12, dt)
-    this.animate(dt, time + this.seed * 1.7, visitor, isStaying)
+    const beat = this.pace.next(this.position, dt)
+    if (this.npc) this.npc.root.visible = this.isSeen
+    if (!beat) return
+    this.hasShadow = beat.isNear
+    this.animate(beat, time + this.seed * 1.7, visitor, this.wait > 0)
   }
 
   private rest(dt: number) {
@@ -418,7 +430,8 @@ class Villager {
     return (0.62 + 0.5 * this.speed) * BODIES[this.person.body].size
   }
 
-  private animate(dt: number, time: number, visitor: THREE.Vector3, isStaying: boolean) {
+  private animate(beat: Beat, time: number, visitor: THREE.Vector3, isStaying: boolean) {
+    const { dt } = beat
     const { size, hunch } = BODIES[this.person.body]
     const act: Act = (isStaying && this.stop.do) || 'stand'
     // vừa tới chỗ thì đồ cũ còn đó, đang đứng chờ nhận đồ thì đã thấy đồ
@@ -429,10 +442,10 @@ class Villager {
     const { hip, neck, hands } = this.pose
     const ease = damp(6, dt)
     const walking = clamp(this.speed / 0.5, 0, 1)
-    const beat = Math.cos(this.stride * Math.PI * 4)
+    const bounce = Math.cos(this.stride * Math.PI * 4)
     const lean = hunch + (LEAN[act] ?? 0) + this.speed * 0.035
     const seat = SEAT[act]
-    hip.lerp(vec(0, (seat ?? HIP - 0.015 - (act === 'pick' ? 0.14 : 0)) - walking * (0.03 + beat * 0.015), lean > 0.2 && !seat ? -lean * 0.3 : 0), ease)
+    hip.lerp(vec(0, (seat ?? HIP - 0.015 - (act === 'pick' ? 0.14 : 0)) - walking * (0.03 + bounce * 0.015), lean > 0.2 && !seat ? -lean * 0.3 : 0), ease)
     neck.lerp(vec(0, hip.y + Math.cos(lean) * 0.52 + Math.sin(time * 1.6) * 0.006, hip.z + Math.sin(lean) * 0.52), ease)
     const isSwinging = !isStaying && hold !== 'basket' && hold !== 'baby' && hold !== 'pole'
     handTargets(act, hold, isStaying, time).forEach((target, side) => {
@@ -452,17 +465,17 @@ class Villager {
 
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, this.yaw)
     this.body.begin(new THREE.Matrix4().compose(this.position, turn, vec(size, size, size)))
-    if (this.animateModel(dt, act, hold, isStaying, this.position.distanceTo(visitor))) {
-      if (hold === 'kite' || hold === 'ball' || hold === 'lamp') drawLoad(this.body, hold, this.pose, this.down, beat * walking, time)
+    if (this.animateModel(beat, act, hold, isStaying)) {
+      if (hold === 'kite' || hold === 'ball' || hold === 'lamp') drawLoad(this.body, hold, this.pose, this.down, bounce * walking, time)
       return
     }
     drawPerson(this.body, this.person, SKINS[this.seed % SKINS.length], this.pose)
-    drawLoad(this.body, hold, this.pose, this.down, beat * walking, time)
+    drawLoad(this.body, hold, this.pose, this.down, bounce * walking, time)
     if (seat) drawFurniture(this.body, act)
   }
 
   /** Cử động bằng model thật, trả về false thì phải vẽ khối. */
-  private animateModel(dt: number, act: Act, hold: Hold, isStaying: boolean, distance: number) {
+  private animateModel(beat: Beat, act: Act, hold: Hold, isStaying: boolean) {
     const { npc } = this
     if (!npc) return false
     const isMoving = !isStaying && this.speed > 0.1
@@ -473,7 +486,7 @@ class Villager {
     holder.position.copy(this.position)
     holder.rotation.y = this.yaw
     const isDropped = isStaying && this.down > 0.5
-    npc.update(dt, this.pose.headYaw, false, distance, clip, isMoving ? this.speed / CLIP_SPEED[clip] : 1, isDropped ? LOADS[hold] : null)
+    npc.pose(beat, this.pose.headYaw, clip, isMoving ? this.speed / CLIP_SPEED[clip] : 1, isDropped ? LOADS[hold] : null)
     return true
   }
 
@@ -590,14 +603,15 @@ export function createVillagers(quality: Quality) {
   const group = new THREE.Group()
   const meshes = new Map<Shape, THREE.InstancedMesh>()
   const bubble = createBubble()
+  /** số khối của mọi người, và của những người có bóng nắng */
+  const filled = new Map<Shape, number>()
+  const casting = new Map<Shape, number>()
   let part: DayPart | null = null
   let crowd: Villager[] = []
   /** người của buổi này chưa ra vì chỗ của họ đang ở trước mắt Bảy */
   let waiting: Villager[] = []
   const npcs = new Map<string, Npc>()
-  let camera: THREE.Camera | null = null
   let isGone = false
-  let turn = 0
 
   // chỗ chứa tối đa cho mỗi người, kể cả đồ cầm theo
   for (const [shape, room] of [['limb', 22], ['head', 3], ['hat', 1], ['basket', 3]] as const) {
@@ -608,22 +622,23 @@ export function createVillagers(quality: Quality) {
     mesh.receiveShadow = true
     meshes.set(shape, mesh)
     group.add(mesh)
-    mesh.onBeforeRender = (_renderer, _scene, current) => (camera = current)
+    // người có bóng nắng xếp trước, lượt vẽ bóng chỉ vẽ tới đó
+    mesh.onBeforeShadow = () => (mesh.count = casting.get(shape)!)
+    mesh.onAfterShadow = () => (mesh.count = filled.get(shape)!)
   }
-  group.add(bubble.sprite)
+  watchThrough(meshes.get('limb')!)
+  const blob = createContactShadow([1, 1])
+  const blobs = new THREE.InstancedMesh(blob.geometry, blob.material, PEOPLE.length)
+  blobs.frustumCulled = false
+  group.add(blobs, bubble.sprite)
 
-  /** Hỏi một chỗ có nằm trong khung hình của Bảy không. Chưa vẽ lần nào hay màn đang tối thì không thấy gì. */
-  function createEye() {
-    if (!camera || getDay().night) return () => false
-    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    return ({ x, y, z }: THREE.Vector3) => view.intersectsSphere(new THREE.Sphere(vec(x, y + 0.9, z), 1))
-  }
+  /** Bảy có đang nhìn thấy chỗ này không. Chưa vẽ lần nào hay màn đang tối thì không thấy gì. */
+  const canSee = (position: THREE.Vector3) => !getDay().night && (isInView(position, 1) ?? false)
 
   /** Sang buổi: ai đang ở trước mắt Bảy thì đi bộ tới chỗ mới, khuất mắt thì có mặt ở đó luôn. */
   function callOut(next: DayPart) {
     part = next
     bubble.silence()
-    const canSee = createEye()
     const before = new Map(crowd.map((villager) => [villager.person.id, villager]))
     waiting = []
     PEOPLE.forEach((person, seed) => {
@@ -645,7 +660,6 @@ export function createVillagers(quality: Quality) {
   /** Người mới tới và người ra về đều chờ lúc khuất mắt Bảy. */
   function swap() {
     if (!waiting.length && !crowd.some(({ isLeaving }) => isLeaving)) return
-    const canSee = createEye()
     crowd = crowd.filter(({ isLeaving, position, npc }) => {
       const isStaying = !isLeaving || canSee(position)
       if (!isStaying && npc) npc.root.parent!.visible = false
@@ -673,34 +687,38 @@ export function createVillagers(quality: Quality) {
 
   function fillMeshes() {
     meshes.forEach((mesh) => (mesh.count = 0))
-    for (const { shape, matrix, color } of crowd.flatMap(({ body }) => body.parts)) {
-      const mesh = meshes.get(shape)!
-      mesh.setMatrixAt(mesh.count, matrix)
-      mesh.setColorAt(mesh.count, color)
-      mesh.count += 1
+    const seen = crowd.filter(({ isSeen }) => isSeen)
+    const put = ({ body }: Villager) => {
+      for (const { shape, matrix, color } of body.parts) {
+        const mesh = meshes.get(shape)!
+        mesh.setMatrixAt(mesh.count, matrix)
+        mesh.setColorAt(mesh.count, color)
+        mesh.count += 1
+      }
     }
-    meshes.forEach((mesh) => {
+    // máy yếu không có bóng nắng
+    const isLit = ({ hasShadow }: Villager) => hasShadow && quality !== 'low'
+    seen.filter(isLit).forEach(put)
+    meshes.forEach(({ count }, shape) => casting.set(shape, count))
+    const shaded = seen.filter((villager) => !isLit(villager))
+    shaded.forEach(put)
+    meshes.forEach((mesh, shape) => {
+      filled.set(shape, mesh.count)
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     })
+    shaded.forEach(({ position }, i) => blobs.setMatrixAt(i, new THREE.Matrix4().makeScale(0.7, 1, 0.7).setPosition(position.x, position.y + 0.003, position.z)))
+    blobs.count = shaded.length
+    blobs.instanceMatrix.needsUpdate = true
   }
 
   return {
     group,
     update(time: number, dt: number, visitor: THREE.Vector3, wanted: DayPart) {
-      const isNewPart = wanted !== part
       if (!part) void dress()
-      if (isNewPart) callOut(wanted)
+      if (wanted !== part) callOut(wanted)
       swap()
-      if (dt === 0 && !isNewPart) return
-      turn += 1
-      crowd.forEach((villager, i) => {
-        villager.owed += dt
-        const isFar = villager.position.distanceTo(visitor) > FAR
-        if (isFar && !isNewPart && (turn + i) % 4 !== 0) return
-        villager.update(villager.owed, time, visitor, crowd)
-        villager.owed = 0
-      })
+      for (const villager of crowd) villager.update(dt, time, visitor, crowd)
       bubble.update(dt, visitor, crowd)
       fillMeshes()
     },

@@ -3,12 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { loadOptional } from '../../engine/assets'
 import { underwater } from '../../engine/water'
 import type { Quality } from '../../game/types'
-import placements from './npcProps.json'
+import { createContactShadow } from '../contactShadow'
+import { createPace } from './eye'
+import placements from '../npc/do_nghe.json'
 import { standHolding } from './walker'
 
-const LOD_FILL = 0.4 // cao dưới chừng này khung hình thì dùng lưới nhẹ
-const ANIMATE_RANGE = 15 // xa hơn thì cử động thưa hơn
-const FAR_STEP = 0.15
 const FADE = 0.35
 const UP = new THREE.Vector3(0, 1, 0)
 /** Lúc rảnh và lúc có Bảy bên cạnh. Ông Tư ngồi vá lưới, Bảy tới thì cầm ly cà phê nói chuyện. */
@@ -26,6 +25,8 @@ interface Placement {
 }
 
 type PropTable = Record<string, Record<string, Record<string, Placement>>>
+
+type Beat = NonNullable<ReturnType<ReturnType<typeof createPace>['next']>>
 
 /** Bộ đồ nghề dùng chung, tải một lần. */
 let propsFile: ReturnType<typeof loadOptional> | null = null
@@ -57,23 +58,14 @@ export async function loadNpc(id: string, quality: Quality) {
   root.traverse((node) => {
     if (node instanceof THREE.SkinnedMesh) bodies.push(node)
   })
-  let isLarge = false
   let lowest = 0
-  let top = 0
   for (const mesh of bodies) {
-    mesh.castShadow = quality !== 'low'
     mesh.receiveShadow = true
     underwater(mesh.material as THREE.MeshStandardMaterial)
     mesh.geometry.computeBoundingBox()
-    const { min, max } = mesh.geometry.boundingBox!
-    if (mesh.name.endsWith('LOD0')) lowest = Math.min(lowest, min.y)
-    top = Math.max(top, max.y)
+    if (mesh.name.endsWith('LOD0')) lowest = Math.min(lowest, mesh.geometry.boundingBox!.min.y)
     // đủ rộng cho mọi dáng, khuất khung hình thì khỏi vẽ
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.3)
-    mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      const distance = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).distanceTo(camera.position)
-      isLarge = ((top - lowest) * camera.projectionMatrix.elements[5]) / (2 * distance) > LOD_FILL
-    }
   }
   // gốc model ở hông: nâng lên cho bàn chân chạm đất
   root.position.y = -lowest
@@ -93,10 +85,7 @@ export async function loadNpc(id: string, quality: Quality) {
       node.quaternion.fromArray(quaternion)
       node.scale.setScalar(scale)
       node.visible = false
-      node.traverse((child) => {
-        child.castShadow = quality !== 'low'
-        child.receiveShadow = true
-      })
+      node.traverse((child) => (child.receiveShadow = true))
       parent.add(node)
       return node
     }
@@ -127,7 +116,30 @@ export async function loadNpc(id: string, quality: Quality) {
   const headInClip = head.quaternion.clone()
   const extraTurn = new THREE.Quaternion()
   let hasStarted = false
-  let owed = 0
+  const pace = createPace()
+  const casters: THREE.Object3D[] = []
+  root.traverse((node) => {
+    if (node instanceof THREE.Mesh) casters.push(node)
+  })
+  /** vệt tối dưới chân thay cho bóng nắng, của dân làng thì villagers.ts vẽ gộp */
+  const blob = createContactShadow([0.7, 0.7])
+  blob.position.y += lowest
+  if (id.startsWith('npc_')) root.add(blob)
+
+  // Dáng chỉ đổi khi tới nhịp, giữa hai nhịp thì khỏi tính lại ma trận và xương ở mỗi lượt vẽ.
+  let hasMoved = true
+  let isSkinOld = true
+  root.updateMatrixWorld = () => {
+    if (!hasMoved) return
+    THREE.Object3D.prototype.updateMatrixWorld.call(root, true)
+    hasMoved = false
+    isSkinOld = true
+  }
+  const { skeleton } = bodies[0]
+  skeleton.update = () => {
+    if (isSkinOld) THREE.Skeleton.prototype.update.call(skeleton)
+    isSkinOld = false
+  }
 
   function showProps(clip: string, dropped: string | null, isNear: boolean) {
     const now = moves.find(({ name }) => name === clip)?.action
@@ -140,37 +152,45 @@ export async function loadNpc(id: string, quality: Quality) {
     }
   }
 
+  /**
+   * Đặt dáng cho khung này. turn là góc quay đầu thêm, rate là nhịp nhanh chậm của clip,
+   * dropped là món đang đặt dưới đất.
+   */
+  function pose({ dt, isLarge, isNear }: Beat, turn: number, clip: string, rate = 1, dropped: string | null = null) {
+    const isFine = isLarge && quality !== 'low'
+    for (const mesh of bodies) mesh.visible = mesh.name.endsWith('LOD0') === isFine
+    const hasShadow = isNear && quality !== 'low'
+    for (const caster of casters) caster.castShadow = hasShadow
+    blob.visible = !hasShadow
+    const step = hasStarted ? dt / FADE : 1
+    for (const move of moves) move.weight = THREE.MathUtils.clamp(move.weight + (move.name === clip ? step : -step), 0, 1)
+    const total = moves.reduce((sum, { weight }) => sum + weight, 0) || 1
+    for (const { name, weight, action } of moves) {
+      action.setEffectiveWeight(weight / total)
+      action.timeScale = name === clip ? rate : 1
+    }
+    head.quaternion.copy(headInClip)
+    mixer.update(dt)
+    headInClip.copy(head.quaternion)
+    head.quaternion.premultiply(extraTurn.setFromAxisAngle(UP, turn))
+    showProps(clip, dropped, isFine)
+    hasStarted = true
+    hasMoved = true
+  }
+
   return {
     root,
     has: (clip: string) => clips.has(clip),
-    /**
-     * turn là góc quay đầu thêm, distance là khoảng cách tới Bảy. Không cho clip thì tự chọn theo thói quen.
-     * rate là nhịp nhanh chậm của clip, dropped là món đang đặt dưới đất.
-     */
-    update(dt: number, turn: number, isTalking: boolean, distance: number, clip = isTalking ? company : idle, rate = 1, dropped: string | null = null) {
-      const isNear = isLarge && quality !== 'low'
-      isLarge = false // lần vẽ tới sẽ đo lại, khuất khung hình thì giữ lưới nhẹ
-      for (const mesh of bodies) mesh.visible = mesh.name.endsWith('LOD0') === isNear
-      owed += dt
-      if (hasStarted && distance > ANIMATE_RANGE && owed < FAR_STEP) return
-      const step = hasStarted ? owed / FADE : 1
-      for (const move of moves) move.weight = THREE.MathUtils.clamp(move.weight + (move.name === clip ? step : -step), 0, 1)
-      const total = moves.reduce((sum, { weight }) => sum + weight, 0) || 1
-      for (const { name, weight, action } of moves) {
-        action.setEffectiveWeight(weight / total)
-        action.timeScale = name === clip ? rate : 1
-      }
-      head.quaternion.copy(headInClip)
-      mixer.update(owed)
-      headInClip.copy(head.quaternion)
-      head.quaternion.premultiply(extraTurn.setFromAxisAngle(UP, turn))
-      showProps(clip, dropped, isNear)
-      hasStarted = true
-      owed = 0
+    pose,
+    /** Người đứng một chỗ: tự giữ nhịp, tự chọn clip theo thói quen. */
+    update(dt: number, turn: number, isTalking: boolean, _distance: number) {
+      const beat = pace.next(root.parent!.position, dt)
+      root.visible = pace.isSeen
+      if (beat) pose(beat, turn, isTalking ? company : idle)
     },
     dispose() {
       mixer.stopAllAction()
-      bodies.forEach((mesh) => mesh.skeleton.dispose())
+      skeleton.dispose()
     },
   }
 }
