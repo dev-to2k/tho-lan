@@ -124,25 +124,8 @@ impl Swimmer {
     }
 
     pub fn collide(&mut self, ground: &Ground, obstacles: &[Obstacle], water_top: f64) {
-        let p = &mut self.position;
-        for Obstacle { center, radius } in obstacles {
-            let reach = radius + 0.3;
-            let away: Vec3 = std::array::from_fn(|k| p[k] - center[k]);
-            let distance = dot(away, away).sqrt();
-            if distance < reach && distance > 0.001 {
-                *p = std::array::from_fn(|k| away[k] * (reach / distance) + center[k]);
-            }
-        }
-        let floor = ground.height(p[0], p[2]) + BODY_CLEARANCE;
-        if p[1] < floor {
-            p[1] = floor;
-            self.velocity[1] = self.velocity[1].max(0.0);
-        }
-        let top = water_top + SURFACE_Y;
-        if p[1] > top {
-            p[1] = top;
-            self.velocity[1] = self.velocity[1].min(0.0);
-        }
+        let rocks = obstacles.iter().map(|rock| (rock.center, rock.radius));
+        push_out(&mut self.position, &mut self.velocity, rocks, |x, z| ground.height(x, z), water_top);
     }
 
     /// Vị trí mắt và góc xoay x, y, z theo thứ tự YXZ
@@ -154,6 +137,28 @@ impl Swimmer {
             -dot(self.velocity, self.right) * 0.035 + (time * 0.5).sin() * SWAY,
         ];
         ([x, y + bobbing, z], rotation)
+    }
+}
+
+/// Đẩy thân người ra khỏi đá, đáy và mặt nước
+pub fn push_out(p: &mut Vec3, velocity: &mut Vec3, rocks: impl Iterator<Item = (Vec3, f64)>, height: impl Fn(f64, f64) -> f64, water_top: f64) {
+    for (center, radius) in rocks {
+        let reach = radius + 0.3;
+        let away: Vec3 = std::array::from_fn(|k| p[k] - center[k]);
+        let distance = dot(away, away).sqrt();
+        if distance < reach && distance > 0.001 {
+            *p = std::array::from_fn(|k| away[k] * (reach / distance) + center[k]);
+        }
+    }
+    let floor = height(p[0], p[2]) + BODY_CLEARANCE;
+    if p[1] < floor {
+        p[1] = floor;
+        velocity[1] = velocity[1].max(0.0);
+    }
+    let top = water_top + SURFACE_Y;
+    if p[1] > top {
+        p[1] = top;
+        velocity[1] = velocity[1].min(0.0);
     }
 }
 

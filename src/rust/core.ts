@@ -1,6 +1,8 @@
 // Lớp nối với lõi Rust (rust/src). Nạp cảnh một lần, rồi mỗi khung hình đúng một lần gọi frame().
 // Bố cục hai vùng nhớ: rust/src/frame.rs
 
+import type { Point } from '../world/prey'
+
 interface Exports {
   memory: WebAssembly.Memory
   create(): number
@@ -11,6 +13,12 @@ interface Exports {
   set_site(core: number, zone: number, count: number, data: number): void
   site_height(core: number, x: number, z: number): number
   site_mask(core: number, x: number, z: number): number
+  body(core: number): number
+  collide(core: number, waterTop: number): void
+  emit_bubbles(core: number, x: number, y: number, z: number, count: number, spread: number): void
+  emit_sand(core: number, x: number, y: number, z: number, count: number, spread: number): void
+  update_bubbles(core: number, dt: number, time: number): number
+  update_sand(core: number, dt: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
@@ -198,6 +206,39 @@ export class Core {
 
   siteMask(x: number, z: number) {
     return this.wasm.site_mask(this.core, x, z)
+  }
+
+  /** Vị trí rồi vận tốc người chơi, sáu số. Ghi vào đây trước khi gọi collide, rồi đọc lại */
+  body() {
+    return new Float64Array(this.wasm.memory.buffer, this.wasm.body(this.core), 6)
+  }
+
+  /** Đẩy người chơi ra khỏi các tảng của setRocks, đáy của setSite và mặt nước */
+  collide(waterTop: number) {
+    this.wasm.collide(this.core, waterTop)
+  }
+
+  emitBubbles({ x, y, z }: Point, count: number, spread: number) {
+    this.wasm.emit_bubbles(this.core, x, y, z, count, spread)
+  }
+
+  emitSand({ x, y, z }: Point, count: number, spread: number) {
+    this.wasm.emit_sand(this.core, x, y, z, count, spread)
+  }
+
+  updateBubbles(dt: number, time: number) {
+    return this.readParticles(this.wasm.update_bubbles(this.core, dt, time))
+  }
+
+  updateSand(dt: number) {
+    return this.readParticles(this.wasm.update_sand(this.core, dt))
+  }
+
+  /** Mỗi hạt còn sống bốn số ở mỗi mảng, chỉ dùng trong khung này */
+  private readParticles(at: number) {
+    const { buffer } = this.wasm.memory
+    const [place, look, live] = new Uint32Array(buffer, at, 3)
+    return { place: new Float32Array(buffer, place, live * 4), look: new Float32Array(buffer, look, live * 4) }
   }
 
   setFlow({ depth, current: [x, z], eddies, modes }: FlowInput) {

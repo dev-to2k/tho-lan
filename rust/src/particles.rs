@@ -9,6 +9,30 @@ const BUBBLE_LIFE: f32 = 14.0;
 const MAX_PUFFS: usize = 64;
 const PUFF_LIFE: f64 = 3.2;
 
+/// Chỗ đọc các hạt còn sống: hai mảng vec4 cùng số phần tử
+#[repr(C)]
+pub struct ParticleList {
+    place: *const [f32; 4],
+    look: *const [f32; 4],
+    live: usize,
+}
+
+impl ParticleList {
+    pub fn of(place: &[[f32; 4]], look: &[[f32; 4]]) -> Self {
+        Self { place: place.as_ptr(), look: look.as_ptr(), live: place.len() }
+    }
+}
+
+/// Bán kính nở mấy lần khi áp suất đổi (mét nước): thể tích tỉ lệ nghịch áp suất. Như src/world/bubble.ts
+fn swell(from: f64, to: f64) -> f64 {
+    (from / to).cbrt()
+}
+
+/// Tốc độ nổi (m/s) theo bán kính (m)
+fn rise(radius: f64) -> f64 {
+    (0.71 * (9.81 * 2.0 * radius).sqrt()).clamp(0.22, 0.7)
+}
+
 #[derive(Clone, Copy, Default)]
 struct Bubble {
     life: f32,
@@ -41,7 +65,7 @@ impl Bubbles {
 
     pub fn emit(&mut self, origin: [f64; 3], count: usize, spread: f64) {
         for _ in 0..count {
-            let size = 0.0014 + self.random.next().powi(3) * 0.021;
+            let size = 0.0014 + self.random.next().powi(3) * 0.0286;
             self.bubbles[self.next] = Bubble {
                 life: BUBBLE_LIFE,
                 size: size as f32,
@@ -62,9 +86,8 @@ impl Bubbles {
             bubble.life = (bubble.life as f64 - dt) as f32;
             let k = k as f64;
             let [x, y, z] = &mut bubble.position;
-            // thể tích tỉ lệ nghịch áp suất; mũ 0.5 thay vì 1/3 cho dễ thấy
-            let size = bubble.size as f64 * (bubble.pressure as f64 / (10.0 + (-*y).max(0.0))).sqrt();
-            *y += (0.2 + size.sqrt() * 1.8) * dt;
+            let size = bubble.size as f64 * swell(bubble.pressure as f64, 10.0 + (-*y).max(0.0));
+            *y += rise(size) * dt;
             // bọt vừa đi ngoằn ngoèo, bọt li ti đi thẳng
             let sway = (size * 20.0).min(0.13) * dt;
             *x += (time * 6.0 + k * 1.7).sin() * sway;

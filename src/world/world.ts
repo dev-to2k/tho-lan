@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { takeLoadedTextures } from '../engine/assets'
-import type { Obstacle } from '../engine/player'
+import type { Obstacle, Player } from '../engine/player'
 import { setWaterZone, waterUniforms } from '../engine/water'
 import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
@@ -127,6 +127,8 @@ export class World {
     fish?.setRocks(world.obstacles)
     forgetReefModels()
     world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
+    world.bubbles.source = world.rust?.bubbles ?? null
+    world.sandPuff.source = world.rust?.sand ?? null
     return world
   }
 
@@ -215,6 +217,12 @@ export class World {
   /** Luật con vật: bản Rust khi lõi Rust đang chạy */
   get preyRules() {
     return this.rust?.prey ?? preyRules
+  }
+
+  /** Đẩy người chơi ra khỏi đá, đáy và mặt nước */
+  collide(player: Player, waterTop: number) {
+    if (this.rust) return this.rust.collide(player.position, player.velocity, waterTop)
+    player.collide(this.site.height, this.obstacles, waterTop)
   }
 
   get boatGroup() {

@@ -5,12 +5,11 @@
 mod bubbles;
 #[allow(dead_code)]
 mod collision;
-#[allow(dead_code)]
 mod particles;
 mod motion;
 mod prey;
 mod prey_row;
-#[allow(dead_code)]
+#[allow(dead_code)] // mới dùng phần va chạm, phần bơi nằm ở rust/physics
 mod swimmer;
 
 mod cull;
@@ -35,12 +34,16 @@ use frame::{DrawList, Frame, Input, LAYOUT, Pass};
 use ground::Ground;
 use models::{Model, Models, Part, Skin};
 use motion::{Motion, SAND_LIMIT};
+use particles::{Bubbles, ParticleList, SandPuff};
 use prey_row::{Mover, PreyRow};
 use scene::{Path, Scene};
 use school::{School, Water};
 use school_forces::Rock;
 use site::{Site, Wall};
 use skeleton::{Channel, ClipData, Interpolation, Skeletons};
+
+const BUBBLE_SEED: u32 = 21;
+const SAND_SEED: u32 = 22;
 
 pub struct Core {
     input: Input,
@@ -59,6 +62,11 @@ pub struct Core {
     prey_kinds: Vec<prey::Params>,
     movers: Vec<Mover>,
     site: Site,
+    /// Vị trí và vận tốc người chơi, JavaScript ghi trước khi gọi `collide`
+    body: [[f64; 3]; 2],
+    bubbles: Bubbles,
+    sand: SandPuff,
+    particles: ParticleList,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -82,6 +90,10 @@ pub extern "C" fn create() -> Box<Core> {
         prey_kinds: Vec::new(),
         movers: Vec::new(),
         site: Site::fjord(),
+        body: [[0.0; 3]; 2],
+        bubbles: Bubbles::new(BUBBLE_SEED),
+        sand: SandPuff::new(SAND_SEED),
+        particles: ParticleList::of(&[], &[]),
     })
 }
 
@@ -142,6 +154,44 @@ pub extern "C" fn site_height(core: &Core, x: f64, z: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn site_mask(core: &Core, x: f64, z: f64) -> f64 {
     core.site.mask(x, z)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn body(core: &mut Core) -> *mut [[f64; 3]; 2] {
+    &mut core.body
+}
+
+/// Đẩy người chơi trong `body` ra khỏi đá, đáy và mặt nước
+#[unsafe(no_mangle)]
+pub extern "C" fn collide(core: &mut Core, water_top: f64) {
+    let Core { body: [position, velocity], rocks, site, .. } = core;
+    let rocks = rocks.iter().map(|rock| rock.map(f64::from)).map(|[x, y, z, radius]| ([x, y, z], radius));
+    swimmer::push_out(position, velocity, rocks, |x, z| site.height(x, z), water_top);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn emit_bubbles(core: &mut Core, x: f64, y: f64, z: f64, count: usize, spread: f64) {
+    core.bubbles.emit([x, y, z], count, spread);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn emit_sand(core: &mut Core, x: f64, y: f64, z: f64, count: usize, spread: f64) {
+    core.sand.emit([x, y, z], count, spread);
+}
+
+/// Trả về danh sách hạt còn sống trong `core.particles`
+#[unsafe(no_mangle)]
+pub extern "C" fn update_bubbles(core: &mut Core, dt: f64, time: f64) -> *const ParticleList {
+    core.bubbles.update(dt, time);
+    core.particles = ParticleList::of(&core.bubbles.place, &core.bubbles.look);
+    &core.particles
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn update_sand(core: &mut Core, dt: f64) -> *const ParticleList {
+    core.sand.update(dt);
+    core.particles = ParticleList::of(&core.sand.place, &core.sand.look);
+    &core.particles
 }
 
 const ITEM_FLOATS: usize = size_of::<Item>() / 4;

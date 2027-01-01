@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import type { School } from '../world/fish'
 import type { Motion } from '../world/motion'
+import type { ParticleSource } from '../world/particles'
 import { detailScale, VIEW_MARGIN, viewMatrix, type Cell, type Item } from '../world/scatter'
 import type { ZoneId } from '../game/types'
 import type { Site } from '../world/terrain'
@@ -128,5 +129,14 @@ export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: 
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
   }
-  return { update, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
+  const collide = (position: THREE.Vector3, velocity: THREE.Vector3, waterTop: number) => {
+    core.body().set([...position, ...velocity])
+    core.collide(waterTop)
+    const body = core.body()
+    position.fromArray(body)
+    velocity.fromArray(body, 3)
+  }
+  const bubbles: ParticleSource = { emit: core.emitBubbles.bind(core), update: core.updateBubbles.bind(core) }
+  const sand: ParticleSource = { emit: core.emitSand.bind(core), update: core.updateSand.bind(core) }
+  return { update, collide, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
 }
