@@ -463,8 +463,25 @@ export class Color {
   lerp(c, t) {
     return this.setRGB(this.r + (c.r - this.r) * t, this.g + (c.g - this.g) * t, this.b + (c.b - this.b) * t);
   }
+  /** Sắc màu, độ đậm, độ sáng, đều 0..1. */
+  getHSL(out, colorSpace = 'srgb-linear') {
+    const c = this.clone(), { r, g, b } = colorSpace === 'srgb' ? c.convertLinearToSRGB() : c;
+    const most = Math.max(r, g, b), least = Math.min(r, g, b), range = most - least;
+    out.l = (most + least) / 2;
+    out.s = range && range / (out.l <= 0.5 ? most + least : 2 - most - least);
+    out.h = range && (most === r ? (g - b) / range + (g < b ? 6 : 0) : most === g ? (b - r) / range + 2 : (r - g) / range + 4) / 6;
+    return out;
+  }
+  setHSL(h, s, l, colorSpace = 'srgb-linear') {
+    l = clamp(l, 0, 1);
+    const turn = (h - Math.floor(h)) * 12, swing = clamp(s, 0, 1) * Math.min(l, 1 - l);
+    const channel = (shift) => { const k = (shift + turn) % 12; return l - swing * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return this.setRGB(channel(0), channel(8), channel(4), colorSpace);
+  }
+  offsetHSL(h, s, l) { const now = this.getHSL({}); return this.setHSL(now.h + h, now.s + s, now.l + l); }
   equals(c) { return c.r === this.r && c.g === this.g && c.b === this.b; }
   fromArray(a, o = 0) { return this.setRGB(a[o], a[o + 1], a[o + 2]); }
+  fromBufferAttribute(attribute, i) { return this.setRGB(attribute.getX(i), attribute.getY(i), attribute.getZ(i)); }
   toArray(a = [], o = 0) { a[o] = this.r; a[o + 1] = this.g; a[o + 2] = this.b; return a; }
 }
 

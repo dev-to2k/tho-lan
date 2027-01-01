@@ -61,6 +61,19 @@ export class Object3D extends EventDispatcher {
     }
     return this;
   }
+  /** Nhận vật làm con mà vật vẫn đứng nguyên chỗ cũ trong cảnh. */
+  attach(object) {
+    this.updateWorldMatrix(true, false);
+    const move = this.matrixWorld.clone().invert();
+    if (object.parent) {
+      object.parent.updateWorldMatrix(true, false);
+      move.multiply(object.parent.matrixWorld);
+    }
+    object.applyMatrix4(move);
+    this.add(object);
+    object.updateWorldMatrix(false, true);
+    return this;
+  }
   remove(...objects) {
     for (const object of objects) {
       const i = this.children.indexOf(object);

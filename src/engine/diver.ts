@@ -31,7 +31,7 @@ function prepare(mesh: THREE.Mesh) {
   mesh.receiveShadow = true
   // tóc là thẻ cắt alpha: nhờ khử răng cưa của khung hình làm mềm mép
   if ((mesh.material as THREE.Material).name === 'toc') (mesh.material as THREE.Material).alphaToCoverage = true
-  underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
+  underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true, matchSand: true })
 }
 
 /** Thân thợ lặn nhìn từ ngoài: mắt luôn nằm đúng chỗ của Player, thân ngả theo hướng bơi */

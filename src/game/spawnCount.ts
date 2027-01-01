@@ -20,7 +20,7 @@ function demoCount(zone: CareerZone, species: CareerSpecies) {
   return zone === 'zone_reef' ? demo[species]?.count : undefined
 }
 
-/** Số con của một loài trong một lượt, theo species.json. Ít hơn số đơn đòi thì thêm cho đủ và dư một con. */
+/** Số con của một loài trong một lượt, theo species.json. Có đơn hay hợp đồng thì luôn dư ít nhất một con, để hụt một con vẫn còn đường sửa. */
 export function spawnCount(zone: CareerZone, species: CareerSpecies) {
   const perDive: Partial<Record<CareerZone, number>> = speciesData.species[species].countPerDive
   const regular = perDive[zone] ?? 0
@@ -28,7 +28,7 @@ export function spawnCount(zone: CareerZone, species: CareerSpecies) {
   const plan = todayPlan()
   const count = (plan.zone === zone ? plan.spawn?.[species] : undefined) ?? regular
   const wanted = wantedCount(zone, species)
-  return count < wanted ? wanted + 1 : count
+  return wanted > 0 ? Math.max(count, wanted + 1) : count
 }
 
 /** Hợp đồng đang mở đòi con to thì lượt này chắc chắn có một con đủ cỡ. 0 là không đòi. */
