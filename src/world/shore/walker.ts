@@ -1,9 +1,17 @@
 import * as THREE from 'three'
 import { loadOptional } from '../../engine/assets'
+import { PARTS, wornParts, type Part } from '../../engine/outfit'
 import { underwater } from '../../engine/water'
+import { getCareer } from '../../game/career/career'
+import { getState } from '../../game/store'
 
 const FADE = 0.2
-const WATER_GEAR = ['tank', 'snorkel', 'fins', 'mask', 'bag', 'belt']
+/** Đồ lặn cởi ra khi lên bờ */
+const WATER_GEAR: Part[] = ['tank', 'snorkel', 'fins', 'mask', 'bag', 'belt']
+/** Tốc độ đi thật của từng clip, m/s */
+const CLIP_SPEED: Record<string, number> = { walk: 1.3, run: 3, carry: 1 }
+const RUN_FROM = 2.8 // nhanh hơn chừng này m/s thì dùng clip chạy
+const ARMS = /^(shoulder|upperarm|forearm|hand|fingers)_/
 const SIDES = [['l', 1], ['r', -1]] as const
 
 // Số đo lấy từ xương trong diver.glb, gốc ở hông, mặt trước là +Z, tay chân trái là +X
@@ -22,7 +30,9 @@ const REST = {
   palm: [-0.74, -0.66, -0.06],
 }
 /** Chỗ ôm giỏ cá, so với mặt đất dưới chân */
-export const BASKET_HOLD = new THREE.Vector3(0, 0.95, 0.37)
+const BASKET_HOLD = new THREE.Vector3(0, 0.95, 0.37)
+/** Đáy giỏ so với hai bàn tay, khi dùng clip carry */
+const BASKET_FROM_HANDS = new THREE.Vector3(0, -0.12, 0.08)
 
 const { lerp, smoothstep } = THREE.MathUtils
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
@@ -51,6 +61,12 @@ function footStep(part: number, stance: number, length: number, run: number) {
   return { z: lerp(front - sweep, front, smoothstep(t, 0, 1)), pitch, lift: Math.sin(Math.PI * t) * lerp(0.05, 0.24, run) }
 }
 
+/** Đứng yên mà vẫn ôm giỏ: thân và chân của stand, hai tay của carry. */
+function standHolding(stand: THREE.AnimationClip, carry: THREE.AnimationClip) {
+  const legs = stand.tracks.filter(({ name }) => !ARMS.test(name))
+  return new THREE.AnimationClip('hold', -1, [...legs, ...carry.tracks.filter(({ name }) => ARMS.test(name))])
+}
+
 /** Bảy trên cạn. Model chưa có clip stand, walk, run thì tự cử động xương. */
 export class Walker {
   root = new THREE.Group()
@@ -62,6 +78,8 @@ export class Walker {
   private pace = 0
   private hold = 0
   private time = 0
+  /** món đang có lúc mặc lần cuối */
+  private owned: string | null = null
 
   async load() {
     const gltf = await loadOptional('diver/diver.glb')
@@ -73,15 +91,44 @@ export class Walker {
       mesh.frustumCulled = false
       mesh.castShadow = true
       mesh.receiveShadow = true
-      mesh.visible = !WATER_GEAR.includes(node.name)
       underwater(mesh.material as THREE.MeshStandardMaterial)
     })
-    // gốc model ở hông: nâng lên để lòng bàn chân chạm đất
-    gltf.scene.position.y = HIP_HEIGHT
-    this.mixer = new THREE.AnimationMixer(gltf.scene)
-    gltf.animations.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
     this.root.add(gltf.scene)
+    this.dress()
+    this.mixer = new THREE.AnimationMixer(gltf.scene)
+    const { animations } = gltf
+    const [stand, carry] = ['stand', 'carry'].map((name) => animations.find((clip) => clip.name === name))
+    const clips = stand && carry ? [...animations, standHolding(stand, carry)] : animations
+    clips.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
     if (!this.actions.has('walk')) SIDES.forEach(([side, sign]) => this.closeFingers(side, sign))
+  }
+
+  /** Mặc theo món đã mua, cởi đồ lặn. Phần không có trong PARTS là thân, luôn hiện. */
+  private dress() {
+    const owned = [...getState().upgrades, ...getCareer().gear]
+    if (owned.join() === this.owned) return
+    this.owned = owned.join()
+    const worn = wornParts('zone_reef', owned)
+    let lowest = 0
+    for (const node of this.bones.values()) {
+      if (!(node instanceof THREE.Mesh)) continue
+      const part = PARTS.find((name) => name === node.name)
+      node.visible = !part || (worn.has(part) && !WATER_GEAR.includes(part))
+      node.geometry.computeBoundingBox()
+      if (node.visible) lowest = Math.min(lowest, node.geometry.boundingBox!.min.y)
+    }
+    // gốc model ở hông: nâng lên để lòng bàn chân chạm đất
+    this.root.children[0].position.y = -lowest
+  }
+
+  /** Chỗ đặt đáy giỏ cá, tính theo thế giới. */
+  holdPoint(target: THREE.Vector3) {
+    const hands = SIDES.map(([side]) => this.bones.get(`hand_${side}`))
+    const [left, right] = hands
+    if (!this.actions.has('carry') || !left || !right) return this.root.localToWorld(target.copy(BASKET_HOLD))
+    this.root.updateMatrixWorld(true)
+    left.getWorldPosition(target).lerp(right.getWorldPosition(new THREE.Vector3()), 0.5)
+    return target.add(BASKET_FROM_HANDS.clone().applyQuaternion(this.root.quaternion))
   }
 
   /** speed là tốc độ đi được thật, m/s. Trả về true đúng khung có bàn chân chạm đất. */
@@ -89,12 +136,12 @@ export class Walker {
     this.time += dt
     this.pace += (speed - this.pace) * damp(9, dt)
     this.hold += (Number(isCarrying) - this.hold) * damp(7, dt)
+    if (!this.root.children[0]) return false
+    this.dress()
+    if (this.actions.has('walk')) return this.play(dt, speed, isCarrying)
     const before = Math.floor(this.stride * 2)
     this.stride += (speed * dt) / this.strideLength()
-    if (this.root.children[0]) {
-      if (this.actions.has('walk')) this.play(dt, speed)
-      else this.pose()
-    }
+    this.pose()
     return Math.floor(this.stride * 2) > before
   }
 
@@ -103,16 +150,29 @@ export class Walker {
     return 0.4 + 0.48 * Math.min(this.pace, 4.6)
   }
 
-  private play(dt: number, speed: number) {
-    const wanted = speed > 3 ? 'run' : 'walk'
-    const clip = speed < 0.1 ? 'stand' : wanted
-    const next = this.actions.get(clip)
-    if (next && clip !== this.clip) {
+  private pickClip(speed: number, isCarrying: boolean) {
+    const isMoving = speed > 0.1
+    if (isCarrying && this.actions.has('carry')) return isMoving ? 'carry' : 'hold'
+    if (!isMoving) return 'stand'
+    return speed > RUN_FROM ? 'run' : 'walk'
+  }
+
+  /** Clip chạy nhanh chậm theo tốc độ thật. Mỗi vòng clip có hai lần bàn chân chạm đất. */
+  private play(dt: number, speed: number, isCarrying: boolean) {
+    const name = this.pickClip(speed, isCarrying)
+    const action = this.actions.get(name)
+    if (!action) return false
+    if (name !== this.clip) {
       this.actions.get(this.clip)?.fadeOut(FADE)
-      next.reset().fadeIn(FADE).play()
-      this.clip = clip
+      action.reset().fadeIn(this.clip ? FADE : 0).play()
+      this.clip = name
     }
+    const clipSpeed = CLIP_SPEED[name]
+    action.timeScale = clipSpeed ? speed / clipSpeed : 1
+    const half = action.getClip().duration / 2
+    const before = Math.floor(action.time / half)
     this.mixer!.update(dt)
+    return clipSpeed !== undefined && Math.floor(action.time / half) !== before
   }
 
   /** Xoay xương tới hướng tính theo cả người, parent là hướng của xương cha. */

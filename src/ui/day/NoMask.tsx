@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import data from '../../game/data/day.json' with { type: 'json' }
+import { setBareEyeBlur } from '../../game/actions.ts'
 import { hasClearVision, useDay } from '../../game/day.ts'
 import { createStore, getState, subscribe, useGame } from '../../game/store.ts'
 import './noMask.css'
@@ -10,7 +11,6 @@ const NOTE_SEC = 4
 const RINSE_SEC = 3.5
 
 interface NoMaskState {
-  isOn: boolean
   /** từng lặn mắt trần: lượt đầu có kính sẽ thấy nước tràn qua mép kính */
   owesRinse: boolean
   /** đang ở dưới nước, kể cả lúc tạm dừng */
@@ -20,22 +20,20 @@ interface NoMaskState {
   kind: 'blur' | 'rinse' | null
 }
 
-function readSaved() {
+function readOwesRinse() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    return { isOn: saved?.isOn !== false, owesRinse: saved?.owesRinse === true }
+    return localStorage.getItem(KEY) === 'owes-rinse'
   } catch {
-    return { isOn: true, owesRinse: false }
+    return false
   }
 }
 
-const store = createStore<NoMaskState>({ ...readSaved(), isUnder: false, startedAt: null, kind: null })
+const store = createStore<NoMaskState>({ owesRinse: readOwesRinse(), isUnder: false, startedAt: null, kind: null })
 
-function save(partial: Partial<Pick<NoMaskState, 'isOn' | 'owesRinse'>>) {
-  store.setState(partial)
-  const { isOn, owesRinse } = store.getState()
+function saveOwesRinse(owesRinse: boolean) {
+  store.setState({ owesRinse })
   try {
-    localStorage.setItem(KEY, JSON.stringify({ isOn, owesRinse }))
+    localStorage.setItem(KEY, owesRinse ? 'owes-rinse' : 'done')
   } catch {
     // Trình duyệt chặn lưu: chỉ nhớ trong phiên này.
   }
@@ -46,11 +44,11 @@ function startDive(startedAt: number) {
   const { owesRinse } = store.getState()
   if (!hasClearVision()) {
     store.setState({ startedAt, kind: 'blur' })
-    save({ owesRinse: true })
+    saveOwesRinse(true)
     return
   }
   store.setState({ startedAt, kind: owesRinse ? 'rinse' : null })
-  if (owesRinse) save({ owesRinse: false })
+  if (owesRinse) saveOwesRinse(false)
 }
 
 // Đếm theo đồng hồ ca lặn nên tạm dừng không mất giây nào, nổi lên lấy hơi rồi xuống lại cũng không nhòe mạnh lại từ đầu.
@@ -84,7 +82,8 @@ function Rinse({ startedAt }: { startedAt: number }) {
 
 /** Lớp phủ dưới HUD: chưa có kính lặn thì rìa màn hình nhòe, giữa luôn rõ. */
 export function NoMask() {
-  const { isOn, isUnder, startedAt, kind } = store.useStore((state) => state)
+  const isOn = useGame((state) => state.bareEyeBlur)
+  const { isUnder, startedAt, kind } = store.useStore((state) => state)
   const isLow = useGame((state) => state.quality === 'low')
   const isPaused = useGame((state) => state.phase === 'paused')
   if (!isOn || !isUnder || startedAt === null || !kind) return null
@@ -98,12 +97,12 @@ export function NoMask() {
 /** Dòng bật tắt ở màn Tạm dừng, chỉ có ở bản ngày chơi. */
 export function NoMaskSetting() {
   const isDayMode = useDay((state) => state.active)
-  const isOn = store.useStore((state) => state.isOn)
+  const isOn = useGame((state) => state.bareEyeBlur)
   if (!isDayMode) return null
   return (
     <div className="setting">
       <span>Nhòe khi chưa có kính</span>
-      <button className="sound" aria-pressed={isOn} onClick={() => save({ isOn: !isOn })}>
+      <button className="sound" aria-pressed={isOn} onClick={() => setBareEyeBlur(!isOn)}>
         {isOn ? 'Đang bật' : 'Đang tắt'}
       </button>
     </div>

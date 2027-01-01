@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Obstacle } from '../engine/player'
 import { setWaterZone } from '../engine/water'
-import { isWading, wadeNests, weighNests } from '../engine/wade'
+import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
@@ -49,6 +49,7 @@ function createZoneScenery(zone: ZoneId, site: Site, quality: Quality) {
 export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
+  private terrain = new THREE.Group()
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
   bubbles = new Bubbles()
@@ -80,6 +81,7 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    world.terrain = terrain
     world.seabed.add(terrain, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
     if (fish) world.seabed.add(fish.group)
@@ -108,7 +110,10 @@ export class World {
         createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
         createCreatures('top_shell', SPECIES.top_shell, pickSome(shellSpots, SPECIES.top_shell.count, 4), height),
       ])
-      if (wading) weighNests(shells)
+      if (wading) {
+        weighNests(shells)
+        showNests(shells, this.terrain)
+      }
       this.creatures = [...lobsters, ...shells]
     }
     this.creatures.forEach((creature) => this.group.add(creature.object))

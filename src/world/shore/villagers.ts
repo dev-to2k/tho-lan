@@ -168,6 +168,7 @@ function drawPerson(body: Body, { body: kind, shirt, pants, hat }: Person, skin:
   if (hat) body.put('hat', onHead(0, 0.15, -0.01), vec(0.5, 0.18, 0.5), '#d9c692', turn)
 }
 
+const UPSIDE_DOWN = new THREE.Quaternion(1, 0, 0, 0)
 const STRAW = '#a67c45'
 const WOOD = '#6f5233'
 const CATCH = '#9fb0b8'
@@ -211,9 +212,9 @@ function drawLoad(body: Body, hold: Hold, { hands, neck }: Pose, down: number, b
 /** Ghế đẩu, bàn thấp, tấm lưới. */
 function drawFurniture(body: Body, act: Act) {
   if (act === 'sleep') return body.put('limb', vec(0, 0.03, -0.15), vec(1.3, 0.34, 2), '#4f7d78')
-  body.put('basket', vec(0, 0.16, -0.02), vec(0.32, -0.32, 0.32), WOOD)
+  body.put('basket', vec(0, 0.16, -0.02), vec(0.32, 0.32, 0.32), WOOD, UPSIDE_DOWN)
   if (act === 'mend') body.link(vec(-0.34, 0.2, 0.52), vec(0.34, 0.24, 0.52), 0.42, 0.55, '#4f7d78')
-  if (act === 'play') body.put('basket', vec(0, 0.2, 0.72), vec(0.5, -0.4, 0.5), WOOD)
+  if (act === 'play') body.put('basket', vec(0, 0.2, 0.72), vec(0.5, 0.4, 0.5), WOOD, UPSIDE_DOWN)
 }
 
 // --- Dáng ---
@@ -435,33 +436,53 @@ function canStep(from: THREE.Vector3, move: THREE.Vector3) {
   return y > -0.35 && Math.abs(y - groundHeight(from.x, from.z)) < 0.4 && !isBlocked(x, y + 0.5, z, 0.25)
 }
 
+const BUBBLE_WIDTH = 768 // cỡ tấm vẽ, chữ 36 thành 15 px trên màn hình
+const BUBBLE_HEIGHT = 96
+const BUBBLE_SCALE = 15 / 36
+const EDGE = 0.96
+
+/** Giữ cỡ chữ theo pixel màn hình và đẩy bảng vào trong khi người nói đứng sát mép. */
+function fitOnScreen(sprite: THREE.Sprite, camera: THREE.PerspectiveCamera, textWidth: number) {
+  const perPixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / window.innerHeight
+  sprite.scale.set(BUBBLE_WIDTH, BUBBLE_HEIGHT, 1).multiplyScalar(BUBBLE_SCALE * perPixel)
+  sprite.updateMatrixWorld()
+  const at = sprite.position.clone().project(camera)
+  const half = (textWidth * BUBBLE_SCALE) / window.innerWidth
+  const isSeen = at.z < 1 && Math.abs(at.x) < 1
+  const shift = isSeen ? clamp(at.x, half - EDGE, EDGE - half) - at.x : 0
+  sprite.center.x = 0.5 - (shift * window.innerWidth) / (2 * BUBBLE_WIDTH * BUBBLE_SCALE)
+}
+
 // --- Câu buột miệng: bảng chữ trên đầu, mỗi lúc một người ---
 
 function createBubble() {
   const canvas = document.createElement('canvas')
-  canvas.width = 768
-  canvas.height = 128
+  canvas.width = BUBBLE_WIDTH
+  canvas.height = BUBBLE_HEIGHT
   const context = canvas.getContext('2d')!
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }))
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true, sizeAttenuation: false }))
   sprite.renderOrder = 10
   sprite.visible = false
+  sprite.frustumCulled = false
+  let textWidth = 0
+  sprite.onBeforeRender = (_renderer, _scene, camera) => fitOnScreen(sprite, camera as THREE.PerspectiveCamera, textWidth)
   let left = 0
   let owner: Villager | null = null
 
   function write(text: string) {
-    context.clearRect(0, 0, 768, 128)
+    context.clearRect(0, 0, BUBBLE_WIDTH, BUBBLE_HEIGHT)
     context.font = "600 36px 'Saira Semi Condensed', system-ui, sans-serif"
     context.textAlign = 'center'
     context.textBaseline = 'middle'
-    const width = Math.min(750, context.measureText(text).width + 56)
+    textWidth = Math.min(750, context.measureText(text).width + 56)
     context.fillStyle = 'rgba(28, 20, 14, 0.82)'
     context.beginPath()
-    context.roundRect(384 - width / 2, 30, width, 68, 20)
+    context.roundRect((BUBBLE_WIDTH - textWidth) / 2, 14, textWidth, 68, 20)
     context.fill()
     context.fillStyle = '#fff3d6'
-    context.fillText(text, 384, 65, 720)
+    context.fillText(text, BUBBLE_WIDTH / 2, 50, 720)
     texture.needsUpdate = true
   }
 
@@ -509,7 +530,6 @@ export function createVillagers(quality: Quality) {
     group.add(mesh)
   }
   group.add(bubble.sprite)
-  bubble.sprite.scale.set(4.2, 0.7, 1)
 
   function callOut(next: DayPart) {
     part = next

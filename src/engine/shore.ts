@@ -8,7 +8,7 @@ import { groundHeight, isBlocked, step } from '../world/shore/ground'
 import { Daylight } from '../world/shore/daylight'
 import { createBasket, createHarbour, facing } from '../world/shore/harbour'
 import layout from '../world/shore/layout.json'
-import { BASKET_HOLD, Walker } from '../world/shore/walker'
+import { Walker } from '../world/shore/walker'
 import { waterUniforms } from './water'
 
 const LOOK_SPEED = 0.0022
@@ -128,7 +128,7 @@ export class Shore {
   private placeBasket(dt: number) {
     if (getDay().carrying) {
       this.basketLeft = BASKET_STAY
-      this.basket.position.copy(BASKET_HOLD).applyEuler(this.walker.root.rotation).add(this.walker.root.position)
+      this.walker.holdPoint(this.basket.position)
       this.basket.rotation.y = this.walker.root.rotation.y
     } else {
       this.basketLeft -= dt
@@ -196,7 +196,10 @@ export class Shore {
     this.wasUsing = input.grab
     setNear(spot)
     setState({ prompt: spot && `E: ${spotLabel(spot)}`, action: spot ? 'grab' : null })
-    if (spot && isPressed) interact(spot)
+    if (!spot || !isPressed) return
+    // đặt giỏ xong mới tính là tới bảng, dù bảng nằm sát cân
+    if (getDay().carrying) this.around.clear()
+    interact(spot)
   }
 
   dispose() {
