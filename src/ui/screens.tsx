@@ -24,6 +24,7 @@ import {
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
+import { NoMaskSetting } from './day/NoMask.tsx'
 import { Icon } from './icons.tsx'
 import { setUi, useUi } from './uiState.ts'
 
@@ -262,6 +263,7 @@ export function PauseScreen() {
             {autoView ? 'Đang bật' : 'Đang tắt'}
           </button>
         </div>
+        <NoMaskSetting />
         <button className="quit" onClick={backToTitle}>
           Về màn hình chính
           {isMidDive() && <small>Mất hàng trong túi{rescueText}</small>}

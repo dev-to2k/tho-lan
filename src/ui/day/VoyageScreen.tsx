@@ -5,8 +5,8 @@ export function VoyageScreen() {
   const isOut = useDay((state) => !state.isBack)
   return (
     <main className="voyage">
-      <p>{isOut ? 'Ra Bãi Rạn' : 'Về bến Gành Rạn'}</p>
-      <button onClick={endVoyage}>{isOut ? 'Tới nơi luôn' : 'Về bến luôn'}</button>
+      <p className="wood sign">{isOut ? 'Ra Bãi Rạn' : 'Về bến Gành Rạn'}</p>
+      <button className="wood plank brown" onClick={endVoyage}>{isOut ? 'Tới nơi luôn' : 'Về bến luôn'}</button>
     </main>
   )
 }
