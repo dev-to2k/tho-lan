@@ -6,6 +6,7 @@ import { ShopShelf } from './ShopShelf.tsx'
 import { Night, SleepBook } from './SleepBook.tsx'
 import { TravelList } from './TravelList.tsx'
 import { Weighing } from './Weighing.tsx'
+import './day.css'
 
 const PANELS: Record<Panel, ComponentType> = { job: JobBoard, weigh: Weighing, sleep: SleepBook, shop: ShopShelf, travel: TravelList }
 

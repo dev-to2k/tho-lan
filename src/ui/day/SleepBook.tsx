@@ -12,11 +12,11 @@ function Saving({ money }: { money: number }) {
   const name = gear.name.toLowerCase()
   return (
     <>
-      <div className="saving">
-        <span>{gear.name}</span>
-        <b>{formatMoney(gear.price)}</b>
-        <i><i style={{ scale: `${Math.min(1, money / gear.price)} 1` }} /></i>
-      </div>
+      <dl>
+        <dt>{gear.name}</dt>
+        <dd>{formatMoney(gear.price)}</dd>
+      </dl>
+      <p className="goal-bar"><i style={{ scale: `${Math.min(1, money / gear.price)} 1` }} /></p>
       {missing > 0 && <p>“Còn thiếu <b>{formatMoney(missing)}</b> nữa là mua được {name}.”</p>}
       {missing <= 0 && <p>“Đủ tiền mua {name} rồi đó, mai ghé kệ nghen.”</p>}
     </>
@@ -30,23 +30,21 @@ export function SleepBook() {
   const hasBag = useGame((state) => state.bag.length > 0)
   const earned = earnedToday()
   return (
-    <div className="board">
-      <div className="slip book">
-        <h2>Mây đọc sổ <small>Ngày {day}</small></h2>
-        <dl>
-          <dt>Hôm nay bán được</dt>
-          <dd>{formatMoney(earned)}</dd>
-          <dt>Tiền đang có</dt>
-          <dd>{formatMoney(money)}</dd>
-        </dl>
-        <Saving money={money} />
-        {hasBag && <p>Còn hàng chưa cân. Ngủ thì chị Ngân cân giùm, sáng lấy tiền.</p>}
+    <section className="sheet book">
+      <h2>Mây đọc sổ ngày {day}</h2>
+      <dl>
+        <dt>Hôm nay bán được</dt>
+        <dd>{formatMoney(earned)}</dd>
+        <dt>Tiền đang có</dt>
+        <dd>{formatMoney(money)}</dd>
+      </dl>
+      <Saving money={money} />
+      {hasBag && <p>Còn hàng chưa cân. Ngủ thì chị Ngân cân giùm, sáng lấy tiền.</p>}
+      <div className="row">
+        <button onClick={thenLook(closePanel)}>Khoan đã</button>
+        <button className="primary" autoFocus onClick={lieDown}>Ngủ tới sáng</button>
       </div>
-      <div className="plank-row">
-        <button className="wood plank brown" onClick={thenLook(closePanel)}>Khoan đã</button>
-        <button className="wood plank" autoFocus onClick={lieDown}>Ngủ tới sáng</button>
-      </div>
-    </div>
+    </section>
   )
 }
 

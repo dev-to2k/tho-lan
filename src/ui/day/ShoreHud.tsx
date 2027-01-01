@@ -16,7 +16,7 @@ function NextStep() {
   useGame((state) => state.bag)
   const { text } = nextStep()
   return (
-    <section className="wood next-step">
+    <section className="next-step">
       <span>
         {PART_NAMES[part]} ngày {day}
       </span>
@@ -44,32 +44,34 @@ function TravelButtons() {
   useGame((state) => state.day)
   if (!canTravel()) return null
   return (
-    <nav className="travel-buttons">
-      <button className="wood plank brown" onClick={openTravel}><kbd>G</kbd>Đi nhanh</button>
-      {canLeave && <button className="wood plank" onClick={skipToSea}><kbd>R</kbd>Ra khơi luôn</button>}
+    <nav>
+      <button onClick={openTravel}><kbd>G</kbd>Đi nhanh</button>
+      {canLeave && <button className="primary" onClick={skipToSea}><kbd>R</kbd>Ra khơi luôn</button>}
     </nav>
   )
 }
 
 export function ShoreHud() {
   const money = useGame((state) => state.money)
-  const ready = useGame((state) => state.action !== null)
+  const action = useGame((state) => state.action)
   return (
     <div className="hud shore-hud" ref={bindKeys}>
-      <NextStep />
-      <p className="slip shore-money" key={money}>{formatMoney(money)}</p>
+      <div className="corner">
+        <NextStep />
+        <TravelButtons />
+      </div>
+      <p className="sheet shore-money" key={money}>{formatMoney(money)}</p>
       <div className="top-buttons">
         <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
       </div>
       <Prompt />
-      <TravelButtons />
       <div className="touch">
         <div className="stick" ref={bindStick}>
           <i />
         </div>
         <div className="pad">
           <button className="round pad-sprint" aria-label="Chạy" {...holdButton('sprint')} style={knob(3)} />
-          <button className="round pad-action" data-ready={ready} {...actionButton()}>
+          <button className="round pad-action" data-action={action ?? 'none'} {...actionButton()}>
             <span>Làm</span>
           </button>
         </div>

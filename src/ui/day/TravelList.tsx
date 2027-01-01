@@ -11,17 +11,17 @@ export function TravelList() {
   const next = nextStep().spot
   const canLeave = !getDay().isBack
   return (
-    <div className="board travel">
-      <h2 className="wood sign">Đi nhanh tới</h2>
-      <div className="travel-spots">
+    <section className="board travel">
+      <h2>Đi nhanh tới</h2>
+      <div>
         {travelSpots().map((spot) => (
-          <button key={spot} className={spot === next ? 'wood plank' : 'wood plank brown'} autoFocus={spot === next} onClick={thenLook(() => goTo(spot))}>
+          <button key={spot} className={spot === next ? 'primary' : undefined} autoFocus={spot === next} onClick={thenLook(() => goTo(spot))}>
             {SPOT_NAMES[spot]}
           </button>
         ))}
-        {canLeave && <button className="wood plank teal" onClick={thenLook(skipToSea)}>Ra khơi luôn</button>}
+        {canLeave && <button className="price" onClick={thenLook(skipToSea)}>Ra khơi luôn</button>}
       </div>
-      <button className="skip" onClick={thenLook(closePanel)}>Thôi, đi bộ</button>
-    </div>
+      <button onClick={thenLook(closePanel)}>Thôi, đi bộ</button>
+    </section>
   )
 }

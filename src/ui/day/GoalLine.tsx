@@ -1,6 +1,5 @@
 import { goalOf, useDay } from '../../game/day.ts'
 import { useGame } from '../../game/store.ts'
-import './day.css'
 
 /** Một dòng đơn hàng lúc đang lặn: "Ốc hương 1/2". */
 export function GoalLine() {

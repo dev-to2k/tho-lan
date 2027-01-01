@@ -7,7 +7,7 @@ import { jobResults, type JobResult } from '../../game/day.ts'
 import { weighIn } from '../../game/dayActions.ts'
 import { emit, getState } from '../../game/store.ts'
 import type { SpeciesId } from '../../game/types.ts'
-import { SpeciesImage } from './SpeciesImage.tsx'
+import { CatchPicture } from '../pictures.tsx'
 import { thenLook } from './thenLook.ts'
 
 /** Kim quay cho mỗi loài. Máy xin bớt chuyển động thì coi như đứng ngay. */
@@ -70,27 +70,25 @@ function Dial({ kg, species, onStop }: DialProps) {
   const max = DIAL_KG.find((limit) => limit >= kg) ?? kg
   const turn = { '--to': `${(SWEEP * kg) / max}deg`, animationDuration: `${TURN_SEC}s` } as CSSProperties
   return (
-    <div className="dial-scale">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <circle className="scale-brass" cx="100" cy="100" r="97" />
-        <circle className="scale-face" cx="100" cy="100" r="85" />
+    <div className="clock">
+      <img src="./assets/ui/khung/dong-ho.webp" alt="" />
+      <svg viewBox="0 0 250 250" aria-hidden="true">
         {Array.from({ length: 21 }, (_, index) => (
-          <path key={index} d={index % 5 === 0 ? 'M100 20v17' : 'M100 20v9'} transform={`rotate(${-130 + (index * SWEEP) / 20} 100 100)`} />
+          <path key={index} d={index % 5 === 0 ? 'M125 49v18' : 'M125 52v10'} transform={`rotate(${-130 + (index * SWEEP) / 20} 125 125)`} />
         ))}
-        <text x="60" y="140">0</text>
-        <text x="100" y="56">{String(max / 2).replace('.', ',')}</text>
-        <text x="140" y="140">{max}</text>
-        <g
-          className="scale-needle"
-          data-turning={species !== undefined}
-          style={turn}
-          onAnimationStart={() => species && emit({ type: 'scaleTurn', species, seconds: TURN_SEC })}
-          onAnimationEnd={onStop}
-        >
-          <path d="M100 30l5 78H95z" />
-        </g>
-        <circle className="scale-brass" cx="100" cy="100" r="10" />
+        <text x="86" y="158">0</text>
+        <text x="125" y="83">{String(max / 2).replace('.', ',')}</text>
+        <text x="164" y="158">{max}</text>
       </svg>
+      <img
+        className="needle"
+        src="./assets/ui/khung/kim.webp"
+        alt=""
+        data-turning={species !== undefined}
+        style={turn}
+        onAnimationStart={() => species && emit({ type: 'scaleTurn', species, seconds: TURN_SEC })}
+        onAnimationEnd={onStop}
+      />
       <Amount to={kg} kind="kg" isRunning={species !== undefined} />
     </div>
   )
@@ -103,8 +101,7 @@ function OrderRow({ label, done, need, reward, isDone }: JobResult & { label: st
     <li data-done={isDone}>
       <i>{MARK[`${isDone}`]}</i>
       <span>{label}</span>
-      <em>{need > 1 && `${done}/${need}`}</em>
-      <b>{isDone ? formatMoney(reward) : 'chưa đủ'}</b>
+      <b>{isDone ? formatMoney(reward) : `chưa đủ, ${done}/${need}`}</b>
     </li>
   )
 }
@@ -121,14 +118,10 @@ function Verdict() {
         <OrderRow {...main} label={`Đơn: ${main.need} con ${main.text.toLowerCase()}`} />
         {bonus && <OrderRow {...bonus} label={`Thêm: ${bonus.text.toLowerCase()}`} />}
       </ul>
-      {hasFainted && <p className="aside">Ngất dưới nước nên hàng chỉ bán được nửa giá.</p>}
-      <p className="total">
-        <span>Tổng nhận</span>
-        <strong>{formatMoney(total)}</strong>
-      </p>
-      <p className="seal" data-done={main.isDone} onAnimationStart={ring}>{main.isDone ? 'Xong đơn' : 'Chưa đủ đơn'}</p>
-      <button className="wood plank" autoFocus onClick={thenLook(weighIn)}>
-        {total > 0 ? 'Bán hết, lấy tiền' : 'Ra bến'}
+      {hasFainted && <p className="receipt-note">Ngất dưới nước nên hàng chỉ bán được nửa giá.</p>}
+      <p className="stamp" data-done={main.isDone} onAnimationStart={ring}>{main.isDone ? 'Xong đơn' : 'Chưa đủ đơn'}</p>
+      <button className="sell" autoFocus onClick={thenLook(weighIn)}>
+        Nhận hết <strong>{formatMoney(total)}</strong>
       </button>
     </>
   )
@@ -146,7 +139,7 @@ export function Weighing() {
     setStep(next)
   }
   return (
-    <div className="weigh" onClick={isDone ? undefined : () => stop(rows.length)}>
+    <section className="weigh" onClick={isDone ? undefined : () => stop(rows.length)}>
       <figure>
         <Dial
           key={current?.species ?? 'total'}
@@ -154,26 +147,29 @@ export function Weighing() {
           species={current?.species as SpeciesId | undefined}
           onStop={() => stop(step + 1)}
         />
-        <div className="scale-pan" key={`pan-${step}`}>
-          {current && <SpeciesImage id={current.species} />}
-          {isDone && rows.map(({ species }) => <SpeciesImage key={species} id={species} />)}
+        <div className="pan" key={`pan-${step}`}>
+          {current && <CatchPicture species={current.species} />}
+          {isDone && rows.map(({ species }) => <CatchPicture key={species} species={species} />)}
         </div>
       </figure>
-      <div className="slip ticket">
-        <h2>Phiếu cân</h2>
+      <div className="receipt">
+        <header>
+          <h2>Phiếu cân</h2>
+        </header>
         {rows.length === 0 && <p>Hôm nay về tay không.</p>}
         <ul>
           {rows.map(({ species, count, kg, amount }, index) => (
             <li key={species} data-waiting={index > step}>
-              <span>{speciesName(species)} <small>{count} con</small></span>
-              <Amount to={kg} kind="kg" isRunning={index === step} />
-              <Amount to={amount} kind="money" isRunning={index === step} />
+              <CatchPicture species={species} />
+              <span>{speciesName(species)}</span>
+              <span>{count} con, {formatKg(kg)}</span>
+              <Amount to={index > step ? 0 : amount} kind="money" isRunning={index === step} />
             </li>
           ))}
         </ul>
         {isDone && <Verdict />}
-        {!isDone && <button className="skip" autoFocus>Bấm để bỏ qua</button>}
+        {!isDone && <button autoFocus>Bấm để bỏ qua</button>}
       </div>
-    </div>
+    </section>
   )
 }
