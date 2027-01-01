@@ -2,6 +2,7 @@ import type { CatchItem, UpgradeId } from './types.ts'
 import type { CareerCatch, CareerState, CareerZone, GearId } from './career/types.ts'
 import { demoStats, FOV, SPECIES, UPGRADES } from './balance.ts'
 import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, initialCareer, SPECIES_IDS, TREASURES, ZONE_NAMES } from './career/rules.ts'
+import { isDayMode } from './mode.ts'
 import { createStore, getState, setState } from './store.ts'
 
 const SAVE_KEY = 'tho-lan.save'
@@ -53,7 +54,7 @@ interface CareerSave {
 // Link artifact không truyền tham số sau dấu hỏi, chỉ giữ phần sau dấu thăng
 const isFullPage = () => {
   const { search = '', hash = '' } = globalThis.location ?? {}
-  return new URLSearchParams(search).get('full') === '1' || hash === '#full'
+  return new URLSearchParams(search).get('full') === '1' || hash === '#full' || isDayMode
 }
 
 /** Nằm ở đây, không ở career.ts, để hai file không import vòng. Giao diện dùng getCareer, useCareer. */
@@ -211,7 +212,7 @@ export function readCareerSave() {
 function saveCareer(diving: boolean) {
   const { phase, money, debt, day, totalEarned, saleMult, bag } = getState()
   const { active: _, ...career } = careerStore.getState()
-  const ashore = phase === 'market' || phase === 'blackout'
+  const ashore = ['market', 'blackout', 'shore', 'voyage'].includes(phase)
   const data: CareerSave = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, diving, ashore, dive: currentDive(diving), career }
   writeSave(CAREER_KEY, data, isCareerSave)
 }
@@ -299,8 +300,8 @@ export function load() {
 
 /** Các lựa chọn của người chơi, giữ nguyên khi đổi ván hay về màn hình chính. */
 export function pickSettings() {
-  const { quality, muted, fov, cameraShake, bareEyeBlur, view, autoView } = getState()
-  return { quality, muted, fov, cameraShake, bareEyeBlur, view, autoView }
+  const { quality, muted, view, autoView, fov, cameraShake, bareEyeBlur } = getState()
+  return { quality, muted, view, autoView, fov, cameraShake, bareEyeBlur }
 }
 
 export function saveSettings() {
@@ -313,8 +314,8 @@ export function loadSettings() {
   if (!data) return false
   const quality = (['low', 'medium', 'high'] as const).find((value) => value === data.quality)
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
+  setState({ view: data.view === 'third' ? 'third' : 'first', autoView: data.autoView !== false })
   const isFov = isAmount(data.fov) && data.fov! >= FOV.min && data.fov! <= FOV.max
   setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false, bareEyeBlur: data.bareEyeBlur !== false })
-  setState({ view: data.view === 'third' ? 'third' : 'first', autoView: data.autoView !== false })
   return quality !== undefined
 }
