@@ -155,7 +155,7 @@ const obstaclesOf = (site: Site, prop: Prop): Obstacle[] =>
   )
 
 /** buildCells tìm bản xa theo tên <name>_lod1, còn file xuất từ Blender ghi <name>_LOD1 */
-function renameLevels(root: THREE.Object3D) {
+export function renameLevels(root: THREE.Object3D) {
   root.traverse((node) => {
     node.name = node.name.replace(/_LOD0$/, '').replace(/_LOD(\d)$/, '_lod$1')
   })

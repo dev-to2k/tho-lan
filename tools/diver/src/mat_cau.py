@@ -11,7 +11,7 @@ from bakelib import fbm, lin, mix, noise, ss
 unit = B.unit
 IRIS = .55                                                    # bán kính mống mắt, radian trên nhãn cầu
 PUPIL = .36                                                   # đồng tử so với mống
-GAZE = unit(np.array([0, .17, 1.]))                           # hơi ngước để mí trên che đỉnh mống
+GAZE = unit(np.array([0, .06, 1.]))                           # hơi ngước để mí trên che đỉnh mống
 LID = {}                                                      # mép mí trên: bên -> (ngang, lên) tính theo hướng trên nhãn cầu
 
 
@@ -72,6 +72,7 @@ def paint(p, at, nguoi):
     spot = lambda x, y, rx, ry: ss(1.25, .70, ((np.abs(side - x) / rx) ** 2.6 + (np.abs(up - y) / ry) ** 2.6) ** (1 / 2.6))
     c = mix(c, lin('f4f7fa'), np.clip(spot(-.13, .005, .058, .060) * .80 + spot(.17, -.19, .050, .032) * .16, 0, 1))
 
+    c = c * mix(lin('6b4f49'), np.ones(3), ss(.2, 3.2, at['mep'][:, 0]))                          # bóng mi cả trên lẫn dưới
     wet = ss(1.22, 1.0, t)
     dome = .0 + 1.1 * np.sqrt(np.clip(1 - (t / 1.18) ** 2, 0, 1)) * wet                            # mm
-    return c, .19 - .13 * wet, dome + .03 * vein
+    return c, .42 - .36 * wet, dome + .03 * vein
