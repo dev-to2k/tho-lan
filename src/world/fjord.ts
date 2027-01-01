@@ -182,6 +182,50 @@ function planPebbles(site: Site, random: Random, density: number) {
   return matrices
 }
 
+// ---------- Đồ vụn trên đáy quanh chỗ cua ----------
+
+interface LitterRule {
+  /** số lượng quanh mỗi chỗ cua */
+  count: number
+  size: [number, number]
+  /** khoảng cách tới cua, tính bằng mét */
+  ring: [number, number]
+  sink: number
+}
+
+const LITTER: Record<string, LitterRule> = {
+  boulder_lod1: { count: 26, size: [0.12, 0.42], ring: [1.7, 5.5], sink: 0.2 },
+  pebble: { count: 190, size: [0.03, 0.16], ring: [0.7, 5.5], sink: 0.15 },
+  scallop: { count: 16, size: [1.1, 1.7], ring: [0.8, 4.5], sink: 0.002 },
+  mussel: { count: 26, size: [0.9, 1.5], ring: [0.8, 4.5], sink: 0.002 },
+  clam: { count: 24, size: [0.9, 1.6], ring: [0.8, 4.5], sink: 0.002 },
+  scrap: { count: 22, size: [0.8, 1.8], ring: [0.9, 5], sink: 0.003 },
+  seastar: { count: 7, size: [0.9, 1.6], ring: [1.1, 4.5], sink: 0 },
+  urchin: { count: 9, size: [0.8, 1.4], ring: [1.6, 5], sink: 0 },
+  redweed: { count: 20, size: [0.6, 1.3], ring: [1.5, 5.5], sink: 0.02 },
+}
+
+/** Dạt thành từng đám như bị nước gom lại, chừa chỗ cua đứng. Vật thấp nên không cản người. */
+function planLitter(site: Site, rule: LitterRule, random: Random, density: number) {
+  const [near, far] = rule.ring
+  return FJORD_CRAB_SPOTS.flatMap((spot) => {
+    const matrices: THREE.Matrix4[] = []
+    const wanted = Math.round(rule.count * density)
+    for (let tries = 0; matrices.length < wanted && tries < wanted * 12; tries++) {
+      const angle = random() * Math.PI * 2
+      const away = near + (far - near) * random() ** 0.8
+      const x = spot.x + Math.sin(angle) * away
+      const z = spot.z + Math.cos(angle) * away
+      const isDrift = noise2(x * 0.75 + 12, z * 0.75 + 40) > 0.05 || random() < 0.15
+      if (!isDrift) continue
+      const size = rule.size[0] + random() ** 2 * (rule.size[1] - rule.size[0])
+      const sink = rule.sink > 0.1 ? size * rule.sink : rule.sink
+      matrices.push(groundMatrix(site, x, z, size, random() * 6.28, sink, 1))
+    }
+    return matrices
+  })
+}
+
 // ---------- Sinh vật bám ----------
 
 /** Độ lay nằm ở COLOR_0.a. Chuyển ra thuộc tính riêng, nếu để nguyên three coi đó là độ trong suốt và cắt mất gốc cây. */
@@ -229,7 +273,7 @@ function fluffy(prepare: (material: THREE.MeshStandardMaterial) => THREE.Materia
       compile(shader, renderer)
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
-        '#include <normal_fragment_maps>\nnormal = normalize(normal + 0.6 * normalize(vViewPosition));',
+        '#include <normal_fragment_maps>\nnormal = normalize(normal * faceDirection + normalize(vViewPosition));',
       )
     }
     return material
@@ -342,12 +386,13 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   const cells: Cell[] = []
   const obstacles: Obstacle[] = []
   let boulders: Boulder[] = []
-  const [boulder, cliff, life, weed, props, pebbleColor, pebbleNormal] = await Promise.all([
+  const [boulder, cliff, life, weed, props, litter, pebbleColor, pebbleNormal] = await Promise.all([
     loadRock('rock_boulder_05', 'boulder'),
     loadRock('rock_cliff_02', 'cliff'),
     loadOptional('fjord/life.glb'),
     loadOptional('fjord/weed.glb'),
     loadOptional('fjord/props.glb'),
+    loadOptional('fjord/litter.glb'),
     loadTexture('textures/darkrock_color.webp', true),
     loadTexture('textures/darkrock_normal.webp', false),
   ])
@@ -372,9 +417,24 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     cells.push(...buildCells(cliff, 'cliff', matrices, coldRock, undefined, detail))
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
-  cells.push(...buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
+  const pebbles = pebbleNode(pebbleMaterial)
+  cells.push(...buildCells(pebbles, 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
   if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density, detail))
   if (props) cells.push(...placeProps(site, props.scene, obstacles, detail))
+
+  const scatter = seeded(37)
+  const sources: [THREE.Object3D | null | undefined, (material: THREE.MeshStandardMaterial) => THREE.Material][] = [
+    [boulder, coldRock],
+    [pebbles, () => pebbleMaterial],
+    [litter?.scene, solid],
+    [life?.scene, solid],
+    [weed?.scene, swaying(0.03, 'aSway', 'redweed')],
+  ]
+  Object.entries(LITTER).forEach(([name, rule]) => {
+    const [source, prepare] = sources.find(([root]) => root?.getObjectByName(name)) ?? []
+    if (!source || !prepare) return
+    cells.push(...buildCells(source, name, planLitter(site, rule, scatter, density), prepare, undefined, plain))
+  })
 
   const { hanging, grounded } = planLamps(site)
   group.add(createGlows([...hanging, ...grounded].map((lamp) => lamp.clone().setY(lamp.y - 0.2))))
