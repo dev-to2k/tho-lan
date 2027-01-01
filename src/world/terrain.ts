@@ -96,7 +96,7 @@ export function createSite(zone: ZoneId): Site {
 export const CHUNKS = 10
 const CHUNK_SIZE = WORLD_SIZE / CHUNKS
 /** Số ô mỗi cạnh của một mảnh 18 m khi ở gần; xa thì dùng FAR_SEGMENTS */
-export const SEGMENTS: Record<Quality, number> = { low: 14, medium: 18, high: 33 }
+export const SEGMENTS: Record<Quality, number> = { low: 22, medium: 18, high: 33 }
 const FAR_SEGMENTS = 9
 const DETAIL_DISTANCE = 14
 const REACH = 32 // xa hơn nữa thì nước đã che hết
@@ -266,7 +266,7 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec2 su2 = vec2(su.y, -su.x) * 0.31;
           vec3 rp = vWPos * 0.72;
           // sườn dốc không đọng được cát: gợn tắt dần, sỏi và đá vụn thế chỗ
-          float steep = smoothstep(0.92, 0.78, wn.y);
+          float steep = smoothstep(0.97, 0.86, wn.y);
           vec4 so = mix(texture2D(sandO, su), vec4(1.0, 0.9, 0.5, 1.0), steep);
           vec4 ro = triTex(reefrockO, rp, w);
           vec3 bp = vWPos * 0.756;

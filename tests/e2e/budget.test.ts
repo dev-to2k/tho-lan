@@ -51,6 +51,13 @@ const LABELS: Record<Metric, string> = { triangles: 'tam giác', drawCalls: 'lư
 const SAME_RANDOM = `{ let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 }`
 // Số tam giác không phụ thuộc độ phân giải, nên vẽ ít điểm ảnh cho nhanh.
 const FEW_PIXELS = { deviceScaleFactor: 0.4 }
+// Dời chỗ nhìn thì vật đổi mức chi tiết vẽ cả hai bản trong 0,4 giây (crossfade.ts): chờ tan xong mới đếm.
+const SETTLE_SEC = 0.5
+// Hai hang gần thuyền (DENS trong world.ts), lượt đầu có tôm ở một trong hai.
+const NEAR_DENS = [
+  { name: 'hang tôm phải', x: 4.6, z: 8.2, yaw: Math.PI + 0.35 },
+  { name: 'hang tôm trái', x: -5.4, z: 10.4, yaw: Math.PI - 0.5 },
+]
 
 /** Vẽ một khung, rồi vẽ lại không có lượt bóng để biết bóng chiếm bao nhiêu. */
 function drawAndCount() {
@@ -104,12 +111,23 @@ function drawAndCount() {
 }
 type View = ReturnType<typeof drawAndCount> & { name: string }
 
-/** Đặt người chơi cạnh hang tôm đầu tiên, nhìn chếch xuống cửa hang. */
-function placeAtDen() {
+/**
+ * Rải con vật lại từ một dãy số cố định. File tải xong theo thứ tự khác nhau thì game lấy số ngẫu nhiên lệch nhau,
+ * mỗi con ốc lọt thêm vào khung là 5.000 tam giác và 2 lượt vẽ.
+ */
+async function placeSameCatch(page: any) {
+  await page.evaluate(SAME_RANDOM)
+  await page.evaluate(async () => {
+    const { world } = (window as any).__qa.game
+    Object.defineProperty(world, 'before', { value: [], configurable: true })
+    await world.respawn()
+  })
+}
+
+/** Đặt người chơi cạnh cửa hang, nhìn chếch xuống. */
+function placeAtDen({ x, z, yaw }: { x: number; z: number; yaw: number }) {
   const { game, place } = (window as any).__qa
-  const lobster = game.world.creatures.find(({ species }: any) => species === 'green_lobster')
-  const { home, yaw } = lobster.prey
-  place(home.x + Math.sin(yaw), home.y + 1, home.z + Math.cos(yaw), yaw, -0.75, false)
+  place(x + Math.sin(yaw) * 1.2, game.world.site.height(x, z) + 1, z + Math.cos(yaw) * 1.2, yaw, -0.75, false)
 }
 
 async function goToBay(page: any) {
@@ -150,21 +168,26 @@ async function measure({ profile, quality }: Device) {
   const { page, context, missing, errors } = session
   const views: View[] = []
   const look = async (name: string) => {
-    await step(page, 0.1)
+    await step(page, SETTLE_SEC)
     views.push({ name, ...(await page.evaluate(drawAndCount)) })
   }
   // camera màn đầu lướt theo đồng hồ, chỉnh về một giờ cố định
   await page.evaluate(() => ((window as any).__qa.game.last = 10))
+  await placeSameCatch(page)
   await look('màn đầu')
   await enterSea(session, 'Bắt đầu')
+  await placeSameCatch(page)
   await look('mặt nước')
   // đo lúc đã bơi được: có cả tiếng tải sau khi bấm Bắt đầu, chưa có đồ ở xa vốn chỉ tải khi lặn xuống
   const downloadMB = await settledDownloadMB(page)
   await page.evaluate(() => (window as any).__qa.place(0.8, -2, 12, Math.PI / 2, 0, false))
   await look('dưới rạn')
-  await page.evaluate(placeAtDen)
-  await look('sát hang tôm')
+  for (const den of NEAR_DENS) {
+    await page.evaluate(placeAtDen, den)
+    await look(den.name)
+  }
   await goToBay(page)
+  await placeSameCatch(page)
   await look('Vịnh Sương')
   await context.close()
   return { views, downloadMB, missing: [...new Set(missing)], errors }
