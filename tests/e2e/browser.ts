@@ -73,6 +73,8 @@ export interface OpenOptions {
   story?: boolean
   /** dùng khóa chuột thật của trình duyệt */
   realMouse?: boolean
+  /** con vật nằm chỗ khác mỗi lần như người chơi; mặc định lần nào cũng như nhau để bài kiểm lặp lại được */
+  random?: boolean
 }
 
 /**
@@ -110,11 +112,21 @@ function fakePointerLock() {
   }
 }
 
+/** Chạy trong trang: Math.random ra cùng một dãy sau mỗi lần tải trang. */
+function sameRandom() {
+  let seed = 1
+  Math.random = () => {
+    seed = (seed * 48271) % 2147483647
+    return seed / 2147483647
+  }
+}
+
 /** Mở tới màn hình chính, dừng vòng lặp thật và tắt vẽ. */
 export async function openGame(profile: ProfileName, options: OpenOptions = {}) {
   browser ??= await chromium.launch()
   const context = await browser.newContext({ ...PROFILES[profile], ...options.context })
   if (!options.realMouse) await context.addInitScript(fakePointerLock)
+  if (!options.random) await context.addInitScript(sameRandom)
   if (!options.story) await context.addInitScript(skipStory)
   if (options.initScript) await context.addInitScript(options.initScript)
   const page = await context.newPage()
