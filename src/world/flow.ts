@@ -47,12 +47,13 @@ const DIVER_REACH = 0.9, DIVER_PULL = 0.8, TELEPORT = 6
 const FLOW_ZONES: Record<ZoneId, FlowZone> = {
   zone_reef: { depth: 12, current: [0.07, 0.035], eddy: 0.35, swells: [[8, 0.12, 0.35], [6.3, 0.07, -0.15]] },
   zone_fjord: { depth: 40, current: [0.05, -0.02], eddy: 0.3, swells: [[9, 0.1, 0.6], [7.1, 0.05, 0.2]] },
+  zone_wall: { depth: 22, current: [0.1, 0.02], eddy: 0.35, swells: [[8, 0.1, 0.35], [6.3, 0.06, -0.15]] },
 }
 
 export const PLANTS = {
   grass: { length: 0.54, bend: 1.1, yield: 0.16, rate: 5, damping: 0.8, lag: 0.15, clump: true },
   kelp_short: { length: 1.5, bend: 1.1, yield: 0.15, rate: 2, damping: 0.75, lag: 0.45 },
-  seaweed: { length: 0.15, bend: 0.8, yield: 0.18, rate: 4, damping: 0.7, lag: 0.1 },
+  seaweed: { length: 0.26, bend: 0.8, yield: 0.18, rate: 4, damping: 0.7, lag: 0.1 },
   soft_coral: { length: 0.18, bend: 0.4, yield: 0.25, rate: 4, damping: 0.6, lag: 0.1 },
   sea_fan: { length: 0.75, bend: 0.22, yield: 0.25, rate: 6, damping: 0.5, lag: 0.05 },
   tube_sponge: { length: 0.45, bend: 0.1, yield: 0.3, rate: 8, damping: 0.5, lag: 0.03 },
@@ -207,4 +208,5 @@ void plantBend(inout vec3 p, inout vec3 n, vec3 root, float len, float time) {
 export const flows: Record<ZoneId, Flow> = {
   zone_reef: new Flow(FLOW_ZONES.zone_reef),
   zone_fjord: new Flow(FLOW_ZONES.zone_fjord),
+  zone_wall: new Flow(FLOW_ZONES.zone_wall),
 }
