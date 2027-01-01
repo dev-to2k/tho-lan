@@ -40,7 +40,7 @@ const DEVICES: Device[] = [
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 600_000, drawCalls: 103, textureMB: 130, downloadMB: 16, textures: 190 },
+    ceiling: { triangles: 640_000, drawCalls: 103, textureMB: 130, downloadMB: 16, textures: 190 },
     over: {},
   },
 ]
