@@ -305,5 +305,5 @@ export async function createTerrain(site: Site, quality: Quality) {
       chunks.push({ near: inPlay ? createMesh(cx, cz, SEGMENTS[quality]) : null, far: createMesh(cx, cz, FAR_SEGMENTS), x, z })
     }
   }
-  return { group, update: (camera: THREE.Vector3) => showChunks(chunks, camera) }
+  return { group, material, update: (camera: THREE.Vector3) => showChunks(chunks, camera) }
 }
