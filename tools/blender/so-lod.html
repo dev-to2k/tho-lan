@@ -1,0 +1,29 @@
+<!doctype html><style>body{margin:0;background:#789}canvas{display:block}</style><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Một khung hình đúng camera game: so-lod.html?lod=0&xa=3.3&goc=200&hien=body,suit&clip=swim&t=0.4 (so-lod.cjs gọi)
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+const q = new URLSearchParams(location.search), lod = +q.get('lod'), hien = q.get('hien')?.split(',').filter(Boolean) ?? []
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement)
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true
+const s = new THREE.Scene(); s.background = new THREE.Color('#5f7f8c'); s.add(new THREE.HemisphereLight('#dff4ff', '#a89878', 1.6))
+const file = await new GLTFLoader().loadAsync('/mon.glb'), root = file.scene; s.add(root)
+// model có xương: bản nhẹ nằm ngoài cảnh, lấy theo extras.lod rồi gắn cạnh node gốc
+const goc = []; root.traverse((o) => { if (o.userData.lod) goc.push(o) })
+for (const o of goc) for (const i of o.userData.lod) o.parent.add(await file.parser.getDependency('node', i))
+const muc = {}
+root.traverse((o) => { if (o.isMesh) { const m = o.name.match(/^(.*)_LOD(\d)$/); (muc[m?.[1] ?? o.name] ??= {})[m?.[2] ?? 0] = o; o.frustumCulled = false; o.castShadow = o.receiveShadow = true } })
+let tam = 0
+for (const [ten, ds] of Object.entries(muc)) for (const [k, o] of Object.entries(ds)) { o.visible = +k === lod && (!hien.length || hien.includes(ten)); if (o.visible) tam += o.geometry.index.count / 3 }
+if (q.get('clip')) { const m = new THREE.AnimationMixer(root); m.clipAction(file.animations.find((c) => c.name === q.get('clip'))).play(); m.setTime(+(q.get('t') || 0.4)) }
+root.updateMatrixWorld(true)
+const b = new THREE.Box3(), v = new THREE.Vector3()
+for (const ds of Object.values(muc)) { const o = ds[0]; if (hien.length && !hien.includes(o.name)) continue; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(o.localToWorld(o.getVertexPosition(i, v))) }
+const c = b.getCenter(new THREE.Vector3()), a = +q.get('goc') * Math.PI / 180, xa = +q.get('xa')
+const cam = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .04, 2500)
+cam.position.set(Math.sin(a) * xa * .97, xa * .24, Math.cos(a) * xa * .97).add(c); cam.lookAt(c)
+const sun = new THREE.DirectionalLight('#fff4e0', 3.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .01
+const e = b.getSize(v).length() / 2; Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e }); sun.position.set(Math.sin(a - .8) * 3, 3, Math.cos(a - .8) * 3).add(c); sun.target.position.copy(c); s.add(sun, sun.target)
+r.render(s, cam)
+window.ket = { tam, goi: r.info.render.calls }; document.title = 'xong'
+</script>
