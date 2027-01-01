@@ -36,8 +36,24 @@ def lighter(part, target, name):
     return replace(part, name=name, P=P, N=N, UV=UV, F=F, J=J, W=w / w.sum(1, keepdims=True))
 
 
+def without_cards(part):
+    """Bỏ thẻ tóc: giảm lưới thì thẻ thành gai lởm chởm, mà ở xa chỏm tóc vẽ sẵn đã đủ."""
+    F = part.F
+    e = np.concatenate([F[:, :2], F[:, 1:]])
+    _, piece = connected_components(coo_matrix((np.ones(len(e)), e.T), shape=(len(part.P),) * 2), directed=False)
+    label = piece[F[:, 0]]
+    on_head = (part.W * (part.J == B.S.NAMES.index('head'))).sum(1)[F[:, 0]] > .9
+    return replace(part, F=F[~(on_head & (np.bincount(label)[label] < 40))])
+
+
 def levels(parts, name, far=1400):
     """-> các Part tên <name>_<phần>_LOD0 và _LOD1; cả người ở mức 1 còn khoảng far tam giác."""
     total = sum(len(p.F) for p in parts)
     near = [replace(p, name=f'{name}_{p.name}_LOD0') for p in parts]
-    return near + [lighter(p, far * len(p.F) / total, f'{name}_{p.name}_LOD1') for p in parts]
+
+    def one(p):
+        label = f'{name}_{p.name}_LOD1'
+        if hasattr(p, 'far'):                  # mặt đã có sẵn bản nhẹ, xem bake_face.face_part
+            return replace(p, name=label, **p.far)
+        return lighter(without_cards(p) if p.name == 'body' else p, far * len(p.F) / total, label)
+    return near + [one(p) for p in parts]

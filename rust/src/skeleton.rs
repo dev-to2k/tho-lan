@@ -359,6 +359,18 @@ impl Skeletons {
         animator.play(&self.rigs[animator.rig], scene, clip, fade, looping, speed);
     }
 
+    /// Nhịp chung của con vật như `mixer.timeScale`: clip đang phát và clip đang tắt dần cùng đổi
+    pub fn set_speed(&mut self, animator: usize, speed: f64) {
+        let animator = &mut self.animators[animator];
+        animator.current.speed = speed;
+        animator.previous.speed = speed;
+    }
+
+    /// Đặt giờ của clip đang phát, để mỗi con bắt đầu lệch nhau. Thấy được từ khung kế tiếp.
+    pub fn set_time(&mut self, animator: usize, time: f64) {
+        self.animators[animator].current.time = time;
+    }
+
     /// Về tư thế gốc trong `fade` giây
     pub fn stop(&mut self, animator: usize, scene: &mut Scene, fade: f64) {
         let animator = &mut self.animators[animator];

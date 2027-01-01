@@ -1,4 +1,5 @@
 use super::*;
+use crate::motion::Motion;
 
 const DT: f64 = 1.0 / 30.0;
 const TOLERANCE: f64 = 1e-9;
@@ -27,6 +28,12 @@ fn replay(scene: &str) -> f64 {
     let [hx, hy, hz, yaw, x, y, z, sand_min, sand_side] = start;
     let is_sand = |x: f64, z: f64| z - hz > sand_min && (x - hx).abs() < sand_side;
     let mut prey = Prey::new(Params::from_numbers(&params), [hx, hy, hz], yaw);
+    let code = match (prey.params.dashes, prey.params.flip_sec > 0.0) {
+        (true, _) => 3,
+        (_, true) => 1,
+        _ => 2,
+    };
+    let mut motion = Motion::new(code, 0.07);
     let mut position = [x, y, z];
 
     let rows: Vec<Vec<f64>> = scene.lines().filter_map(|line| line.strip_prefix("at ")).map(numbers).collect();
@@ -44,12 +51,11 @@ fn replay(scene: &str) -> f64 {
             if i == count as usize {
                 perform(act, &mut prey, position);
             }
-            prey.travel(position, is_sand);
+            let pose = motion.update(&mut prey, position, is_sand, DT);
 
             let row = rows.next_if(|row| row[0] as usize == frame);
             exact = row.map_or(exact, |row| &row[1..6]);
-            let mirror = prey.state == State::Flee && prey.mirror;
-            let now = [prey.state as u8, prey.grab(position) as u8, prey.pokes as u8, fled as u8, mirror as u8].map(f64::from);
+            let now = [prey.state as u8, prey.grab(position) as u8, prey.pokes as u8, fled as u8, pose.mirror as u8].map(f64::from);
             assert_eq!(now, exact, "{name}, khung {frame}: trạng thái, kết quả bắt, số lần chọc, vừa chạy, lật");
             if let Some(row) = row {
                 let [x, y, z] = prey.position;

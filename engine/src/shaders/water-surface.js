@@ -186,7 +186,8 @@ vec3 fromBelow(vec3 v, vec3 slope) {
   vec3 sky = vec3(0.0);
   // 1.777: chùm sáng bó hẹp lại khi vào nước nên trời trong cửa sổ Snell sáng hơn
   if (F < 1.0) sky = skyColor(up, SURFACE_OCTAVES) * 1.777 + sunDisc(up, 0.0002 + slope.z * 0.2);
-  return applyWater(mix(sky, refl, F), vWorld);
+  float d = waterPath(vWorld);
+  return mix(sky, refl, F) * waterTransmit(d) + waterInscatter(v, d);
 }
 
 vec4 fromAbove(vec3 v, vec3 slope, float dist) {
