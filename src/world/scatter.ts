@@ -496,7 +496,7 @@ export function bending(flow: Flow, plant: Plant, key: string, weight?: string) 
     })
 }
 
-interface RockGrain {
+export interface RockGrain {
   color: THREE.Texture
   normal: THREE.Texture
 }
