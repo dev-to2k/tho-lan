@@ -1,11 +1,10 @@
 // Dữ liệu lưới kiểu three.js: attributes, index, hộp bao, vài khối cơ bản.
 import { EventDispatcher } from './events.js';
-import { Box3, Matrix4, Sphere, Vector3 } from './math.js';
+import { Box3, MathUtils, Matrix3, Matrix4, Sphere, Vector2, Vector3 } from './math.js';
 
 export const StaticDrawUsage = 35044, DynamicDrawUsage = 35048;
-const MAX_INT = { Int8Array: 127, Uint8Array: 255, Uint8ClampedArray: 255, Int16Array: 32767, Uint16Array: 65535, Uint32Array: 4294967295 };
 
-const _v = new Vector3(), _m = new Matrix4();
+const _v = new Vector3(), _v2 = new Vector2(), _m = new Matrix4();
 
 /** Mảng đỉnh. needsUpdate = true làm version tăng, renderer thấy version mới thì gửi lại lên card đồ họa. */
 export class BufferAttribute extends EventDispatcher {
@@ -45,13 +44,12 @@ export class BufferAttribute extends EventDispatcher {
   }
   getComponent(i, k) {
     const value = this.array[i * this.itemSize + k];
-    return this.normalized ? Math.max(value / this._max, -1) : value;
+    return this.normalized ? MathUtils.denormalize(value, this.array) : value;
   }
   setComponent(i, k, value) {
-    this.array[i * this.itemSize + k] = this.normalized ? Math.round(value * this._max) : value;
+    this.array[i * this.itemSize + k] = this.normalized ? MathUtils.normalize(value, this.array) : value;
     return this;
   }
-  get _max() { return MAX_INT[this.array.constructor.name] ?? 1; }
   getX(i) { return this.getComponent(i, 0); }
   getY(i) { return this.getComponent(i, 1); }
   getZ(i) { return this.getComponent(i, 2); }
@@ -63,6 +61,20 @@ export class BufferAttribute extends EventDispatcher {
   setXY(i, x, y) { return this.setX(i, x).setY(i, y); }
   setXYZ(i, x, y, z) { return this.setX(i, x).setY(i, y).setZ(i, z); }
   setXYZW(i, x, y, z, w) { return this.setXYZ(i, x, y, z).setW(i, w); }
+  /** Ghi thẳng dãy số vào mảng, từ ô thứ offset. */
+  set(values, offset = 0) { this.array.set(values, offset); return this; }
+  copyArray(values) { return this.set(values); }
+  dispose() { this.dispatchEvent({ type: 'dispose' }); }
+  /** Bộ 2 số (uv) thì có cả tịnh tiến. */
+  applyMatrix3(m) {
+    if (this.itemSize === 3) return this._map((v) => v.applyMatrix3(m));
+    for (let i = 0; i < this.count && this.itemSize === 2; i++) {
+      _v2.fromBufferAttribute(this, i).applyMatrix3(m);
+      this.setXY(i, _v2.x, _v2.y);
+    }
+    return this;
+  }
+  applyNormalMatrix(m) { return this._map((v) => v.applyNormalMatrix(m)); }
   applyMatrix4(m) { return this._map((v) => v.applyMatrix4(m)); }
   transformDirection(m) { return this._map((v) => v.transformDirection(m)); }
   /** Đổi từng đỉnh 3 số. */
@@ -91,9 +103,18 @@ export class InstancedBufferAttribute extends BufferAttribute {
 
 let nextId = 0;
 
-export class Float32BufferAttribute extends BufferAttribute {
-  constructor(source, itemSize, normalized) { super(new Float32Array(source), itemSize, normalized); }
-}
+/** Các lớp nhận mảng thường rồi tự đổi ra đúng kiểu số. */
+const from = (Type) => class extends BufferAttribute {
+  constructor(source, itemSize, normalized) { super(new Type(source), itemSize, normalized); }
+};
+export const Float32BufferAttribute = /* @__PURE__ */ from(Float32Array);
+export const Int8BufferAttribute = /* @__PURE__ */ from(Int8Array);
+export const Uint8BufferAttribute = /* @__PURE__ */ from(Uint8Array);
+export const Uint8ClampedBufferAttribute = /* @__PURE__ */ from(Uint8ClampedArray);
+export const Int16BufferAttribute = /* @__PURE__ */ from(Int16Array);
+export const Uint16BufferAttribute = /* @__PURE__ */ from(Uint16Array);
+export const Int32BufferAttribute = /* @__PURE__ */ from(Int32Array);
+export const Uint32BufferAttribute = /* @__PURE__ */ from(Uint32Array);
 
 export class BufferGeometry extends EventDispatcher {
   constructor() {
@@ -114,8 +135,7 @@ export class BufferGeometry extends EventDispatcher {
   getIndex() { return this.index; }
   setIndex(index) {
     if (Array.isArray(index)) {
-      const big = index.some((i) => i >= 65535);
-      index = new BufferAttribute(new (big ? Uint32Array : Uint16Array)(index), 1);
+      index = new (index.some((i) => i >= 65535) ? Uint32BufferAttribute : Uint16BufferAttribute)(index, 1);
     }
     this.index = index;
     return this;
@@ -124,6 +144,9 @@ export class BufferGeometry extends EventDispatcher {
   setAttribute(name, attribute) { this.attributes[name] = attribute; return this; }
   hasAttribute(name) { return this.attributes[name] !== undefined; }
   deleteAttribute(name) { delete this.attributes[name]; return this; }
+  /** Chia lưới thành từng đoạn theo vật liệu. */
+  addGroup(start, count, materialIndex = 0) { this.groups.push({ start, count, materialIndex }); }
+  clearGroups() { this.groups = []; }
   setDrawRange(start, count) { this.drawRange.start = start; this.drawRange.count = count; }
 
   clone() { return new BufferGeometry().copy(this); }
@@ -159,11 +182,7 @@ export class BufferGeometry extends EventDispatcher {
   applyMatrix4(m) {
     const { position, normal, tangent } = this.attributes;
     if (position) position.applyMatrix4(m).needsUpdate = true;
-    if (normal) {
-      // pháp tuyến đổi theo nghịch đảo chuyển vị để vẫn vuông góc khi scale lệch
-      const n = _m.copy(m).setPosition(0, 0, 0).invert().transpose();
-      normal.transformDirection(n).needsUpdate = true;
-    }
+    if (normal) normal.applyNormalMatrix(new Matrix3().getNormalMatrix(m)).needsUpdate = true;
     if (tangent) tangent.transformDirection(m).needsUpdate = true;
     if (this.boundingBox) this.computeBoundingBox();
     if (this.boundingSphere) this.computeBoundingSphere();
@@ -174,6 +193,53 @@ export class BufferGeometry extends EventDispatcher {
   rotateZ(a) { return this.applyMatrix4(new Matrix4().makeRotationZ(a)); }
   translate(x, y, z) { return this.applyMatrix4(new Matrix4().makeTranslation(x, y, z)); }
   scale(x, y, z) { return this.applyMatrix4(new Matrix4().makeScale(x, y, z)); }
+
+  applyQuaternion(q) { return this.applyMatrix4(new Matrix4().makeRotationFromQuaternion(q)); }
+  /** Xoay lưới cho mặt +Z nhìn về điểm này. */
+  lookAt(point) { return this.applyMatrix4(new Matrix4().lookAt(point, new Vector3(), new Vector3(0, 1, 0))); }
+  /** Dời lưới cho tâm hộp bao về gốc. */
+  center() {
+    this.computeBoundingBox();
+    const { x, y, z } = this.boundingBox.getCenter(_v);
+    return this.translate(-x, -y, -z);
+  }
+  /** Đỉnh lấy từ danh sách Vector2 hay Vector3. Đã có sẵn bộ đỉnh thì ghi đè lên, không nới thêm. */
+  setFromPoints(points) {
+    const { position } = this.attributes;
+    if (!position) return this.setAttribute('position', new Float32BufferAttribute(points.flatMap(({ x, y, z = 0 }) => [x, y, z]), 3));
+    if (points.length > position.count) console.warn('three-compat: setFromPoints nhiều điểm hơn bộ đỉnh đang có, phần thừa bị bỏ');
+    points.slice(0, position.count).forEach(({ x, y, z = 0 }, i) => position.setXYZ(i, x, y, z));
+    position.needsUpdate = true;
+    return this;
+  }
+  normalizeNormals() { this.attributes.normal._map((v) => v.normalize()); }
+  /** Tiếp tuyến đỉnh cho normal map: hướng uv.x tăng, chỉnh cho vuông góc pháp tuyến; w là chiều của uv.y. */
+  computeTangents() {
+    const { index, attributes: { position, normal, uv } } = this;
+    if (!index || !position || !normal || !uv) throw new Error('three-compat: computeTangents cần index, position, normal và uv');
+    const along = new Map(); // đỉnh → [hướng uv.x, hướng uv.y] cộng dồn của các tam giác chung đỉnh
+    for (const { start, count } of this.groups.length ? this.groups : [{ start: 0, count: index.count }]) {
+      for (let i = start; i < Math.min(index.count, start + count); i += 3) {
+        const ids = [0, 1, 2].map((k) => index.getX(i + k));
+        const [a, b, c] = ids.map((id) => new Vector3().fromBufferAttribute(position, id));
+        const [ta, tb, tc] = ids.map((id) => new Vector2().fromBufferAttribute(uv, id));
+        for (const id of ids) if (!along.has(id)) along.set(id, [new Vector3(), new Vector3()]);
+        b.sub(a); c.sub(a); tb.sub(ta); tc.sub(ta);
+        const k = 1 / tb.cross(tc);
+        if (!Number.isFinite(k)) continue; // uv dẹt, không có hướng
+        for (const id of ids) {
+          along.get(id)[0].addScaledVector(b, tc.y * k).addScaledVector(c, -tb.y * k);
+          along.get(id)[1].addScaledVector(c, tb.x * k).addScaledVector(b, -tc.x * k);
+        }
+      }
+    }
+    if (this.attributes.tangent?.count !== position.count) this.setAttribute('tangent', new BufferAttribute(new Float32Array(position.count * 4), 4));
+    for (const [id, [u, v]] of along) {
+      const n = new Vector3().fromBufferAttribute(normal, id), tangent = u.clone().addScaledVector(n, -n.dot(u)).normalize();
+      if (tangent.lengthSq() === 0) tangent.crossVectors(n, Math.abs(n.x) < 0.9 ? _v.set(1, 0, 0) : _v.set(0, 1, 0)).normalize();
+      this.attributes.tangent.setXYZW(id, tangent.x, tangent.y, tangent.z, n.cross(u).dot(v) < 0 ? -1 : 1);
+    }
+  }
 
   /** Pháp tuyến đỉnh: cộng pháp tuyến các mặt chung đỉnh, mặt lớn nặng hơn. Không có index thì mỗi mặt phẳng lì. */
   computeVertexNormals() {

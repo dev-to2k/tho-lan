@@ -400,7 +400,8 @@ class CompatRenderer extends Renderer {
   gather(object) {
     if (!object.visible) return;
     if (object.isLOD && object.autoUpdate) object.update(this.camera);
-    if (object.isMesh || object.isPoints || object.isSprite || object.isLine) this.addItem(object);
+    if (!object.layers.test(this.camera.layers)) { /* camera không nhìn lớp này, nhưng vẫn xét các con */ }
+    else if (object.isMesh || object.isPoints || object.isSprite || object.isLine) this.addItem(object);
     else if (object.isDirectionalLight) this.sun ??= object;
     else if (object.isSpotLight && object.intensity > 0) this.addSpot(object);
     else if (object.isPointLight && object.intensity > 0) this.addPoint(object);

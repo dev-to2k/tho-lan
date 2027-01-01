@@ -2,7 +2,7 @@
 import { EventDispatcher } from './events.js';
 import { BufferGeometry, InstancedBufferAttribute, PlaneGeometry } from './geometry.js';
 import {
-  Box3, Color, Euler, Frustum, MathUtils, Matrix4, Quaternion, Ray, Sphere, Vector2, Vector3,
+  Box3, Color, Euler, Frustum, Layers, MathUtils, Matrix4, Quaternion, Ray, Sphere, Triangle, Vector2, Vector3,
 } from './math.js';
 
 const _m = new Matrix4(), _q = new Quaternion(), _v = new Vector3(), _s = new Vector3();
@@ -35,7 +35,10 @@ export class Object3D extends EventDispatcher {
 
     this.matrix = new Matrix4();
     this.matrixWorld = new Matrix4();
-    this.matrixAutoUpdate = true;
+    this.matrixAutoUpdate = Object3D.DEFAULT_MATRIX_AUTO_UPDATE;
+    this.matrixWorldAutoUpdate = Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE;
+    this.layers = new Layers();
+    this.pivot = null; // điểm đứng yên khi xoay và phóng to, trong hệ của vật
     this.matrixWorldNeedsUpdate = false;
     this.visible = true;
     this.castShadow = false;
@@ -58,6 +61,8 @@ export class Object3D extends EventDispatcher {
       object.removeFromParent();
       object.parent = this;
       this.children.push(object);
+      object.dispatchEvent({ type: 'added' });
+      this.dispatchEvent({ type: 'childadded', child: object });
     }
     return this;
   }
@@ -80,12 +85,15 @@ export class Object3D extends EventDispatcher {
       if (i < 0) continue;
       this.children.splice(i, 1);
       object.parent = null;
+      object.dispatchEvent({ type: 'removed' });
+      this.dispatchEvent({ type: 'childremoved', child: object });
     }
     return this;
   }
   removeFromParent() { this.parent?.remove(this); return this; }
   clear() { return this.remove(...this.children); }
 
+  getObjectById(id) { return this.getObjectByProperty('id', id); }
   getObjectByName(name) { return this.getObjectByProperty('name', name); }
   getObjectByProperty(key, value) {
     if (this[key] === value) return this;
@@ -110,6 +118,22 @@ export class Object3D extends EventDispatcher {
     for (let i = 0; i < this.children.length; i++) this.children[i].traverseVisible(fn);
   }
 
+  traverseAncestors(fn) { for (let node = this.parent; node; node = node.parent) fn(node); }
+  /** Lớp con có cách riêng để tự xét mình có trong tầm nhìn không thì viết đè. */
+  intersectsFrustum() { return true; }
+  dispose() { this.dispatchEvent({ type: 'dispose' }); }
+
+  applyQuaternion(q) { this.quaternion.premultiply(q); return this; }
+  setRotationFromAxisAngle(axis, angle) { this.quaternion.setFromAxisAngle(axis, angle); }
+  setRotationFromEuler(euler) { this.quaternion.setFromEuler(euler); }
+  setRotationFromMatrix(m) { this.quaternion.setFromRotationMatrix(m); }
+  setRotationFromQuaternion(q) { this.quaternion.copy(q); }
+  rotateOnWorldAxis(axis, angle) { return this.applyQuaternion(_q.setFromAxisAngle(axis, angle)); }
+  /** Đi dọc một trục của chính vật. */
+  translateOnAxis(axis, distance) { this.position.addScaledVector(_v.copy(axis).applyQuaternion(this.quaternion), distance); return this; }
+  translateX(distance) { return this.translateOnAxis(AXIS_X, distance); }
+  translateY(distance) { return this.translateOnAxis(AXIS_Y, distance); }
+  translateZ(distance) { return this.translateOnAxis(AXIS_Z, distance); }
   rotateOnAxis(axis, angle) { this.quaternion.multiply(_q.setFromAxisAngle(axis, angle)); return this; }
   rotateX(angle) { return this.rotateOnAxis(AXIS_X, angle); }
   rotateY(angle) { return this.rotateOnAxis(AXIS_Y, angle); }
@@ -117,6 +141,7 @@ export class Object3D extends EventDispatcher {
   applyMatrix4(m) {
     if (this.matrixAutoUpdate) this.updateMatrix();
     this.matrix.premultiply(m).decompose(this.position, this.quaternion, this.scale);
+    if (this.pivot) this.position.copy(this.pivot).applyMatrix4(this.matrix).sub(this.pivot);
   }
 
   /** Vật thường quay mặt +Z về đích, camera và đèn quay -Z. */
@@ -142,14 +167,22 @@ export class Object3D extends EventDispatcher {
 
   updateMatrix() {
     this.matrix.compose(this.position, this.quaternion, this.scale);
+    if (this.pivot) {
+      const { elements: e } = this.matrix, { x, y, z } = this.pivot;
+      e[12] += x - e[0] * x - e[4] * y - e[8] * z;
+      e[13] += y - e[1] * x - e[5] * y - e[9] * z;
+      e[14] += z - e[2] * x - e[6] * y - e[10] * z;
+    }
     this.matrixWorldNeedsUpdate = true;
   }
   /** Tính lại matrixWorld của chính nó, trả true nếu có đổi. */
   _updateWorld(force) {
     if (this.matrixAutoUpdate) this.updateMatrix();
     if (!this.matrixWorldNeedsUpdate && !force) return false;
-    if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
-    else this.matrixWorld.copy(this.matrix);
+    if (this.matrixWorldAutoUpdate) {
+      if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      else this.matrixWorld.copy(this.matrix);
+    }
     this.matrixWorldNeedsUpdate = false;
     return true;
   }
@@ -174,7 +207,9 @@ export class Object3D extends EventDispatcher {
     this.scale.copy(source.scale);
     this.matrix.copy(source.matrix);
     this.matrixWorld.copy(source.matrixWorld);
-    for (const key of ['matrixAutoUpdate', 'matrixWorldNeedsUpdate', 'visible', 'castShadow', 'receiveShadow',
+    this.layers.mask = source.layers.mask;
+    this.pivot = source.pivot?.clone() ?? null;
+    for (const key of ['matrixAutoUpdate', 'matrixWorldAutoUpdate', 'matrixWorldNeedsUpdate', 'visible', 'castShadow', 'receiveShadow',
       'frustumCulled', 'renderOrder']) this[key] = source[key];
     this.animations = source.animations.slice();
     this.userData = structuredClone(source.userData);
@@ -183,6 +218,8 @@ export class Object3D extends EventDispatcher {
   }
 }
 Object3D.DEFAULT_UP = new Vector3(0, 1, 0);
+Object3D.DEFAULT_MATRIX_AUTO_UPDATE = true;
+Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE = true;
 
 /** Lớp nào chưa viết copy riêng thì báo lỗi, khỏi trả bản sao thiếu dữ liệu. */
 const noCopy = (name) => { throw new Error(`three-compat: ${name} chưa hỗ trợ clone/copy`); };
@@ -252,6 +289,7 @@ function eachTriangleHit({ attributes: { position }, index, drawRange }, { origi
 }
 
 export class Mesh extends Object3D {
+  intersectsFrustum(frustum) { return frustum.intersectsObject(this); }
   constructor(geometry = new BufferGeometry(), material = undefined) {
     super();
     this.isMesh = true;
@@ -274,6 +312,7 @@ const spriteSheet = new PlaneGeometry(1, 1);
 
 /** Tấm ảnh luôn quay về mắt; center là điểm neo, (0.5, 0.5) là giữa tấm. */
 export class Sprite extends Object3D {
+  intersectsFrustum(frustum) { return frustum.intersectsSprite(this); }
   constructor(material) {
     super();
     this.isSprite = true;
@@ -300,8 +339,13 @@ function raycastMesh(mesh, matrixWorld, { ray, near, far }, hits) {
     const { position } = geometry.attributes;
     const A = new Vector3().fromBufferAttribute(position, a), B = new Vector3().fromBufferAttribute(position, b);
     const C = new Vector3().fromBufferAttribute(position, c);
-    const normal = C.sub(B).cross(A.sub(B)).normalize();
-    hits.push({ distance, point, object: mesh, faceIndex, face: { a, b, c, normal, materialIndex: 0 } });
+    const weights = Triangle.getBarycoord(_ray.at(t, new Vector3()), A, B, C, new Vector3()) ?? new Vector3();
+    const at = (name, out) => geometry.attributes[name] && Triangle.getInterpolatedAttribute(geometry.attributes[name], a, b, c, weights, out);
+    const hit = { distance, point, object: mesh, faceIndex, barycoord: weights };
+    hit.face = { a, b, c, normal: Triangle.getNormal(A, B, C, new Vector3()), materialIndex: 0 };
+    for (const [key, out] of [['uv', new Vector2()], ['uv1', new Vector2()], ['normal', new Vector3()]]) if (at(key, out)) hit[key] = out;
+    if (hit.normal?.dot(_ray.direction) > 0) hit.normal.negate(); // luôn quay về phía tia
+    hits.push(hit);
   });
 }
 
@@ -436,6 +480,7 @@ export class SkinnedMesh extends Mesh {
 }
 
 export class Points extends Object3D {
+  intersectsFrustum(frustum) { return frustum.intersectsObject(this); }
   constructor(geometry = new BufferGeometry(), material = undefined) {
     super();
     this.isPoints = true;
@@ -449,6 +494,7 @@ export class Points extends Object3D {
 
 /** Đường gấp khúc nối các đỉnh theo thứ tự. Dày đúng 1 điểm ảnh, như three. */
 export class Line extends Object3D {
+  intersectsFrustum(frustum) { return frustum.intersectsObject(this); }
   constructor(geometry = new BufferGeometry(), material = undefined) {
     super();
     this.isLine = true;
