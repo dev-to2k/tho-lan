@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { WATER_GLSL, waterUniforms } from '../engine/water'
 import { getState } from '../game/store'
 import { BOAT_POSITION } from './boat'
+import { cullTriangles } from './patches'
+
+/** Sóng đẩy mặt nước lệch chỗ cũ nhiều nhất chừng này mét */
+const WAVE_MARGIN = 0.5
 
 const SKY_GLSL = /* glsl */ `
 uniform sampler2D uSky;
@@ -191,6 +195,16 @@ export function createSurface() {
   mesh.frustumCulled = false
   mesh.renderOrder = -5 // vẽ trước bọt và hạt lơ lửng
   return mesh
+}
+
+/** Mặt nước phủ kín bốn phía mà khung hình chỉ thấy một góc: bỏ các ô ngoài tầm nhìn. Gọi hàm trả về mỗi khung hình */
+export function cullSurface(mesh: THREE.Mesh) {
+  const { widthSegments } = (mesh.geometry as THREE.PlaneGeometry).parameters
+  const blockOf = (triangle: number) => {
+    const square = triangle >> 1
+    return `${(square % widthSegments) >> 3},${Math.floor(square / widthSegments) >> 3}`
+  }
+  return cullTriangles(mesh, blockOf, WAVE_MARGIN)
 }
 
 /** Vòm nền: trời ở trên, nước vô tận ở dưới */
