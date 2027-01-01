@@ -1,6 +1,6 @@
 // Trạng thái và thao tác của bản đầy đủ. Giao diện chỉ gọi file này và các hằng số, hàm đọc trong rules.ts.
 import economy from '../data/economy.json' with { type: 'json' }
-import type { BizId, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
+import type { BizId, CareerCatch, CareerZone, GearId, Offer, Order, Requires } from './types.ts'
 import { careerStore, forgetDive, save } from '../save.ts'
 import { judgeOrder, nextOrderLevel, orderReward } from './orders.ts'
 import { emit, getState, setState } from '../store.ts'
@@ -120,6 +120,13 @@ export function payDebt(amount: number) {
 // --- Bán ---
 
 export const careerSaleAmount = () => Math.round(quoteBag(getState().bag, getCareer()).total * getState().saleMult)
+
+/** Giá một con theo chợ hôm nay. Con đã ở trong túi thì tính cả thứ tự bán, nên khớp với phiếu cân. */
+export function careerPrice(item: CareerCatch) {
+  const career = getCareer()
+  const line = quoteBag(getState().bag, career).lines.find((sale) => sale.item.id === item.id)
+  return line ? line.amount : quoteBag([item], career).total
+}
 
 /** Tiền thưởng của đơn, còn chờ tới lúc bán. */
 export const pendingReward = () => (getCareer().orderPaid ? 0 : orderReward(getCareer()))

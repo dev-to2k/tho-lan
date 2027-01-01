@@ -110,7 +110,7 @@ export class Game {
     canvas.addEventListener('webglcontextrestored', () => game.lightFromSky(sky))
     await Promise.all([game.enterZone(zone), game.loadBody()])
     game.camera.add(game.hands.root)
-    void game.loadDiver()
+    if (getState().view === 'third') void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     session.readPose = game.readPose
     subscribe(game.followStore)
@@ -128,8 +128,12 @@ export class Game {
     pmrem.dispose()
   }
 
-  /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
+  private hasAskedDiver = false
+
+  /** Thân thợ lặn chỉ tải khi đổi sang góc thứ ba; trong lúc chờ vẫn chơi ở góc thứ nhất */
   private async loadDiver() {
+    if (this.hasAskedDiver) return
+    this.hasAskedDiver = true
     await this.view.load()
     this.scene.add(this.view.diver.root)
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
@@ -142,10 +146,11 @@ export class Game {
 
   /** Sang ngày, đổi vùng hay bắt đầu lượt mới thì dựng lại cảnh */
   private followStore = () => {
-    const { day, zone, phase, quality, fov } = getState()
+    const { day, zone, phase, quality, fov, view } = getState()
     const before = this.seen
     this.seen = { day, zone, phase, fov }
     if (fov !== before.fov) this.resize()
+    if (view === 'third') void this.loadDiver()
     if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
     if (quality !== this.quality) void this.changeQuality(quality)
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
@@ -249,8 +254,12 @@ export class Game {
     this.resumeDive()
   }
 
+  /** Lượt lặn dở đã đưa người chơi về chỗ cũ */
+  private resumed = session.resume
+
   /** Lặn tiếp từ bản lưu: đúng chỗ, đúng hơi, đúng giờ ca */
   private resumeDive() {
+    this.resumed = session.resume
     if (!session.resume) return
     const { oxygen, shiftLeft, pose: [x, y, z, yaw, pitch] } = session.resume
     this.player.position.set(x, y, z)
@@ -262,8 +271,9 @@ export class Game {
     this.hasDived = true
   }
 
+  /** null khi cảnh chưa dựng xong hoặc chưa về chỗ cũ: lúc đó bản lưu giữ nguyên chỗ đã ghi */
   private readPose = (): DiverPose | null => {
-    if (this.world.zone !== getState().zone) return null
+    if (this.world.zone !== getState().zone || this.resumed !== session.resume) return null
     const { position, yaw, pitch } = this.player
     return [position.x, position.y, position.z, yaw, pitch]
   }

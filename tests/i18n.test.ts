@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SPECIES, UPGRADES } from '../src/game/balance.ts'
-import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, SPECIES_IDS, ZONE_NAMES, speciesName } from '../src/game/career/rules.ts'
+import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, SHORT_NAMES, SPECIES_IDS, ZONE_NAMES, speciesName } from '../src/game/career/rules.ts'
 import words from '../src/i18n/en.ts'
 import dialogue from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
@@ -34,7 +34,7 @@ test('chữ nào gọi t() trong code cũng có bản tiếng Anh', () => {
 test('tên đồ nghề, loài, chặng, vùng và chuyện làm ăn có bản tiếng Anh', () => {
   const named = [...Object.values(SPECIES), ...UPGRADES, ...GEAR, ...BUSINESSES, ...CHAPTERS].map(({ name }) => name)
   const career = SPECIES_IDS.map(speciesName)
-  assert.deepEqual(missing([...named, ...career, ...Object.values(ZONE_NAMES), ...CONTRACTS.map(({ brief }) => brief)]), [])
+  assert.deepEqual(missing([...named, ...career, ...Object.values(ZONE_NAMES), ...Object.values(SHORT_NAMES), ...CONTRACTS.map(({ brief }) => brief)]), [])
 })
 
 test('bản dịch giữ đủ các chỗ trống và không còn câu nào để trắng', () => {

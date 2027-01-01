@@ -1,5 +1,5 @@
-import type { Gear, GearGroup } from '../../game/career/types.ts'
-import { BUSINESSES, ZONE_NAMES } from '../../game/career/rules.ts'
+import type { CareerZone, Gear, GearGroup } from '../../game/career/types.ts'
+import { BUSINESSES, GEAR, ZONE_NAMES, ZONE_REQUIRES } from '../../game/career/rules.ts'
 import { locale, t } from '../../i18n/i18n.ts'
 
 /** Các nhóm đồ thay nhau theo cấp, theo thứ tự bày trên kệ. */
@@ -19,6 +19,15 @@ function describeWithoutNumbers(gear: Gear) {
   return t('Đi biển được xa hơn')
 }
 
+/** Nói luôn món còn thiếu, để không ai mua thuyền xong mới biết cần thêm bình. */
+function describeZone(zone: CareerZone, gear: Gear) {
+  const others = GEAR.filter(({ id }) => id !== gear.id && ZONE_REQUIRES[zone].gear?.includes(id))
+  const names = others.map(({ name }) => t(name).toLowerCase()).join(` ${t('và')} `)
+  return names
+    ? t('Cùng {names} thì ra được {zone}', { names, zone: t(ZONE_NAMES[zone]) })
+    : t('Ra được {zone}', { zone: t(ZONE_NAMES[zone]) })
+}
+
 /** Một dòng công dụng, so với món đang dùng nếu có. */
 export function describeGear(gear: Gear, current?: Gear) {
   const { airMaxSec, bagKg, swimSpeed, lightRangeM, pinchMult, tankAirMult, unlocksZone, shiftTimeSec, warmth } = gear.effect
@@ -34,7 +43,7 @@ export function describeGear(gear: Gear, current?: Gear) {
     shiftTimeSec && t('Mỗi ca nín thở {time}', { time: formatAir(shiftTimeSec) }),
     warmth === 2 && t('Giữ ấm khi lặn biển lạnh'),
     tankAirMult && t('Bình hơi dùng lâu hơn {percent}%', { percent: toPercent(tankAirMult - 1) }),
-    unlocksZone && t('Ra được {zone}', { zone: t(ZONE_NAMES[unlocksZone]) }),
+    unlocksZone && describeZone(unlocksZone, gear),
     hired && t('Mở được {name}', { name: t(hired.name).toLowerCase() }),
   ].filter(Boolean)
   return lines.length > 0 ? lines.join('. ') : describeWithoutNumbers(gear)
