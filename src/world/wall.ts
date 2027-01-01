@@ -1,27 +1,15 @@
 import * as THREE from 'three'
 import type { Quality } from '../game/types'
-import type { Placement } from './creatures'
 import { showCells } from './scatter'
 import type { Site } from './terrain'
 import { createCliff } from './wall/cliff'
-import { FOOT_Z, toGameX, toGameYaw, toGameZ } from './wall/site'
-import zone from './wall/zone.json'
+import { createDens } from './wall/dens'
 
-export { createWallSite, WALL_BOUNDS } from './wall/site'
-
-/** Hang ở chân vách quay cửa ra khơi, vì quay về thuyền là úp mặt vào đá */
-function toPlacement({ x, z, facingDeg }: { x: number; z: number; facingDeg: number }): Placement {
-  const spot = { x: toGameX(x), z: toGameZ(z), yaw: toGameYaw(facingDeg) }
-  const atFoot = spot.z >= FOOT_Z - 0.5 && spot.z < FOOT_Z + 5
-  return atFoot ? { ...spot, yaw: Math.PI - spot.yaw } : spot
-}
-
-export const WALL_LOBSTER_SPOTS: Placement[] = zone.spawnPoints.green_lobster.map(toPlacement)
-export const WALL_ORNATE_SPOTS: Placement[] = zone.spawnPoints.ornate_lobster.map(toPlacement)
+export { createWallSite, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall/site'
 
 /** Cùng kiểu trả về với createScenery() */
 export async function createWallScenery(site: Site, quality: Quality) {
-  const parts = await Promise.all([createCliff(site, quality)])
+  const parts = await Promise.all([createCliff(site, quality), createDens(site, quality)])
   const cells = parts.flatMap((part) => part.cells)
   const group = new THREE.Group()
   parts.forEach((part) => part.objects.forEach((object) => group.add(object)))

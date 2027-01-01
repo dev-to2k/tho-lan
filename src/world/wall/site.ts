@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { fbm, noise2 } from '../noise'
+import type { Placement } from '../creatures'
 import type { Site } from '../terrain'
 import zone from './zone.json'
 
@@ -24,6 +25,16 @@ const CRACK_HALF_WIDTH = 1.4
 const CRACK_DEPTH = 3.2
 
 export const WALL_BOUNDS = { halfWidth: zone.sizeM[0] / 2, length: PROFILE[PROFILE.length - 1][0] }
+
+/** Hang ở chân vách quay cửa ra khơi, vì quay về thuyền là úp mặt vào đá */
+function toPlacement({ x, z, facingDeg }: { x: number; z: number; facingDeg: number }): Placement {
+  const spot = { x: toGameX(x), z: toGameZ(z), yaw: toGameYaw(facingDeg) }
+  const atFoot = spot.z >= FOOT_Z - 0.5 && spot.z < FOOT_Z + 5
+  return atFoot ? { ...spot, yaw: Math.PI - spot.yaw } : spot
+}
+
+export const WALL_LOBSTER_SPOTS: Placement[] = zone.spawnPoints.green_lobster.map(toPlacement)
+export const WALL_ORNATE_SPOTS: Placement[] = zone.spawnPoints.ornate_lobster.map(toPlacement)
 
 const smooth = THREE.MathUtils.smoothstep
 
