@@ -64,7 +64,7 @@ export function createSite(zone: ZoneId): Site {
   return { height, mask, normal }
 }
 
-const SEGMENTS: Record<Quality, number> = { low: 30, medium: 48, high: 84 }
+const SEGMENTS: Record<Quality, number> = { low: 30, medium: 48, high: 66 }
 const CHUNKS = 5
 
 function buildChunk(site: Site, cx: number, cz: number, segments: number) {
