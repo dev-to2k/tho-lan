@@ -18,6 +18,7 @@ const ON_GROUND: Record<string, number[]> = { ro_ca: [0.42, 0, 0.22], don_ganh: 
 /** Dưới mái, mặt người nhận thêm ánh hắt từ nền xi măng và trời sau lưng người nhìn. Hơi ấm màu cát */
 const SHADE_FILL = 'vec3(1.7, 1.62, 1.5)'
 
+/** Đặt trước ánh hắt: hốc đã tắt nắng thì phải được bù, không thì cổ dưới hàm thành vệt đen */
 const SHADED_HOLLOWS = /* glsl */ `
         #ifdef USE_AOMAP
           float hollow = smoothstep(0.25, 0.6, texture2D(aoMap, vAoMapUv).r);
@@ -60,10 +61,10 @@ function lightPerson(material: THREE.MeshStandardMaterial) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
         /* glsl */ `#include <lights_fragment_end>
+        ${isFace ? SHADED_HOLLOWS : ''}
         // chỗ có nắng thì thôi, không thì áo trắng cháy sáng
         float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(reflectedLight.indirectDiffuse, vec3(1.0)), 1e-4), 0.0, 1.0);
-        reflectedLight.indirectDiffuse *= mix(${SHADE_FILL}, vec3(1.0), sunny);
-        ${isFace ? SHADED_HOLLOWS : ''}`,
+        reflectedLight.indirectDiffuse *= mix(${SHADE_FILL}, vec3(1.0), sunny);`,
       )
     },
   })
