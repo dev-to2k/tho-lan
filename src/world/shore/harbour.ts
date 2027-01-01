@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { loadModel, loadOptional } from '../../engine/assets'
 import { underwater, type WaterOptions } from '../../engine/water'
+import { createHull } from '../boat'
 import { createBackdrop, createSurface, waveHeight } from '../surface'
 import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
@@ -172,8 +173,7 @@ export async function createHarbour(quality: Quality) {
   const [{ scene }, tuBoat] = await Promise.all([loadModel('shore/ben.glb'), loadOptional('env/ghe-tu.glb'), loadSkies()])
   const boat = scene.getObjectByName('thuyen_tu')
   // cùng chiếc ghe với lúc ra biển
-  const hull = tuBoat?.scene.getObjectByName('boat')
-  if (hull) boat?.add(hull)
+  if (tuBoat) boat?.add(createHull(tuBoat.scene))
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh
     if (!mesh.isMesh) return
