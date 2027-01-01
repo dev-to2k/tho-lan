@@ -9,14 +9,14 @@ on:
 permissions:
   contents: read
 
-# PR có bản mới hơn thì bỏ lượt đang chạy của bản cũ
+# PR có bản mới hơn thì bỏ lượt đang chạy của bản cũ. Poc thì chạy cho xong, không thì gộp liên tục là không lượt nào ra kết quả
 concurrency:
   group: kiem-thu-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  choi-thu:
-    name: Build và máy tự chơi
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,7 +28,128 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Nén lại hết hình mất 5 phút, nên giữ bản đã nén giữa các lượt. Đổi cách nén thì làm lại từ đầu.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            node_modules/.cache
+            public/assets-phone
+          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**', 'tools/**/*.glb') }}
+          restore-keys: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-
+      # Bộ nén so giờ sửa file, mà lúc tải code về file nào cũng mới: trả giờ cũ cho file không đổi
+      - name: Đánh dấu hình không đổi
+        run: |
+          list=node_modules/.cache/nguon.txt
+          mkdir -p node_modules/.cache && touch $list
+          find public/assets tools -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
+          comm -12 /tmp/nguon.txt $list | cut -c67- | xargs -r -d '\n' touch -d 2020-01-01
+          cp /tmp/nguon.txt $list
       - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+
+  choi-thu:
+    name: Máy tự chơi (${{ matrix.phan }}/3)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+      - name: Cài trình duyệt
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+      # Trần độ nặng có check riêng bên dưới, để ở đây đỏ là có lỗi thật
+      - name: Chạy bài kiểm
+        run: |
+          node --test --test-reporter=spec --test-shard=${{ matrix.phan }}/3 --test-skip-pattern='/: (không nặng thêm so với|tối đa) /' tests/*.test.ts tests/e2e/*.test.ts
+      - name: Giữ ảnh chụp khi hỏng
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: anh-choi-thu-${{ matrix.phan }}
+          path: tests/.shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  do-nang:
+    name: Độ nặng cảnh
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+      - name: Cài trình duyệt
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+      - name: Đo so với trần
+        run: node --test --test-reporter=spec tests/e2e/budget.test.ts
+
+  # Engine riêng thiếu tên mới mà game vừa dùng thì đỏ ở đây. Chưa chặn PR cho tới mốc chuyển engine 05/01.
+  engine-rieng:
+    name: Máy tự chơi trên engine riêng
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Nén lại hết hình mất 5 phút, nên giữ bản đã nén giữa các lượt. Đổi cách nén thì làm lại từ đầu.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            node_modules/.cache
+            public/assets-phone
+          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**', 'tools/**/*.glb') }}
+          restore-keys: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-
+      # Bộ nén so giờ sửa file, mà lúc tải code về file nào cũng mới: trả giờ cũ cho file không đổi
+      - name: Đánh dấu hình không đổi
+        run: |
+          list=node_modules/.cache/nguon.txt
+          mkdir -p node_modules/.cache && touch $list
+          find public/assets tools -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
+          comm -12 /tmp/nguon.txt $list | cut -c67- | xargs -r -d '\n' touch -d 2020-01-01
+          cp /tmp/nguon.txt $list
+      - run: npm run build
+        env:
+          ENGINE: rieng
       - name: Cài trình duyệt
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0
@@ -39,7 +160,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: anh-choi-thu
+          name: anh-engine-rieng
           path: tests/.shots
           include-hidden-files: true
           if-no-files-found: ignore
