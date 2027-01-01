@@ -270,7 +270,8 @@ export async function createCreatures(
     prepareMaterial(mesh, species)
   })
   // ổ ốc tự gắn viền vì vẽ nhiều vỏ một lượt
-  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh))
+  const light = gltf.scene.getObjectByName(LIGHT_NAME) as THREE.SkinnedMesh | undefined
+  if (species !== 'top_shell') gltf.scene.getObjectsByProperty('isMesh', true).forEach((mesh) => addOutline(mesh as THREE.Mesh, light))
   return places.map(({ x, z, yaw, roomM }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)
     const object = species === 'top_shell' ? createShellCluster(gltf.scene) : cloneSkinned(gltf.scene)
