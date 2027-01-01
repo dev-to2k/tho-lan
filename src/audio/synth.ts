@@ -49,11 +49,12 @@ interface Hiss {
   peak: number
   attack: number
   release: number
+  delay?: number
 }
 
 /** Luồng hơi: nhiễu qua bộ lọc dải trượt tần số. */
-export function hiss(ctx: BaseAudioContext, out: AudioNode, { noise, from, to, q, peak, attack, release }: Hiss) {
-  const now = ctx.currentTime
+export function hiss(ctx: BaseAudioContext, out: AudioNode, { noise, from, to, q, peak, attack, release, delay = 0 }: Hiss) {
+  const at = ctx.currentTime + delay
   const length = attack + release
   const source = ctx.createBufferSource()
   source.buffer = noise
@@ -61,11 +62,11 @@ export function hiss(ctx: BaseAudioContext, out: AudioNode, { noise, from, to, q
   const filter = ctx.createBiquadFilter()
   filter.type = 'bandpass'
   filter.Q.value = q
-  filter.frequency.setValueAtTime(from, now)
-  filter.frequency.exponentialRampToValueAtTime(to, now + length)
-  source.connect(filter).connect(envelope(ctx, peak, attack, release)).connect(out)
-  source.start(now, Math.random())
-  source.stop(now + length)
+  filter.frequency.setValueAtTime(from, at)
+  filter.frequency.exponentialRampToValueAtTime(to, at + length)
+  source.connect(filter).connect(envelope(ctx, peak, attack, release, at)).connect(out)
+  source.start(at, Math.random())
+  source.stop(at + length)
 }
 
 interface Tone {
