@@ -1,13 +1,15 @@
 import data from './data/tutorial.json' with { type: 'json' }
 import type { Phase } from '../game/types.ts'
-import type { Coach, StoryGame, TutorialStep } from './types.ts'
+import type { StoryGame, TutorialStep } from './types.ts'
 import { bagWeight, SPECIES, UPGRADES } from '../game/balance.ts'
 import { getCareer } from '../game/career/career.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { showToast } from '../ui/uiState.ts'
+import { createVoice, isShoreStep, show } from './guide.ts'
 import { getProgress, setProgress } from './progress.ts'
 import { sense, type Sense } from './sense.ts'
-import { getView, say, setView } from './view.ts'
+import { getView } from './view.ts'
+import { createZoneTutorial } from './zoneTutorial.ts'
 
 const STEPS: TutorialStep[] = data.steps
 const FINS = UPGRADES.find((item) => item.id === 'fins_basic')!
@@ -49,8 +51,7 @@ const freshFacts = () => ({
   /** giây còn lại của ca lúc bắt gãy râu */
   brokenAt: null as number | null,
   failShown: { tooSlow: 0, broken: 0 },
-  current: null as string | null,
-  voiced: new Set<string>(),
+  speak: createVoice(),
 })
 
 type Facts = ReturnType<typeof freshFacts>
@@ -141,8 +142,6 @@ const RULES: Record<string, Rule> = {
   },
 }
 
-const isCoach = (id: string): id is Coach => id === 'sell' || id === 'buy' || id === 'next_day'
-
 // --- Ghi nhớ ---
 
 /** Nhớ lại khi đổi màn: lên thuyền, rời thuyền, hết lượt lặn. */
@@ -164,22 +163,6 @@ function rememberSwim(facts: Facts, now: Sense) {
 }
 
 // --- Hiện ra ---
-
-/** setView tự bỏ qua khi không có gì đổi. */
-function show(step: TutorialStep | null) {
-  const coach = step && isCoach(step.id) ? step.id : null
-  setView({ hint: coach ? null : step, coach })
-}
-
-/** Lấn vào lời người khác thì bỏ luôn câu này, chữ nhắc đã đủ. */
-function speak(facts: Facts, step: TutorialStep | null) {
-  const id = step?.id ?? null
-  if (id === facts.current) return
-  facts.current = id
-  if (!step?.voice || facts.voiced.has(step.id)) return
-  facts.voiced.add(step.id)
-  if (getView().subtitles.length === 0) say([{ speaker: 'npc_tu', text: step.voice }])
-}
 
 function showFail(facts: Facts, id: FailId) {
   if (facts.failShown[id] >= FAIL_HINT_TIMES) return
@@ -216,8 +199,8 @@ function pickStep(moment: Moment, steps: TutorialStep[]) {
   return urgent[0] ?? waiting[0] ?? null
 }
 
-const SEA_STEPS = STEPS.filter(({ id }) => !isCoach(id))
-const SHORE_STEPS = STEPS.filter(({ id }) => isCoach(id))
+const SEA_STEPS = STEPS.filter((step) => !isShoreStep(step))
+const SHORE_STEPS = STEPS.filter(isShoreStep)
 
 function stepsFor(phase: Phase, swimming: boolean) {
   if (swimming) return SEA_STEPS
@@ -227,6 +210,7 @@ function stepsFor(phase: Phase, swimming: boolean) {
 /** Năm phút đầu: nhắc từng việc một, không khóa điều khiển. Gọi một lần sau khi game dựng xong. */
 export function startTutorial(game: StoryGame) {
   let facts = freshFacts()
+  const updateZone = createZoneTutorial()
   let phase = getState().phase
   let doneCount = getProgress().tutorialDone.length
   /** đàn cũ lúc vào lượt: engine còn đang rải con mới, vị trí người chơi vẫn là của lượt trước */
@@ -259,8 +243,9 @@ export function startTutorial(game: StoryGame) {
     followReset()
     followPhase(now.phase)
     const isMenu = now.phase === 'title' || now.phase === 'loading'
-    if (isMenu || now.zone !== 'zone_reef') return show(null)
     const swimming = isSwimming(now.phase) && isReady()
+    if (isMenu || now.zone !== 'zone_reef') updateZone(now, swimming)
+    if (isMenu || now.zone !== 'zone_reef') return
     const before = facts.last
     if (swimming) {
       rememberSwim(facts, now)
@@ -273,7 +258,7 @@ export function startTutorial(game: StoryGame) {
     if (swimming) checkFails(moment, before)
     const step = pickStep(moment, stepsFor(now.phase, swimming))
     show(step)
-    speak(facts, step)
+    facts.speak(step)
   }
 
   subscribe(update)

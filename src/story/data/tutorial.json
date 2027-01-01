@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "note": "Năm phút đầu. Câu nhắc hiện một lần một câu, ở giữa dưới màn hình. Thời gian targetSec tính từ lúc có điều khiển, chỉ để đo khi kiểm thử, không ép người chơi. Không khóa điều khiển ở bước nào. Người chơi làm trước thì bước đó tự xong.",
   "rules": {
     "repeatAfterSec": 20,
@@ -144,5 +144,98 @@
       "when": "ngất",
       "hint": "Ngất: mất nửa tiền hàng. Hơi còn một phần ba thì quay lên"
     }
-  ]
+  ],
+  "zoneSteps": [
+    {
+      "id": "wall_descend",
+      "zone": "zone_wall",
+      "showWhen": "vào zone_wall lần đầu và có điều khiển",
+      "doneWhen": "độ sâu từ 12 m",
+      "hint": "Bám theo vách, xuống quá 12 m",
+      "hintTouch": "Bám theo vách, xuống quá 12 m",
+      "speaker": "npc_tu",
+      "voice": "Bám vách mà xuống con. Đừng ra giữa nước."
+    },
+    {
+      "id": "wall_find_ornate",
+      "zone": "zone_wall",
+      "showWhen": "xong wall_descend",
+      "doneWhen": "có ornate_lobster trong 7 m",
+      "hint": "Tìm râu dài trong hang gần quạt san hô đỏ",
+      "hintTouch": "Tìm râu dài trong hang gần quạt san hô đỏ",
+      "speaker": "npc_tu",
+      "voice": "Râu dài là tôm bông. Coi kỹ mấy hang sâu."
+    },
+    {
+      "id": "wall_sneak",
+      "zone": "zone_wall",
+      "showWhen": "cách ornate_lobster dưới 7 m",
+      "doneWhen": "trong 1,8 m mà tôm chưa chạy",
+      "hint": "Tôm bông nhạy hơn: còn 5 m là bơi nhẹ",
+      "hintTouch": "Tôm bông nhạy hơn: còn 5 m là bơi nhẹ",
+      "speaker": "npc_tu",
+      "voice": "Con này tinh lắm. Nhẹ tay từ xa nghe."
+    },
+    {
+      "id": "wall_turn_back",
+      "zone": "zone_wall",
+      "showWhen": "lần đầu hơi còn một phần ba khi sâu từ 10 m",
+      "doneWhen": "độ sâu dưới 6 m hoặc đã lên thuyền",
+      "hint": "Còn một phần ba hơi: quay lên",
+      "hintTouch": "Còn một phần ba hơi: quay lên",
+      "speaker": "npc_tu",
+      "voice": "Phần hơi đó để dành đi lên. Về thôi con."
+    },
+    {
+      "id": "wall_stop",
+      "zone": "zone_wall",
+      "showWhen": "từng xuống quá 15 m và đang lên qua 8 m",
+      "doneWhen": "dừng đủ 10 giây ở 4-6 m",
+      "hint": "Dừng ngang cờ vàng trên dây neo",
+      "hintTouch": "Dừng ngang cờ vàng trên dây neo",
+      "speaker": "npc_tu",
+      "voice": "Tới cờ vàng thì đứng lại. Đủ mười giây."
+    },
+    {
+      "id": "fjord_descend",
+      "zone": "zone_fjord",
+      "showWhen": "vào zone_fjord lần đầu và có điều khiển",
+      "doneWhen": "độ sâu từ 15 m",
+      "hint": "Xuống theo dây đèn vàng",
+      "hintTouch": "Xuống theo dây đèn vàng",
+      "speaker": "npc_erik",
+      "voice": "Đi theo đèn. Ở đây bạn chỉ thấy mười hai mét."
+    },
+    {
+      "id": "fjord_find_crab",
+      "zone": "zone_fjord",
+      "showWhen": "xong fjord_descend",
+      "doneWhen": "có king_crab trong 10 m",
+      "hint": "Tìm cua trên dốc đá, quanh mỏ neo cũ",
+      "hintTouch": "Tìm cua trên dốc đá, quanh mỏ neo cũ",
+      "speaker": "npc_erik",
+      "voice": "Tìm cái gì to, có chân, và đứng yên."
+    },
+    {
+      "id": "fjord_circle",
+      "zone": "zone_fjord",
+      "showWhen": "cách king_crab dưới 10 m",
+      "doneWhen": "bắt được king_crab hoặc bị cua kẹp",
+      "hint": "Vào gần 4 m nó xoay theo: vòng từ xa trước",
+      "hintTouch": "Vào gần 4 m nó xoay theo: vòng từ xa trước",
+      "speaker": "npc_erik",
+      "voice": "Nó sẽ nhìn bạn. Vòng xa, rồi vào thẳng sau lưng."
+    },
+    {
+      "id": "fjord_turn_back",
+      "zone": "zone_fjord",
+      "showWhen": "lần đầu hơi còn một phần ba",
+      "doneWhen": "độ sâu dưới 6 m hoặc đã lên thuyền",
+      "hint": "Còn một phần ba hơi: theo dây đèn quay lên",
+      "hintTouch": "Còn một phần ba hơi: theo dây đèn quay lên",
+      "speaker": "npc_erik",
+      "voice": "Nổi lên không làm đầy bình. Về tàu đi."
+    }
+  ],
+  "zoneStepsNote": "Hướng dẫn riêng cho vùng sâu, chạy lần đầu vào vùng đó, mỗi bước một lần cả đời ván. Người chơi làm trước thì bước tự xong. Xong hoặc hết lượt thì không hiện lại. Nếu mấy bước cùng đủ điều kiện, ưu tiên turn_back và stop. Khi game đang hiện nhắc thao tác trong tầm với (ví dụ \"Giữ E: ôm mai cua\") thì ẩn câu nhắc này. wall_stop: dòng đếm \"Dừng ở 5 m: 10 giây\" của game vẫn hiện riêng. voice do speaker của bước nói; 13 bước đầu không có speaker thì là npc_tu."
 }

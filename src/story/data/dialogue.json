@@ -247,7 +247,7 @@
       "sell_high_price": "marketMult trung bình của hàng bán từ 1,1",
       "sell_low_price": "marketMult trung bình tới 0,9",
       "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây",
-      "zone_repeat": "lên bờ sau lượt thứ ba liền ở cùng một vùng, và chỉ khi đã có cơ sở làm ăn"
+      "zone_repeat": "lên bờ khi hệ số đổi món của lượt vừa rồi dưới 1 (lượt thứ ba trở đi ở cùng vùng trong 5 lượt gần nhất), và chỉ khi đã có cơ sở làm ăn"
     }
   },
   "scenes": [
@@ -1938,7 +1938,7 @@
       "target": null,
       "speaker": "npc_ngan",
       "lines": [
-        "Ba bữa liền một thứ, khách ngán rồi. Mai em đổi vùng đi.",
+        "Mấy bữa nay toàn một thứ, khách ngán rồi. Mai em đổi vùng đi.",
         "Nhà hàng hỏi có món khác hông. Đổi chỗ lặn là được giá lại liền."
       ]
     }

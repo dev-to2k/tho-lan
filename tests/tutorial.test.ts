@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import * as React from 'react'
 import {
-  addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll, startBay,
+  addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll,
 } from '../src/game/actions.ts'
 import { SPECIES } from '../src/game/balance.ts'
 import { getState, setState } from '../src/game/store.ts'
@@ -246,16 +246,6 @@ test('gãy râu: nhắc sau khi dòng báo giá đã tắt, chưa tính là bắ
   for (let i = 0; i < 40; i++) tick()
   assert.match(toastText(), /^Gãy râu/)
   assert.ok(!done().includes('grab'))
-})
-
-test('Vịnh Sương không có hướng dẫn', () => {
-  backToTitle()
-  resetProgress()
-  startBay()
-  respawn()
-  tick({ y: -14, yaw: 0, z: 9 }, 20)
-  assert.equal(hint(), null)
-  assert.deepEqual(done(), [])
 })
 
 test('ván mới nhắc lại từ đầu, không dính vị trí của lượt trước', () => {
