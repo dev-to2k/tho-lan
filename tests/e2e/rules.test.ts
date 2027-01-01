@@ -265,9 +265,7 @@ test('bắt vội trong hang thì gãy râu, bán nửa giá', async () => {
   assert.equal(await boardAndSell(), Math.round(halfPrice / 1000) * 1000)
 })
 
-const STUCK_BUG = 'lỗi đang mở: bắt con thứ hai trong 2 giây thì con trước treo lơ lửng dưới nước tới hết ngày'
-
-test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nước', { todo: STUCK_BUG }, async () => {
+test('bắt tôm xong nhặt ốc ngay thì tôm không kẹt lại dưới nước', async () => {
   await newDive()
   const lobster = await find('green_lobster')
   await pokeTwice(lobster.index)

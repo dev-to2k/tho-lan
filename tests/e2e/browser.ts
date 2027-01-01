@@ -56,15 +56,35 @@ export interface OpenOptions {
   /** chạy trước mã của game, ví dụ để đặt sẵn dữ liệu lưu */
   initScript?: string
   context?: Record<string, unknown>
+  /** giữ cảnh truyện; mặc định tự bấm Bỏ qua */
+  story?: boolean
+}
+
+/**
+ * Chạy trong trang: cảnh truyện nào hiện đủ 0,3 giây thì bấm Bỏ qua.
+ * Bấm sớm hơn thì trình duyệt còn đang nhả chuột, game tưởng người chơi bấm Esc và dừng lại.
+ */
+function skipStory() {
+  let since = 0
+  setInterval(() => {
+    const button = document.querySelector<HTMLButtonElement>('.scene-overlay .scene-actions button')
+    if (!button) since = 0
+    else if (!since) since = performance.now()
+    else if (performance.now() - since > 300) {
+      since = 0
+      button.click()
+    }
+  }, 50)
 }
 
 /** Mở tới màn hình chính, dừng vòng lặp thật và tắt vẽ. */
 export async function openGame(profile: ProfileName, options: OpenOptions = {}) {
   browser ??= await chromium.launch()
   const context = await browser.newContext({ ...PROFILES[profile], ...options.context })
+  if (!options.story) await context.addInitScript(skipStory)
   if (options.initScript) await context.addInitScript(options.initScript)
   const page = await context.newPage()
-  page.setDefaultTimeout(60_000)
+  page.setDefaultTimeout(30_000)
   const errors: string[] = []
   page.on('pageerror', (error: Error) => errors.push(`lỗi JavaScript: ${error.message}`))
   // file chưa có thì game tự bỏ qua, nên để riêng cho bài kiểm asset
@@ -103,9 +123,30 @@ export async function takeClock(page: any) {
   })
 }
 
-/** Cho game chạy đúng ngần ấy giây. */
-export function step(page: any, seconds: number, frame = FRAME_SEC) {
-  return page.evaluate(([s, f]: number[]) => (window as any).__clock.step(s, f), [seconds, frame])
+/** Cho game chạy đúng ngần ấy giây. Vừa đổi màn thì chờ cảnh truyện qua hẳn. */
+export async function step(page: any, seconds: number, frame = FRAME_SEC) {
+  const moved = await page.evaluate(
+    ([s, f]: number[]) => {
+      const { __qa, __clock } = window as any
+      const before = __qa.getState().phase
+      __clock.step(s, f)
+      return __qa.getState().phase !== before
+    },
+    [seconds, frame],
+  )
+  if (moved) await storyDone(page)
+}
+
+/** Chờ tới khi 200 ms liền không còn cảnh truyện nào. */
+export async function storyDone(page: any) {
+  await page.waitForFunction(() => {
+    const w = window as any
+    const isBusy = document.querySelector('.scene-overlay') !== null
+    if (isBusy || !w.__calmSince) w.__calmSince = performance.now()
+    const isDone = performance.now() - w.__calmSince > 200
+    if (isDone) w.__calmSince = 0
+    return isDone
+  })
 }
 
 export async function shot(session: Session, name: string) {

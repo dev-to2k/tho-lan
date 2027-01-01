@@ -1,5 +1,5 @@
 // Thợ lặn tự lái: nhìn trạng thái qua __qa rồi bấm phím hay chạm như người chơi.
-import { step, type Session } from './browser.ts'
+import { step, storyDone, type Session } from './browser.ts'
 import { createControls, type Controls } from './controls.ts'
 
 export interface Vec {
@@ -162,5 +162,6 @@ export async function enterSea(session: Session, label: string | RegExp) {
   await page.evaluate(() => Object.assign(window, { __before: (window as any).__qa.game.world.creatures }))
   await press(session, label)
   await page.waitForFunction(() => (window as any).__qa.game.world.creatures !== (window as any).__before)
+  await storyDone(page)
   await step(page, 0.5)
 }

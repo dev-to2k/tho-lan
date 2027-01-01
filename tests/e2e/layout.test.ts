@@ -1,7 +1,7 @@
 // Nút bấm trên màn nhỏ: ở mỗi màn và mỗi cỡ điện thoại, nút phải thấy được, đủ to và không bị thứ khác che.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { closeAll, openGame, type Session } from './browser.ts'
+import { closeAll, openGame, storyDone, type Session } from './browser.ts'
 
 const SIZES = [[568, 320], [667, 375], [740, 360], [863, 360], [915, 412], [360, 640], [412, 915]]
 const MIN_TAP = 44
@@ -41,6 +41,7 @@ async function inspectSizes({ root, state }: Screen, inspect: (input: number[]) 
   const { page } = session
   await page.evaluate((next: object) => (window as any).__qa.setState(next), state)
   await page.waitForSelector(root)
+  await storyDone(page)
   const problems: string[] = []
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })

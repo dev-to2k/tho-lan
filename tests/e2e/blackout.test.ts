@@ -1,7 +1,7 @@
 // Cảnh của ngày mới dựng bất đồng bộ: trong lúc chờ, người chơi không được mang hơi cũ sang và ngất lần nữa.
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { closeAll, openGame, step } from './browser.ts'
+import { closeAll, openGame, step, storyDone } from './browser.ts'
 import { enterSea, press } from './diver.ts'
 
 after(closeAll)
@@ -18,6 +18,7 @@ test('ngất rồi sang ngày mới thì không ngất lại, không mất phí 
     })
     await step(page, 51)
     await press(session, 'Lên thuyền')
+    await storyDone(page)
     const after = await page.evaluate(() => {
       const button = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('Ngày mới'))
       button!.click()
@@ -27,6 +28,6 @@ test('ngất rồi sang ngày mới thì không ngất lại, không mất phí 
       return { phase, money }
     })
     assert.deepEqual(after, { phase: 'surface', money: 800_000 }, `lượt ${round}`)
-    await page.waitForTimeout(100)
+    await storyDone(page)
   }
 })

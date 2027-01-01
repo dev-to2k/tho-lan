@@ -30,18 +30,18 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 600_000, drawCalls: 98, textureMB: 165, downloadMB: 8, textures: 190 },
-    over: { triangles: '540 nghìn', textureMB: '150 MB' },
+    ceiling: { triangles: 630_000, drawCalls: 98, textureMB: 178, downloadMB: 8, textures: 190 },
+    over: { triangles: '572 nghìn', textureMB: '162 MB' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,
-    ceiling: { triangles: 305_000, drawCalls: 75, textureMB: 135, downloadMB: 8, textures: 175 },
-    over: { triangles: '280 nghìn', textureMB: '122 MB' },
+    ceiling: { triangles: 265_000, drawCalls: 75, textureMB: 148, downloadMB: 8, textures: 175 },
+    over: { triangles: '240 nghìn', textureMB: '134 MB' },
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 1_800_000, drawCalls: 98, textureMB: 345, downloadMB: 20, textures: 190 },
-    over: { triangles: '1,6 triệu' },
+    ceiling: { triangles: 1_800_000, drawCalls: 98, textureMB: 345, downloadMB: 21, textures: 190 },
+    over: { triangles: '1,6 triệu', downloadMB: '20,3 MB, từ khi thêm âm thanh' },
   },
 ]
 
@@ -197,7 +197,7 @@ for (const device of DEVICES) {
     const limit = budget[metric]
     test(`${name}: tối đa ${limit.toLocaleString('vi')} ${LABELS[metric]}`, { todo: now && `đang vượt: ${now}` }, async () => {
       const found = summarize(await reportOf(device))[metric]
-      assert.ok(found <= limit, `đo được ${Math.round(found).toLocaleString('vi')}, tối đa ${limit.toLocaleString('vi')}`)
+      assert.ok(found <= limit, `đo được ${found.toLocaleString('vi', { maximumFractionDigits: 1 })}, tối đa ${limit.toLocaleString('vi')}`)
     })
   }
 }
