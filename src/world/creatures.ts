@@ -7,6 +7,7 @@ import { antennaPatch, markAntennae } from './antennae'
 import { createContactShadow, FootShadows, SHADOW_GAP } from './contactShadow'
 import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
 import { addOutline, findOutlines } from './outline'
+import { getState } from '../game/store'
 import { createPrey, type Prey, type PreyParams } from './prey'
 import type { Site } from './terrain'
 
@@ -185,8 +186,9 @@ export class Creature {
       if (this.given.length === 0) this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
-    // chỉ con còn bắt được mới có viền; ghẹ vùi cát thì viền phần còn ló ra
-    this.outlines.forEach((outline) => (outline.visible = this.visible && prey.state !== 'grabbed'))
+    // chỉ con còn bắt được mới có viền, màn đầu chưa đi săn nên không; ghẹ vùi cát thì viền phần còn ló ra
+    const outlined = this.visible && prey.state !== 'grabbed' && getState().phase !== 'title'
+    this.outlines.forEach((outline) => (outline.visible = outlined))
     this.casters.forEach((mesh) => (mesh.castShadow = distance < SUN_SHADOW_DISTANCE))
     this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
     if (this.feet) this.feet.mesh.visible = prey.state !== 'grabbed' && distance < SHADOW_DISTANCE
