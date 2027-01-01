@@ -125,7 +125,7 @@ pub struct Hunter {
 }
 
 #[derive(Clone, Copy)]
-struct Dash {
+pub struct Dash {
     from: [f64; 3],
     angle: f64,
     length: f64,
@@ -144,7 +144,7 @@ pub struct Prey {
     /// Lật trái phải: clip lướt chỉ có một bên. Chỉ có nghĩa khi đang chạy.
     pub mirror: bool,
     pub params: Params,
-    dash: Option<Dash>,
+    pub dash: Option<Dash>,
 }
 
 fn smooth(t: f64) -> f64 {
@@ -294,18 +294,31 @@ impl Prey {
     }
 
     /// Dời con vật khi bỏ chạy. `is_sand`: chỗ này chạy qua và vùi xuống được không.
-    pub fn travel(&mut self, hunter: [f64; 3], is_sand: impl Fn(f64, f64) -> bool) {
+    /// Trả về true đúng lúc con vật dừng lại ở nhà mới.
+    pub fn travel(&mut self, hunter: [f64; 3], is_sand: impl Fn(f64, f64) -> bool) -> bool {
         match self.state {
             State::Flee if self.params.dashes => self.dash(hunter, is_sand),
             State::Flee => {
-                let Params { flee_speed, flee_sec, escape_scale, escape_angle, .. } = self.params;
-                let distance = flee_speed * flee_sec * escape_scale * self.escape_progress();
-                self.place(self.home, self.yaw + escape_angle, distance);
+                self.place_along_escape(self.escape_progress());
             }
             // dừng đâu thì vùi ở đó, và từ nay coi chỗ đó là nhà
-            State::Hidden if self.dash.take().is_some() => self.home = self.position,
+            State::Hidden if self.dash.take().is_some() => {
+                self.home = self.position;
+                return true;
+            }
             _ => {}
         }
+        false
+    }
+
+    /// Quãng bỏ chạy, mét
+    pub fn escape_length(&self) -> f64 {
+        self.params.flee_speed * self.params.flee_sec * self.params.escape_scale
+    }
+
+    /// `share`: phần quãng bỏ chạy tính từ nhà, 0 là đang ở nhà
+    pub fn place_along_escape(&mut self, share: f64) {
+        self.place(self.home, self.yaw + self.params.escape_angle, self.escape_length() * share);
     }
 
     fn escape_progress(&self) -> f64 {
@@ -330,7 +343,7 @@ impl Prey {
     /// Chọn hướng xa người chơi nhất mà không đâm vào đá
     fn plan_dash(&mut self, hunter: [f64; 3], is_sand: impl Fn(f64, f64) -> bool) -> Dash {
         let from = self.position;
-        let full = self.params.flee_speed * self.params.flee_sec * self.params.escape_scale;
+        let full = self.escape_length();
         let clear_length = |angle: f64| {
             let (sin, cos) = angle.sin_cos();
             let mut length = 0.0;

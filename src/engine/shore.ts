@@ -79,7 +79,7 @@ export class Shore {
     await shore.walker.load()
     shore.group.add(shore.scene.group, shore.walker.root, shore.marker, shore.basket)
     shore.group.traverse((node) => {
-      if (quality === 'low') node.castShadow = false
+      if (quality === 'low' && !node.userData.shadesPhone) node.castShadow = false
     })
     shore.enter()
     return shore

@@ -107,6 +107,22 @@ fn animals_of_one_species_move_on_their_own() {
 }
 
 #[test]
+fn starts_part_way_and_changes_pace_while_playing() {
+    let mut scene = Scene::default();
+    let mut skeletons = Skeletons::default();
+    let root = scene.add(NO_PARENT, REST);
+    let rig = skeletons.add_rig(vec![slide(0, 4.0)]);
+    skeletons.add_animator(rig, root, &scene);
+    skeletons.play(0, &scene, 0, 0.0, true, 1.0);
+    skeletons.set_time(0, 2.25);
+    skeletons.update(0.0, &mut scene);
+    assert_eq!(scene.get(root, Path::Position)[0], 1.0);
+    skeletons.set_speed(0, 2.0);
+    skeletons.update(0.25, &mut scene);
+    assert_eq!(scene.get(root, Path::Position)[0], 3.0);
+}
+
+#[test]
 fn leaves_properties_alone_once_the_old_clip_has_faded() {
     let mut scene = Scene::default();
     let mut skeletons = Skeletons::default();
