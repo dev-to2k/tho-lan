@@ -64,13 +64,12 @@ export class World {
 
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone)
-    const cold = zone === 'zone_fjord'
     setWaterZone(zone)
     const [terrain, scenery, boat, fish] = await Promise.all([
       createTerrain(world.site, quality),
       createZoneScenery(zone, world.site, quality),
       createBoat(),
-      cold ? null : createFish(world.site),
+      createFish(world.site, zone, quality),
     ])
     world.boat = boat
     world.fish = fish

@@ -148,9 +148,9 @@ export function createSurface() {
         vec3 glow = uWaterCol * (0.06 + 0.5 * max(dot(g.xy, normalize(uSunA.xz)), 0.0));
         vec3 color = sky * fres + sun + (body * deep + glow) * (1.0 - fres);
         float alpha = mix(fres, 1.0, deep);
-        float haze = 1.0 - exp(-dist * 0.003);
+        float haze = 1.0 - exp(-dist * 0.009);
         vec3 horizon = skyMap(normalize(vec3(V.x, 0.03, V.z)), 4.0);
-        return vec4(mix(color, horizon, haze * 0.9), alpha);
+        return vec4(mix(color, horizon, haze), alpha);
       }
       void main(){
         vec3 V = vW - cameraPosition;
