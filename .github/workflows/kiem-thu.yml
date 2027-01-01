@@ -9,10 +9,10 @@ on:
 permissions:
   contents: read
 
-# PR có bản mới hơn thì bỏ lượt đang chạy của bản cũ
+# PR có bản mới hơn thì bỏ lượt đang chạy của bản cũ. Poc thì chạy cho xong, không thì gộp liên tục là không lượt nào ra kết quả
 concurrency:
   group: kiem-thu-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -34,14 +34,14 @@ jobs:
           path: |
             node_modules/.cache
             public/assets-phone
-          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**') }}
+          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**', 'tools/**/*.glb') }}
           restore-keys: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-
       # Bộ nén so giờ sửa file, mà lúc tải code về file nào cũng mới: trả giờ cũ cho file không đổi
       - name: Đánh dấu hình không đổi
         run: |
           list=node_modules/.cache/nguon.txt
           mkdir -p node_modules/.cache && touch $list
-          find public/assets tools/assets -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
+          find public/assets tools -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
           comm -12 /tmp/nguon.txt $list | cut -c67- | xargs -r -d '\n' touch -d 2020-01-01
           cp /tmp/nguon.txt $list
       - run: npm run build
@@ -137,14 +137,14 @@ jobs:
           path: |
             node_modules/.cache
             public/assets-phone
-          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**') }}
+          key: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-${{ hashFiles('public/assets/**', 'tools/**/*.glb') }}
           restore-keys: hinh-${{ hashFiles('tools/assets/**', 'package-lock.json') }}-
       # Bộ nén so giờ sửa file, mà lúc tải code về file nào cũng mới: trả giờ cũ cho file không đổi
       - name: Đánh dấu hình không đổi
         run: |
           list=node_modules/.cache/nguon.txt
           mkdir -p node_modules/.cache && touch $list
-          find public/assets tools/assets -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
+          find public/assets tools -type f -exec sha256sum {} + | sort > /tmp/nguon.txt
           comm -12 /tmp/nguon.txt $list | cut -c67- | xargs -r -d '\n' touch -d 2020-01-01
           cp /tmp/nguon.txt $list
       - run: npm run build
