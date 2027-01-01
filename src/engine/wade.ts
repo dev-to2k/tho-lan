@@ -35,7 +35,8 @@ export function showNests(nests: Creature[]) {
     object.children[0].scale.setScalar(NEST_SCALE / object.scale.x)
     object.traverse((node) => {
       const mesh = node as THREE.Mesh
-      if (mesh.isMesh) (mesh.material as THREE.MeshStandardMaterial).color.set(NEST_COLOR)
+      // viền sáng quanh vỏ dùng vật liệu riêng, không có màu để nhuộm
+      if (mesh.isMesh && 'color' in mesh.material) (mesh.material as THREE.MeshStandardMaterial).color.set(NEST_COLOR)
     })
   }
 }

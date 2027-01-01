@@ -7,7 +7,7 @@ import { getState } from '../../game/store'
 
 const FADE = 0.2
 /** Đồ lặn cởi ra khi lên bờ */
-const WATER_GEAR: Part[] = ['tank', 'snorkel', 'fins', 'mask', 'bag', 'belt']
+const WATER_GEAR: Part[] = ['tank', 'snorkel', 'fins', 'mask', 'mask_old', 'bag', 'belt']
 /** Tốc độ đi thật của từng clip, m/s */
 const CLIP_SPEED: Record<string, number> = { walk: 1.3, stride: 2.2, run: 3, carry: 1 }
 const RUN_FROM = 2.8 // nhanh hơn chừng này m/s thì dùng clip chạy

@@ -260,7 +260,8 @@ function roomBehind(eye: THREE.Vector3, offset: THREE.Vector3) {
   const point = new THREE.Vector3()
   for (let part = 0.1; part <= 1; part += 0.1) {
     point.copy(eye).addScaledVector(offset, part)
-    const floor = Math.max(groundHeight(point.x, point.z), 0.1)
+    // đứng trên cầu mà ngước lên thì máy không được chui xuống gầm cầu
+    const floor = Math.max(groundHeight(point.x, point.z), 0.1, eye.y - EYE - 0.1)
     if (point.y < floor + 0.2 || isBlocked(point.x, point.y, point.z, 0.15)) return part - 0.1
   }
   return 1
