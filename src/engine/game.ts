@@ -23,6 +23,7 @@ import { describeFrames } from './frameReport'
 import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { endVoyage, getDay } from '../game/day'
+import { getView } from '../story/view'
 import { SafetyStop } from './ascent'
 import { Shore } from './shore'
 import { Voyage } from './voyage'
@@ -36,6 +37,8 @@ const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 20
 const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
 const SHADOW_RANGE = 11
 const HUD_INTERVAL = 0.1
+/** Đang dạy nhìn và bơi thì chưa nhắc lặn, mỗi lúc một lời nhắc */
+const LOOK_FIRST = new Set(['look', 'swim'])
 /** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
 const LONGEST_FRAME = 0.1
 /** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
@@ -452,7 +455,7 @@ export class Game {
   }
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
-    if (!this.hasDived) return this.hunt.label('dive')
+    if (!this.hasDived) return LOOK_FIRST.has(getView().hint?.id ?? '') ? null : this.hunt.label('dive')
     if (boarding) return this.hunt.label(isWading() ? 'ashore' : 'board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
