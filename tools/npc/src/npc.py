@@ -18,46 +18,46 @@ def paint(name, p, n, at):
     ao = at['ao'][:, 0]
     if name in ('head', 'eyes', 'tail', 'strips'):
         return H.paint(name, c, p, n, at, ao)
-    if name in ('top', 'trousers'):
-        return garments.paint(name, getattr(c, name.upper()), p, n, at, ao)
     return H.paint_skin(c, p, n, ao)
 
 
-def remember(name, cfg, run):
-    """Thả vải mất một, hai phút: nhớ kết quả theo số đo và mã nguồn."""
+def remember(run):
+    """May và thả vải mất một, hai phút: nhớ kết quả theo số đo và mã nguồn."""
     here = os.path.dirname(os.path.abspath(__file__))
-    code = b''.join(open(os.path.join(here, f), 'rb').read() for f in ('garments.py', '../mh/%s.target' % NAME))
-    key = hashlib.sha1(code + repr(cfg).encode()).hexdigest()[:16]
-    path = os.path.join(tempfile.gettempdir(), f'tholan-npc-{name}-{key}.pkl')
+    code = b''.join(open(os.path.join(here, f), 'rb').read() for f in ('garments.py', 'accessories.py', '../mh/%s.target' % NAME))
+    key = hashlib.sha1(code + repr((c.TOP, c.TROUSERS, c.WEAR)).encode()).hexdigest()[:16]
+    path = os.path.join(tempfile.gettempdir(), f'tholan-npc-{NAME}-{key}.pkl')
     if not os.path.exists(path):
-        m = run()
+        wear = run()
         with open(path + '.tmp', 'wb') as f:
-            pickle.dump((m.P, m.Q, m.T, m.A), f)
+            pickle.dump(wear, f)
         os.replace(path + '.tmp', path)
     with open(path, 'rb') as f:
-        P, Q, T, A = pickle.load(f)
-    return B.Mesh(P, Q, T, **A)
+        return pickle.load(f)
 
 
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    near = B.BP, B.BF[B.W_HEAD[B.BF].mean(1) < .9]
-    tree = B.bvh(B.BP, B.Mesh(B.BP, B.BF, B.S.VT[B.BUV]).tri()[0])
-    trousers = remember('trousers', c.TROUSERS, lambda: garments.trousers(c.TROUSERS, tree, [near]))
-    top = remember('top', (c.TOP, c.TROUSERS), lambda: garments.top(c.TOP, tree, [near], trousers))
-    B.pack([top, trousers], [1.1, .9])
+    wear = remember(lambda: garments.dress(c))
+    if getattr(c, 'ATLAS', 0):
+        import village
+        return village.one(c, wear)
+    garments.pack(wear)
     strips = H.hair_strips(c)
     skin = dict(head=H.make_head(c), eyes=H.make_eyes(), tail=H.tied_hair(c), strips=strips, feet=H.make_feet(c))
+    face, head = [], None
+    if getattr(c, 'PORTRAIT', 0):                # mặt nướng từ chân dung, thành một phần riêng
+        import bake_face
+        head = skin.pop('head')
+        face = [bake_face.face_part(NAME, c, head, skin.pop('eyes'), 5000, c.PORTRAIT)]
     skin = {k: m for k, m in skin.items() if m is not None} | {'hand_' + s: m for s, m in zip('lr', H.make_hands(c))}
-    weight = dict(head=1.7, eyes=1.6, tail=.8, strips=1.2, feet=.7, hand_l=.9, hand_r=.9)
+    weight = dict(head=1.7, eyes=1.6, tail=.8, strips=1.2, feet=.7, hand_l=1.4, hand_r=1.4)
     B.pack(list(skin.values()), [weight[k] for k in skin], 'CONCAVE')
-    wear = dict(top=top, trousers=trousers)
-    B.add_ao(list((wear | skin).items()), [B.bvh(m.P, m.tri()[0]) for k, m in (wear | skin).items() if k not in ('eyes', 'strips')])
-    count = dict(top=4200, trousers=2600, feet=1400, hand_l=1100, hand_r=1100)
-    lows = H.lower_skin(c, skin, count)
+    B.add_ao(list(skin.items()), [B.bvh(m.P, m.tri()[0]) for k, m in (wear | skin | ({} if head is None else dict(head=head))).items() if k not in ('eyes', 'strips')])
+    count = dict(feet=1400, hand_l=1100, hand_r=1100)
+    lows = H.lower_skin(c, skin, count, head)
     body = B.finish('body', lows, B.bake(list(skin.items()), paint), flat=[strips])
-    lows = [l for k, m in wear.items() for l in B.lower(m, count[k], True)]
-    return [body, B.finish('wear', lows, B.bake(list(wear.items()), paint), True)]
+    return face + [body, garments.bake_wear(c, wear)]
 
 
 if __name__ == '__main__':
@@ -65,3 +65,6 @@ if __name__ == '__main__':
     from skeleton import JOINTS, NAMES, PARENT
     pickle.dump(dict(parts=[dict(vars(p)) for p in parts], joints=JOINTS, names=NAMES, parent=PARENT, eye=B.J_EYE), open(OUT.replace('.glb', '.pkl'), 'wb'))
     build(OUT, lod.levels(parts, 'npc_' + NAME), for_person(c, getattr(c, 'CLIPS', ('stand', 'talk', 'walk'))))
+    if getattr(c, 'ATLAS', 0):
+        import village
+        village.slim(OUT)

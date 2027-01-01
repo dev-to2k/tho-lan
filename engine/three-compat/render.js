@@ -358,7 +358,10 @@ class CompatRenderer extends Renderer {
     const { texture, depthTexture } = target;
     this.uploads.set(texture, { handle: g.color });
     if (depthTexture) this.uploads.set(depthTexture, { handle: g.depth });
+    const held = depthTexture ? 2 : 1;
+    this.textureCount += held;
     this.watch(target, () => {
+      this.textureCount -= held;
       this.uploads.get(target)?.free();
       for (const x of [target, texture, depthTexture]) if (x) this.uploads.delete(x);
     });
@@ -426,7 +429,7 @@ class CompatRenderer extends Renderer {
     item.mirrored = mesh.matrixWorld.determinant() < 0;
     if (mesh.frustumCulled) {
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      const { center, radius } = mesh.isInstancedMesh ? (mesh.boundingSphere ?? (mesh.computeBoundingSphere(), mesh.boundingSphere)) : geometry.boundingSphere;
+      const { center, radius } = mesh.isInstancedMesh ? (mesh.boundingSphere ?? (mesh.computeBoundingSphere(), mesh.boundingSphere)) : mesh.boundingSphere ?? geometry.boundingSphere;
       item.sphere.center.copy(center).applyMatrix4(mesh.matrixWorld);
       item.sphere.radius = radius * mesh.matrixWorld.getMaxScaleOnAxis();
     } else item.sphere.radius = Infinity;
@@ -450,6 +453,7 @@ class CompatRenderer extends Renderer {
       else if (!material.depthTest && !material.depthWrite) this.backdrop.push(item);
       else this.solid.push(item);
     }
+    this.frameSource?.collect(); // lõi Rust, xem frame.js
     this.solid.sort(nearFirst);
     this.glass.sort(farFirst);
   }
@@ -600,7 +604,8 @@ class CompatRenderer extends Renderer {
       this.selectUnit(JOINT_UNIT);
       if (!item.jointTex) {
         item.jointTex = gl.createTexture();
-        this.watch(skeleton, () => { gl.deleteTexture(item.jointTex); item.jointTex = null; this.forgetTextures(); });
+        this.textureCount++;
+        this.watch(skeleton, () => { gl.deleteTexture(item.jointTex); item.jointTex = null; this.textureCount--; this.forgetTextures(); });
         this.bind(JOINT_UNIT, gl.TEXTURE_2D, item.jointTex);
         gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, data.length / 4, 1);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -721,6 +726,7 @@ class CompatRenderer extends Renderer {
     this.useVertexArray(state.vao);
     const total = index ? index.count : geometry.attributes.position.count;
     const first = drawRange.start, count = Math.min(total - first, drawRange.count);
+    item.frame?.point(item, p, state);
     const mode = mesh.isPoints ? gl.POINTS : gl.TRIANGLES, copies = instances(item);
     if (index) {
       const type = GL_TYPES[index.array.constructor.name], offset = first * index.array.BYTES_PER_ELEMENT;
