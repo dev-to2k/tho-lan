@@ -1,7 +1,7 @@
 // Cho lõi Rust điều khiển đàn cá và rạn của cảnh three.js có sẵn: Rust tính, chỗ này chép danh sách vẽ lên InstancedMesh.
 import * as THREE from 'three'
 import type { School } from '../world/fish'
-import { limitsOf, type Cell } from '../world/scatter'
+import type { Cell } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
@@ -35,13 +35,13 @@ function createTarget(meshes: THREE.InstancedMesh[], capacity: number, extraName
 }
 
 /** Ngưỡng đổi mức tính sẵn cho từng vật, cùng công thức với levelAt trong scatter.ts */
-function packItems({ items, detail }: Cell) {
+function packItems({ items }: Cell) {
   const packed = new Float32Array(items.length * ITEM_FLOATS)
   items.forEach((item, i) => {
     const at = i * ITEM_FLOATS
     packed.set(item.matrix.elements, at)
     packed.set(item.color ? [item.color.r, item.color.g, item.color.b, 1] : [1, 1, 1, 1], at + 16)
-    const { near, middle, reach } = limitsOf(item.radius, detail)
+    const { near, middle, reach } = item.limits
     packed.set([item.center.x, item.center.y, item.center.z, item.radius, near, middle, reach], at + 20)
   })
   return packed
