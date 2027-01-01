@@ -22,8 +22,8 @@ export const FJORD_CRAB_SPOTS: Placement[] = [
 
 const ANCHOR = { x: -6.5, z: 20, yaw: 0.9 }
 const KELP_CENTER = { x: 20, z: -2 }
-const PIPE_START = { x: 7.5, z: 27 }
-const PIPE_YAW = 0.16
+const PIPE_START = { x: 1, z: 20 }
+const PIPE_YAW = -0.1
 const PIPE_LENGTH = 6
 const PIPE_SEGMENTS = 4
 const DOWN_LINE = { x: -1.4, z: 3.4 }
@@ -182,6 +182,57 @@ function planPebbles(site: Site, random: Random, density: number) {
   return matrices
 }
 
+// ---------- Đồ vụn trên đáy quanh chỗ cua ----------
+
+interface LitterRule {
+  /** số lượng quanh mỗi chỗ */
+  count: number
+  size: [number, number]
+  /** khoảng cách tới giữa chỗ đó, tính bằng mét */
+  ring: [number, number]
+  sink: number
+}
+
+/** Khung hình đầu tiên khi vừa xuống nước, kéo tới cọc đèn thứ hai */
+const ENTRY_PATH: Spot[] = [
+  [-0.4, 5.6],
+  [-0.9, 10.2],
+]
+const LITTER_SPOTS: Spot[] = [...FJORD_CRAB_SPOTS.map(({ x, z }): Spot => [x, z]), ...ENTRY_PATH]
+
+const LITTER: Record<string, LitterRule> = {
+  boulder_lod1: { count: 26, size: [0.12, 0.42], ring: [1.7, 5.5], sink: 0.2 },
+  pebble: { count: 190, size: [0.03, 0.16], ring: [0.7, 5.5], sink: 0.15 },
+  scallop: { count: 16, size: [1.1, 1.7], ring: [0.8, 4.5], sink: 0.002 },
+  mussel: { count: 26, size: [0.9, 1.5], ring: [0.8, 4.5], sink: 0.002 },
+  clam: { count: 24, size: [0.9, 1.6], ring: [0.8, 4.5], sink: 0.002 },
+  scrap: { count: 22, size: [0.8, 1.8], ring: [0.9, 5], sink: 0.003 },
+  seastar: { count: 7, size: [0.9, 1.6], ring: [1.1, 4.5], sink: 0 },
+  urchin: { count: 9, size: [0.8, 1.4], ring: [1.6, 5], sink: 0 },
+  redweed: { count: 20, size: [0.6, 1.3], ring: [1.5, 5.5], sink: 0.02 },
+}
+
+/** Dạt thành từng đám như bị nước gom lại, chừa chỗ cua đứng. Vật thấp nên không cản người. */
+function planLitter(site: Site, rule: LitterRule, random: Random, density: number) {
+  const [near, far] = rule.ring
+  return LITTER_SPOTS.flatMap(([centerX, centerZ]) => {
+    const matrices: THREE.Matrix4[] = []
+    const wanted = Math.round(rule.count * density)
+    for (let tries = 0; matrices.length < wanted && tries < wanted * 12; tries++) {
+      const angle = random() * Math.PI * 2
+      const away = near + (far - near) * random() ** 0.8
+      const x = centerX + Math.sin(angle) * away
+      const z = centerZ + Math.cos(angle) * away
+      const isDrift = noise2(x * 0.75 + 12, z * 0.75 + 40) > 0.05 || random() < 0.15
+      if (!isDrift) continue
+      const size = rule.size[0] + random() ** 2 * (rule.size[1] - rule.size[0])
+      const sink = rule.sink > 0.1 ? size * rule.sink : rule.sink
+      matrices.push(groundMatrix(site, x, z, size, random() * 6.28, sink, 1))
+    }
+    return matrices
+  })
+}
+
 // ---------- Sinh vật bám ----------
 
 /** Độ lay nằm ở COLOR_0.a. Chuyển ra thuộc tính riêng, nếu để nguyên three coi đó là độ trong suốt và cắt mất gốc cây. */
@@ -215,6 +266,27 @@ const LIFE = {
   urchin: { count: 130, colors: PLAIN, size: [0.7, 1.4], slope: [0.1, 1], sway: 0 },
 } satisfies Record<string, LifeRule>
 
+/** Tua hải quỳ là các tấm mỏng: bẻ pháp tuyến về phía mắt, nếu không tấm nhìn nghiêng thành vệt đen */
+function fluffy(prepare: (material: THREE.MeshStandardMaterial) => THREE.Material) {
+  const softened = new Set<THREE.Material>()
+  return (source: THREE.MeshStandardMaterial) => {
+    const material = prepare(source)
+    if (source.name !== 'life_plume' || softened.has(material)) return material
+    softened.add(material)
+    const compile = material.onBeforeCompile
+    const key = material.customProgramCacheKey()
+    material.customProgramCacheKey = () => `${key}-fluffy`
+    material.onBeforeCompile = (shader, renderer) => {
+      compile(shader, renderer)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(normal * faceDirection + normalize(vViewPosition));',
+      )
+    }
+    return material
+  }
+}
+
 interface Perch {
   position: THREE.Vector3
   normal: THREE.Vector3
@@ -237,7 +309,7 @@ function createPercher(site: Site, source: THREE.Mesh, rocks: THREE.Matrix4[], r
       position.applyMatrix4(matrix)
       normal.transformDirection(matrix)
       const isAboveGround = position.y > site.height(position.x, position.z) + 0.12
-      if (isAboveGround && normal.y >= slope[0] && normal.y <= slope[1]) return { position, normal }
+      if (isAboveGround && normal.y >= slope[0] && normal.y <= slope[1]) return { position: position.addScaledVector(normal, -0.015), normal }
     }
     return null
   }
@@ -321,12 +393,13 @@ export async function createFjordScenery(site: Site, quality: Quality) {
   const cells: Cell[] = []
   const obstacles: Obstacle[] = []
   let boulders: Boulder[] = []
-  const [boulder, cliff, life, weed, props, pebbleColor, pebbleNormal] = await Promise.all([
+  const [boulder, cliff, life, weed, props, litter, pebbleColor, pebbleNormal] = await Promise.all([
     loadRock('rock_boulder_05', 'boulder'),
     loadRock('rock_cliff_02', 'cliff'),
     loadOptional('fjord/life.glb'),
     loadOptional('fjord/weed.glb'),
     loadOptional('fjord/props.glb'),
+    loadOptional('fjord/litter.glb'),
     loadTexture('textures/darkrock_color.webp', true),
     loadTexture('textures/darkrock_normal.webp', false),
   ])
@@ -351,9 +424,24 @@ export async function createFjordScenery(site: Site, quality: Quality) {
     cells.push(...buildCells(cliff, 'cliff', matrices, coldRock, undefined, detail))
   }
   const pebbleMaterial = coldRock(new THREE.MeshStandardMaterial({ map: pebbleColor, normalMap: pebbleNormal, roughness: 1 }))
-  cells.push(...buildCells(pebbleNode(pebbleMaterial), 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
+  const pebbles = pebbleNode(pebbleMaterial)
+  cells.push(...buildCells(pebbles, 'pebble', planPebbles(site, random, density), () => pebbleMaterial, undefined, plain))
   if (weed) cells.push(...growWeed(site, weed.scene, boulders, random, density, detail))
   if (props) cells.push(...placeProps(site, props.scene, obstacles, detail))
+
+  const scatter = seeded(37)
+  const sources: [THREE.Object3D | null | undefined, (material: THREE.MeshStandardMaterial) => THREE.Material][] = [
+    [boulder, coldRock],
+    [pebbles, () => pebbleMaterial],
+    [litter?.scene, solid],
+    [life?.scene, solid],
+    [weed?.scene, swaying(0.03, 'aSway', 'redweed')],
+  ]
+  Object.entries(LITTER).forEach(([name, rule]) => {
+    const [source, prepare] = sources.find(([root]) => root?.getObjectByName(name)) ?? []
+    if (!source || !prepare) return
+    cells.push(...buildCells(source, name, planLitter(site, rule, scatter, density), prepare, undefined, plain))
+  })
 
   const { hanging, grounded } = planLamps(site)
   group.add(createGlows([...hanging, ...grounded].map((lamp) => lamp.clone().setY(lamp.y - 0.2))))
@@ -382,7 +470,7 @@ function growLife(site: Site, life: THREE.Object3D, boulder: THREE.Object3D, roc
       const size = rule.size[0] + random() * (rule.size[1] - rule.size[0])
       if (spot) matrices.push(perchMatrix(spot, size, random() * 6.28, rule.sway > 0 ? 0.35 : 0))
     }
-    const prepare = rule.sway > 0 ? swaying(rule.sway, 'aSway', name) : solid
+    const prepare = rule.sway > 0 ? fluffy(swaying(rule.sway, 'aSway', name)) : solid
     return paint(buildCells(life, name, matrices, prepare, undefined, detail), rule.colors)
   })
 }
@@ -408,34 +496,45 @@ function growWeed(site: Site, weed: THREE.Object3D, boulders: Boulder[], random:
   })
 }
 
+/** Đặt vật dài theo trục Z nối từ điểm này tới điểm kia */
+function between(from: THREE.Vector3, to: THREE.Vector3) {
+  const turn = new THREE.Matrix4().lookAt(to, from, UP)
+  return turn.setPosition(from.clone().add(to).multiplyScalar(0.5))
+}
+
 function placeProps(site: Site, props: THREE.Object3D, obstacles: Obstacle[], detail: Detail) {
   props.traverse((node) => {
     const material = (node as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
     if (material?.name === 'lamp_glass') material.emissiveIntensity = 9
   })
-  const pipes = Array.from({ length: PIPE_SEGMENTS }, (_, i) => {
-    const away = PIPE_LENGTH * i
+  const joint = (away: number) => {
     const x = PIPE_START.x + Math.sin(PIPE_YAW) * away
     const z = PIPE_START.z + Math.cos(PIPE_YAW) * away
-    return groundMatrix(site, x, z, 1, PIPE_YAW, 0.08, 1)
-  })
+    const around = [-1.5, -0.75, 0, 0.75, 1.5].map((step) => site.height(x + Math.sin(PIPE_YAW) * step, z + Math.cos(PIPE_YAW) * step))
+    return new THREE.Vector3(x, Math.max(...around) - 0.15, z)
+  }
+  const pipes = Array.from({ length: PIPE_SEGMENTS - 1 }, (_, i) => between(joint(PIPE_LENGTH * i), joint(PIPE_LENGTH * (i + 1))))
+  // đoạn gãy dài 4 m, đầu rách quay ra phía người chơi bơi tới
+  const broken = between(joint(0), joint(-4))
   const { hanging, grounded, bottom } = planLamps(site)
   const at = ({ x, y, z }: THREE.Vector3) => new THREE.Matrix4().makeTranslation(x, y, z)
   const ropes = Array.from({ length: Math.ceil(-bottom) }, (_, i) => at(new THREE.Vector3(DOWN_LINE.x, bottom + i, DOWN_LINE.z)))
   const stands = grounded.flatMap(({ x, y, z }) => [at(new THREE.Vector3(x, y - 1.1, z)), at(new THREE.Vector3(x, y - 0.1, z))])
   const anchor = groundMatrix(site, ANCHOR.x, ANCHOR.z, 1, ANCHOR.yaw, 0.12, 0.6)
+  // chỉ thân và cánh neo cản người; dây xích nằm sát đáy thì bơi qua được
+  const anchorParts = [[0, 0.35, 1], [0, 0.35, 0.2], [0, 0.35, -0.6], [0, 0.35, -1.4], [0, 1.1, -1.5]]
+  anchorParts.forEach(([x, y, z]) => obstacles.push({ center: new THREE.Vector3(x, y, z).applyMatrix4(anchor), radius: 0.4 }))
   const plan: [string, THREE.Matrix4[]][] = [
     ['anchor', [anchor]],
-    ['pipe_broken', pipes.slice(0, 1)],
-    ['pipe', pipes.slice(1)],
+    ['pipe_broken', [broken]],
+    ['pipe', pipes],
     ['lamp', [...hanging, ...grounded].map(at)],
     ['rope', [...ropes, ...stands]],
   ]
   return plan.flatMap(([name, matrices]) => {
     const node = props.getObjectByName(name)
     if (!node) return []
-    const isSolid = name === 'anchor' || name.startsWith('pipe')
-    if (isSolid) matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
+    if (name.startsWith('pipe')) matrices.forEach((matrix) => obstacles.push(...obstacleFor(node, matrix)))
     return buildCells(props, name, matrices, solid, undefined, { ...detail, reach: 400 })
   })
 }

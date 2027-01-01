@@ -30,7 +30,7 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(72, 1, 0.04, 2500)
   private post: PostPipeline
   private sun = new THREE.DirectionalLight('#fff3dc', 6.5)
-  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.5, 0.95, 1.6)
+  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.8, 1, 1.6)
   private hunt!: Hunt
   private hands = new Hands()
   private view = new View()
