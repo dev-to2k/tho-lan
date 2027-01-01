@@ -8,8 +8,10 @@ import numpy as np, bpy
 from mathutils.bvhtree import BVHTree
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
+from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skeleton as S
+import target_bay
 from bakelib import fbm, fill, frames, height_normal, img, interp, lin, mix, noise, raster, srgb, ss, vnormals
 
 SIZE = 1024
@@ -240,7 +242,7 @@ def pack(pieces, importance, shape='CONVEX'):
             a3 = np.linalg.norm(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]), axis=1).sum()
             d, e = t[:, 2] - t[:, 0], t[:, 3] - t[:, 1]
             a2 = np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]).sum()
-            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * imp
+            m.T[lab == k] *= np.sqrt(a3 / (a2 + 1e-12)) * (imp[lab == k].mean() if np.ndim(imp) else imp)
     off = np.cumsum([0] + [len(m.P) for m in pieces])
     o = to_bpy(Mesh(np.concatenate([m.P for m in pieces]), np.concatenate([m.Q + k for m, k in zip(pieces, off)]), np.concatenate([m.T for m in pieces])))
     T = edit(o, lambda: bpy.ops.uv.select_all(action='SELECT'),
@@ -307,18 +309,28 @@ def weight_of(*names):
     return BW[:, [S.NAMES.index(n) for n in names]].sum(1)
 
 
+def raw_head():
+    """Vị trí đỉnh trên base.obj gốc, mét, tính từ giữa hai mắt"""
+    V, eyes = target_bay.base()
+    V = V * .1
+    return V - [0, *np.mean([(V[e].max(0) + V[e].min(0)) / 2 for e in eyes], 0)[1:]]
+
+
 W_ARM = {s: weight_of(*(n + s for n in ('upperarm_', 'forearm_', 'hand_', 'fingers_'))) for s in 'lr'}
 W_HEAD = weight_of('head')
 W_LEG = np.maximum(*(weight_of('thigh_' + s, 'shin_' + s, 'foot_' + s) for s in 'lr'))
 CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
+LIP, GOC = np.zeros(len(BP)), raw_head()
+for _k, _v in np.loadtxt(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh', 'moi.txt')):
+    LIP[int(_k)] = _v
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
 HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
-    return Mesh(P, BF, S.VT[BUV], W=BW, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
+    return Mesh(P, BF, S.VT[BUV], W=BW, lip=LIP, goc=GOC, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
 
 
 def make_shirt(body_tree, colliders, shorts):
@@ -613,7 +625,11 @@ def add_ao(pieces, trees, cap=9000):
         x, w = np.zeros(len(m.P)), np.zeros(len(m.P))
         x[k], w[k] = ambient(m.P[k], n[k], trees), 1
         r = 2 if len(k) == len(m.P) else 6
-        m.A['ao'] = m.smooth(x, r) / np.maximum(m.smooth(w, r), 1e-6)
+        w = m.smooth(w, r)
+        ao, lack = m.smooth(x, r) / np.maximum(w, 1e-6), np.flatnonzero(w < .01)
+        if len(lack):                                      # quanh đó không có đỉnh nào được đo: đo thẳng, không thì thành đốm nâu
+            ao[lack] = ambient(m.P[lack], n[lack], trees)
+        m.A['ao'] = ao
 
 
 def bake(pieces, paint):
@@ -706,9 +722,20 @@ def paint_shirt(p, n, at, ao, big, mid, fine):
 
 
 def paint_shorts(p, n, at, ao, big, mid, fine):
-    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .3 + .3 * ss(.5, 1, ao) * mid)
+    c = mix(lin('16263d'), lin('3b5474'), ss(.25, .85, big * .5 + mid * .5) * .12 + .22 * ss(.5, 1, ao))
     c = c * (.72 + .36 * ss(.3, .95, ao))[:, None] * (.9 + .2 * fine)[:, None]
     h = (fbm(p * [40, 26, 40], 4, 8) - .5) * 2.0 + (fine - .5) * .2
+    # nếp vải tỏa từ đáy quần và từ hông, chun nhăn dọc ở lưng quần
+    for cx, cy, reach, count, seed in ((0, -.17, .17, 15, 21), (.165, -.02, .20, 12, 22)):
+        dx, dy = np.abs(p[:, 0]) - cx, p[:, 1] - cy
+        r, a = np.hypot(dx, dy), np.arctan2(dy, dx) + .5 * (fbm(p * 14, 3, seed) - .5)
+        fold = (.5 + .5 * np.sin(a * count + np.sign(n[:, 2]) * 2)) ** 3 * ss(0, .03, r) * ss(reach, .05, r) * ss(.35, .55, fbm(p * 20, 2, seed + 4))
+        h = h + fold * 5.5
+        c = c * (1 + .22 * (fold - .3 * ss(reach, .05, r)))[:, None]
+    chun = ss(SHORTS_TOP - .034, SHORTS_TOP - .026, p[:, 1])
+    pleat = .5 + .5 * np.sin((np.arctan2(p[:, 0], p[:, 2]) + .03 * mid) * 110)
+    h = h + chun * (pleat * 1.5 - .4)
+    c = c * (1 - .25 * chun * (1 - pleat))[:, None]
     out = ss(.3, .7, np.abs(n[:, 0])) * (np.abs(p[:, 0]) > .1)
     for o in (-.007, .007):                                                                    # hai sọc trắng cũ kiểu quần đá banh
         s = ss(.0042, .0030, np.abs(at['side'][:, 0] - o)) * out
