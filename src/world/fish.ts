@@ -107,7 +107,8 @@ class Level {
     geometry.setAttribute('aSwim', this.swim)
     this.mesh = new THREE.InstancedMesh(geometry, swimMaterial(source.material as THREE.MeshStandardMaterial), count)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.mesh.boundingSphere = new THREE.Sphere()
+    // flush() thu khung lại; lõi Rust không gọi flush nên mặc định phải là luôn vẽ
+    this.mesh.boundingSphere = new THREE.Sphere(undefined, Infinity)
     this.mesh.castShadow = castShadow
     this.mesh.count = 0
   }
@@ -134,15 +135,17 @@ class Level {
   }
 }
 
-class School {
+export class School {
   flock: Flock
   levels: Level[]
+  seed: number
+  detailDistance: number
+  drawDistance: number
   private rocks: Obstacle[] = []
-  private detailDistance: number
-  private drawDistance: number
   private dummy = new THREE.Object3D()
 
   constructor(spec: SchoolSpec, meshes: THREE.Mesh[], quality: Quality, seed: number) {
+    this.seed = seed
     this.flock = new Flock(spec, seeded(seed))
     this.levels = meshes.map((mesh, i) => new Level(mesh, spec, i === 0 && spec.length > 0.3))
     this.detailDistance = DETAIL_DISTANCE[quality]

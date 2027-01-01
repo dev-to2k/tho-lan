@@ -6,7 +6,7 @@ import { loadCaustics, loadModel, loadTexture } from './engine/assets'
 import { PostPipeline } from './engine/post'
 import { SUN_DIR_WATER, setWaterZone, underwater, updateWaterForDepth, waterUniforms } from './engine/water'
 import type { Quality, ZoneId } from './game/types'
-import { antennaPatch, markAntennae, poseAntennae } from './world/antennae'
+import { antennaPatch, markAntennae } from './world/antennae'
 import { createBackdrop } from './world/surface'
 
 interface Entry {
@@ -170,8 +170,7 @@ class Specimen {
     // râu dài kéo tâm hộp ra trước, kéo bớt về thân
     else this.center.z *= 0.5
     this.mixer = new THREE.AnimationMixer(root)
-    const posed = entry.brightShell ? poseAntennae(clips) : clips
-    posed.forEach((clip) => this.actions.set(clip.name, this.mixer.clipAction(clip)))
+    clips.forEach((clip) => this.actions.set(clip.name, this.mixer.clipAction(clip)))
     const order = Object.keys(CLIP_NAMES)
     const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length)
     this.clips = [...this.actions.keys()].sort((a, b) => rank(a) - rank(b))
@@ -188,7 +187,6 @@ class Specimen {
     if (this.entry.fishLength) return prepareFish(mesh, this.entry.fishLength)
     const material = mesh.material as THREE.MeshStandardMaterial
     if (!this.entry.brightShell) return void underwater(material)
-    material.color.setScalar(2.2)
     markAntennae(mesh as THREE.SkinnedMesh)
     underwater(material, { key: 'antennae', patch: antennaPatch })
   }

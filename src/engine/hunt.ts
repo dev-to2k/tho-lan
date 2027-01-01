@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { PLAYER } from '../game/balance'
+import { needsLure, PLAYER } from '../game/balance'
 import { emit, getState } from '../game/store'
 import { showToast } from '../ui/uiState'
+import { breathingKit } from '../game/actions'
 import type { GameState, SpeciesId } from '../game/types'
 import { input } from '../input/input'
 import type { Creature } from '../world/creatures'
@@ -17,6 +18,7 @@ const LABELS = {
   pokeAgain: TOUCH ? 'Chọc thêm một lần' : 'Q: chọc thêm một lần',
   above: 'Ngoi cao hơn, bắt từ trên lưng',
   grabLobster: TOUCH ? 'Giữ Bắt: chộp từ trên lưng' : 'Giữ E: chộp từ trên lưng',
+  grabBare: TOUCH ? 'Giữ Bắt: chưa có que, dễ gãy râu tôm' : 'Giữ E: chưa có que, dễ gãy râu tôm',
   shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
@@ -124,6 +126,7 @@ export class Hunt {
       if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
       return inReach ? LABELS.grabLobster : null
     }
+    if (!breathingKit().hasLure) return inReach ? LABELS.grabBare : LABELS.sneak
     if (distance < (prey.params.lureRangeM ?? 0)) return prey.pokes > 0 ? LABELS.pokeAgain : LABELS.poke
     return LABELS.sneak
   }
@@ -140,7 +143,7 @@ export class Hunt {
       const pinched = result === 'pinched'
       emit({ type: 'escaped', species, reason: pinched ? 'Bắt từ phía trước nên bị kẹp' : 'Bắt thấp quá, phải chộp từ trên lưng' })
       if (pinched) emit({ type: 'hurt' })
-      return pinched ? 8 : 0
+      return pinched ? breathingKit().pinchAirLossSec : 0
     }
     if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
       showToast('Túi đầy rồi, lên thuyền bán đã')
@@ -193,7 +196,7 @@ export class Hunt {
     this.poseHands(target, player, target ? distanceTo(target.prey, player.position) : Infinity)
     if (input.poke) {
       input.poke = false
-      if (target && this.pokeCooldown === 0) this.poke(target, player)
+      if (target && this.pokeCooldown === 0 && breathingKit().hasLure) this.poke(target, player)
     }
     if (!target) return { prompt: null, progress: null, alert: null, airLost: 0, action: null }
 
@@ -209,15 +212,15 @@ export class Hunt {
     return { prompt: this.promptFor(target, distance, player), progress, alert, airLost, action: this.actionFor(target, distance) }
   }
 
-  private actionFor({ prey }: Creature, distance: number): GameState['action'] {
-    const canPoke = prey.params.catchType === 'lure' && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
+  private actionFor({ prey, species }: Creature, distance: number): GameState['action'] {
+    const canPoke = breathingKit().hasLure && needsLure(species) && prey.state === 'idle' && distance < (prey.params.lureRangeM ?? 0)
     if (canPoke) return 'poke'
     return distance < PLAYER.reachM ? 'grab' : null
   }
 
   /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
   private animateRod(target: Creature | null, player: Player) {
-    const ready = !!target && target.prey.params.catchType === 'lure' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const ready = breathingKit().hasLure && !!target && needsLure(target.species) && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
     const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
     this.hands.showRod(ready, thrust)
   }

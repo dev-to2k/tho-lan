@@ -1,4 +1,5 @@
 import data from './data/poc.json' with { type: 'json' }
+import fullData from './data/species.json' with { type: 'json' }
 import type { CatchItem, GameState, SpeciesId, UpgradeId } from './types.ts'
 
 export const REEF = data.zone
@@ -10,19 +11,45 @@ export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
 export const SPECIES = {
   top_shell: data.species.top_shell,
   green_lobster: data.species.green_lobster,
-  blue_crab: data.species.blue_crab,
-  ornate_lobster: data.species.ornate_lobster,
+  blue_crab: { ...fullData.species.blue_crab, name: fullData.species.blue_crab.nameVi, count: fullData.species.blue_crab.countPerDive.zone_reef },
+  ornate_lobster: { ...fullData.species.ornate_lobster, name: fullData.species.ornate_lobster.nameVi, count: fullData.species.ornate_lobster.countPerDive.zone_wall },
   king_crab: FJORD.king_crab,
 }
+
+/** Loài nằm trong hang, phải dụ ra bằng que */
+export const needsLure = (species: SpeciesId) => SPECIES[species].catchType === 'lure'
 
 interface Upgrade {
   id: UpgradeId
   name: string
   price: number
-  effect: { swimSpeed: number }
+  effect: { swimSpeed?: number; bagKg?: number; canLure?: boolean; clearVision?: boolean }
+  /** không bán, tự được tặng khi đủ requires */
+  gift?: boolean
+  requires?: UpgradeId[]
 }
 
 export const UPGRADES = data.upgrades as Upgrade[]
+
+/** Số đồ nghề của demo: tay không cộng với món đã có. */
+export function demoStats(upgrades: UpgradeId[]) {
+  const effects = UPGRADES.filter((item) => upgrades.includes(item.id)).map((item) => item.effect)
+  return {
+    swimSpeed: Math.max(data.player.swimSpeed, ...effects.map((effect) => effect.swimSpeed ?? 0)),
+    bagKg: Math.max(data.player.bagKg, ...effects.map((effect) => effect.bagKg ?? 0)),
+    hasLure: effects.some((effect) => effect.canLure),
+    clearVision: effects.some((effect) => effect.clearVision),
+  }
+}
+
+/** Ca lặn nín thở của demo: hai ngày đầu ngắn để học nhanh. */
+export const demoShiftSec = (day: number) => (day <= 2 ? data.firstDay.shiftTimeSecFirst2Dives : DIVE.shiftTimeSec)
+
+/** Tiền cứu khi ngất. Chưa mua nổi kính thì ông Tư không lấy. */
+export const rescueFee = (owned: string[]) => (owned.includes('mask_old') ? DIVE.blackoutFee : 0)
+
+/** Cua kẹp: mất số giây cố định, hoặc một phần bình nếu bình lớn. */
+export const pinchLoss = ({ sec, ratio }: { sec: number; ratio: number }, airMaxSec: number) => Math.max(sec, ratio * airMaxSec)
 
 /** Cân nặng ngẫu nhiên, lệch về con nhỏ. */
 export function rollWeight(species: SpeciesId, random = Math.random) {
@@ -57,6 +84,9 @@ export function fitIntoBag(bag: CatchItem[], item: CatchItem, capacityKg: number
   return isWorthIt ? next : null
 }
 
+/** Thanh góc nhìn trong màn Tạm dừng, độ ngang ở màn 16:9. */
+export const FOV = { min: 75, max: 110, normal: 90 }
+
 export function initialState(): GameState {
   return {
     zone: 'zone_reef',
@@ -83,5 +113,8 @@ export function initialState(): GameState {
     autoView: true,
     quality: 'medium',
     muted: false,
+    fov: FOV.normal,
+    cameraShake: true,
+    bareEyeBlur: true,
   }
 }
