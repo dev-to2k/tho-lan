@@ -248,7 +248,8 @@ export class Game {
     if (boarding) return this.hunt.label('board')
     const stop = this.safetyStop.prompt(-this.player.position.y)
     if (stop) return stop
-    return this.view.blocksCatch ? this.hunt.label('closer') : huntPrompt
+    if (!this.view.blocksCatch) return huntPrompt
+    return this.hunt.label(getState().autoView ? 'sneak' : 'closer')
   }
 
   private updateBayEnding(dt: number) {
