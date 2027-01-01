@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import type { InputState } from '../game/types'
 import type { BodyPhysics } from '../rust/physics'
+import type { Solids } from './solids'
 
 const LOOK_SPEED = 0.0022
 const SURFACE_Y = 0.17 // mắt khi nổi
 const BODY_CLEARANCE = 0.45
+/** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
+const EYE_GAP = 0.3
 
 export interface SwimStats {
   swimSpeed: number
@@ -80,15 +83,9 @@ export class Player {
     if (p.z < -7) p.z += push(-7 - p.z)
   }
 
-  collide(groundHeight: (x: number, z: number) => number, obstacles: Obstacle[], waterTop: number) {
+  collide(groundHeight: (x: number, z: number) => number, solids: Solids, waterTop: number) {
     const p = this.position
-    for (const { center, radius } of obstacles) {
-      const reach = radius + 0.3
-      const distance = p.distanceTo(center)
-      if (distance < reach && distance > 0.001) {
-        p.sub(center).multiplyScalar(reach / distance).add(center)
-      }
-    }
+    solids.push(p, EYE_GAP, this.velocity)
     const floor = groundHeight(p.x, p.z) + BODY_CLEARANCE
     if (p.y < floor) {
       p.y = floor

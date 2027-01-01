@@ -481,7 +481,7 @@ export class Game {
     player.keepInside(halfWidth, length, dt)
     const wave = waveHeight(player.position.x, player.position.z, time)
     player.float(wave, dt)
-    player.collide(world.site.height, world.obstacles, wave)
+    player.collide(world.site.height, world.solids, wave)
 
     const under = player.position.y < wave - 0.02
     if (under !== this.wasUnder) {

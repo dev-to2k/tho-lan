@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
+import type { SolidSource } from '../engine/solids'
 import { underwater } from '../engine/water'
 import { waveHeight } from './surface'
 
@@ -10,11 +11,23 @@ export const BOARD_DISTANCE = 5.8
 /** Xa hơn mức này (mét) thì vẽ bản ít tam giác */
 const FAR_DISTANCE = 12
 
+/** Thân ghe lúc nằm yên. Sóng chỉ nhấp nhô vài phân nên không cần chạy theo */
+function hullOf(group: THREE.Object3D, hull: THREE.Object3D): SolidSource[] {
+  group.updateMatrixWorld(true)
+  const meshes: SolidSource[] = []
+  hull.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    if (mesh.isMesh) meshes.push({ geometry: mesh.geometry, matrices: [mesh.matrixWorld.clone()] })
+  })
+  return meshes
+}
+
 export async function createBoat() {
   const group = new THREE.Group()
   group.position.copy(BOAT_POSITION)
   // mũi quay ra khơi để dây neo không nằm giữa tầm nhìn lúc lặn xuống
   group.rotation.y = 3.6
+  const solids: SolidSource[] = []
   const gltf = await loadOptional('env/ghe-tu.glb')
   if (gltf) {
     gltf.scene.traverse((node) => {
@@ -27,9 +40,11 @@ export async function createBoat() {
     const lod = new THREE.LOD()
     ;['boat', 'boat_far'].forEach((name, level) => lod.addLevel(gltf.scene.getObjectByName(name)!, level * FAR_DISTANCE))
     group.add(gltf.scene, lod)
+    solids.push(...hullOf(group, lod.levels[1].object))
   }
   return {
     group,
+    solids,
     update(time: number) {
       const { x, z } = BOAT_POSITION
       const y = waveHeight(x, z, time)

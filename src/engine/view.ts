@@ -96,7 +96,8 @@ export class View {
     const back = Math.max(0.85, halfTan(SHOULDER_FOV) / halfTan(camera.fov)) * (this.diver.hasLongFins ? LONG_FINS : 1)
     this.offset.copy(SHOULDER).multiplyScalar(back).applyQuaternion(camera.quaternion)
     const waterTop = waveHeight(player.position.x, player.position.z, time)
-    const around = { obstacles: isWading() ? world.obstacles : this.balls, ground: world.site.height, waterTop }
+    const rocks = world.solids.around(player.position, this.offset.length() + CAMERA_ROOM)
+    const around = { obstacles: [], isTouching: (at: THREE.Vector3, radius: number) => rocks.isTouching(at, radius), ground: world.site.height, waterTop }
     const room = findRoom(player.position, this.offset, around)
     this.shift += (room.shift - this.shift) * (1 - Math.exp(-7 * dt))
     this.swing += (room.swing - this.swing) * (1 - Math.exp(-5 * dt))

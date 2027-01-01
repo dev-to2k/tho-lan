@@ -32,6 +32,7 @@ export async function createReefBlocks(site: Site, quality: Quality, dens: DenSp
   return {
     group,
     obstacles,
+    solids: cells.flatMap((cell) => cell.solids),
     update(camera: THREE.Vector3) {
       showCells(cells, camera)
       small.forEach(({ meshes, center }) => meshes.forEach((mesh) => (mesh.visible = center.distanceTo(camera) < SMALL_REACH)))

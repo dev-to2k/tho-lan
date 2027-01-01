@@ -7,6 +7,8 @@ export interface Ball {
 
 export interface Surroundings {
   obstacles: Ball[]
+  /** đá và san hô theo đúng hình đang thấy */
+  isTouching?: (point: THREE.Vector3, radius: number) => boolean
   ground: (x: number, z: number) => number
   /** độ cao mặt nước ngay chỗ người chơi */
   waterTop: number
@@ -20,6 +22,8 @@ const GROUND_MARGIN = 0.4
 const GROUND_TOUCH = 0.15
 const WATER_MARGIN = 0.3
 const STEPS = 14
+/** Lề giữa camera và mặt đá: mỏng ở sát lưng thợ lặn, dày dần khi lùi xa, mét */
+const ROCK_MARGIN = { near: 0.12, far: 0.35, growth: 0.15 }
 
 const toCenter = new THREE.Vector3()
 const probe = new THREE.Vector3()
@@ -59,10 +63,12 @@ export function verticalShift(eye: THREE.Vector3, offset: THREE.Vector3, { groun
 export function cameraReach(eye: THREE.Vector3, offset: THREE.Vector3, around: Surroundings) {
   let reach = 1
   for (const ball of around.obstacles) reach = Math.min(reach, reachToBall(eye, offset, ball))
+  const length = offset.length()
   for (let i = 1; i <= STEPS; i++) {
     const t = (reach * i) / STEPS
     probe.copy(eye).addScaledVector(offset, t)
-    if (probe.y < around.ground(probe.x, probe.z) + GROUND_TOUCH) return (reach * (i - 1)) / STEPS
+    const margin = Math.min(ROCK_MARGIN.far, ROCK_MARGIN.near + length * t * ROCK_MARGIN.growth)
+    if (probe.y < around.ground(probe.x, probe.z) + GROUND_TOUCH || around.isTouching?.(probe, margin)) return (reach * (i - 1)) / STEPS
   }
   return reach
 }

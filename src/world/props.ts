@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
+import type { Solids } from '../engine/solids'
 import { underwater } from '../engine/water'
 import { buildCells, groundMatrix, showCells, solid, type Cell, type Detail } from './scatter'
 import type { Site } from './terrain'
@@ -125,11 +126,13 @@ async function loadCells(site: Site, file: string) {
 export function createProps(site: Site) {
   const group = new THREE.Group()
   const cells: Cell[] = []
-  const load = async () => {
+  /** Vật nào hiện ra thì chạm được ngay vật đó */
+  const load = async (solids: Solids) => {
     for (const file of new Set(PROPS.map((prop) => prop.file))) {
       const loaded = await loadCells(site, file)
       loaded.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
       cells.push(...loaded)
+      solids.add(loaded.flatMap((cell) => cell.solids))
     }
   }
   return {
