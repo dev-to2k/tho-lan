@@ -70,10 +70,11 @@ export function toggleLight() {
 
 /** Ngất: giữ đủ con nhưng lượt này bán nửa giá và trả phí cứu. */
 export function handleBlackout() {
-  const { phase, money } = getState()
+  const { phase, money, bag } = getState()
   if (phase !== 'diving') return
   setState({ phase: 'blackout', oxygen: 0, lightOn: false, ...CLEAR_TARGET })
-  if (!isFjord()) setState({ saleMult: DIVE.blackoutSaleMult, money: Math.max(0, money - DIVE.blackoutFee) })
+  const saleMult = bag.length > 0 ? DIVE.blackoutSaleMult : 1
+  if (!isFjord()) setState({ saleMult, money: Math.max(0, money - DIVE.blackoutFee) })
   save()
   emit({ type: 'blackout' })
 }
@@ -111,9 +112,11 @@ export function buyUpgrade(id: UpgradeId) {
   return true
 }
 
-/** Rời thuyền: sang ngày nếu hôm nay đã lặn. Engine rải lại sinh vật khi `day` đổi. */
+/** Rời thuyền: sang ngày nếu hôm nay đã lặn. Hàng của lượt ngất phải bán trước, để không kéo giá hàng mới.
+ * Engine rải lại sinh vật khi `day` đổi. */
 export function newDay() {
-  const { day } = getState()
+  const { day, saleMult } = getState()
+  if (saleMult < 1) sellAll()
   setState({ phase: 'surface', day: hasDived ? day + 1 : day, ...FRESH_DIVE })
   hasDived = false
   save()
