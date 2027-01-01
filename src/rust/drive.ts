@@ -129,14 +129,7 @@ export function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: 
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
   }
-  const collide = (position: THREE.Vector3, velocity: THREE.Vector3, waterTop: number) => {
-    core.body().set([...position, ...velocity])
-    core.collide(waterTop)
-    const body = core.body()
-    position.fromArray(body)
-    velocity.fromArray(body, 3)
-  }
   const bubbles: ParticleSource = { emit: core.emitBubbles.bind(core), update: core.updateBubbles.bind(core) }
   const sand: ParticleSource = { emit: core.emitSand.bind(core), update: core.updateSand.bind(core) }
-  return { update, collide, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
+  return { update, bubbles, sand, prey: createRustPreyRules(core), motion: (original: Motion) => createRustMotion(core, original) }
 }

@@ -9,7 +9,7 @@ mod particles;
 mod motion;
 mod prey;
 mod prey_row;
-#[allow(dead_code)] // mới dùng phần va chạm, phần bơi nằm ở rust/physics
+#[allow(dead_code)]
 mod swimmer;
 
 mod cull;
@@ -62,8 +62,6 @@ pub struct Core {
     prey_kinds: Vec<prey::Params>,
     movers: Vec<Mover>,
     site: Site,
-    /// Vị trí và vận tốc người chơi, JavaScript ghi trước khi gọi `collide`
-    body: [[f64; 3]; 2],
     bubbles: Bubbles,
     sand: SandPuff,
     particles: ParticleList,
@@ -90,7 +88,6 @@ pub extern "C" fn create() -> Box<Core> {
         prey_kinds: Vec::new(),
         movers: Vec::new(),
         site: Site::fjord(),
-        body: [[0.0; 3]; 2],
         bubbles: Bubbles::new(BUBBLE_SEED),
         sand: SandPuff::new(SAND_SEED),
         particles: ParticleList::of(&[], &[]),
@@ -154,19 +151,6 @@ pub extern "C" fn site_height(core: &Core, x: f64, z: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn site_mask(core: &Core, x: f64, z: f64) -> f64 {
     core.site.mask(x, z)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn body(core: &mut Core) -> *mut [[f64; 3]; 2] {
-    &mut core.body
-}
-
-/// Đẩy người chơi trong `body` ra khỏi đá, đáy và mặt nước
-#[unsafe(no_mangle)]
-pub extern "C" fn collide(core: &mut Core, water_top: f64) {
-    let Core { body: [position, velocity], rocks, site, .. } = core;
-    let rocks = rocks.iter().map(|rock| rock.map(f64::from)).map(|[x, y, z, radius]| ([x, y, z], radius));
-    swimmer::push_out(position, velocity, rocks, |x, z| site.height(x, z), water_top);
 }
 
 #[unsafe(no_mangle)]

@@ -47,6 +47,8 @@ const FRAMES_KEPT = 300
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 /** Ngắm cua xong mới hiện dòng kết, dòng kết ở lại đủ để đọc */
 const BAY_TROPHY_SEC = 4
+/** Cách bao lâu mới nhắc lại chuyện dòng chảy ở mép vùng lặn */
+const EDGE_LINE_SEC = 10
 const BAY_LINE_SEC = 4
 
 export class Game {
@@ -76,6 +78,7 @@ export class Game {
   private underwaterSec = 0
   private holdsBreath = false
   private wasUnder = false
+  private edgeQuiet = 0
   private hudTimer = 0
   private breathTimer = 0
   private last = 0
@@ -478,16 +481,24 @@ export class Game {
     if (this.bayEnding >= lineAt + BAY_LINE_SEC) finishDive()
   }
 
+  /** Bị dòng chảy giữ lại thì nói ngay vì sao, để không ai tưởng đụng tường vô hình */
+  private remindEdge(isAtEdge: boolean, dt: number) {
+    this.edgeQuiet -= dt
+    if (!isAtEdge || this.edgeQuiet > 0) return
+    this.edgeQuiet = EDGE_LINE_SEC
+    showToast(t('Ra xa nữa dòng chảy mạnh lắm. Quay vào trong nhé.'))
+  }
+
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
     player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
-    player.keepInside(halfWidth, length, dt)
+    this.remindEdge(player.keepInside(halfWidth, length, dt), dt)
     const wave = waveHeight(player.position.x, player.position.z, time)
     player.float(wave, dt)
-    world.collide(player, wave)
+    player.collide(world.site.height, world.solids, wave)
 
     const under = player.position.y < wave - 0.02
     if (under !== this.wasUnder) {

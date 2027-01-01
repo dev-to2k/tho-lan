@@ -13,8 +13,6 @@ interface Exports {
   set_site(core: number, zone: number, count: number, data: number): void
   site_height(core: number, x: number, z: number): number
   site_mask(core: number, x: number, z: number): number
-  body(core: number): number
-  collide(core: number, waterTop: number): void
   emit_bubbles(core: number, x: number, y: number, z: number, count: number, spread: number): void
   emit_sand(core: number, x: number, y: number, z: number, count: number, spread: number): void
   update_bubbles(core: number, dt: number, time: number): number
@@ -206,16 +204,6 @@ export class Core {
 
   siteMask(x: number, z: number) {
     return this.wasm.site_mask(this.core, x, z)
-  }
-
-  /** Vị trí rồi vận tốc người chơi, sáu số. Ghi vào đây trước khi gọi collide, rồi đọc lại */
-  body() {
-    return new Float64Array(this.wasm.memory.buffer, this.wasm.body(this.core), 6)
-  }
-
-  /** Đẩy người chơi ra khỏi các tảng của setRocks, đáy của setSite và mặt nước */
-  collide(waterTop: number) {
-    this.wasm.collide(this.core, waterTop)
   }
 
   emitBubbles({ x, y, z }: Point, count: number, spread: number) {

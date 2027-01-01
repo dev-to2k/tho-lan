@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
+import type { Solids } from '../engine/solids'
 import { underwater } from '../engine/water'
 import { perchMatrix } from '../hero/growth'
 import { createDrifts, type Drift } from './drifts'
@@ -198,9 +199,12 @@ export function createProps(site: Site, sand: THREE.Material) {
   }
   group.add(createDrifts(site, sand, PROPS.flatMap((prop) => matricesOf(site, prop).map((matrix) => ({ matrix, scale: prop.scale ?? 1, drifts: prop.drifts ?? [] })))))
   const growth = loadGrowth(site)
-  const load = async () => {
+  /** Vật nào hiện ra thì chạm được ngay vật đó */
+  const load = async (solids: Solids) => {
     for (const file of new Set(PROPS.map((prop) => prop.file))) {
-      show(await loadCells(site, file))
+      const loaded = await loadCells(site, file)
+      show(loaded)
+      solids.add(loaded.flatMap((cell) => cell.solids))
     }
     show(await growth)
     show(await loadCaughtFish(site))

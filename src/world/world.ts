@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { takeLoadedTextures } from '../engine/assets'
-import type { Obstacle, Player } from '../engine/player'
+import type { Obstacle } from '../engine/player'
+import { Solids } from '../engine/solids'
 import { setWaterZone, waterUniforms } from '../engine/water'
 import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
@@ -14,6 +15,7 @@ import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import { preyRules, type Point } from './prey'
+import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
@@ -60,7 +62,10 @@ export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
   creatures: Creature[] = []
+  /** quả cầu thô cho đàn cá và camera */
   obstacles: Obstacle[] = []
+  /** lưới nhẹ cho người lặn chạm vào */
+  solids = new Solids()
   bubbles = new Bubbles()
   sandPuff = new SandPuff()
   site: Site
@@ -95,6 +100,7 @@ export class World {
     const rust = await openRust(zone)
     const world = new World(zone, quality, rust?.site ?? createSite(zone))
     setWaterZone(zone)
+    setOutlineZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
@@ -108,6 +114,8 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
+    world.solids.add(boat.solids, () => !isWading())
     world.terrain = terrain
     world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
@@ -139,7 +147,7 @@ export class World {
     this.props = createProps(this.ground, this.terrain!.material)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
-    void this.props.load()
+    void this.props.load(this.solids)
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
@@ -233,12 +241,6 @@ export class World {
   /** Luật con vật: bản Rust khi lõi Rust đang chạy */
   get preyRules() {
     return this.rust?.prey ?? preyRules
-  }
-
-  /** Đẩy người chơi ra khỏi đá, đáy và mặt nước */
-  collide(player: Player, waterTop: number) {
-    if (this.rust) return this.rust.collide(player.position, player.velocity, waterTop)
-    player.collide(this.site.height, this.obstacles, waterTop)
   }
 
   get boatGroup() {
