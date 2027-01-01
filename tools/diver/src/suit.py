@@ -61,7 +61,7 @@ def make_suit():
 def paint_suit(p, n, at):
     ao, mid, fine = at['ao'][:, 0], fbm(p * 46, 4, 52), fbm(p * 420, 2, 53)
     x, y = np.abs(p[:, 0]), p[:, 1]
-    base = mix(lin('25292e'), lin('3a4047'), ss(.3, .8, fbm(p * 9, 3, 51)) * .6)
+    base = mix(lin('3a3e44'), lin('4b5158'), ss(.3, .8, fbm(p * 9, 3, 51)) * .6)
     arm = at['limb'][:, 0]
     ty = np.where(p[:, 0] > 0, B.arm_t(p, 'l'), B.arm_t(p, 'r'))
     # mảng xanh biển: hông sườn, vai và ngoài cẳng tay; viền chỉ may sáng
@@ -81,10 +81,10 @@ def paint_suit(p, n, at):
         k = J['shin_' + s]
         q = np.hypot((p[:, 0] - k[0]) / .052, (y - k[1] + .01) / .085)
         pad = ss(1.02, .98, q) * (n[:, 2] > .1)
-        c = mix(c, lin('15181b'), pad * .85)
+        c = mix(c, lin('26292d'), pad * .85)
         h = h + pad * (.9 + .5 * np.cos((p[:, 0] + y) * 900) * np.cos((p[:, 0] - y) * 900))
     sole = ss(-.4, -.8, n[:, 1]) * (y < J['foot_l'][1])
-    c = mix(c, lin('101214'), sole * .9)
+    c = mix(c, lin('1e2124'), sole * .9)
     # khoá kéo sau lưng
     zipper = ss(.010, .008, x) * (n[:, 2] < -.2) * ss(.10, .12, y)
     teeth = ss(.0035, .002, x) * (n[:, 2] < -.2) * ss(.10, .12, y)
@@ -96,19 +96,19 @@ def paint_suit(p, n, at):
     worn = np.clip(ring, 0, 1) * (n[:, 2] > .2) * ss(.30, .55, fbm(p * 130, 3, 58))
     c, h = mix(c, lin('d6dcd8'), worn * .85), h + worn * .3
     cuff = ss(.012, .010, at['edge'][:, 0])
-    c, h = mix(c, lin('121416'), cuff * .8), h + cuff * .7
+    c, h = mix(c, lin('24282c'), cuff * .8), h + cuff * .7
     c = mix(c, c * 1.6, ss(.60, .80, fbm(p * 160, 3, 57)) * ss(.5, .9, mid) * .35)            # chỗ cọ xước, mịn
     c = c * (.80 + .22 * ao)[:, None] * (.94 + .12 * fine)[:, None]
-    return c, .36 + .16 * mid + .10 * (fine - .5) + .15 * stitch, h + (noise(p * 1500, 59) - .5) * .12
+    return c, .56 + .14 * mid + .08 * (fine - .5) + .10 * stitch, h + (noise(p * 1500, 59) - .5) * .30
 
 
 def paint_glove(side, p, n, at):
     a, b = J['hand_' + side], J['fingers_' + side]
     mid, fine = fbm(p * 60, 4, 62), fbm(p * 420, 2, 63)
-    c = mix(lin('22262a'), lin('343a40'), mid)
+    c = mix(lin('33373c'), lin('464c53'), mid)
     v = (p - a) @ unit(b - a)
     palm = ss(-.1, -.5, n @ np.cross(unit(np.cross(unit(b - a), [0, 1., 0])), unit(b - a)))
-    c = mix(c, lin('171a1c'), palm * .7)
+    c = mix(c, lin('292c30'), palm * .7)
     grip = palm * ss(.02, .04, v) * (np.cos(v * 1400) * np.cos((p @ np.array([1., 0, 0])) * 1400) > .1)
     c = mix(c, lin('1e5a78'), np.exp(-((B.arm_t(p, side) - 1.84) / .02) ** 2) * .8)
     return c * (.74 + .28 * at['ao'])[:, :1], .66 + .1 * mid, (fine - .5) * .2 + grip * .6

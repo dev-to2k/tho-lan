@@ -32,6 +32,9 @@ const LOWEST = 0.42
 /** Nắng xiên mạnh hơn để mảng nắng và mảng râm tách rõ */
 const SUNSET_POWER = 1.45
 
+/** Cát và sân hắt nắng lên: người dưới mái bạt khỏi tối mặt. Tính theo sức nắng */
+const SAND_BOUNCE = 0.2
+
 /** Đổi màu đèn nắng. Nắng xiên nên bóng cần lệch thêm, không thì mặt đất nổi sọc. */
 function tintLamp(sun: THREE.DirectionalLight, { sun: color }: Mood) {
   const before = { color: sun.color.clone(), intensity: sun.intensity, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias }
@@ -83,6 +86,8 @@ export class Daylight {
       scene.environment = sky
     }
     const undoLamp = sun && tintLamp(sun, mood)
+    const bounce = new THREE.HemisphereLight('#000000', '#e6b88a', (sun?.intensity ?? 0) * SAND_BOUNCE)
+    scene.add(bounce)
     this.restorers.push(() => {
       uSky.value = before.sky
       uSunA.value.copy(before.toSun)
@@ -90,6 +95,7 @@ export class Daylight {
       scene.environment = before.environment
       scene.environmentIntensity = before.fill
       undoLamp?.()
+      scene.remove(bounce)
     })
   }
 }

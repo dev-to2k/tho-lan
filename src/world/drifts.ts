@@ -8,15 +8,14 @@ export type Drift = [number, number, number, number]
 const RINGS = 5
 const SPOKES = 14
 
-/** Đụn cát nhỏ vùi chân đồ vật. Cùng vật liệu với đáy biển, mép chìm xuống dưới mặt cát nên không thấy chỗ nối */
-export function createDrifts(site: Site, sand: THREE.Material, places: { matrix: THREE.Matrix4; scale: number; drifts: Drift[] }[]) {
-  const positions: number[] = []
-  const rock: number[] = []
-  const index: number[] = []
+/** Đụn cát nhỏ vùi chân đồ vật. Vẽ chung với đáy biển, mép chìm xuống dưới mặt cát nên không thấy chỗ nối */
+export function createDrifts(site: Site, places: { matrix: THREE.Matrix4; scale: number; drifts: Drift[] }[]) {
   const center = new THREE.Vector3()
 
-  const addDrift = (radius: number, height: number) => {
-    const first = rock.length
+  const createDrift = (radius: number, height: number) => {
+    const positions: number[] = []
+    const rock: number[] = []
+    const index: number[] = []
     for (let ring = 0; ring <= RINGS; ring++) {
       const reach = ring / RINGS
       for (let spoke = 0; spoke < SPOKES; spoke++) {
@@ -28,26 +27,24 @@ export function createDrifts(site: Site, sand: THREE.Material, places: { matrix:
         positions.push(x, site.height(x, z) + height * ((1 - reach ** 2) ** 2 - reach * 0.15), z)
         rock.push(THREE.MathUtils.clamp(site.mask(x, z) * 1.15 - 0.18, 0, 1))
         if (ring === RINGS) continue
-        const a = first + ring * SPOKES + spoke
-        const b = first + ring * SPOKES + ((spoke + 1) % SPOKES)
+        const a = ring * SPOKES + spoke
+        const b = ring * SPOKES + ((spoke + 1) % SPOKES)
         index.push(a, b, a + SPOKES, b, b + SPOKES, a + SPOKES)
       }
     }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('aRock', new THREE.Float32BufferAttribute(rock, 1))
+    geometry.setIndex(index)
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+    return geometry
   }
 
-  for (const { matrix, scale, drifts } of places) {
-    for (const [x, z, radius, height] of drifts) {
+  return places.flatMap(({ matrix, scale, drifts }) =>
+    drifts.map(([x, z, radius, height]) => {
       center.set(x, 0, z).applyMatrix4(matrix)
-      addDrift(radius * scale, height * scale)
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('aRock', new THREE.Float32BufferAttribute(rock, 1))
-  geometry.setIndex(index)
-  geometry.computeVertexNormals()
-  const mesh = new THREE.Mesh(geometry, sand)
-  mesh.receiveShadow = true
-  mesh.renderOrder = 3
-  return mesh
+      return createDrift(radius * scale, height * scale)
+    }),
+  )
 }

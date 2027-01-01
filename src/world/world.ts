@@ -20,7 +20,7 @@ import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
 import { isStale, scatterSpecies, shuffleFresh } from './spawn'
-import { createBackdrop, createSurface } from './surface'
+import { createBackdrop, createSurface, cullSurface } from './surface'
 import { createCoast } from './shore/coast'
 import { createSite, createTerrain, type Site } from './terrain'
 import { createWallScenery, openYaw, WALL_BOUNDS, WALL_LOBSTER_SPOTS, WALL_ORNATE_SPOTS } from './wall'
@@ -76,6 +76,7 @@ export class World {
   /** ảnh nạp lẻ, chỉ shader giữ nên không tìm được qua material */
   private textures: THREE.Texture[] = []
   private surface = createSurface()
+  private cullSurface = cullSurface(this.surface)
   private gaze = new THREE.Vector3()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   /** bờ nhìn từ bãi cạn, chỉ tải khi lội */
@@ -144,7 +145,8 @@ export class World {
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground, this.terrain!.material)
+    this.props = createProps(this.ground)
+    this.terrain!.addMounds(this.props.mounds)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
     void this.props.load(this.solids)
@@ -264,6 +266,7 @@ export class World {
     const pitch = Math.asin(camera.getWorldDirection(this.gaze).y)
     const top = pitch + THREE.MathUtils.degToRad(camera.fov / 2)
     this.surface.visible = camera.position.y > -0.5 || top > -GAZE_MARGIN
+    if (this.surface.visible) this.cullSurface()
   }
 
   update(time: number, dt: number, camera: THREE.Vector3) {
