@@ -3,7 +3,7 @@ import type { CareerCatch, CareerSpecies, ChapterId, GearId } from '../game/care
 import type { CatchItem, GameState, Phase } from '../game/types.ts'
 import { attachInput, input } from '../input/input.ts'
 import { addCatch, startBay } from '../game/actions.ts'
-import { getCareer, setCareer } from '../game/career/career.ts'
+import { getCareer, PLAYABLE_ZONES, setCareer } from '../game/career/career.ts'
 import { BUSINESSES, GEAR, initialCareer, rollMarket } from '../game/career/rules.ts'
 import { emit, getState, setState } from '../game/store.ts'
 import { GameUI } from './GameUI.tsx'
@@ -56,12 +56,14 @@ function fakeCareer() {
     biz: Object.fromEntries(BUSINESSES.map(({ id, maxLevel }) => [id, Math.min(level, maxLevel)])) as typeof fresh.biz,
     market: rollMarket(),
     diveRevenue: Number(params.get('dive') ?? 0),
+    pastZones: Array(Number(params.get('repeat') ?? 1) - 1).fill('zone_reef'),
     contractsDone: params.has('done') ? [params.get('done') as ChapterId] : [],
     lastPayout: level > 0 ? { amount: 850_000_000, brand: 1.4 } : null,
   })
   // types.ts chung chưa có hai loài mới
   setState({ bag: bag as CatchItem[], debt: Number(params.get('debt') ?? 20_000_000), day: Number(params.get('day') ?? 3) })
 }
+if (params.has('zones')) PLAYABLE_ZONES.push('zone_wall', 'zone_fjord')
 if (params.get('full') === '1') fakeCareer()
 if (params.has('escaped')) emit({ type: 'escaped', species: 'green_lobster', reason: 'Bơi nhanh quá, giữ chuột phải để áp sát' })
 attachInput(document.querySelector('canvas')!)

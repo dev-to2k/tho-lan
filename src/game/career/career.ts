@@ -2,12 +2,11 @@
 import economy from '../data/economy.json' with { type: 'json' }
 import type { ZoneId } from '../types.ts'
 import type { BizId, CareerZone, GearId, Offer, Requires } from './types.ts'
-import { DIVE } from '../balance.ts'
 import { careerStore, save, session } from '../save.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
-  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, GEAR, initialCareer, meetsContract,
-  missingRequirement, openContract, quoteBag, reachedChapter, rollMarket, tripCost, ZONE_REQUIRES,
+  bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, GEAR, initialCareer, meetsContract,
+  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
 export const getCareer = careerStore.getState
@@ -20,14 +19,15 @@ export const PLAYABLE_ZONES: CareerZone[] = ['zone_reef']
 /** Gọi sau mỗi lần tiền, nợ, đồ hay cơ sở đổi. */
 function settle() {
   const { money, debt } = getState()
+  setCareer({ gear: [...getCareer().gear, ...dueGifts(getCareer())] })
   setCareer({ chapter: reachedChapter(money, debt, getCareer()) })
   save()
 }
 
 /** Hơi đầy và túi theo đồ đang có. */
 export function diveSetup() {
-  const { airMaxSec, bagKg } = diveStats(getCareer().gear)
-  return { oxygen: airMaxSec, oxygenMax: airMaxSec, bagCapacityKg: bagKg, shiftLeft: DIVE.shiftTimeSec, depth: 0 }
+  const { airMaxSec, bagKg, shiftTimeSec } = diveStats(getCareer().gear)
+  return { oxygen: airMaxSec, oxygenMax: airMaxSec, bagCapacityKg: bagKg, shiftLeft: shiftTimeSec, depth: 0 }
 }
 
 /** Đưa bản đầy đủ về vạch xuất phát, trả về phần của GameState. */
@@ -49,7 +49,9 @@ function offer(price: number, requires: Requires): Offer {
 export function gearOffer(id: GearId): Offer {
   const item = GEAR.find((gear) => gear.id === id)
   if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
-  return getCareer().gear.includes(id) ? { kind: 'owned' } : offer(item.price, item.requires)
+  if (getCareer().gear.includes(id)) return { kind: 'owned' }
+  if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item.requires, getCareer()) ?? '' }
+  return offer(item.price, item.requires)
 }
 
 /** Giá và điều kiện của cấp kế tiếp, 'owned' khi đã tối đa. */
@@ -125,33 +127,61 @@ function todayPayout() {
   return { amount: Math.round(dailyProfit(career.biz) * brand), brand }
 }
 
-/** Đi vùng này được không, xét cả tiền hàng và tiền làm ăn sắp nhận. */
-export function zoneOffer(zone: CareerZone): Offer {
+function tripOffer(zone: CareerZone, budget: number): Offer {
   const price = tripCost(zone)
   if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: 'Sắp mở' }
   const reason = missingRequirement(ZONE_REQUIRES[zone], getCareer())
   if (reason) return { kind: 'locked', price, reason }
-  const missing = price - (getState().money + careerSaleAmount() + todayPayout().amount)
-  return missing > 0 ? { kind: 'poor', price, missing } : { kind: 'ready', price }
+  return price > budget ? { kind: 'poor', price, missing: price - budget } : { kind: 'ready', price }
 }
 
-/** Cộng tiền làm ăn, đổi giá chợ, sang ngày rồi ra khơi tới vùng đã chọn. false khi không đi được. */
-export function sail(zone: CareerZone) {
-  if (getState().phase !== 'market' || zoneOffer(zone).kind !== 'ready') return false
+/** Đi vùng này được không, xét cả tiền hàng và tiền làm ăn sắp nhận. Dùng với sail(). */
+export const zoneOffer = (zone: CareerZone) => tripOffer(zone, getState().money + careerSaleAmount() + todayPayout().amount)
+
+/** Đi vùng này được không với số tiền đang có, sau khi đã sang ngày. Dùng với depart(). */
+export const departOffer = (zone: CareerZone) => tripOffer(zone, getState().money)
+
+/** Mới vào được một vùng thì chưa ghi lượt cũ, vì chưa có chỗ nào để đổi. */
+function nextPastZones() {
+  const career = getCareer()
+  const openZones = PLAYABLE_ZONES.filter((id) => canEnterZone(id, career))
+  if (openZones.length < 2) return []
+  return [...career.pastZones, career.diveZone].slice(1 - economy.brand.repeatWindow)
+}
+
+/** Khách ngán còn bao nhiêu nếu chuyến tới đi vùng này. Chưa có cơ sở làm ăn thì luôn là 1, vì hệ số chỉ nhân tiền làm ăn. */
+export function nextRepeatMult(zone: CareerZone) {
+  const career = getCareer()
+  if (dailyProfit(career.biz) === 0) return 1
+  return repeatMult({ ...career, diveZone: zone, pastZones: nextPastZones() })
+}
+
+/** Hết ngày: bán nốt hàng, cộng tiền làm ăn, đổi giá chợ, sang ngày. Không đổi màn, mỗi ngày gọi đúng một lần. */
+export function endDay() {
   const payout = todayPayout()
   // Hàng chưa bán thì bán luôn, để hợp đồng và phạt ngất không lẫn sang lượt sau.
   sellCareerBag()
-
   const { money, day, totalEarned } = getState()
   session.hasDived = false
-  setCareer({
-    market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, diveZone: zone, lastPayout: payout,
-  })
-  setState({
-    // types.ts chung chưa có zone_wall
-    zone: zone as ZoneId, phase: 'surface', day: day + 1, money: money + payout.amount - tripCost(zone),
-    totalEarned: totalEarned + payout.amount, ...diveSetup(),
-  })
+  setCareer({ market: rollMarket(), soldToday: {}, diveRevenue: 0, blackedOut: false, lastPayout: payout })
+  setState({ day: day + 1, money: money + payout.amount, totalEarned: totalEarned + payout.amount })
+  settle()
+  return payout
+}
+
+/** Chọn vùng, trả phí chuyến rồi xuống nước. false khi không đi được. */
+export function depart(zone: CareerZone) {
+  if (departOffer(zone).kind !== 'ready') return false
+  setCareer({ diveZone: zone, pastZones: nextPastZones() })
+  // types.ts chung chưa có zone_wall
+  setState({ zone: zone as ZoneId, phase: 'surface', money: getState().money - tripCost(zone), ...diveSetup() })
   settle()
   return true
+}
+
+/** Sang ngày rồi ra khơi luôn. false khi không đi được. */
+export function sail(zone: CareerZone) {
+  if (getState().phase !== 'market' || zoneOffer(zone).kind !== 'ready') return false
+  endDay()
+  return depart(zone)
 }

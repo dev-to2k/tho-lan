@@ -33,6 +33,8 @@ test('bán đúng từng đồng, bấm hai lần không cộng hai lần', () =
 })
 
 test('túi chật: đổi con rẻ lấy con đắt, từ chối con không đáng', () => {
+  setState({ money: 150_000 })
+  assert.ok(buyUpgrade('bag_net'))
   for (let i = 0; i < 8; i++) assert.ok(addCatch('top_shell', 0.5))
   assert.ok(addCatch('green_lobster', 0.9))
   assert.ok(bagWeight(getState().bag) <= getState().bagCapacityKg)
@@ -136,4 +138,20 @@ test('tiền hiển thị kiểu Việt Nam', () => {
   assert.equal(formatMoney(0), '0đ')
   assert.equal(formatMoney(1_240_000), '1.240.000đ')
   assert.equal(formatMoney(12_000_000_000), '12.000.000.000đ')
+})
+
+test('demo bắt đầu từ số không, hai ngày đầu lặn ca ngắn; bản lưu còn nợ giữ đồ và nợ cũ', () => {
+  const { money, debt, bagCapacityKg, shiftLeft, upgrades } = getState()
+  assert.deepEqual([money, debt, bagCapacityKg, shiftLeft, upgrades.length], [0, 0, 1.2, 90, 0])
+  setState({ day: 3 })
+  newDay()
+  assert.equal(getState().shiftLeft, 300)
+
+  startDive()
+  finishDive()
+  const old = JSON.parse(memory.get('tho-lan.save')!)
+  memory.set('tho-lan.save', JSON.stringify({ ...old, debt: 20_000_000, upgrades: ['fins_basic'] }))
+  continueGame()
+  assert.deepEqual([getState().debt, getState().bagCapacityKg], [20_000_000, 4])
+  assert.deepEqual([...getState().upgrades].sort(), ['bag_net', 'fins_basic', 'mask_old', 'tool_lure'])
 })

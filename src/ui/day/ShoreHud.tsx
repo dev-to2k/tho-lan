@@ -1,5 +1,5 @@
 import { formatMoney, pause, toggleView } from '../../game/actions.ts'
-import { nextStep, useDay } from '../../game/day.ts'
+import { nextStep, useDay, type DayPart } from '../../game/day.ts'
 import { skipToSea } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../../input/input.ts'
@@ -7,17 +7,19 @@ import { Prompt, Toast } from '../Hud.tsx'
 import { Icon } from '../icons.tsx'
 import { GoalLine } from './GoalLine.tsx'
 
+const PART_NAMES: Record<DayPart, string> = { morning: 'Sáng', afternoon: 'Chiều', evening: 'Tối' }
+
 /** Việc nên làm kế, góc trên bên trái. */
 function NextStep() {
   useDay((state) => state)
   const day = useGame((state) => state.day)
-  const isMorning = useDay((state) => state.part === 'morning')
+  const part = useDay((state) => state.part)
   useGame((state) => state.bag)
   const { text } = nextStep()
   return (
     <section className="next-step">
       <span>
-        {isMorning ? 'Sáng' : 'Chiều'} ngày {day}
+        {PART_NAMES[part]} ngày {day}
       </span>
       <strong key={text}>{text}</strong>
       <GoalLine />
@@ -25,11 +27,11 @@ function NextStep() {
   )
 }
 
-/** Ngày đầu phải đi bộ cho biết đường, từ ngày ba mới cho đi thẳng. */
+/** Ngày đầu phải đi bộ cho biết đường, từ ngày hai mới cho đi thẳng. */
 function SkipButton() {
-  const canSkip = useDay((state) => state.part === 'morning')
+  const canSkip = useDay((state) => !state.isBack)
   const day = useGame((state) => state.day)
-  if (!canSkip || day < 3) return null
+  if (!canSkip || day < 2) return null
   return (
     <button className="skip-walk" onClick={skipToSea}>
       Ra khơi luôn

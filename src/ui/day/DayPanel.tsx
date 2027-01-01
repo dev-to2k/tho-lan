@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { formatMoney } from '../../game/actions.ts'
-import { getDay, jobResults, todayPlan, useDay, type JobResult, type Panel } from '../../game/day.ts'
+import { getDay, jobResults, rewardTotal, todayPlan, useDay, type JobResult, type Panel } from '../../game/day.ts'
 import { acceptJob, closePanel, sleep, weighIn } from '../../game/dayActions.ts'
 import { useGame } from '../../game/store.ts'
 import { requestLook } from '../../input/input.ts'
@@ -33,7 +33,7 @@ function JobBoard() {
       <ul className="job">
         <JobRow {...bonus} />
       </ul>
-      <p>{todayPlan().go === 'wade' ? 'Lội từ bãi cạn, nhặt bằng tay.' : 'Ông Tư cho đi nhờ thuyền ra Bãi Rạn.'} Không kịp cũng không mất gì.</p>
+      <p>{todayPlan().go === 'wade' ? 'Lội bãi cạn, nhặt bằng tay.' : 'Ông Tư cho đi nhờ thuyền ra Bãi Rạn.'} Không kịp cũng không mất gì.</p>
       {!hasJob && <button className="primary" autoFocus onClick={thenLook(acceptJob)}>Nhận việc</button>}
       {hasJob && <button className="primary" autoFocus onClick={thenLook(closePanel)}>Đi thôi</button>}
     </>
@@ -52,7 +52,6 @@ function ResultRow({ text, done, need, reward, isDone }: JobResult) {
 
 function Weighing() {
   const results = jobResults()
-  const total = results.reduce((sum, { isDone, reward }) => sum + (isDone ? reward : 0), 0)
   return (
     <>
       <h2>Cân hàng</h2>
@@ -62,7 +61,7 @@ function Weighing() {
         ))}
       </ul>
       <p className="job-total">
-        Tiền thưởng <strong>{formatMoney(total)}</strong>
+        Tiền thưởng <strong>{formatMoney(rewardTotal())}</strong>
       </p>
       <button className="primary" autoFocus onClick={weighIn}>Nhận thưởng, bán hàng</button>
     </>

@@ -1,15 +1,15 @@
 import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
-import { bagValue, DIVE, fitIntoBag, FJORD, initialState, PLAYER, UPGRADES } from './balance.ts'
+import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, UPGRADES } from './balance.ts'
 import { careerSaleAmount, checkContract, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { diveStats } from './career/rules.ts'
-import { isCareer, isTrialBay, load, readCareerSave, save, saveSettings, session } from './save.ts'
 import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
+import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
 
 const CLEAR_TARGET = { prompt: null, grabProgress: null, action: null, alert: null }
-const FRESH_DIVE = { oxygen: DIVE.airMaxSec, oxygenMax: DIVE.airMaxSec, shiftLeft: DIVE.shiftTimeSec, depth: 0 }
+const freshDive = (day: number) => ({ oxygen: DIVE.airMaxSec, oxygenMax: DIVE.airMaxSec, shiftLeft: demoShiftSec(day), depth: 0 })
 
 let phaseBeforePause: Phase = 'surface'
 
@@ -60,12 +60,25 @@ export function refillAtBoat() {
 
 export function swimSpeed() {
   if (isCareer()) return diveStats(getCareer().gear).swimSpeed
-  const { upgrades } = getState()
-  const speeds = UPGRADES.filter((item) => upgrades.includes(item.id)).map((item) => item.effect.swimSpeed)
-  return Math.max(PLAYER.swimSpeed, ...speeds)
+  return demoStats(getState().upgrades).swimSpeed
+}
+
+/** Hơi của lượt này: theo đồ đã mua ở bản đầy đủ, theo vùng ở demo. */
+export function breathingKit() {
+  if (isCareer()) return { ...diveStats(getCareer().gear), restsAtSurface: true }
+  const { zone, day, upgrades } = getState()
+  const isCold = zone === 'zone_fjord'
+  const airMaxSec = isCold ? FJORD.airMaxSec : DIVE.airMaxSec
+  const { hasLure, clearVision } = demoStats(upgrades)
+  return {
+    airMaxSec, hasTank: isCold, hasLure, hasLight: true, restsAtSurface: !isCold, shiftTimeSec: demoShiftSec(day),
+    // Cảnh thử Vịnh Sương mượn đồ của người ta
+    clearVision: clearVision || isCold, pinchAirLossSec: pinchLoss(FJORD.king_crab.airLoss, airMaxSec),
+  }
 }
 
 export function toggleLight() {
+  if (!breathingKit().hasLight) return
   setState({ lightOn: !getState().lightOn })
 }
 
@@ -123,15 +136,15 @@ export function sellAll() {
 export function buyUpgrade(id: UpgradeId) {
   const { money, upgrades } = getState()
   const item = UPGRADES.find((upgrade) => upgrade.id === id)
-  if (!item || upgrades.includes(id) || money < item.price) return false
-  setState({ money: money - item.price, upgrades: [...upgrades, id] })
+  if (!item || item.gift || upgrades.includes(id) || money < item.price) return false
+  const bought = [...upgrades, id]
+  const gifts = UPGRADES.filter((gift) => gift.gift && !bought.includes(gift.id) && gift.requires?.every((need) => bought.includes(need)))
+  const next = [...bought, ...gifts.map((gift) => gift.id)]
+  setState({ money: money - item.price, upgrades: next, bagCapacityKg: demoStats(next).bagKg })
   save()
   emit({ type: 'upgraded', id })
   return true
 }
-
-/** Ngày bắt đầu trên bến ở bản #ngay, ngay dưới nước ở demo. */
-const startPhase = (): Phase => (getDay().active ? 'shore' : 'surface')
 
 /** Rời thuyền: sang ngày nếu hôm nay đã lặn. Hàng của lượt ngất phải bán trước, để không kéo giá hàng mới.
  * Engine rải lại sinh vật khi `day` đổi. */
@@ -139,7 +152,8 @@ export function newDay() {
   if (isCareer()) return sailAgain()
   const { day, saleMult } = getState()
   if (saleMult < 1) sellAll()
-  setState({ phase: startPhase(), day: session.hasDived ? day + 1 : day, ...FRESH_DIVE })
+  const today = session.hasDived ? day + 1 : day
+  setState({ phase: 'surface', day: today, ...freshDive(today) })
   session.hasDived = false
   save()
 }
@@ -152,12 +166,13 @@ function sailAgain() {
 // --- Màn hình ---
 
 export function newGame() {
-  const { quality, muted } = getState()
+  const settings = pickSettings()
   session.hasDived = false
   session.isTrial = false
+  backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), quality, muted, ...fresh, phase: startPhase() })
-  startMorning()
+  setState({ ...initialState(), ...settings, ...freshDive(1), ...fresh, phase: getDay().active ? 'shore' : 'surface' })
+  startMorning(true)
   save()
 }
 
@@ -167,8 +182,7 @@ export function continueGame() {
   if (isCareer()) return continueCareer()
   if (!load()) return newGame()
   session.hasDived = false
-  loadDay()
-  setState({ phase: startPhase(), ...FRESH_DIVE })
+  setState({ phase: 'surface', ...freshDive(getState().day) })
 }
 
 /** Lưu lúc ở bờ thì mở lại ở bờ, để không lặn được hai lượt trong một ngày. */
@@ -176,16 +190,21 @@ function continueCareer() {
   const saved = readCareerSave()
   if (!saved || !load()) return newGame()
   session.hasDived = false
-  setState({ phase: saved.ashore ? 'market' : 'surface', ...diveSetup() })
+  setState(diveSetup())
+  if (getDay().active) {
+    loadDay()
+    return setState({ phase: 'shore' })
+  }
+  setState({ phase: saved.ashore ? 'market' : 'surface' })
 }
 
 /** Cảnh thử nước lạnh với cua hoàng đế, không lưu và không bán. */
 export function startBay() {
   session.isTrial = true
-  const { quality, muted } = getState()
+  const settings = pickSettings()
   const air = { oxygen: FJORD.airMaxSec, oxygenMax: FJORD.airMaxSec }
   const bag = { bag: [], bagCapacityKg: FJORD.king_crab.kgMax }
-  setState({ ...initialState(), quality, muted, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
+  setState({ ...initialState(), ...settings, zone: 'zone_fjord', ...air, ...bag, phase: 'diving' })
 }
 
 export function pause() {
@@ -201,12 +220,20 @@ export function resume() {
 
 /** Bỏ dở chuyến lặn: xử như tắt trang giữa chừng. */
 export function backToTitle() {
-  const { quality, muted } = getState()
-  setState({ ...initialState(), quality, muted })
+  const settings = pickSettings()
+  setState({ ...initialState(), ...settings })
   session.isTrial = false
   load()
   setState({ phase: 'title' })
 }
+
+// Ván đang chơi ở tab khác: tab này về màn hình chính, không ghi gì, để số cũ không đè số mới.
+onSavedElsewhere(() => {
+  const { phase } = getState()
+  if (phase === 'loading' || phase === 'title' || isTrialBay()) return
+  session.hasDived = false
+  setState({ ...initialState(), ...pickSettings(), phase: 'title' })
+})
 
 export function setQuality(quality: Quality) {
   setState({ quality })
@@ -215,5 +242,15 @@ export function setQuality(quality: Quality) {
 
 export function toggleMute() {
   setState({ muted: !getState().muted })
+  saveSettings()
+}
+
+export function setFov(fov: number) {
+  setState({ fov: Math.min(FOV.max, Math.max(FOV.min, Math.round(fov))) })
+  saveSettings()
+}
+
+export function setCameraShake(cameraShake: boolean) {
+  setState({ cameraShake })
   saveSettings()
 }

@@ -7,13 +7,14 @@ export type CareerZone = ZoneId | 'zone_wall'
 export type CareerCatch = Omit<CatchItem, 'species'> & { species: CareerSpecies }
 
 export type GearId =
+  | 'mask_none' | 'mask_old'
   | 'tank_none' | 'tank_small' | 'tank_big' | 'tank_twin'
   | 'suit_none' | 'suit_wet' | 'suit_dry'
-  | 'bag_net' | 'bag_crate' | 'bag_lift'
+  | 'bag_none' | 'bag_net' | 'bag_crate' | 'bag_lift'
   | 'fins_none' | 'fins_basic' | 'fins_pro'
   | 'tool_lure' | 'tool_gloves' | 'tool_light'
-  | 'boat_basket' | 'boat_wood'
-export type GearGroup = 'tank' | 'suit' | 'bag' | 'fins' | 'tool' | 'boat'
+  | 'boat_basket' | 'boat_fix_1' | 'boat_fix_2' | 'boat_wood'
+export type GearGroup = 'mask' | 'tank' | 'suit' | 'bag' | 'fins' | 'tool' | 'boat' | 'boat_repair'
 export type BizId = 'biz_diver' | 'biz_cage' | 'biz_depot' | 'biz_fleet' | 'biz_plant' | 'biz_chain' | 'biz_export'
 export type ChapterId = 'ch0' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5' | 'ch6' | 'ch7'
 
@@ -35,11 +36,18 @@ export interface Gear {
     bagKg?: number
     swimSpeed?: number
     lightRangeM?: number
+    canLure?: boolean
+    clearVision?: boolean
+    /** ca lặn nín thở dài bao lâu, theo đồ mặc */
+    shiftTimeSec?: number
+    warmth?: number
     pinchMult?: number
     tankAirMult?: number
     unlocksZone?: CareerZone
   }
   requires: Requires
+  /** không bán, tự được tặng khi đủ requires */
+  gift?: { from: string }
 }
 
 export interface Business {
@@ -67,6 +75,8 @@ export interface Chapter {
   id: ChapterId
   name: string
   netWorth: number | null
+  /** món phải có mới lên chặng */
+  gear?: GearId[]
   debtPaid: boolean
 }
 
@@ -86,6 +96,8 @@ export interface CareerState {
   /** tiền bán thực nhận của lượt vừa lặn, tính điểm thương hiệu */
   diveRevenue: number
   diveZone: CareerZone
+  /** vùng của mấy lượt ngay trước lượt này, để tính khách ngán */
+  pastZones: CareerZone[]
   blackedOut: boolean
   /** hợp đồng đã xong, ghi theo chặng nó mở */
   contractsDone: ChapterId[]
