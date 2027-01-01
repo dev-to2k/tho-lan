@@ -30,8 +30,13 @@ test('mọi mức đơn và hợp đồng đều có đủ con', () => {
   for (const { zone, species, count } of CONTRACTS) assert.ok(spawnCount(zone, species) >= count)
 })
 
-test('đơn đòi nhiều hơn số con thì thêm cho đủ và dư một, chỉ ở đúng vùng và loài', () => {
-  setCareer({ active: true, order: { zone: 'zone_reef', main: { species: 'green_lobster', count: 4, cash: 0 }, bonus: null } })
+test('có đơn thì luôn dư một con, chỉ ở đúng vùng và loài', () => {
+  const orderLobsters = (count: number) => setCareer({ order: { zone: 'zone_reef', main: { species: 'green_lobster', count, cash: 0 }, bonus: null } })
+  orderLobsters(2)
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 3)
+  orderLobsters(3)
+  assert.equal(spawnCount('zone_reef', 'green_lobster'), 4)
+  orderLobsters(4)
   assert.equal(spawnCount('zone_reef', 'green_lobster'), 5)
   assert.equal(spawnCount('zone_reef', 'blue_crab'), 5)
   assert.equal(spawnCount('zone_wall', 'green_lobster'), 6)

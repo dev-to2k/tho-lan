@@ -57,7 +57,8 @@ for (const profile of DEVICES) {
 
     // vịnh chỉ có một con cua: chờ nó hết sợ, bò về chỗ cũ
     for (let i = 0; i < 20 && (await diver.read()).creatures[0].state !== 'idle'; i++) await diver.wait(1)
-    await placeBy(session, diver, 0, -0.8, 0.5)
+    // đứng sát: cua nằm trên dốc thì nền sau lưng nó cao hơn, đẩy người lên quá tầm với
+    await placeBy(session, diver, 0, -0.5, 0.5)
     await diver.grab(1.9)
     const caught = await diver.read()
     assert.deepEqual(caught.bag.map((item: any) => item.species), ['king_crab'], 'bắt từ sau lưng thì được cua')
