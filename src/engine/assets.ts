@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { TextureCompressor } from './compress'
 
 /** Điện thoại đọc bản nhẹ do tools/assets/shrink.ts sinh ra, cùng tên file */
 const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
@@ -11,6 +12,13 @@ const fileLoader = new THREE.FileLoader(manager).setResponseType('arraybuffer')
 
 export function onLoadingProgress(listener: (progress: number) => void) {
   manager.onProgress = (_url, loaded, total) => listener(loaded / total)
+}
+
+let compressor: TextureCompressor | null = null
+
+/** Gọi trước khi tải, để ảnh được nén ngay trên card của trò chơi */
+export function compressTexturesWith(renderer: THREE.WebGLRenderer) {
+  compressor = TextureCompressor.create(renderer)
 }
 
 const textures = new Map<string, Promise<THREE.Texture>>()
@@ -28,7 +36,7 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.anisotropy = 8
-  return texture
+  return compressor ? compressor.compress(texture) : texture
 }
 
 /** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không */
@@ -40,7 +48,29 @@ async function unzip(buffer: ArrayBuffer) {
 
 export async function loadModel(path: string): Promise<GLTF> {
   const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
-  return gltfLoader.parseAsync(await unzip(buffer), '')
+  const gltf = await gltfLoader.parseAsync(await unzip(buffer), '')
+  if (compressor) await compressModel(gltf, compressor)
+  return gltf
+}
+
+/** Một ảnh có thể nằm ở nhiều chỗ trong model, chỉ nén một lần */
+async function compressModel(gltf: GLTF, by: TextureCompressor) {
+  const done = new Map<THREE.Texture, Promise<THREE.Texture>>()
+  const materials = new Set<THREE.Material>()
+  gltf.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) for (const material of [node.material].flat()) materials.add(material)
+  })
+  await Promise.all(
+    [...materials].flatMap((material) =>
+      Object.entries(material).map(async ([slot, texture]) => {
+        if (!(texture instanceof THREE.Texture)) return
+        const seeThrough = slot === 'map' && (material.transparent || material.alphaTest > 0)
+        const compressed = done.get(texture) ?? by.compress(texture, seeThrough)
+        done.set(texture, compressed)
+        Object.assign(material, { [slot]: await compressed })
+      }),
+    ),
+  )
 }
 
 /** Asset phụ: thiếu thì bỏ qua, game vẫn chạy */

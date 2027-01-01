@@ -9,7 +9,7 @@ import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { rememberView, setDetailScale } from '../world/scatter'
 import { World } from '../world/world'
-import { loadCaustics, loadTexture } from './assets'
+import { compressTexturesWith, loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
@@ -59,6 +59,7 @@ export class Game {
   private constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    compressTexturesWith(this.renderer)
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.renderer.info.autoReset = false
