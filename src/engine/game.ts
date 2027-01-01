@@ -107,7 +107,7 @@ export class Game {
     const before = this.seen
     this.seen = { day, zone, phase }
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
-    if (starts || zone !== before.zone) void this.enterZone(zone)
+    if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
   }
 
   /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
