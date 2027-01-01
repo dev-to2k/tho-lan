@@ -22,6 +22,8 @@ const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
 /** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
 const LONGEST_FRAME = 0.1
+/** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
+const BACKDROP_FRAME = 1 / 32
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
 
@@ -52,6 +54,7 @@ export class Game {
   private boardHold = 0
   private bayEnding = 0
   private frameTimes: number[] = []
+  private ahead = new THREE.Vector3()
   /** Kiểm thử đặt camera cố định */
   freeze = false
 
@@ -213,7 +216,7 @@ export class Game {
   private followShadow() {
     const texel = (SHADOW_RANGE * 2) / Math.max(this.sun.shadow.mapSize.x, 1)
     const snap = (value: number) => Math.round(value / (texel * 8)) * texel * 8
-    const ahead = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(9)
+    const ahead = this.camera.getWorldDirection(this.ahead).multiplyScalar(9)
     this.sun.target.position.set(snap(this.camera.position.x + ahead.x), snap(this.camera.position.y - 2), snap(this.camera.position.z + ahead.z))
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
   }
@@ -381,12 +384,14 @@ export class Game {
 
   private frame = (now: number) => {
     const elapsed = now / 1000
+    const { phase, lightOn } = getState()
+    const isBackdrop = phase === 'paused' || phase === 'market' || phase === 'blackout'
+    if (isBackdrop && elapsed - this.last < BACKDROP_FRAME) return
     const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
+    if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
     if (this.frameTimes.length > 60) this.frameTimes.shift()
     this.keepSmooth()
     this.last = elapsed
-    const { phase, lightOn } = getState()
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
       this.simulate(dt, elapsed)

@@ -160,7 +160,7 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = new THREE.Vector3(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
