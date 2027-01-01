@@ -189,6 +189,7 @@ test('sắp hết ca hoặc túi đầy thì nhắc về thuyền', () => {
   assert.equal(hint(), 'surface')
   setState({ shiftLeft: 200 })
   assert.equal(hint(), null)
+  setState({ bagCapacityKg: 4 })
   for (let i = 0; i < 8; i++) addCatch('top_shell', 0.5)
   assert.equal(hint(), 'surface')
 })

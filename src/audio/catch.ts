@@ -138,7 +138,7 @@ function heavyWalk(mixer: Mixer) {
 }
 
 export function escaped(mixer: Mixer, species: SpeciesId) {
-  if (species === 'green_lobster') return tailFlips(mixer)
+  if (species === 'green_lobster' || species === 'ornate_lobster') return tailFlips(mixer)
   if (species === 'king_crab') return heavyWalk(mixer)
   knock(mixer, thunk(0, 700, 1), 0.3)
   play(mixer, 'bubble', { out: mixer.direct, volume: 0.3 })
@@ -150,7 +150,8 @@ export function caught(mixer: Mixer, species: SpeciesId) {
     case 'top_shell':
       knock(mixer, [...thunk(0, 880, 1), ...thunk(0.07, 1150, 0.5), ...thunk(0.12, 1020, 0.25)], 0.3)
       return chime(mixer, [NOTE.C5, NOTE.G5], { peak: 0.2, gap: 0.1, delay: 0.2 })
-    case 'green_lobster': {
+    case 'green_lobster':
+    case 'ornate_lobster': {
       const struggle = times(16, (i) => chitin(i * 0.028 + Math.random() * 0.02, around(2500, 0.25), around(0.7 - i * 0.03, 0.3)))
       const flaps = times(4, (i) => thunk(i * around(0.11, 0.1), around(300, 0.1), 1 - i * 0.18))
       knock(mixer, [...struggle, ...flaps].flat(), 0.35)

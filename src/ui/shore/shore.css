@@ -11,7 +11,9 @@
   gap: 18px 28px;
   padding-inline: max(var(--left), 50vw - 540px) max(var(--right), 50vw - 540px);
   overflow: hidden;
-  background: linear-gradient(rgb(4 26 32 / 0.72), rgb(4 26 32 / 0.94));
+  background:
+    linear-gradient(rgb(4 26 32 / 0.76), rgb(4 26 32 / 0.9)),
+    url('/assets/ui/harbor.webp') 60% 42% / cover;
 }
 
 .shore h3 {
@@ -91,6 +93,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px 20px;
+}
+
+.bored {
+  grid-column: 1 / -1;
+  color: var(--hose);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.zones small {
+  white-space: normal;
 }
 
 .zones {
@@ -264,10 +277,24 @@
 }
 
 .deal {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.deal > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.deal img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  padding: 4px;
+  border-radius: 6px;
+  background: #24405c;
 }
 
 .deal + .deal,
@@ -508,6 +535,13 @@
   .prices li {
     padding: 4px 0;
     font-size: 15px;
+  }
+}
+
+/* Không đủ chỗ cho cả câu, ghi chú dưới tên vùng đã nói khách ngán */
+@media (max-height: 350px) {
+  .bored {
+    display: none;
   }
 }
 
