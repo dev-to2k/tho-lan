@@ -4,12 +4,14 @@ import { WATER_GLSL, waterUniforms } from '../engine/water'
 const SKY_GLSL = /* glsl */ `
 uniform sampler2D uSky;
 uniform vec3 uSunA;
-vec3 skyAt(vec3 d, float lod) {
+vec3 skyMap(vec3 d, float lod) {
   vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
   vec3 c = textureLod(uSky, uv, lod).rgb;
-  c = c * 1.25 + c * c * c * 1.2;
+  return c * 1.25 + c * c * c * 1.2;
+}
+vec3 skyAt(vec3 d, float lod) {
   float s = max(dot(d, uSunA), 0.0);
-  return c + vec3(1.0, 0.93, 0.8) * (pow(s, 2200.0) * 60.0 + pow(s, 90.0) * 0.5);
+  return skyMap(d, lod) + vec3(1.0, 0.93, 0.8) * (pow(s, 2200.0) * 60.0 + pow(s, 90.0) * 0.5);
 }`
 
 /** Sóng lớn: dùng chung cho hình mặt nước và độ nổi của thuyền */
@@ -20,6 +22,41 @@ export function waveHeight(x: number, z: number, t: number) {
     Math.sin(x * 0.95 - z * 0.7 + t * 2.6) * 0.025
   )
 }
+
+// Sóng vừa và nhỏ chỉ có trong normal: bước sóng từ 5 m xuống 0,3 m, hướng rải theo góc vàng
+const RIPPLES = Array.from({ length: 8 }, (_, i) => {
+  const angle = (i + 2) * 2.399
+  const k = 1.2 * 1.48 ** i
+  return { x: Math.cos(angle) * k, z: Math.sin(angle) * k, slope: 0.031 * 1.066 ** i, speed: Math.sqrt(9.8 * k) * 0.55, phase: angle * 3 }
+})
+
+const WAVES_GLSL = /* glsl */ `
+uniform sampler2D uWavesN;
+// Một con sóng; sóng nhỏ hơn điểm ảnh thì tắt dần và chuyển thành độ nhám
+void addWave(inout vec3 g, vec2 p, vec2 k, vec2 dx, vec2 dy, float slope, float phase) {
+  vec2 f = vec2(dot(k, dx), dot(k, dy));
+  float w = exp(-0.35 * dot(f, f));
+  g.xy += k / length(k) * (slope * w * cos(dot(k, p) + phase));
+  g.z += 0.5 * slope * slope * (1.0 - w * w);
+}
+// xy: độ dốc mặt nước, z: phương sai độ dốc của phần sóng không vẽ được
+vec3 waveSlope(vec2 p, float dist, float detail, float tile) {
+  vec2 dx = dFdx(p), dy = dFdy(p);
+  vec3 g = vec3(0.0);
+  // ba sóng lớn, khớp với waveHeight
+  addWave(g, p, vec2(0.42, 0.21), dx, dy, 0.033, uTime * 1.5);
+  addWave(g, p, vec2(-0.18, 0.61), dx, dy, 0.032, uTime * 1.9);
+  addWave(g, p, vec2(0.95, -0.7), dx, dy, 0.03, uTime * 2.6);
+  vec2 q = p + 0.45 * sin(p.yx * 0.9 + uTime * 0.25) + 0.12 * sin(p.yx * 3.7);
+  ${RIPPLES.map(({ x, z, slope, speed, phase }) => `addWave(g, q, vec2(${x.toFixed(4)}, ${z.toFixed(4)}), dx, dy, ${slope.toFixed(4)}, uTime * ${speed.toFixed(4)} + ${phase.toFixed(4)});`).join('\n  ')}
+  // gợn lăn tăn: hai lớp trôi chéo nhau
+  vec2 a = texture2D(uWavesN, p / tile + uTime * vec2(0.05, 0.032)).xy * 2.0 - 1.0;
+  vec2 b = texture2D(uWavesN, vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x) / 7.3 + uTime * vec2(-0.026, 0.021)).xy * 2.0 - 1.0;
+  float near = exp(-dist * 0.045);
+  g.xy += (a + b) * detail * mix(0.25, 1.0, near);
+  g.z += detail * detail * 0.08 * (1.0 - near);
+  return g;
+}`
 
 export function createSurface() {
   // lưới dày ở gần, thưa dần ra xa
@@ -32,6 +69,12 @@ export function createSurface() {
   }
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    // nhìn từ trên thì trong suốt theo Fresnel để thấy rạn thật bên dưới (màu đã nhân sẵn alpha)
+    transparent: true,
+    depthWrite: true,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: waterUniforms,
     vertexShader: /* glsl */ `
       uniform float uTime; varying vec3 vW;
@@ -44,54 +87,81 @@ export function createSurface() {
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vW;
-      uniform sampler2D uWavesN;
       ${WATER_GLSL}
       ${SKY_GLSL}
-      vec2 slope(vec2 p){
-        vec2 a = texture2D(uWavesN, p / 9.0 + uTime * vec2(0.021, 0.013)).xy * 2.0 - 1.0;
-        vec2 b = texture2D(uWavesN, vec2(p.y, -p.x) / 4.1 + uTime * vec2(-0.03, 0.024)).xy * 2.0 - 1.0;
-        vec2 c = texture2D(uWavesN, p / 31.0 + uTime * vec2(0.006, -0.009)).xy * 2.0 - 1.0;
-        return a * 0.42 + b * 0.26 + c * 0.5;
+      ${WAVES_GLSL}
+      // độ sâu đáy ước lượng theo terrain.ts: rạn dốc về +Z, vịnh thì sâu đều
+      float bedDepth(float z) {
+        return mix(18.0, 3.2 + 5.6 * smoothstep(0.0, 58.0, z), step(0.5, uCausticGain));
+      }
+      // phản xạ toàn phần: soi đáy cát mờ mờ qua lớp nước
+      vec3 mirrorColor(vec3 r) {
+        float path = bedDepth(vW.z) / max(-r.y, 0.03);
+        vec2 hit = vW.xz + r.xz * path;
+        float patches = texture2D(uWavesN, hit / 37.0, 2.0).x;
+        vec3 bed = vec3(0.62, 0.56, 0.42) * sunAtDepth(bedDepth(vW.z)) * smoothstep(0.3, 0.62, patches);
+        return bed * exp(-uExt * path) + scatter(-0.01, r, path);
+      }
+      vec4 fromBelow(vec3 V, float dist) {
+        vec3 g = waveSlope(vW.xz, dist, 0.075, 4.3);
+        g.xy *= 1.35;
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        float cosI = max(dot(V, N), 0.0);
+        // k < 0 là phản xạ toàn phần; làm mềm quanh 0, càng xa càng mềm, để mép không răng cưa
+        float k = 1.0 - 1.777 * (1.0 - cosI * cosI);
+        float soft = 0.015 + dist * 0.004 + g.z;
+        float cosT = sqrt(0.5 * (k + sqrt(k * k + soft * soft)));
+        float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
+        vec3 R = normalize(1.333 * (V - cosI * N) + cosT * N);
+        float s = max(dot(R, uSunA), 0.0);
+        vec3 sky = skyMap(R, 4.0) * 1.25 + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 0.9);
+        // sườn sóng quay về phía nắng hắt sáng hơn, nhờ vậy trần nước thấy gợn
+        float lit = clamp(1.0 + 3.0 * dot(g.xy, normalize(uSunW.xz)), 0.45, 1.9);
+        vec3 color = mix(sky, mirrorColor(reflect(V, N)) * lit, fres);
+        // kéo mặt nước lại gần một chút để trần nước còn đọc được trước khi chìm vào sương
+        return vec4(applyWaterColumn(color, cameraPosition, mix(cameraPosition, vW, 0.6)), 1.0);
+      }
+      vec4 fromAbove(vec3 V, float dist) {
+        vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
+        // nhìn là là thì chỉ thấy các sườn sóng quay về phía mình
+        g.xy += V.xz * 0.16 * (1.0 - smoothstep(0.0, 0.35, -V.y));
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        float var = g.z + 0.0009;
+        float sigma = sqrt(var);
+        // Fresnel trung bình của mặt nhám (Bruneton 2010)
+        float c = dot(-V, N);
+        float cosV = min(0.5 * (c + sqrt(c * c + 0.02)), 1.0);
+        float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
+        vec3 r = reflect(V, N);
+        r.y = sqrt(r.y * r.y + 0.004) + sigma;
+        vec3 sky = skyMap(normalize(r), 3.0 + sigma * 12.0);
+        // vệt nắng: xác suất mặt sóng con nghiêng đúng hướng hắt nắng vào mắt
+        vec3 h = normalize(uSunA - V);
+        vec2 z = h.xz / h.y * mix(1.0, 0.5, smoothstep(4.0, 40.0, dist)) + g.xy; // ở xa nới ra cho có dải lấp lánh
+        float glint = exp(-0.5 * dot(z, z) / var) / (6.2832 * var);
+        float fh = 0.02 + 0.98 * pow(1.0 - max(dot(h, uSunA), 0.0), 5.0);
+        vec3 sun = vec3(1.0, 0.93, 0.8) * min(glint * fh * 1.1, 6.0);
+        // nhìn xuyên xuống rạn thật; đường trong nước đủ dài hoặc ra rìa địa hình thì nước tự có màu
+        vec3 body = scatter(0.0, V, 60.0);
+        float path = bedDepth(vW.z) / max(-V.y, 0.01);
+        float deep = max(smoothstep(11.0, 24.0, path), smoothstep(60.0, 72.0, max(abs(vW.x), abs(vW.z))));
+        vec3 glow = uWaterCol * (0.06 + 0.5 * max(dot(g.xy, normalize(uSunA.xz)), 0.0));
+        vec3 color = sky * fres + sun + (body * deep + glow) * (1.0 - fres);
+        float alpha = mix(fres, 1.0, deep);
+        float haze = 1.0 - exp(-dist * 0.003);
+        vec3 horizon = skyMap(normalize(vec3(V.x, 0.03, V.z)), 4.0);
+        return vec4(mix(color, horizon, haze * 0.9), alpha);
       }
       void main(){
         vec3 V = vW - cameraPosition;
-        float dist = length(V); V /= dist;
-        float flat_ = exp(-dist * 0.012);
-        vec2 s = slope(vW.xz) * mix(0.16, 0.36, flat_);
-        vec3 N = normalize(vec3(s.x, 1.0, s.y));
-        vec3 color;
-        if (uCamY < 0.0) {
-          // nhìn từ dưới lên: cửa sổ Snell, ngoài góc tới hạn là phản xạ toàn phần
-          float cosI = max(dot(V, N), 0.0);
-          vec3 R = refract(V, -N, 1.333);
-          vec3 mirror = reflect(V, -N);
-          mirror.y = min(mirror.y, -0.02);
-          vec3 reflected = inscatter(mirror) * 1.15 + uWaterCol * 0.05;
-          float fres = 1.0;
-          vec3 sky = vec3(0.0);
-          if (dot(R, R) > 0.0) {
-            float r0 = 0.0204;
-            float cosT = max(dot(R, N), 0.0);
-            fres = r0 + (1.0 - r0) * pow(1.0 - cosT, 5.0);
-            sky = skyAt(normalize(R), 1.5) * 1.15;
-          }
-          color = mix(sky, reflected, fres);
-          color = applyWaterColumn(color, cameraPosition, vW);
-        } else {
-          float cosI = max(dot(-V, N), 0.0);
-          float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
-          vec3 r = reflect(V, N); r.y = abs(r.y) + 0.01;
-          vec3 sky = skyAt(normalize(r), 2.0);
-          vec3 body = uWaterCol * vec3(0.18, 0.42, 0.5) + vec3(0.0, 0.035, 0.03) * (0.5 + s.x);
-          color = mix(body, sky, fres);
-          color = mix(color, skyAt(normalize(vec3(V.x, 0.02, V.z)), 4.0) * 0.85, smoothstep(300.0, 1400.0, dist));
-        }
-        gl_FragColor = vec4(color, 1.0);
+        float dist = length(V);
+        V /= dist;
+        gl_FragColor = uCamY < 0.0 ? fromBelow(V, dist) : fromAbove(V, dist);
       }`,
   })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false
-  mesh.onBeforeRender = () => {}
+  mesh.renderOrder = -5 // vẽ trước bọt và hạt lơ lửng
   return mesh
 }
 
@@ -109,7 +179,9 @@ export function createBackdrop() {
       ${SKY_GLSL}
       void main(){
         vec3 d = normalize(vD);
-        gl_FragColor = vec4(uCamY < 0.0 ? inscatter(d) : skyAt(d, 0.0), 1.0);
+        // đứng trên nhìn xuống: nền là màu nước, không phải nửa dưới của ảnh trời
+        bool water = uCamY < 0.0 || d.y < -0.01;
+        gl_FragColor = vec4(water ? scatter(uCamY, d, d.y > 0.01 ? -min(uCamY, 0.0) / d.y : 200.0) : skyAt(d, 0.0), 1.0);
       }`,
   })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), material)
