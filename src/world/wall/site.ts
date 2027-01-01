@@ -28,12 +28,14 @@ export const WALL_BOUNDS = { halfWidth: zone.sizeM[0] / 2, length: PROFILE[PROFI
 
 const smooth = THREE.MathUtils.smoothstep
 const SHELF_SETBACK = 1.5 // hang ở mép lùi vào thềm cho đứng vững
+const FOOT_SETBACK = 1.2 // hang ở chân vách nhích ra khỏi mặt dốc, không thì cửa bị lấp
 
 /** Dời chỗ tôm theo đường mép lượn để độ sâu vẫn đúng thiết kế */
 function followLip(x: number, z: number) {
   if (z > FOOT_Z + 3) return z
   const onShelf = z < LIP_Z + 2
-  return (onShelf ? Math.min(z, LIP_Z - SHELF_SETBACK) : z) - lipShift(x)
+  const clear = onShelf ? Math.min(z, LIP_Z - SHELF_SETBACK) : Math.max(z, FOOT_Z + FOOT_SETBACK)
+  return clear - lipShift(x)
 }
 
 /** Hang ở chân vách quay cửa ra khơi, vì quay về thuyền là úp mặt vào đá */
