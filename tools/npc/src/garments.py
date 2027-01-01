@@ -429,7 +429,16 @@ def top(c, under=None):
     near = body_surface(*([under] if under is not None else []))
     drape(m, near, c.get('frames', 50), c['stiff'] * .6, sub=14, gap=.007, hold=nape(m, near, c.get('belt')), tight=crease(m, c.get('crease', .04)))
     m.P = B.smooth_border(m, 10)                                          # cổ áo, gấu lượn tròn, không gãy khúc theo cạnh rập
+    stiff_placket(m)
     return finish_sim(m, near, True)
+
+
+def stiff_placket(m):
+    """Nẹp cúc may hai lớp nên cứng: dải giữa ngực không nhàu, hàng cúc và đường chỉ mới thẳng."""
+    x = np.full(len(m.P), 9.)
+    front = m.part < 2
+    x[m.Q[front].ravel()] = np.abs(m.T[front].reshape(-1, 2)[:, 0])
+    m.P = mix(m.P, m.smooth(m.P, 40, m.border()), ss(.05, .02, x)[:, None])
 
 
 def nape(m, near, belt=None):
@@ -457,7 +466,10 @@ def finish_sim(m, near, sleeves=False):
         on = np.zeros(len(m.P), bool)
         on[m.Q[m.part >= 3].ravel()] = True
         W[on] = skin(m.P[on], near, lambda w: w[:, arm].sum(1) > .25)
-    m.A['W'] = m.smooth(W, 14)
+    m.A['W'] = W = m.smooth(W, 14)
+    if sleeves:                                                          # khuỷu: trọng số chuyển từ từ hơn nên tay áo cong tròn lúc gập
+        up, low = (W[:, [B.S.NAMES.index(n + s) for s in 'lr']].sum(1) for n in ('upperarm_', 'forearm_'))
+        m.A['W'] = mix(W, m.smooth(W, 45), ss(0, .12, up) * ss(0, .12, low))
     m.A['hung'] = m.P
     m.P = hang(m.P, m.A['W'], back=True)
     return m
@@ -530,6 +542,8 @@ def dress(c):
     wear = dict(trousers=trousers(c.TROUSERS))
     if not c.TOP.get('bare'):
         wear['top'] = top(c.TOP, wear['trousers'])
+        if 'apron' in c.WEAR:                                              # vạt áo không loe ra ngoài mép tạp dề
+            hug(wear['top'], wear['trousers'])
     if 'collar' in c.WEAR and 'top' in wear:
         wear['collar'] = X.collar(c.WEAR['collar'], wear['top'])
     for s in 'lr':
@@ -540,6 +554,8 @@ def dress(c):
     over = [m for k, m in wear.items() if k in ('top', 'collar')]
     if 'scarf' in c.WEAR:
         wear['scarf'] = X.scarf(c.WEAR['scarf'], *over[:1])                     # chỉ tựa lên áo; lá cổ hai mặt làm khăn lật ngược
+        if 'collar' in wear:
+            tuck(wear['collar'], wear['scarf'], wear['top'])
     if 'apron' in c.WEAR:
         wear['apron'], wear['belt'] = X.apron(c.WEAR['apron'], *over)
     if 'shoes' in c.WEAR:
@@ -548,17 +564,42 @@ def dress(c):
         m.pat = m.T.copy()                                               # giữ toạ độ rập, vì xếp UV sẽ xoay từng mảnh
         if hasattr(m, 'part'):
             m.T = m.T + np.array(m.sheet)[m.part][:, None, None] * 5.       # thân trước và thân sau không được chồng lên nhau
-    shade(wear)
+    shade(wear, c)
     return wear
 
 
-def shade(wear):
+def hug(shirt, pants, gap=.014):
+    """Ép vạt áo dưới eo về sát quần: vạt đi theo xương đùi, phồng xa quần bao nhiêu thì lúc ngồi vểnh lên bấy nhiêu."""
+    near = cKDTree(pants.P).query(shirt.P, k=12)[1]
+    out = unit(pants.normals()[near].mean(1) * [1, 0, 1])
+    far = ((shirt.P - pants.P[near].mean(1)) * out).sum(1) - gap
+    move = shirt.smooth(-out * (np.maximum(far, 0) * ss(.06, -.07, shirt.P[:, 1]))[:, None], 25)
+    shirt.P, shirt.A['hung'] = shirt.P + move, shirt.A['hung'] + move       # dưới eo không dính tay nên hai dáng như nhau
+
+
+def tuck(collar, scarf, shirt):
+    """Chỗ nào có khăn vắt qua thì lá cổ ép sát xuống áo, không để góc cổ đâm xuyên ra ngoài khăn."""
+    x = collar.A['hung']
+    far = cKDTree(scarf.A['hung']).query(x)[0]
+    q, n, _ = Surface([(shirt.A['hung'], shirt.tri()[0], shirt.A['W'])]).near(x)
+    flat = x - n * (((x - q) * n).sum(1) + .003)[:, None]
+    x = mix(x, flat, collar.smooth(ss(.065, .045, far)[:, None], 4))
+    collar.A['hung'] = x
+    collar.P = hang(x, collar.A['W'], back=True)
+
+
+def shade(wear, c):
     """Bóng trong khe (AO) tính ở dáng buông tay, trên thân đã làm tròn."""
     f = np.concatenate([B.BF[:, :3], B.BF[:, [0, 2, 3]]])
     hung_ = {k: Mesh(m.A['hung'], m.Q, m.T) for k, m in wear.items()}
     B.add_ao(list(hung_.items()), [B.bvh(m.P, m.tri()[0]) for m in hung_.values()] + [B.bvh(PAD, f)])
     for k, m in wear.items():
-        m.A['ao'] = np.maximum(hung_[k].A['ao'], .55 if kind(k) == 'collar' else 0)           # khe giữa cổ áo và da rất hẹp, để nguyên thì đen kịt
+        m.A['ao'] = np.maximum(hung_[k].A['ao'], .8 if kind(k) == 'collar' else 0)           # khe giữa cổ áo và da rất hẹp, để nguyên thì đen kịt
+    if 'top' in wear:                                                    # nách tối đen lúc buông tay thì giơ tay lên thành vệt bẩn
+        wear['top'].A['ao'] = np.maximum(wear['top'].A['ao'], .5)
+    if 'collar' in wear:                                                 # mép cổ thân áo bị lá cổ che nên đen, mà mặt trong lại lộ quanh cổ
+        m = wear['top']
+        m.A['ao'] = np.maximum(m.A['ao'], (.72 * ss(-.055, -.035, neckline(m.A['hung'], c.TOP))).reshape(m.A['ao'].shape))
 
 
 DENSITY = dict(top=1.1, trousers=.85, collar=1.3, roll=.9, scarf=1.15, apron=1.05, belt=.9, shoes=1.0)      # chỗ dễ nhìn gần được nhiều điểm ảnh hơn
@@ -600,7 +641,7 @@ def flip_slivers(m, bad=.10):
     area = lambda t: (t[1, 0] - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[1, 1] - t[0, 1]) * (t[2, 0] - t[0, 0])
     lab = B.islands(m)
     sign = np.array([np.sign(sum(area(t) for t in T[lab == k])) for k in range(lab.max() + 1)])[lab]
-    good = lambda t, sg: sg * area(t) / max(((t - np.roll(t, 1, 0)) ** 2).sum(1))
+    good = lambda t, sg: sg * area(t) / (max(((t - np.roll(t, 1, 0)) ** 2).sum(1)) + 1e-12)
     for _ in range(5):
         owner, done = {}, 0
         for k, f in enumerate(F.tolist()):
@@ -646,25 +687,63 @@ def true_uv(lo, hi):
     return Mesh(lo.P, lo.Q, T, **lo.A)
 
 
+def arm_part(m):
+    """-> trọng số [cánh tay trên, cẳng tay trở xuống] của từng đỉnh"""
+    low = [i for i, n in enumerate(B.S.NAMES) if n.startswith(('forearm', 'hand', 'fingers'))]
+    up = [i for i, n in enumerate(B.S.NAMES) if n.startswith('upperarm')]
+    return np.stack([m.A['W'][:, up].sum(1), m.A['W'][:, low].sum(1)], 1)
+
+
+def from_uv(lo, hi):
+    """Đặt lại từng đỉnh của lo theo chỗ UV của nó trên hi. UV không mảnh nào chồng nhau nên không nhầm hai mặt vải đang áp sát."""
+    f, t = hi.tri()
+    where = B.bvh(np.c_[t.reshape(-1, 2), np.zeros(3 * len(t))], np.arange(3 * len(t)).reshape(-1, 3))
+    uv = np.zeros((len(lo.P), 2))
+    uv[lo.Q.ravel()] = lo.T.reshape(-1, 2)
+    k, w = np.zeros(len(uv), int), np.zeros((len(uv), 3))
+    for i, x in enumerate(uv):
+        q, _, k[i], _ = where.find_nearest((*x, 0))
+        a, b, c = t[k[i]]
+        r = np.linalg.lstsq(np.c_[b - a, c - a], np.array(q)[:2] - a, rcond=None)[0]
+        w[i] = 1 - r.sum(), *r
+    at = lambda v: np.einsum('ni,ni...->n...', w, v[f[k]])
+    return Mesh(at(hi.P), lo.Q, lo.T, **{n: at(v) for n, v in hi.A.items()})
+
+
+def flexed(m, raise_=35, bend_=80):
+    """Lưới ở dáng giơ tay và gập khuỷu: giảm lưới ở dáng này thì vòng lưới tự còn lại đúng chỗ áo gập."""
+    up, low = arm_part(m).T[:, :, None]
+    left = (m.P[:, :1] > 0)
+    out = m.P * (1 - up - low)
+    for s, sg, side in (('l', 1, left), ('r', -1, ~left)):
+        a, e = J['upperarm_' + s], J['forearm_' + s]
+        lift = Rotation.from_rotvec([0, 0, sg * np.radians(raise_)]).as_matrix()
+        turn = Rotation.from_rotvec(unit(np.cross(unit(J['hand_' + s] - e), [0, 0, 1.])) * np.radians(bend_)).as_matrix()
+        arm = (m.P - a) @ lift.T + a
+        fore = ((m.P - e) @ turn.T + e - a) @ lift.T + a
+        out = out + side * (up * arm + low * fore)
+    return Mesh(out, m.Q, m.T, **m.A)
+
+
 def thin(m, target, lip, inner=None):
     """Giảm lưới sau khi làm êm nếp gắt (nếp đã có trong normal map). inner: số tam giác dành cho thân áo dưới nách;
     thân áo phẳng nên giảm trước, phần còn lại dồn cho viền vai, tay áo, cổ; đường may giữ nguyên cho thẳng."""
     lo = Mesh(m.smooth(m.P, 5, m.border(), .5), m.Q, m.T, W=m.A['W'], **{k: v for k, v in m.A.items() if k.startswith('neck')})
     if inner:
-        flat = lambda x: (x.P[:, 1] < J['upperarm_l'][1] - .13) & (x.W_ < .2)
-        arm = [i for i, n in enumerate(B.S.NAMES) if n.startswith(('upperarm', 'forearm'))]
-        lo.W_ = lo.A['W'][:, arm].sum(1)
-        f = lo.tri()[0]
-        here = flat(lo)
-        cut = B.transfer
-        first = decimate(lo, len(f) - here[f].all(1).sum() + inner, here & ~on_seam(lo))
-        first.A = cut(first.P, lo)
-        first.W_ = first.A['W'][:, arm].sum(1)
-        neck = sum(v for k, v in first.A.items() if k.startswith('neck')) > .5
-        last = decimate(first, target, ~flat(first) & ~on_seam(first) & ~neck)
-        last.A = cut(last.P, lo)
-        last = flip_slivers(true_uv(last, m))
-        lo, target = last, 10 ** 9
+        flat = lambda x: (x.P[:, 1] < J['upperarm_l'][1] - .13) & (arm_part(x).sum(1) < .2)
+
+        def step(x, n, zone):
+            """Giảm riêng vùng zone xuống n tam giác, đường may để yên."""
+            here = zone(x)
+            f = x.tri()[0]
+            r = decimate(x, len(f) - here[f].all(1).sum() + n, here & ~on_seam(x))
+            r.A = B.transfer(r.P, x)
+            return r
+        loose = lambda x: ~flat(x) & ~(sum(v for k, v in x.A.items() if k.startswith('neck')) > .5)
+        last = flexed(step(lo, inner, flat))
+        last = step(last, target - len(last.tri()[0]) + loose(last)[last.tri()[0]].all(1).sum(), loose)
+        last = from_uv(last, lo)                                             # về lại dáng gốc
+        lo, target = flip_slivers(last), 10 ** 9
     elif lip:                                                            # chỉ cho vải; giày dép là khối kín, đổi đường chéo sẽ rách
         last = decimate(lo, target, np.ones(len(lo.P), bool))
         last.A = B.transfer(last.P, lo)
@@ -675,7 +754,7 @@ def thin(m, target, lip, inner=None):
 def bake_wear(c, wear, size=2048):
     """Nướng và giảm lưới cả bộ đồ thành một Part 'wear'. """
     old, B.SIZE = B.SIZE, size
-    less = lambda k, n: thin(wear[k], n, kind(k) not in ('shoes', 'roll', 'belt'), 800 if k == 'top' else None)
+    less = lambda k, n: thin(wear[k], n, kind(k) not in ('shoes', 'roll', 'belt'), 620 if k == 'top' else None)
     lows = [l for k in wear if k != 'top' for l in less(k, TRIANGLES[kind(k)])]
     if 'top' in wear:
         lows += less('top', TOTAL - 390 - sum(len(l[3]) for l in lows))                              # 390: mép gấp của gấu, cổ, cửa tay
@@ -927,7 +1006,7 @@ def paint_top(c, m, p, n, at, ao):
     body_ = part < 3
     low = ss(.10, cfg['hem'], p[:, 1]) * body_
     col = salt(col, p, mid, low * cfg.get('salt', .8))
-    dirt = ss(.50, .70, fbm(p * 21, 4, 31)) * np.maximum(ss(.25, -.05, p[:, 1]) * (n[:, 2] > .2) * body_, ss(1.1, 1.5, part / 3) * 0)
+    dirt = ss(.50, .70, fbm(p * 21, 4, 31)) * np.maximum(ss(.12, -.05, p[:, 1]) * (n[:, 2] > .2) * body_, ss(1.1, 1.5, part / 3) * 0)
     col = mix(col, col * [.62, .55, .46], dirt * cfg.get('dirt', .5))                            # tay lau vào vạt trước
     for names, wide in ((('hem', 'vent'), .016), (('cuff',), .020)):
         col, h = hemline(col, h, *to_edge(m, u, part, *names), wide)
@@ -960,7 +1039,7 @@ def paint_top(c, m, p, n, at, ao):
     for x0, y0, w, t, on_part, color, turn in cfg.get('patches', ()):
         k = part == on_part
         col[k], h[k] = patch(col[k], h[k], u[k], x0, y0, w, t, color, turn)
-    col = col * (1 + np.where(deep > 0, .12, .42) * deep)[:, None]                              # khe nếp tối, sống nếp cọ nhiều nên sáng và bóng hơn
+    col = col * (1 + np.where(deep > 0, .12, .30) * deep)[:, None]                              # khe nếp tối, sống nếp cọ nhiều nên sáng và bóng hơn
     return col, rough - .05 * deep, h + deep * 5
 
 

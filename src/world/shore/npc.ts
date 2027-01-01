@@ -15,6 +15,9 @@ const HABITS: Record<string, string[]> = { npc_tu: ['mend', 'sit'] }
 /** Chỗ đặt món nặng xuống đất, cạnh chân. Đòn gánh treo hai rổ nên gốc ở trên cao. */
 const ON_GROUND: Record<string, number[]> = { ro_ca: [0.42, 0, 0.22], don_ganh: [-0.42, 0.99, 0] }
 
+/** Dưới mái, mặt người nhận thêm ánh hắt từ nền xi măng và trời sau lưng người nhìn. Hơi ấm màu cát */
+const SHADE_FILL = 'vec3(1.7, 1.62, 1.5)'
+
 interface Placement {
   bone: string | null
   position: number[]
@@ -41,6 +44,32 @@ async function loadProps() {
   return (await propsFile)?.scene ?? null
 }
 
+/** Da và vải của người ở bến: sáng hơn khi đứng trong bóng. Riêng mặt: nắng không lọt vào hốc mũi, khóe miệng */
+function lightPerson(material: THREE.MeshStandardMaterial) {
+  underwater(material)
+  const { onBeforeCompile, customProgramCacheKey } = material
+  const isFace = material.name.includes('_face')
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer)
+    if (isFace) shader.defines = { ...shader.defines, IS_FACE: '' }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <aomap_fragment>',
+      /* glsl */ `#include <aomap_fragment>
+      // chỗ có nắng thì thôi, không thì áo trắng cháy sáng
+      float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(reflectedLight.indirectDiffuse, vec3(1.0)), 1e-4), 0.0, 1.0);
+      reflectedLight.indirectDiffuse *= mix(${SHADE_FILL}, vec3(1.0), sunny);
+      #if defined(IS_FACE) && defined(USE_AOMAP)
+        float hollow = smoothstep(0.25, 0.6, ambientOcclusion);
+        reflectedLight.directDiffuse *= hollow;
+        reflectedLight.directSpecular *= hollow;
+      #endif`,
+    )
+  }
+  material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-person-${isFace}`
+  // tóc là thẻ cắt alpha: nhờ khử răng cưa của khung hình làm mềm mép
+  if (material.name === 'toc') material.alphaToCoverage = true
+}
+
 /** Ghế đẩu gỗ, mặt ghế ở gốc */
 function createStool() {
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
@@ -61,7 +90,7 @@ export async function loadNpc(id: string, quality: Quality) {
   let lowest = 0
   for (const mesh of bodies) {
     mesh.receiveShadow = true
-    underwater(mesh.material as THREE.MeshStandardMaterial)
+    lightPerson(mesh.material as THREE.MeshStandardMaterial)
     mesh.geometry.computeBoundingBox()
     if (mesh.name.endsWith('LOD0')) lowest = Math.min(lowest, mesh.geometry.boundingBox!.min.y)
     // đủ rộng cho mọi dáng, khuất khung hình thì khỏi vẽ

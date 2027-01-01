@@ -181,7 +181,7 @@ def main(name, src, dst, change='{}'):
 
 
 # ---------- phía game: gọi từ npc.py ----------
-LARGE, SMALL, PORE, NECK = .9, .5, .3, .3          # phần giữ lại của nếp lớn, nếp nhỏ, lỗ chân lông; và của mọi nếp ở cổ
+LARGE, SMALL, PORE, NECK = .9, .75, .6, .55          # phần giữ lại của nếp lớn, nếp nhỏ, lỗ chân lông; và của mọi nếp ở cổ
 
 
 def cached(name, change, **low):
@@ -190,6 +190,8 @@ def cached(name, change, **low):
     change = json.dumps(change, sort_keys=True)
     mine = open(os.path.abspath(__file__), 'rb').read().split(b'# ---------- ph')[0]
     files = [os.path.join(PORTRAIT, f) for f in ('scene.py', 'chars.py', 'skinmap.py', 'style.py')]
+    import portrait_men
+    files = portrait_men.FILES if name in portrait_men.NAMES else files
     key = hashlib.sha1(mine + change.encode() + b''.join(open(f, 'rb').read() for f in files) + b''.join(np.round(low[k], 5).tobytes() for k in sorted(low))).hexdigest()[:16]
     path = os.path.join(tempfile.gettempdir(), f'tholan-mat-{name}-{SIZE}-{key}')
     with open(path + '.khoa', 'w') as lock:      # hai người cùng dựng một mặt: người sau chờ rồi dùng chung kết quả
@@ -204,16 +206,35 @@ def cached(name, change, **low):
 BLEED = np.array([.06, .30, .38])                  # khe kín của da ngả đỏ, như có tán xạ
 
 
+def blush(angle, high):
+    """Hồng ở má, đầu mũi và cằm"""
+    spot = lambda a, z, wa, wz: np.exp(-((angle - a) / wa) ** 2 - ((high - z) / wz) ** 2)
+    return np.clip(spot(30, 6.36, 13, .16) + .8 * spot(0, 6.30, 8, .09) + .4 * spot(0, 5.68, 10, .07), 0, 1)
+
+
+def mirrored(color, w, angle, high):
+    """Trung bình hai bên mặt theo ô (góc, cao), để không có mảng đỏ một bên má"""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    on, size = w > .01, (80, 90)
+    at = np.stack([np.clip(angle, 0, 79), np.clip((high - 5.4) * 50, 0, 89)])
+    total = lambda v: gaussian_filter(np.histogram2d(at[0][on], at[1][on], size, ((0, 80), (0, 90)), weights=v[on])[0], 1.5)
+    count = total(w) + 1e-6
+    return np.stack([map_coordinates(total(w * color[..., k]) / count, at - .5, order=1, mode='nearest') for k in range(3)], -1)
+
+
 def even_skin(color, skin, lip, angle, high, hair, eye):
     """Xoá đốm sẫm, giữ lại chút loang. Lấy trung bình của riêng vùng da quanh đó, không lẫn môi, mắt, tóc."""
     from bakelib import ss
     from scipy.ndimage import gaussian_filter
     face = ss(74, 62, angle) * ss(5.50, 5.62, high) * ss(.10, .02, hair) * ss(.0045, .0075, eye)
     use = (face * (lip < .03) * (color[..., 0] > .45 * skin[0]))[..., None]
-    blur = lambda x: gaussian_filter(x, (len(color) / 70, len(color) / 70, 0))
+    blur = lambda x: gaussian_filter(x, (len(color) / 48, len(color) / 48, 0))
     mean = blur(color * use) / (blur(use) + 1e-4)
+    mean = .3 * mean + .7 * mirrored(mean, use[..., 0], angle, high)
     nostril = ss(.45, .25, color[..., 0] / skin[0]) * ss(12, 9, angle) * ss(6.10, 6.14, high) * ss(6.32, 6.26, high)
-    return color + (mean + .28 * (color - mean) - color) * (face * (1 - nostril) * ss(.0, .05, blur(use)[..., 0]))[..., None]
+    keep = .85 - .45 * ss(.02, .10, np.abs(gaussian_filter(color[..., 1], len(color) / 160) / mean[..., 1] - 1))      # giữ tàn nhang và nốt ruồi, bỏ mảng loang to
+    mean = mean * (1 + blush(angle, high)[..., None] * [.05, -.17, -.15])
+    return color + (mean + keep[..., None] * (color - mean) - color) * (face * (1 - nostril) * ss(.0, .05, blur(use)[..., 0]))[..., None]
 
 
 def draw_lips(color, rough, lip, angle, high, tint):
@@ -221,12 +242,12 @@ def draw_lips(color, rough, lip, angle, high, tint):
     from bakelib import ss
     from scipy.ndimage import gaussian_filter
     k = len(color) / 2048
-    lip = ss(.10, .75, gaussian_filter(lip, 5 * k))
+    lip = ss(.38, .88, gaussian_filter(lip, 5 * k))
     near = ss(24, 19, angle) * ss(5.70, 5.76, high) * ss(6.12, 6.07, high)
     seam = np.exp(-((high - 5.915 - .012 * (angle / 16) ** 2) / .016) ** 2) * ss(17, 11, angle)
     tone = tint * (1.06 - .10 * ss(5.90, 5.96, high) - .42 * seam)[..., None]
     w = (.86 * lip * near)[..., None]
-    return color + (tone - color) * w, rough + (.40 - rough) * w[..., 0]
+    return color + (tone - color) * w, rough + (.50 - rough) * w[..., 0]
 
 
 def brow_sheet(c, px=2600):
@@ -277,7 +298,7 @@ def shade_lids(c, color, p, on):
 def face_part(name, c, head, eyes, tris, size, far=750):
     """Đầu và mắt thành một Part riêng, ảnh size điểm ảnh, tris tam giác cho đầu. Mặt chiếm phần lớn ảnh, vai thu nhỏ."""
     import body as B, head as H
-    from bakelib import fill, interp, lin, raster, ss
+    from bakelib import fill, interp, lin, noise, raster, ss
     from build import Part
     from PIL import Image
     from body import lerp
@@ -289,15 +310,19 @@ def face_part(name, c, head, eyes, tris, size, far=750):
     for k, m in enumerate(pieces):
         head.T[lab == k] = m.T
     P, N, UV, F, W, _ = H.lower_head(head, tris)
-    hair = head.A['hair'][cKDTree(head.P).query(P)[1]].ravel()
-    angle, high = H.cyl(head.A['ref'][cKDTree(head.P).query(P)[1]])
-    maps = cached(name, getattr(c, 'BAKE', {}), P=P, N=N, UV=UV, F=F, BP=B.BP, reach=.02 + .07 * hair + .10 * ss(5.75, 5.6, high))
+    at = B.transfer(P, head)                     # nội suy trong tam giác, lấy đỉnh gần nhất thì lông mày và môi gợn sóng
+    hair, (angle, high) = at['hair'].ravel(), H.cyl(at['ref'])
+    reach = .02 + .07 * hair + .10 * ss(5.75, 5.6, high)
+    if c.HAIR['style'] == 'crop':                # tóc húi dựng đứng; gốc mũi đã hạ thấp hơn chân dung (make_head): dò tia từ xa hơn
+        reach = reach + .10 * hair + .09 * ss(16, 10, np.abs(angle)) * ss(6.5, 6.62, high) * ss(7.1, 6.98, high)
+    maps = cached(name, getattr(c, 'BAKE', {}), P=P, N=N, UV=UV, F=F, BP=B.BP, reach=reach)
     hit = maps['rough'] > .05                    # tia trượt khỏi lưới nét cao thì để đen: lấy màu bên cạnh
     maps = {k: fill(v, hit) for k, v in maps.items()}
     fid, bar = raster(UV, F, SIZE, SIZE)
     place = lambda v: interp(v, F, fid, bar)[..., :3]
-    hair, side, high = place(np.stack([hair, angle, high], 1)).transpose(2, 0, 1)
-    angle, p = np.abs(side), place(P)
+    hair, angle, high = place(np.stack([hair, np.abs(angle), high], 1)).transpose(2, 0, 1)
+    p = place(P)
+    side = angle * np.where(p[..., 0] < 0, -1, 1)
     lids = cKDTree(np.concatenate([H.densify(x) for x in H.LIDS[c.__name__]]))
     eye = np.full(hair.shape, 1.)
     on = (fid >= 0) & (angle < 45) & (np.abs(high - 6.68) < .35)
@@ -306,8 +331,20 @@ def face_part(name, c, head, eyes, tris, size, far=750):
     skin = np.array(change.get('skin', c.SKIN['tan'])) * .95
     color, dark = maps['color'], np.array([.011, .0075, .0055])
     bare = np.maximum(ss(.3, .8, hair) * ss(86, 95, angle), .75 * ss(.8, .97, hair)) * ss(.03, .07, color[..., 0])       # chân dung để hở da sau tai, chỗ thẻ tóc không che hết
-    color = lerp(color, dark, .93 * bare[..., None])
+    if c.HAIR['style'] != 'crop':
+        color = lerp(color, dark, .93 * bare[..., None])
+    black = color @ np.array([.3, .5, .2])
+    if hasattr(c, 'MANE'):                       # nền tóc cùng màu với thẻ
+        on_hair = ss(.45, .85, hair) * ss(.10, .04, color[..., 0])
+        tone = lin(c.MANE['mau']) * .85 * (black / np.average(black, weights=on_hair * (fid >= 0) + 1e-9))[..., None]
+        color = lerp(color, np.minimum(tone, lin(c.MANE['mau_ngon'])), on_hair[..., None])
+        strand = noise(np.stack([angle * 1.6, high * 9, 0 * angle], -1).reshape(-1, 3), 41).reshape(angle.shape)       # chân tóc gáy: chân dung để thưa, thẻ lại mọc cao hơn
+        nape = ss(97, 106, angle) * ss(-.10, .07, H.hair_line(angle, high, c.HAIR) + .16 * (strand - .6)) * (fid >= 0)
+        color = lerp(color, lin(c.MANE['mau']) * (.35 + .5 * strand)[..., None], .95 * nape[..., None])
     color = even_skin(color, skin, maps['lip'], angle, high, hair, eye)
+    for a, z, r in c.SKIN.get('moles', ()):
+        dot = ss(1.35, .7, np.hypot((side - a) * .0140, high - z) / r)
+        color = color * (1 - .8 * dot[..., None] * [.72, .85, .88])
     color, maps['rough'] = draw_lips(color, maps['rough'], maps['lip'], angle, high, np.array(c.LIPS))
     brow = brow_sheet(c)(side, high) * (fid >= 0) * ss(46, 42, angle)
     color = lerp(color, np.array(lin(c.BROW['color'])), (c.BROW['strength'] * brow)[..., None])
@@ -319,12 +356,22 @@ def face_part(name, c, head, eyes, tris, size, far=750):
     bump = maps['normal'] * 2 - 1                # da trong game không tán xạ: giữ nếp lớn, hạ gai nhỏ, nếu không thì da như vỏ cam
     some, large = (gaussian_filter(bump, (SIZE / k, SIZE / k, 0)) for k in (900, 250))
     bag = np.exp(-((angle - 18) / 12) ** 4 - ((high - 6.50) / .09) ** 4)                             # bọng và nếp dưới mắt giảm nửa
-    calm = np.where(fid >= 0, LARGE * (NECK + (1 - NECK) * ss(5.55, 5.72, high)) * (1 - .55 * bag) * (1 - .75 * mouth), LARGE)[..., None]
+    calm = np.where(fid >= 0, LARGE * (NECK + (1 - NECK) * ss(5.55, 5.72, high)) * (1 - .55 * bag) * (1 - .55 * mouth), LARGE)[..., None]
     maps['normal'] = unit((large + (some - large) * SMALL + (bump - some) * PORE) * (calm * [1, 1, 0] + [0, 0, 1])) * .5 + .5
 
     eyes.A['ao'] = np.ones(len(eyes.P))
+    import mat_cau
+    mat_cau.IRIS = getattr(c, 'IRIS_ANGLE', .47)
+    mat_cau.set_lids([np.array(x) for x in H.LIDS[c.__name__][::2]])
+
+    def paint_eye(_, p, n, at):
+        d = unit(p - H.eye_centre(p))
+        color, rough, high = mat_cau.paint(p, dict(eye=d, ao=at['ao'][:, 0]), dict(mau=dict(mong_mat=c.EYES, long_trang='cfb5a6')))
+        inner = ss(.28, .50, -d[:, 0] * np.sign(p[:, 0]))[:, None]                    # cục lệ hồng ở khoé trong
+        color = color * (1 - .38 * np.exp(-cKDTree(np.concatenate([H.densify(x) for x in H.LIDS[c.__name__][::2]])).query(p)[0] / .0024))[:, None]      # bóng mí
+        return lerp(color, np.array([.46, .20, .16]), .8 * inner), rough, high * 0
     old, B.SIZE = B.SIZE, SIZE
-    eye, rough, _, _, _, on = B.bake([('eyes', eyes)], lambda _, p, n, at: H.paint_eye(c, p, at['ao'][:, 0]))
+    eye, rough, _, _, _, on = B.bake([('eyes', eyes)], paint_eye)
     B.SIZE = old
     near = binary_dilation(on, iterations=10)
     color, rough = np.where(near[..., None], fill(eye, on), color), np.where(near, fill(rough, on), maps['rough'])
@@ -345,4 +392,7 @@ def face_part(name, c, head, eyes, tris, size, far=750):
 
 
 if __name__ == '__main__':
+    import portrait_men
+    if sys.argv[1] in portrait_men.NAMES:
+        portrait = lambda name, change: portrait_men.portrait(TARGETS, name, change)
     main(*sys.argv[1:5])
