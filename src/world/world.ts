@@ -135,7 +135,16 @@ export class World {
   dispose() {
     this.group.traverse((node) => {
       const mesh = node as THREE.Mesh
-      if (mesh.isMesh) mesh.geometry.dispose()
+      if (!mesh.isMesh) return
+      mesh.geometry.dispose()
+      for (const material of [mesh.material].flat()) disposeTextures(material)
     })
+  }
+}
+
+/** Trả bộ nhớ card đồ họa của ảnh bề mặt; vùng sau cần lại thì three.js tự nạp lên */
+function disposeTextures(material: THREE.Material) {
+  for (const value of Object.values(material)) {
+    if (value instanceof THREE.Texture) value.dispose()
   }
 }
