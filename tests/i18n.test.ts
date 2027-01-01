@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import en from '../src/i18n/en.json' with { type: 'json' }
+import words from '../src/i18n/en.ts'
 import dialogue from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
 
-const words: Record<string, string> = en
 const missing = (texts: string[]) => [...new Set(texts)].filter((text) => !words[text])
 const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(([slot]) => slot).sort()
 
