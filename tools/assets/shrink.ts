@@ -54,16 +54,20 @@ const KEEP_BYTES = 90 * 1024
 /** Không thu ảnh xuống dưới cạnh này. Đá rạn và trời chiếm nửa màn hình nên giữ nét */
 const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
+/** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
+const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
+  'env/ghe-tu.glb': { simplifyError: 0.0013, colorSide: 1536, quality: { color: 62, data: 40 } },
+}
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */
 const COPY_AS_IS = /^water\/|\.(mp3|md)$/
 
-async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number) {
+async function shrinkImage(bytes: Uint8Array | string, quality: number, minSide: number, halfSide = 0) {
   const image = sharp(bytes)
   const { width, height } = await image.metadata()
   const size = typeof bytes === 'string' ? (await stat(bytes)).size : bytes.byteLength
   const halve = size > KEEP_BYTES && Math.min(width, height) > minSide
-  const resized = halve ? image.resize(width / 2, height / 2, { kernel: 'lanczos3' }) : image
+  const resized = halve ? image.resize(Math.max(width / 2, halfSide), Math.max(height / 2, halfSide), { kernel: 'lanczos3' }) : image
   const result = await resized.webp({ ...WEBP, quality }).toBuffer()
   // nén lại mà không nhẹ hơn thì bỏ
   return result.byteLength < size ? result : null
@@ -78,15 +82,22 @@ function roundPositions(document: Document, grid: number) {
 async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   const document = await io.read(source)
+  const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
+  const quality = closeUp?.quality ?? profile.quality
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
-    const smaller = await shrinkImage(texture.getImage()!, isColor ? profile.quality.color : profile.quality.data, profile.halveImages ? MIN_SIDE : Infinity)
+    const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, isColor ? closeUp?.colorSide : 0)
     if (smaller) texture.setImage(new Uint8Array(smaller)).setMimeType('image/webp')
   }
   document.createExtension(EXTTextureWebP).setRequired(true)
   const kind = source.includes('env') ? 'scene' : 'creature'
+<<<<<<< HEAD
   if (profile.simplifyError && !FULL_MESH.test(source)) {
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: profile.simplifyError[kind] }))
+=======
+  if (profile.simplifyError) {
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? profile.simplifyError[kind] }))
+>>>>>>> origin/poc
   }
   roundPositions(document, profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét

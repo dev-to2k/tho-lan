@@ -27,8 +27,8 @@ fn worst_gaps(spec: Spec, lines: &[&str]) -> Vec<f32> {
 #[test]
 fn swims_like_the_javascript_flock() {
     let lines: Vec<&str> = include_str!("../tests/flock-reference.txt").lines().collect();
-    let shoal = Spec { count: 60, length: 0.24, center: [0.0, -3.0, 0.0], roam: 7.0, spread: 1.6, speed: 0.8, align: 0.9 };
-    let lazy = Spec { count: 40, length: 0.085, center: [5.5, -3.0, 10.0], roam: 0.0, spread: 0.9, speed: 0.22, align: 0.15 };
+    let shoal = Spec { count: 60, length: 0.24, center: [0.0, -3.0, 0.0], roam: 7.0, spread: 1.6, speed: 0.8, align: 0.9, shy: FEAR_RADIUS };
+    let lazy = Spec { count: 40, length: 0.085, center: [5.5, -3.0, 10.0], roam: 0.0, spread: 0.9, speed: 0.22, align: 0.15, shy: FEAR_RADIUS };
     for (spec, lines) in [(shoal, &lines[..4]), (lazy, &lines[4..])] {
         let gaps = worst_gaps(spec, lines);
         println!("lệch sau {FRAMES:?} khung: {gaps:?}");
