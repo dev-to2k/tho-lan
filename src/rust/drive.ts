@@ -7,6 +7,7 @@ import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
 import { decode } from './decode'
+import { createRustPreyRules } from './prey'
 
 const GROUND_STEP = 0.5
 
@@ -77,7 +78,7 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
   }
 }
 
-/** Trả về hàm thay cho scenery.update và fish.update */
+/** update thay cho scenery.update và fish.update, prey thay cho preyRules */
 export async function driveWithRust(cells: Cell[], schools: School[], site: Site, obstacles: Obstacle[]) {
   const core = await Core.load(decode(wasmUrl))
   const targets = new Map<number, Target>()
@@ -100,7 +101,7 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
 
   cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
-  return (time: number, dt: number, camera: THREE.Vector3) => {
+  const update = (time: number, dt: number, camera: THREE.Vector3) => {
     const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
     for (const mesh of all) {
       mesh.count = 0
@@ -110,4 +111,5 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
       show(targets.get(draws[at])!, instances, extras, draws[at + 4], draws[at + 5])
     }
   }
+  return { update, prey: createRustPreyRules(core) }
 }

@@ -12,6 +12,12 @@ interface Exports {
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
   set_rocks(core: number, count: number, data: number): void
   set_flow(core: number, depth: number, currentX: number, currentZ: number, eddies: number, count: number, data: number): void
+  prey_row(core: number): number
+  add_prey_kind(core: number, data: number): number
+  prey_update(core: number, kind: number, dt: number): number
+  prey_poke(core: number, kind: number): void
+  prey_scare(core: number, kind: number): void
+  prey_grab(core: number, kind: number): number
   add_nodes(core: number, parent: number, count: number, data: number): number
   set_node(core: number, node: number, path: number, x: number, y: number, z: number, w: number): void
   add_rig(core: number, floats: number, data: number): number
@@ -56,6 +62,8 @@ export interface SchoolInput {
   shy?: number
 }
 
+/** Số ô của PreyRow trong rust/src/prey_row.rs */
+const PREY_ROW = 16
 export const NO_PARENT = 0xffffffff
 export const PATHS = ['translation', 'rotation', 'scale'] as const
 const INTERPOLATIONS = ['LINEAR', 'STEP', 'CUBICSPLINE'] as const
@@ -162,9 +170,38 @@ export class Core {
     this.wasm.set_rocks(this.core, rocks.length / 4, this.send(rocks))
   }
 
+  private sendDoubles(values: Float64Array) {
+    return this.send(new Float32Array(values.buffer, values.byteOffset, values.length * 2))
+  }
+
   setFlow({ depth, current: [x, z], eddies, modes }: FlowInput) {
-    const data = this.send(new Float32Array(modes.buffer, modes.byteOffset, modes.length * 2))
-    this.wasm.set_flow(this.core, depth, x, z, eddies, modes.length / 8, data)
+    this.wasm.set_flow(this.core, depth, x, z, eddies, modes.length / 8, this.sendDoubles(modes))
+  }
+
+  /** Ô nhớ để đặt một con vật trước khi gọi các luật prey. Lấy lại mỗi lần vì bộ nhớ Rust có thể nở ra */
+  preyRow() {
+    return new Float64Array(this.wasm.memory.buffer, this.wasm.prey_row(this.core), PREY_ROW)
+  }
+
+  /** Bộ số của một loài, trả về mã loài */
+  addPreyKind(numbers: number[]) {
+    return this.wasm.add_prey_kind(this.core, this.sendDoubles(Float64Array.from(numbers)))
+  }
+
+  updatePrey(kind: number, dt: number) {
+    return this.wasm.prey_update(this.core, kind, dt) === 1
+  }
+
+  pokePrey(kind: number) {
+    this.wasm.prey_poke(this.core, kind)
+  }
+
+  scarePrey(kind: number) {
+    this.wasm.prey_scare(this.core, kind)
+  }
+
+  grabPrey(kind: number) {
+    return this.wasm.prey_grab(this.core, kind)
   }
 
   /** Thêm cả nhánh vật thể. Trả về mã node đầu, các node sau đánh số liền theo */
