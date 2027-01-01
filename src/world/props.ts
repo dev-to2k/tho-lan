@@ -31,6 +31,9 @@ const WRECK_SOLIDS: [number, number, number, number][] = [
   [0.7, 0.9, -0.4, 0.4], [0.7, 1, 0.4, 0.4], [0.6, 0.9, 1.2, 0.4], [0.3, 1.1, 2.9, 0.4],
 ]
 
+/** Nằm ngay dưới thuyền, phải có từ đầu. Các file còn lại cách chỗ xuống nước khoảng 8 mét trở lên */
+const NEAR_FILES = ['trash', 'flipflop']
+
 const PROPS: Prop[] = [
   { file: 'trash', name: 'can', sink: 0.012, spots: [[0.9, 5.1, 3.9], [5.2, 2.6, 2.1], [9, 17.3, 4], [12.2, 9.8, 5.2], [-9.2, 3.6, 3.3]] },
   { file: 'trash', name: 'bottle', sink: 0.02, tilt: 0.08, spots: [[2.7, 3.3, 1.2], [-12.4, 19.9, 3], [8.2, 16.6, 0.3]] },
@@ -121,21 +124,29 @@ async function loadCells(site: Site, file: string) {
   return PROPS.filter((prop) => prop.file === file).flatMap((prop) => buildCells(gltf.scene, prop.name, matricesOf(site, prop), prepare, undefined, DETAIL))
 }
 
-/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu */
+/** Hiện dần sau khi cảnh chính đã xong, để không làm lâu lần tải đầu. Vật ở xa chờ tới lúc đã lặn xuống */
 export function createProps(site: Site) {
   const group = new THREE.Group()
   const cells: Cell[] = []
-  const load = async () => {
-    for (const file of new Set(PROPS.map((prop) => prop.file))) {
+  const files = [...new Set(PROPS.map((prop) => prop.file))]
+  let farRequested = false
+  const loadFiles = async (names: string[]) => {
+    for (const file of names) {
       const loaded = await loadCells(site, file)
       loaded.forEach(({ near, far }) => group.add(...[near, far].filter((part) => part !== null)))
       cells.push(...loaded)
     }
   }
+  const loadFar = async () => {
+    if (farRequested) return
+    farRequested = true
+    await loadFiles(files.filter((file) => !NEAR_FILES.includes(file)))
+  }
   return {
     group,
     obstacles: PROPS.flatMap((prop) => obstaclesOf(site, prop)),
-    load,
+    load: () => loadFiles(NEAR_FILES),
+    loadFar,
     update: (camera: THREE.Vector3) => showCells(cells, camera),
   }
 }
