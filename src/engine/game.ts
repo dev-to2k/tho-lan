@@ -4,6 +4,7 @@ import { DIVE, FJORD, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
+import { screenSize } from '../input/landscape'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -165,8 +166,7 @@ export class Game {
   }
 
   private resize = () => {
-    const width = window.innerWidth
-    const height = window.innerHeight
+    const { width, height } = screenSize()
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio) * this.renderScale)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
