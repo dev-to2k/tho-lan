@@ -34,7 +34,31 @@ def limb_rest(P, joints, w, along, wide):
 
 def strap_lane(P):
     """1 ở dải ngực, vai, lưng có dây đeo bình đi qua."""
-    return ss(.175, .145, np.abs(P[:, 0])) * ss(.12, .17, P[:, 1])
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
+    chest = ss(.168, .150, x) * ss(.040, .062, x) * ss(.27, .33, y)             # giữa ngực để vải phồng ra giữa hai quai
+    return np.maximum.reduce([chest, ss(.168, .150, x) * ss(.44, .48, y), ss(.140, .115, x) * ss(-.02, -.05, z) * ss(.11, .15, y)])
+
+
+def cinch(y):
+    """1 ở dải thắt lưng, chỗ đai treo đồ siết vải."""
+    return ss(.024, .034, y) * ss(.090, .078, y)
+
+
+def air(P, out, on_arm, t):
+    """Độ dày lớp khí dưới vải (m): phồng ở bụng dưới, mông, đùi, bắp chân; thắt nhẹ ở đai, gối, cổ ủng."""
+    y = P[:, 1]
+    leg = np.interp(y, [SHAFT + .03, -.74, -.60, -.46, -.38, -.20, -.02, .012, .034, .078, .10, .14, .18, .30, .36, .42], [.004, .019, .028, .016, .024, .040, .033, .024, .007, .007, .020, .021, .016, .014, .013, .009])
+    leg = leg * (1 - .60 * ss(.0, .7, -out[:, 0] * np.sign(P[:, 0])) * ss(.03, -.03, y))    # mặt trong đùi mỏng, hai ống không dính nhau
+    arm = np.interp(t, [.15, .45, .85, 1.02, 1.25, 1.62, 1.75], [.006, .015, .016, .011, .016, .014, .004])
+    lump = .80 + .40 * fbm(P * 9, 2, 441)
+    return lerp(leg, arm, ss(.3, .8, on_arm)) * lump * (1 - strap_lane(P))
+
+
+def big_folds(P, t, at, width, freq, seed):
+    """Nếp to và ít: mỗi nếp chạy gần nửa vòng quanh ống vải, đỉnh tròn, rãnh sâu. 0..1"""
+    warp = fbm(P * 7, 2, seed) * 2.4
+    ridge = .5 + .5 * np.cos((t * freq + warp) * 2 * np.pi)
+    return np.exp(-((t - at) / width) ** 2) * ridge ** 1.6 * ss(.30, .55, fbm(P * 9, 2, seed + 3))
 
 
 def make_shell(body_tree, near):
@@ -52,6 +76,7 @@ def make_shell(body_tree, near):
     loft = .0100 - np.where(neck, .003, .0065) * ss(.03, .0, edge) - .003 * np.exp(-((y - .055) / .03) ** 2) * (m.A['limb'] < .5)
     limbs = np.maximum(m.A['limb'], ss(-.02, -.14, y)) * ss(.02, .09, edge)
     loft = loft + .0055 * limbs * (1 - strap_lane(m.P)) - .0035 * strap_lane(m.P) * ss(.02, .05, edge)                                                # tay, ống quần rộng hơn thân
+    loft = np.maximum(loft, .8 * air(m.P, m.normals(), m.A['limb'], t) * ss(.02, .09, edge))
     P = m.smooth(m.P, 10, border) + unit(m.smooth(m.normals(), 6)) * loft[:, None]
     for _ in range(3):
         P = B.keep_out(m.smooth(P, 4, border), body_tree, loft * .85)
@@ -62,10 +87,10 @@ def make_shell(body_tree, near):
     P, W = hi.P.copy(), hi.A['W']
     wl = {s: np.clip(weight_of(W, *(f'{b}_{s}' for b in ('upperarm', 'forearm', 'hand', 'fingers'))), 0, 1) for s in 'lr'}
     wg = {s: np.clip(weight_of(W, f'thigh_{s}', f'shin_{s}', f'foot_{s}'), 0, 1) for s in 'lr'}
-    rest = (1 - sum(wl.values()) - sum(wg.values())).clip(0, 1)[:, None] * ((P - [0, .3, .03]) * [1.13, 1.08, 1.13] + [0, .3, .03])
+    rest = (1 - sum(wl.values()) - sum(wg.values())).clip(0, 1)[:, None] * ((P - [0, .3, .03]) * [1.20, 1.11, 1.20] + [0, .3, .03])
     for s in 'lr':
-        rest += limb_rest(P, [J[f'{b}_{s}'] for b in ('upperarm', 'forearm', 'hand')], wl[s], 1.15, 1.30)
-        rest += limb_rest(P, [J[f'{b}_{s}'] for b in ('thigh', 'shin', 'foot')], wg[s], 1.14, 1.28)
+        rest += limb_rest(P, [J[f'{b}_{s}'] for b in ('upperarm', 'forearm', 'hand')], wl[s], 1.17, 1.34)
+        rest += limb_rest(P, [J[f'{b}_{s}'] for b in ('thigh', 'shin', 'foot')], wg[s], 1.17, 1.42)
     t = np.where(P[:, 0] > 0, B.arm_t(P, 'l'), B.arm_t(P, 'r'))
     hi.A['edge'] = hi.distance(hi.border())
     on_arm = np.maximum(wl['l'], wl['r'])
@@ -73,18 +98,21 @@ def make_shell(body_tree, near):
     pin = np.maximum.reduce([ss(.030, .012, hi.A['edge']), ss(SHAFT + .035, SHAFT + .005, P[:, 1]), ss(1.68, 1.78, t) * (on_arm > .9), .6 * belt])
     hi.A['P0'] = P.copy()
     print('mô phỏng vải,', len(P), 'đỉnh', flush=True)
-    hi.P = B.cloth(hi, rest, pin, [near], steps=36, gravity=-.1, bend=.05)
+    hi.P = B.cloth(hi, rest, pin, [near], steps=36, gravity=-.1, bend=.9)
     move = hi.P - P                                                          # vải xê dịch tối đa cỡ 25 mm, không tuột qua cổ tay, cổ ủng
-    hi.P = P + move / np.sqrt(1 + (move ** 2).sum(1, keepdims=True) / .025 ** 2)
+    hi.P = P + move / np.sqrt(1 + (move ** 2).sum(1, keepdims=True) / .034 ** 2)
     hi.P = lerp(hi.P, P, ss(.6, 1., pin)[:, None])
     # dây đeo bình đi trên ngực và vai: vải chỗ đó bị ép còn 8,5 mm
     near_p, out = (np.array(a) for a in zip(*(body_tree.find_nearest(p)[:2] for p in hi.P.tolist())))
     d = ((hi.P - near_p) * out).sum(1)
     trunk = np.maximum(ss(.85, .25, on_arm) * ss(.10, .16, P[:, 1]), strap_lane(P))
-    cap = lerp(lerp(lerp(.038, .026, ss(.5, .9, on_arm)), .0125, trunk), .0085, strap_lane(P))
+    cap = lerp(lerp(lerp(.050, .029, ss(.5, .9, on_arm)), .030, trunk), .0085, strap_lane(P))
+    cap = np.where((on_arm < .5) & (P[:, 1] > .1), np.minimum(cap, lerp(.030, .0165, ss(.12, .17, P[:, 1]))), cap)    # dưới quai bên sườn
+    cap = lerp(cap, .0085, cinch(P[:, 1]) * (on_arm < .5))
     wrist = np.maximum(ss(1.66, 1.80, t) * (on_arm > .9), ss(SHAFT + .045, SHAFT, P[:, 1]))   # cổ tay áo ép mỏng và ống quần để lọt trong găng, ủng
     cap = lerp(cap, .0035, wrist)
     low = np.minimum(np.where((np.abs(P[:, 0]) < .15) & (P[:, 1] > .3), .0062, .0025 + .004 * ss(.0, .03, hi.A['edge'])), cap)
+    low = np.maximum(low, np.minimum(air(P, out, on_arm, t) * ss(.01, .05, hi.A['edge']), cap))
     push = out * (np.clip(d, low, cap) - d)[:, None]
     hi.P = hi.P + .5 * push + .5 * hi.smooth(push, 5)
     hi.P = hi.smooth(hi.P, 2, hi.border(), .5)
@@ -103,10 +131,10 @@ def creases(m):
         arm, leg = weight_of(W, f'upperarm_{s}', f'forearm_{s}'), weight_of(W, f'thigh_{s}', f'shin_{s}', f'foot_{s}')
         ta = B.arm_t(P, s)
         tl = np.where(P[:, 1] > J['shin_' + s][1], suit.axis_t(P, J['thigh_' + s], J['shin_' + s]), 1 + suit.axis_t(P, J['shin_' + s], J['foot_' + s]))
-        h += ss(.4, .8, arm) * sum(a * suit.folds(P, ta, at, w, f, seed + k) for a, at, w, f, seed in ((8., 1.02, .26, 7, 411), (5., .24, .16, 6, 415), (6., 1.60, .13, 9, 419)))
-        h += ss(.4, .8, leg) * sum(a * suit.folds(P, tl, at, w, f, seed + k) for a, at, w, f, seed in ((8., 1.08, .22, 9, 423), (6., .14, .15, 8, 427), (8., 1.74, .15, 10, 431)))
+        h += ss(.4, .8, arm) * sum(a * big_folds(P, ta, at, w, f, seed + k) for a, at, w, f, seed in ((13., 1.02, .26, 5.5, 411), (8., .26, .15, 5, 415), (7., 1.58, .12, 7, 419)))
+        h += ss(.4, .8, leg) * sum(a * big_folds(P, tl, at, w, f, seed + k) for a, at, w, f, seed in ((16., 1.04, .20, 7, 423), (13., .14, .15, 6, 427), (12., 1.70, .15, 7.5, 431)))
     trunk = (m.A['limb'] < .5) * ss(.10, .04, np.abs(P[:, 1] - .09))
-    return h + 5. * trunk * suit.folds(P, P[:, 1], .09, .06, 22, 435)
+    return h * (1 - cinch(P[:, 1]) * (m.A['limb'] < .5)) + 10. * trunk * (1 - cinch(P[:, 1])) * big_folds(P, P[:, 1], .09, .07, 11, 435)
 
 
 def foot_points():

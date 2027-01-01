@@ -325,6 +325,8 @@ def head_path(n=27, hair=.0225):
     c = A([0, .06])
     back = ss(.5, -.3, np.sin(a))
     r = hull_radius(near, c, a) + .005 + (hair - .005) * back
+    side = lambda deg, w: np.exp(-(((np.degrees(a) - deg + 180) % 360 - 180) / w) ** 2)
+    r = r - .0068 * side(-9, 20) - .0135 * side(-170, 18)          # kéo dây áp vào tóc hai bên, tóc bên phải mỏng hơn
     p = np.stack([r * np.cos(a), MASK_Y + .010 * ss(.6, 0, np.sin(a)) + .004 * back, c[1] + r * np.sin(a)], -1)
     return p, np.stack([np.cos(a), a * 0, np.sin(a)], -1)
 
