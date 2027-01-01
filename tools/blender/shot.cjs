@@ -36,6 +36,8 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Bỏ qua/.test(b.textContent))?.click())
   await page.waitForTimeout(500)
   await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { opacity: 0 !important }' })
+  await page.evaluate(() => { __qa.setState({ view: 'third', autoView: false }); __qa.place(2, -2.1, 2, 0.6, 0, true); __qa.game.frame(performance.now()) })
+  await page.waitForFunction(() => __qa.game.view.diver.ready, null, { timeout: 200000 })
   await page.setViewportSize({ width: W, height: H }) // vào game ở khung nhỏ cho nhanh, tới lúc chụp mới phóng ra
   await page.waitForTimeout(500)
   for (const [name, shot] of Object.entries(SHOTS)) {
@@ -66,7 +68,9 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
         const mid = new V(0, aim, 0).add(player.position)
         if (speed) mid.add(new V(0, 0.1, 0.55).applyAxisAngle(new V(0, 1, 0), 0.6))
         if (face) { // đo từ giữa hai mắt thật, không phải tâm người
-          const head = view.diver.root.getObjectByName('head')
+          let head
+          view.diver.root.traverse((o) => { head ||= o.skeleton?.bones.find((b) => b.name === 'head') })
+          if (!head) return
           head.updateWorldMatrix(true, false)
           const eye = head.localToWorld(new V(0, 0.07, 0.1))
           camera.position.copy(eye).add(new V(from[0], from[1], from[2]).applyAxisAngle(new V(0, 1, 0), 0.6))
