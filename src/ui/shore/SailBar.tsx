@@ -14,14 +14,14 @@ function zoneNote(offer: Offer, repeat: number) {
   if (offer.kind === 'locked') return offer.reason
   if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
   const cost = offer.kind === 'ready' && offer.price > 0 ? `Phí ${formatShortMoney(offer.price)}` : 'Miễn phí'
-  return repeat < 1 ? `${cost}, khách ngán` : cost
+  return repeat < 1 ? `Khách ngán, ${cost.toLowerCase()}` : cost
 }
 
 /** Phải chạy ngay trong thao tác bấm: trình duyệt chỉ cho mở tiếng và khóa chuột lúc đó. */
 function setOff(zone: CareerZone) {
   initAudio()
   if (!sail(zone)) return
-  setUi({ lastSale: null })
+  setUi({ lastSale: null, toast: null })
   requestLook()
 }
 

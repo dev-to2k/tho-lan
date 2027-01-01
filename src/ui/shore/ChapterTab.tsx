@@ -42,19 +42,22 @@ function Progress({ next }: { next: Chapter }) {
   const target = next.netWorth
   const ratio = clampRatio(target === null ? 0 : worth / target)
   return (
-    <div className="goal">
-      <p>
+    <>
+      <p className="ledger-big">
         Tổng tài sản
         <strong>{formatShortMoney(worth)}</strong>
-      </p>
-      <p>
-        Chặng tới: {next.name}
-        <strong>{formatShortMoney(target ?? 0)}</strong>
       </p>
       <div className="goal-bar" role="progressbar" aria-label={`Tới chặng ${next.name}`} aria-valuenow={Math.floor(ratio * 100)}>
         <i style={{ scale: `${ratio} 1` }} />
       </div>
-    </div>
+      <dl>
+        <div>
+          <dt>Chặng tới: {next.name}</dt>
+          <dd>{formatShortMoney(target ?? 0)}</dd>
+        </div>
+      </dl>
+      {ratio === 1 && hasContract(next) && <p className="ledger-ready">Đủ tiền, còn thiếu hợp đồng</p>}
+    </>
   )
 }
 
@@ -63,13 +66,13 @@ function FreePlay() {
   const money = useGame((state) => state.money)
   const debt = useGame((state) => state.debt)
   return (
-    <div className="goal">
-      <p>
+    <>
+      <p className="ledger-big">
         Tổng tài sản
         <strong>{formatShortMoney(netWorth(money, debt, career))}</strong>
       </p>
       <p>Bạn đã tới chặng cuối. Giờ lặn cho vui thôi.</p>
-    </div>
+    </>
   )
 }
 
@@ -82,10 +85,11 @@ function ContractNote({ next }: { next?: Chapter }) {
   const isDone = career.contractsDone.includes(contract.chapter)
   return (
     <div className="contract">
-      <h3>Hợp đồng</h3>
+      <h3>
+        Hợp đồng <b data-done={isDone}>{isDone ? 'Đã xong' : 'Chưa xong'}</b>
+      </h3>
       <p>{contract.brief}</p>
       <p>Lặn ở {ZONE_NAMES[contract.zone]}.</p>
-      <b data-done={isDone}>{isDone ? 'Đã xong' : 'Chưa xong'}</b>
     </div>
   )
 }
@@ -95,12 +99,13 @@ export function ChapterTab() {
   const reached = CHAPTERS.findIndex((chapter) => chapter.id === current)
   const next = CHAPTERS.at(reached + 1)
   return (
-    <div className="journey">
-      <div className="journey-now">
+    <div className="stall books">
+      <section className="ledger">
+        <h2>Gia tài</h2>
         {next ? <Progress next={next} /> : <FreePlay />}
         <ContractNote next={next} />
-      </div>
-      <ol className="chapters">
+      </section>
+      <ol className="stall-side chapters">
         {CHAPTERS.map((chapter, index) => (
           <ChapterRow key={chapter.id} chapter={chapter} status={chapterStatus(index, reached)} />
         ))}

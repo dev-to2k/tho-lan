@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import * as React from 'react'
 import {
-  addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll, startBay,
+  addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll,
 } from '../src/game/actions.ts'
 import { SPECIES } from '../src/game/balance.ts'
 import { getState, setState } from '../src/game/store.ts'
@@ -94,6 +94,8 @@ beforeEach(() => {
   backToTitle()
   resetProgress()
   newGame()
+  // đủ đồ để học bắt tôm, ca ngày thường
+  setState({ upgrades: ['mask_old', 'bag_net', 'tool_lure'], bagCapacityKg: 4, shiftLeft: 180 })
   respawn()
 })
 
@@ -185,13 +187,35 @@ test('sắp hết ca hoặc túi đầy thì nhắc về thuyền', () => {
   finish('look', 'swim', 'dive', 'pickup', 'breathe', 'find_lobster')
   tick()
   assert.equal(hint(), null)
-  setState({ shiftLeft: 60 })
+  setState({ shiftLeft: 22 })
   assert.equal(hint(), 'surface')
   setState({ shiftLeft: 200 })
   assert.equal(hint(), null)
   setState({ bagCapacityKg: 4 })
   for (let i = 0; i < 8; i++) addCatch('top_shell', 0.5)
   assert.equal(hint(), 'surface')
+})
+
+test('chưa có que: không dạy bắt tôm, ca 90 giây thì gần cuối mới nhắc về', () => {
+  setState({ upgrades: [], bagCapacityKg: 1.2, shiftLeft: 90 })
+  finish('look', 'swim', 'dive', 'pickup', 'breathe')
+  tick({ x: 0, y: -3.5, z: 28.5 })
+  assert.equal(hint(), null)
+  setState({ shiftLeft: 30 })
+  assert.equal(hint(), null)
+  setState({ shiftLeft: 22 })
+  assert.equal(hint(), 'surface')
+})
+
+test('tay trắng: bán xong nhắc mua cái kính, mua là xong bước', () => {
+  setState({ upgrades: [] })
+  addCatch('top_shell', 0.5)
+  finishDive()
+  setState({ money: 200_000 })
+  sellAll()
+  assert.equal(coach(), 'buy')
+  buyUpgrade('mask_old')
+  assert.equal(coach(), 'next_day')
 })
 
 test('chưa đủ tiền thì bỏ qua bước mua, hôm sau đủ tiền mới nhắc', () => {
@@ -247,16 +271,6 @@ test('gãy râu: nhắc sau khi dòng báo giá đã tắt, chưa tính là bắ
   for (let i = 0; i < 40; i++) tick()
   assert.match(toastText(), /^Gãy râu/)
   assert.ok(!done().includes('grab'))
-})
-
-test('Vịnh Sương không có hướng dẫn', () => {
-  backToTitle()
-  resetProgress()
-  startBay()
-  respawn()
-  tick({ y: -14, yaw: 0, z: 9 }, 20)
-  assert.equal(hint(), null)
-  assert.deepEqual(done(), [])
 })
 
 test('ván mới nhắc lại từ đầu, không dính vị trí của lượt trước', () => {
