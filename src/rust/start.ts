@@ -22,6 +22,6 @@ export async function openRust(zone: ZoneId) {
   return wanted ? orJavaScript(async () => (await import('./drive')).openCore(zone)) : null
 }
 
-export async function startRust(rust: RustCore | null, cells: Cell[], schools: School[], obstacles: Obstacle[], stage: Stage) {
-  return rust && orJavaScript(async () => (await import('./drive')).driveWithRust(rust, cells, schools, obstacles, stage))
+export async function startRust(rust: RustCore | null, cellLists: Cell[][], schools: School[], obstacles: Obstacle[], stage: Stage) {
+  return rust && orJavaScript(async () => (await import('./drive')).driveWithRust(rust, cellLists, schools, obstacles, stage))
 }

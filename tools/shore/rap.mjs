@@ -147,7 +147,7 @@ for (const node of scene.listChildren().filter((item) => NO_SHADE.test(item.getN
 await document.transform(dedup(), instance({ min: 3 }), prune({ keepLeaves: true }), weld(), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 8 }), unpartition())
 // Cạnh ảnh chẵn bội số 4 cho bước thu ảnh điện thoại, tối đa 1024 trừ mặt sàn kè, bạt sọc và núi nhìn gần
 const KEEP_BIG = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen/
-const NEAR_ON_PHONE = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen|can_|bang_giay|vua_luoi|doi_co|ch_dua/
+const NEAR_ON_PHONE = /ke_san|vai_mai_bat|nui_xa|vua_do|thuyen|can_|bang_giay|vua_luoi|doi_co|ch_dua|la_the/
 function sideLimit(owner, isRoughness) {
   const isNear = NEAR_ON_PHONE.test(owner)
   // ảnh núi và ảnh sân dài gấp tám lần rộng, cao 512 nên bước thu ảnh không chia đôi nữa

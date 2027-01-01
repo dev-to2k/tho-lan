@@ -1,0 +1,8 @@
+// node quanh.cjs <tien to> <port> : 8 huong x 2 do cao quanh hang 0 o ran (va mot hang o Vach Hon May neu them doi so 'vach')
+const {chromium}=require('playwright');const [,,out,port,zone='zone_reef',q='high']=process.argv;
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:960,height:540}});p.on('pageerror',e=>console.log('LOI',e.message));
+await p.goto(`http://127.0.0.1:${port}/dev.html?zone=${zone}&quality=${q}`);await p.waitForFunction('window.__ready',null,{timeout:400000});
+await p.addStyleTag({content:'body *:not(canvas):not(:has(canvas)){opacity:0!important}'});
+const C=zone=='zone_reef'?{x:4.6,z:8.2,back:.9,yaw:Math.PI+.35}:await p.evaluate(async()=>{const m=await import('/src/world/wall/site.ts');const s=m.WALL_LOBSTER_SPOTS[1];return{x:s.x,z:s.z,back:0,yaw:0}});
+for(let h=0;h<2;h++)for(let i=0;i<8;i++){const st=await p.evaluate(([C,h,i,R])=>{const g=__qa.game,H=g.world.site.height;const cx=C.x-Math.sin(C.yaw)*C.back,cz=C.z-Math.cos(C.yaw)*C.back,a=C.yaw+i*Math.PI/4,G=H(cx,cz);const x=cx+Math.sin(a)*R,z=cz+Math.cos(a)*R,y=Math.max(H(x,z)+.35,G+(h?2.6:.45));const P=[x,y,z],dx=cx-x,dy=G+(h?.5:.75)-y,dz=cz-z;__qa.setState({view:'first',autoView:false});__qa.place(...P,Math.atan2(-dx,-dz),Math.atan2(dy,Math.hypot(dx,dz)));g.renderer.setAnimationLoop(null);if(!g.hh){g.hh=1;Object.defineProperty(g.hands.root,'visible',{get:()=>false,set:()=>{}})}const t=performance.now();for(const k of[0,16,32]){g.player.position.set(...P);g.frame(t+k)}},[C,h,i,zone=='zone_reef'?4.2:3]);await p.screenshot({path:`${out}-${h}${i}.jpg`,type:'jpeg',quality:92,timeout:120000})}
+await b.close();console.log('xong')})()
