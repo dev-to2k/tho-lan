@@ -145,6 +145,7 @@ export class Game {
     if (phase === 'paused' && before.phase !== 'paused') this.reportFrames()
     if (quality !== this.quality) void this.changeQuality(quality)
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
+    if (starts) this.refillAir()
     if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
   }
 
@@ -217,6 +218,13 @@ export class Game {
     this.isBuilding = false
   }
 
+  /** Dựng cảnh phải chờ, nên hơi được nạp ngay lúc bắt đầu lượt, không thì người vừa ngất lại ngất tiếp */
+  private refillAir() {
+    this.air = breathingKit().airMaxSec
+    this.shiftLeft = breathingKit().shiftTimeSec
+    this.graceLeft = DIVE.blackoutGraceSec
+  }
+
   private resetDive() {
     const cold = this.world.zone === 'zone_fjord'
     this.player.velocity.set(0, 0, 0)
@@ -225,9 +233,7 @@ export class Game {
     this.player.pitch = -0.25
     this.view.reset(this.player)
     this.safetyStop.reset(cold)
-    this.air = breathingKit().airMaxSec
-    this.shiftLeft = breathingKit().shiftTimeSec
-    this.graceLeft = DIVE.blackoutGraceSec
+    this.refillAir()
     this.boardHold = 0
     this.bayEnding = 0
     this.underwaterSec = 0
