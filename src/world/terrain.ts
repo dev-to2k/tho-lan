@@ -214,8 +214,8 @@ export async function createTerrain(site: Site, quality: Quality) {
           vec3 wn = normalize(vWN);
           Spot ground = Spot(vWPos, dFdx(vWPos), dFdy(vWPos), axisWeight(wn));
           float big = tNoise(vWPos.xz * 0.23) * 0.6 + tNoise(vWPos.xz * 0.71) * 0.4;
-          // cát: hai hướng gợn chia nhau từng mảng, chỗ gợn rõ chỗ gần phẳng
-          float veer = smoothstep(0.42, 0.58, tNoise(vWPos.xz * 0.19 + 31.0) * 0.8 + tNoise(vWPos.xz * 0.83) * 0.2);
+          // cát vịnh: hai hướng gợn chia nhau từng mảng, chỗ gợn rõ chỗ gần phẳng. Cát rạn một hướng, gợn thấp để nhường vân nắng
+          float veer = uSilt * smoothstep(0.42, 0.58, tNoise(vWPos.xz * 0.19 + 31.0) * 0.8 + tNoise(vWPos.xz * 0.83) * 0.2);
           Spot sandA = scaled(ground, 0.42);
           Spot sandB = Spot(TURN * vWPos * 0.37 + 0.37, TURN * ground.dx * 0.37, TURN * ground.dy * 0.37, axisWeight(TURN * wn));
           vec4 so = vec4(0.0);
@@ -231,7 +231,7 @@ export async function createTerrain(site: Site, quality: Quality) {
             sandBump += (spotBump(sandN, sandB) * TURN) * veer;
           }
           sc *= 1.12;
-          sandBump *= mix(0.35, 1.1, smoothstep(0.25, 0.7, tNoise(vWPos.xz * 0.37 + 5.0))) * smoothstep(0.55, 0.9, wn.y);
+          sandBump *= mix(0.55, mix(0.35, 1.1, smoothstep(0.25, 0.7, tNoise(vWPos.xz * 0.37 + 5.0))), uSilt) * smoothstep(0.55, 0.9, wn.y);
           Spot pieces = scaled(ground, 0.756);
           vec4 bo = spotTex(rubbleO, pieces);
           // lạch cát thuần thì khỏi đọc ảnh đá

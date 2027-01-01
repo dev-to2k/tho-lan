@@ -79,8 +79,8 @@ def build(tile):
     drift = trough ** 2 * step(.34, .66, fbm(N, 9, 5, 21, .65))
     fine = fbm(N, 760, 1, 7)
     grit = fbm(N, 300, 3, 8)
-    color = mix(np.broadcast_to(lin('cabda3'), (N, N, 3)), lin('e2d8c3'), np.clip(ridge * 1.1, 0, 1))
-    color = mix(color, lin('9c8e74'), step(.3, 1, trough) * .6 * fbm(N, 9, 5, 12, .6))
+    color = mix(np.broadcast_to(lin('cabda3'), (N, N, 3)), lin('e2d8c3'), .45 * np.clip(ridge * 1.1, 0, 1))
+    color = mix(color, lin('9c8e74'), step(.3, 1, trough) * .4 * fbm(N, 9, 5, 12, .6))
     color = mix(color, lin('93876d'), step(.50, .78, fbm(N, 6, 6, 14, .6)) * .35)  # màng tảo mỏng
     color = color * (.60 + .52 * grit + .28 * fbm(N, 600, 1, 77))[..., None]
     color = np.where((fine > .90)[..., None], color * .6, color)   # hạt sẫm
