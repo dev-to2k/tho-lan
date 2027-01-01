@@ -14,6 +14,7 @@ import { decode } from './decode'
 import { createRustMotion } from './motion'
 import { createRustPreyRules } from './prey'
 import { createRustSite } from './site'
+import { RustSolids } from './solids'
 
 const GROUND_STEP = 0.5
 
@@ -103,7 +104,7 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
 /** Lõi riêng cho một vùng lặn, site thay cho createSite() */
 export async function openCore(zone: ZoneId) {
   const core = await Core.load(decode(wasmUrl))
-  return { core, site: createRustSite(core, zone) }
+  return { core, site: createRustSite(core, zone), solids: new RustSolids(core) }
 }
 export type RustCore = Awaited<ReturnType<typeof openCore>>
 
@@ -152,11 +153,11 @@ async function openView(core: Core, batches: Batch[], { renderer, group }: Stage
 }
 
 /** update thay cho scenery.update và fish.update, prey thay cho preyRules, motion thay cho các lớp cử động */
-export async function driveWithRust({ core, site }: RustCore, cells: Cell[], schools: School[], obstacles: Obstacle[], stage: Stage) {
+export async function driveWithRust({ core, site }: RustCore, cellLists: Cell[][], schools: School[], obstacles: Obstacle[], stage: Stage) {
   const batches: Batch[] = []
 
   const scenery: number[] = []
-  for (const cell of cells) {
+  for (const cell of cellLists.flat()) {
     const batch = core.addBatch(cell.levels.length, packItems(cell.items))
     scenery.push(batch)
     batches.push({ batch, levels: cell.levels, extra: cell.items[0].color ? 'color' : undefined, capacity: cell.items.length })
@@ -179,7 +180,7 @@ export async function driveWithRust({ core, site }: RustCore, cells: Cell[], sch
 
   const view = await openView(core, batches, stage)
   const copy = view ?? { update: createCopier(core, batches) }
-  cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
+  cellLists.forEach((cells) => (cells.length = 0)) // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
   let scaled = 1
   const update = (time: number, dt: number, camera: THREE.Vector3) => {
     if (scaled !== detailScale) {
