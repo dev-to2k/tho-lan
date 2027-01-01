@@ -39,18 +39,17 @@ def lips(x, y):
     return ss(-.0009, .0009, np.minimum(LIP_UP(q) - y, y - LIP_LOW(q)))
 
 
-def wrinkles(x, y, front, wob):
-    """-> nếp nhăn 0..1: trán, đuôi mắt, rãnh mũi má, khoé miệng, bọng mắt"""
+def wrinkles(x, y, front, wob, wide):
+    """-> nếp nhăn 0..1: trán, đuôi mắt, rãnh mũi má, khoé miệng, bọng mắt, cau mày. wide: độ mở của nếp"""
     w = np.zeros(len(x))
-    for k, (h, reach) in enumerate(((.050, .030), (.0605, .042), (.071, .040), (.081, .030))):
-        y0 = h + .0030 * np.cos(x * 60 + k) + .0035 * (wob - .5)
-        w = np.maximum(w, np.exp(-((y - y0) / .0011) ** 2) * ss(reach, reach * .5, x) * (.75 + .25 * (k % 2)))
-    for up in (.012, .004, -.005, -.013):
-        w = np.maximum(w, line(x, y, [(.051, up * .35), (.060, up * .9), (.067, up * 1.5)], .0009) * .8)
-    w = np.maximum(w, line(x, y, [(.025, -.030), (.031, -.043), (.036, -.058), (.037, -.068)], .0016))
-    w = np.maximum(w, line(x, y, [(.031, -.071), (.034, -.083), (.034, -.094)], .0013) * .7)
-    w = np.maximum(w, line(x, y, [(.018, -.011), (.030, -.0165), (.043, -.012)], .0011) * .8)
-    w = np.maximum(w, line(x, y, [(.0055, .018), (.0065, .026), (.0065, .036)], .0010) * .8)          # cau mày
+    y = y + .0016 * (wob - .5)
+    for h, reach, k in ((.0355, .030, .6), (.0425, .042, 1.), (.0500, .040, .9), (.0570, .032, .6)):
+        w = np.maximum(w, np.exp(-((y - h - .0022 * np.cos(x * 75 + h * 900)) / (.0010 * wide)) ** 2) * ss(reach, reach * .45, x) * k)
+    for k, pts, width in ((.55, [(.0515, .003), (.0575, .0085), (.0620, .0125)], .0008), (.65, [(.0520, -.001), (.0590, .001), (.0650, .0025)], .0008),
+                          (.55, [(.0515, -.005), (.0580, -.0085), (.0630, -.0125)], .0008),
+                          (1., [(.0245, -.034), (.0285, -.043), (.0325, -.053), (.0345, -.063)], .0019), (.6, [(.0285, -.071), (.0305, -.079), (.0300, -.088)], .0015),
+                          (.7, [(.0190, -.0105), (.0260, -.0150), (.0345, -.0160), (.0420, -.0125)], .0012), (.5, [(.0060, .016), (.0068, .023), (.0066, .030)], .0010)):
+        w = np.maximum(w, line(x, y, pts, width * wide) * k)
     return w * front
 
 
@@ -84,7 +83,8 @@ def face(p, skin, r, h, at, fine, nguoi):
     at['ao'] = soft[:, None]
 
     # nền: gần cổ là da thân, ra giữa mặt là màu da gốc
-    c = mix(skin, lin(mau['da']) * (.97 + .06 * big)[:, None], front * ss(-.118, -.085, y) * .75)
+    nen = mix(lin(mau['da']), lin(mau['da_nang']), .30 + .12 * (big - .5) + .10 * g(0, .060, .045, .022))     # mặt cũng bắt nắng như vai, ngực
+    c = mix(skin, nen * (.97 + .06 * big)[:, None], front * ss(-.118, -.085, y) * .70)
     cheek = np.clip(g(.047, -.030, .021, .017) + .45 * g(.038, -.018, .020, .010), 0, 1)
     nose = np.clip(g(0, -.036, .013, .011) + .8 * g(.018, -.037, .008, .009), 0, 1)
     ear = ss(.071, .077, x) * ss(-.040, -.055, z)
@@ -113,14 +113,15 @@ def face(p, skin, r, h, at, fine, nguoi):
         c = mix(c, lin('5d392b'), ss(1.15, .55, np.hypot(g3[:, 0] * 1e3 - mx, y * 1e3 - my) / size) * front * .7)
 
     # nếp nhăn
-    fold = wrinkles(x, y, front, fbm(g3 * [60, 20, 20], 2, 61))
-    c = mix(c, c * lin('d9a890'), fold * nhan * .75)
+    wob = fbm(g3 * 110, 2, 61)
+    fold, sag = wrinkles(x, y, front, wob, 1.), wrinkles(x, y, front, wob, 3.2)
+    c = mix(c, c * [.70, .58, .52], (.45 * fold + .30 * sag) * nhan)
 
     # môi: đậm dần vào khe, viền tan vào da
     inner = ss(.0085, .001, np.abs(y + .0668))
     groove = fbm(g3 * [1100, 90, 90], 2, 21)
     lc = lin(mau['moi']) * (1.14 - .30 * inner + .16 * (groove - .5))[:, None]
-    c = mix(c, lc, lip * .72)
+    c = mix(c, lc, lip * .58)
 
     # độ nhám: trán, mũi, môi bóng hơn; má, hàm lì
     tz = np.clip(g(0, .058, .040, .024) + g(0, .0, .008, .030) + 1.2 * nose, 0, 1)
@@ -134,7 +135,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     pore = ss(.42, .10, f1) * zone * (1 - lip) * (1 - .8 * socket)
     grain = (fbm(g3 * 520, 2, 72) - .5) * (.085 + .06 * nhan) + (mid - .5) * .08
     k = tt['lo_chan_long']
-    hh = grain * (1 - .5 * socket) - .065 * k * pore - .55 * nhan * fold + .020 * beard * (stub - .5)
+    hh = grain * (1 - .5 * socket) - .085 * k * pore - nhan * (.26 * fold + .75 * sag) + .020 * beard * (stub - .5)
     hh = lerp(hh, .11 * (groove - .5), lip)
     c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
 

@@ -69,7 +69,7 @@ def paint(p, at, nguoi):
 
     # đốm sáng nướng: một ô mềm phía nắng, một vệt mờ đối diện
     spot = lambda x, y, rx, ry: ss(1.25, .70, ((np.abs(side - x) / rx) ** 2.6 + (np.abs(up - y) / ry) ** 2.6) ** (1 / 2.6))
-    c = mix(c, lin('f4f7fa'), np.clip(spot(-.15, .115, .050, .057) * .80 + spot(.17, -.19, .050, .032) * .16, 0, 1))
+    c = mix(c, lin('f4f7fa'), np.clip(spot(-.14, .045, .050, .055) * .80 + spot(.17, -.19, .050, .032) * .16, 0, 1))
 
     wet = ss(1.22, 1.0, t)
     dome = .0 + 1.1 * np.sqrt(np.clip(1 - (t / 1.18) ** 2, 0, 1)) * wet                            # mm
