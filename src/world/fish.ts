@@ -1,137 +1,165 @@
 import * as THREE from 'three'
 import { loadOptional } from '../engine/assets'
-import { underwater, waterUniforms } from '../engine/water'
+import { underwater } from '../engine/water'
+import type { Quality, ZoneId } from '../game/types'
+import { Flock, type FlockSpec } from './flock'
 import { seeded } from './noise'
 import type { Site } from './terrain'
 
-interface SchoolSpec {
+interface SchoolSpec extends FlockSpec {
+  /** Có `<file>.glb` cho con ở gần và `<file>_lod1.glb` cho con ở xa, máy yếu */
   file: string
-  count: number
-  length: number
-  center: [number, number, number]
-  radius: number
-  speed: number
-  spread: number
 }
 
-/** Uốn thân cá trong vertex shader: đầu +Z đứng yên, đuôi -Z quẫy */
-function swimMaterial(source: THREE.MeshStandardMaterial, beat: number) {
+const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
+  zone_reef: [
+    { file: 'fish_a', count: 64, length: 0.24, center: [4, -2.6, 15], roam: 7, spread: 1.8, speed: 0.8, align: 0.9 },
+    { file: 'fish_a', count: 40, length: 0.2, center: [-16, -4, 30], roam: 9, spread: 1.5, speed: 0.85, align: 0.9 },
+    { file: 'fish_b', count: 18, length: 0.15, center: [-5, -3.2, 9], roam: 2.5, spread: 1.6, speed: 0.35, align: 0.4 },
+    { file: 'chromis', count: 46, length: 0.085, center: [5.5, -3, 10], roam: 0, spread: 0.9, speed: 0.22, align: 0.15 },
+    { file: 'chromis', count: 40, length: 0.08, center: [-8, -3.6, 15], roam: 0, spread: 0.9, speed: 0.22, align: 0.15 },
+    { file: 'butterflyfish', count: 2, length: 0.17, center: [3, -3.4, 7], roam: 2.2, spread: 0.5, speed: 0.28, align: 0.5 },
+    { file: 'butterflyfish', count: 2, length: 0.18, center: [-9, -4, 18], roam: 3, spread: 0.5, speed: 0.28, align: 0.5 },
+    { file: 'parrotfish', count: 5, length: 0.38, center: [9, -4.2, 18], roam: 6, spread: 2, speed: 0.5, align: 0.5 },
+    { file: 'grouper', count: 1, length: 0.75, center: [14, -5.6, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
+  ],
+  zone_fjord: [
+    { file: 'saithe', count: 52, length: 0.48, center: [3, -14.5, 15], roam: 8, spread: 2.4, speed: 0.85, align: 0.92 },
+    { file: 'saithe', count: 30, length: 0.42, center: [-14, -15, 24], roam: 9, spread: 2.2, speed: 0.9, align: 0.92 },
+    { file: 'cod', count: 4, length: 0.8, center: [-4, -17.5, 11], roam: 5, spread: 2.5, speed: 0.35, align: 0.1 },
+  ],
+}
+
+const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
+/** Trong khoảng này mới dùng bản đầy đủ, mét */
+const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 7 }
+/** Xa hơn nữa thì nước đã nuốt mất */
+const DRAW_DISTANCE = 26
+/** Cá nhỏ xa hơn ngần này lần thân thì chỉ còn một chấm, khỏi vẽ */
+const DRAW_LENGTHS: Record<Quality, number> = { low: 55, medium: 80, high: 110 }
+
+/** Sóng uốn chạy từ vai ra đuôi, cộng độ cong khi quay đầu. Thân dài 1, mũi +Z. */
+const SWIM_VERTEX = /* glsl */ `
+  float tail = 0.5 - position.z;
+  float amp = 0.006 + 0.075 * tail * tail;
+  float wave = aSwim.x - tail * 4.2;
+  float curve = aSwim.y * 0.16;
+  float side = sin(wave) * amp + curve * tail * tail;
+  float slope = -4.2 * cos(wave) * amp + sin(wave) * 0.15 * tail + curve * 2.0 * tail;`
+
+function swimMaterial(source: THREE.MeshStandardMaterial) {
   const material = source.clone()
   material.side = THREE.DoubleSide
   return underwater(material, {
-    key: `fish${beat}`,
+    key: 'school',
     patch: (shader) => {
-      shader.uniforms.uTime = waterUniforms.uTime
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uTime;')
-        .replace(
-          '#include <begin_vertex>',
-          /* glsl */ `#include <begin_vertex>
-          float tail = 0.5 - position.z;
-          transformed.x += sin(uTime * ${beat.toFixed(1)} + aPhase - tail * 3.6) * (0.012 + 0.085 * tail * tail);`,
-        )
+        .replace('#include <common>', '#include <common>\nattribute vec2 aSwim;')
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${SWIM_VERTEX}\nobjectNormal.z += slope * objectNormal.x;`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += side;')
     },
   })
 }
 
-/** Một đàn cá bơi vòng, mỗi con lệch pha và lệch chỗ */
-class School {
+/** Một mức chi tiết của đàn */
+class Level {
   mesh: THREE.InstancedMesh
-  private offsets: { angle: number; radius: number; y: number; wobble: number; scale: number }[]
-  private spec: SchoolSpec
-  private site: Site
-  private matrix = new THREE.Matrix4()
-  private here = new THREE.Vector3()
-  private ahead = new THREE.Vector3()
-  private scatter: Float32Array
-  private dummy = new THREE.Object3D()
+  private swim: THREE.InstancedBufferAttribute
 
-  constructor(source: THREE.Mesh, spec: SchoolSpec, site: Site, seed: number) {
-    const random = seeded(seed)
-    this.spec = spec
-    this.site = site
+  constructor(source: THREE.Mesh, count: number, castShadow: boolean) {
     const geometry = source.geometry.clone()
-    geometry.setAttribute(
-      'aPhase',
-      new THREE.InstancedBufferAttribute(Float32Array.from({ length: spec.count }, () => random() * 6.28), 1),
-    )
-    const material = swimMaterial(source.material as THREE.MeshStandardMaterial, spec.length > 0.8 ? 3 : 9)
-    this.mesh = new THREE.InstancedMesh(geometry, material, spec.count)
+    this.swim = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('aSwim', this.swim)
+    this.mesh = new THREE.InstancedMesh(geometry, swimMaterial(source.material as THREE.MeshStandardMaterial), count)
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.frustumCulled = false
-    this.mesh.castShadow = spec.length > 0.15
-    this.scatter = new Float32Array(spec.count)
-    this.offsets = Array.from({ length: spec.count }, () => ({
-      angle: (random() - 0.5) * spec.spread,
-      radius: (random() + random() - 1) * spec.spread * 1.6,
-      y: (random() + random() - 1) * spec.spread * 0.9,
-      wobble: random() * 6.28,
-      scale: 0.8 + random() * 0.4,
-    }))
+    this.mesh.castShadow = castShadow
+    this.mesh.count = 0
   }
 
-  private at(i: number, time: number, target: THREE.Vector3) {
-    const { center, radius, speed } = this.spec
-    const o = this.offsets[i]
-    const angle = (time * speed) / radius + o.angle
-    const r = radius * (1 + 0.28 * Math.sin(angle * 2 + 1)) + o.radius + Math.sin(time * 0.4 + o.wobble) * 0.25
-    target.set(center[0] + Math.cos(angle) * r, 0, center[2] + Math.sin(angle) * r)
-    const wanted = center[1] + o.y + Math.sin(angle * 3 + o.wobble * 0.2) * 0.5
-    target.y = Math.min(Math.max(wanted, this.site.height(target.x, target.z) + 0.5), -0.5)
+  add(matrix: THREE.Matrix4, beat: number, bend: number) {
+    this.mesh.setMatrixAt(this.mesh.count, matrix)
+    this.swim.setXY(this.mesh.count, beat, bend)
+    this.mesh.count += 1
   }
 
-  update(time: number, dt: number, player: THREE.Vector3) {
-    for (let i = 0; i < this.offsets.length; i++) {
-      this.at(i, time, this.here)
-      this.at(i, time + 0.25, this.ahead)
-      // né người chơi
-      const distance = this.here.distanceTo(player)
-      const wanted = distance < 2.6 ? (2.6 - distance) * 0.9 : 0
-      this.scatter[i] += (wanted - this.scatter[i]) * Math.min(1, dt * 4)
-      const push = this.scatter[i] / Math.max(distance, 0.2)
-      const dx = (this.here.x - player.x) * push
-      const dy = (this.here.y - player.y) * push * 0.5
-      const dz = (this.here.z - player.z) * push
-      this.dummy.position.set(this.here.x + dx, this.here.y + dy, this.here.z + dz)
-      this.dummy.lookAt(this.ahead.x + dx * 1.4, this.ahead.y + dy, this.ahead.z + dz * 1.4)
-      this.dummy.scale.setScalar(this.spec.length * this.offsets[i].scale)
-      this.dummy.updateMatrix()
-      this.mesh.setMatrixAt(i, this.matrix.copy(this.dummy.matrix))
-    }
+  flush() {
+    this.mesh.visible = this.mesh.count > 0
     this.mesh.instanceMatrix.needsUpdate = true
+    this.swim.needsUpdate = true
   }
 }
 
-const REEF_SCHOOLS: SchoolSpec[] = [
-  { file: 'fish_a', count: 70, length: 0.24, center: [4, -2.6, 15], radius: 7, speed: 0.7, spread: 1.5 },
-  { file: 'fish_a', count: 46, length: 0.2, center: [-16, -4, 30], radius: 9, speed: 0.8, spread: 1.3 },
-  { file: 'fish_b', count: 26, length: 0.15, center: [-5, -3.2, 9], radius: 3.2, speed: 0.35, spread: 1.6 },
-  { file: 'fish_b', count: 22, length: 0.16, center: [11, -4.2, 20], radius: 3.4, speed: 0.35, spread: 1.6 },
-  { file: 'grouper', count: 2, length: 0.75, center: [14, -5.6, 32], radius: 7, speed: 0.3, spread: 2.5 },
-  { file: 'shark', count: 1, length: 1.9, center: [0, -6, 48], radius: 17, speed: 1.0, spread: 0 },
-]
+class School {
+  flock: Flock
+  levels: Level[]
+  private detailDistance: number
+  private drawDistance: number
+  private dummy = new THREE.Object3D()
 
-export async function createFish(site: Site) {
+  constructor(spec: SchoolSpec, meshes: THREE.Mesh[], quality: Quality, seed: number) {
+    this.flock = new Flock(spec, seeded(seed))
+    this.levels = meshes.map((mesh, i) => new Level(mesh, spec.count, i === 0 && spec.length > 0.15))
+    this.detailDistance = DETAIL_DISTANCE[quality]
+    this.drawDistance = Math.min(DRAW_DISTANCE, spec.length * DRAW_LENGTHS[quality])
+    this.dummy.rotation.order = 'YXZ'
+  }
+
+  update(time: number, dt: number, site: Site, player: THREE.Vector3) {
+    const { flock, dummy, levels } = this
+    const { center, roam, spread } = flock.spec
+    const away = Math.hypot(center[0] - player.x, center[2] - player.z)
+    if (away > this.drawDistance + roam * 1.3 + spread) {
+      levels.forEach((level) => (level.mesh.visible = false))
+      return
+    }
+    flock.update(time, dt, { ground: site.height, diver: player })
+    levels.forEach((level) => (level.mesh.count = 0))
+    for (let i = 0; i < flock.spec.count; i++) {
+      dummy.position.fromArray(flock.position, i * 3)
+      const distance = dummy.position.distanceTo(player)
+      if (distance > this.drawDistance) continue
+      const [vx, vy, vz] = flock.velocity.subarray(i * 3, i * 3 + 3)
+      // nghiêng mình vào phía trong khi quay đầu
+      dummy.rotation.set(-Math.atan2(vy, Math.hypot(vx, vz)), Math.atan2(vx, vz), -flock.bend[i] * 0.35)
+      dummy.scale.setScalar(flock.spec.length * flock.size[i])
+      dummy.updateMatrix()
+      const level = distance > this.detailDistance ? levels[levels.length - 1] : levels[0]
+      level.add(dummy.matrix, flock.beat[i], flock.bend[i])
+    }
+    levels.forEach((level) => level.flush())
+  }
+}
+
+async function loadFish(file: string) {
+  const gltf = await loadOptional(`creatures/${file}.glb`)
+  const mesh = gltf?.scene.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined
+  if (!mesh) return null
+  // model dài 1 đơn vị dù nguồn lớn hay nhỏ
+  mesh.geometry.computeBoundingBox()
+  const { max, min } = mesh.geometry.boundingBox!
+  const scale = 1 / (max.z - min.z)
+  mesh.geometry.scale(scale, scale, scale)
+  return mesh
+}
+
+/** Mọi đàn cá của một vùng lặn */
+export async function createFish(site: Site, zone: ZoneId, quality: Quality) {
   const group = new THREE.Group()
-  const schools: School[] = []
-  await Promise.all(
-    REEF_SCHOOLS.map(async (spec, i) => {
-      const gltf = await loadOptional(`creatures/${spec.file}.glb`)
-      const source = gltf?.scene.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined
-      if (!source) return
-      // model dài 1 đơn vị dù nguồn lớn hay nhỏ
-      source.geometry.computeBoundingBox()
-      const box = source.geometry.boundingBox!
-      const length = box.max.z - box.min.z
-      source.geometry.scale(1 / length, 1 / length, 1 / length)
-      const school = new School(source, spec, site, 100 + i)
-      schools.push(school)
-      group.add(school.mesh)
-    }),
-  )
+  const specs = SCHOOLS[zone].map((spec) => ({ ...spec, count: Math.ceil(spec.count * COUNT_SHARE[quality]) }))
+  const filesOf = ({ file }: SchoolSpec) => (quality === 'low' ? [`${file}_lod1`] : [file, `${file}_lod1`])
+  const files = [...new Set(specs.flatMap(filesOf))]
+  const models = new Map(await Promise.all(files.map(async (file) => [file, await loadFish(file)] as const)))
+  const schools = specs.flatMap((spec, i) => {
+    const meshes = filesOf(spec).map((file) => models.get(file)).filter((mesh) => !!mesh)
+    return meshes.length > 0 ? [new School(spec, meshes, quality, 100 + i)] : []
+  })
+  schools.forEach((school) => school.levels.forEach((level) => group.add(level.mesh)))
   return {
     group,
+    schools,
     update(time: number, dt: number, player: THREE.Vector3) {
-      schools.forEach((school) => school.update(time, dt, player))
+      schools.forEach((school) => school.update(time, dt, site, player))
     },
   }
 }

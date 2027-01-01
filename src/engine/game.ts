@@ -17,6 +17,8 @@ import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
+/** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
+const BAY_ENDING_SEC = 3
 
 export class Game {
   player = new Player()
@@ -26,7 +28,7 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(72, 1, 0.04, 2500)
   private post: PostPipeline
   private sun = new THREE.DirectionalLight('#fff3dc', 6.5)
-  private lamp = new THREE.SpotLight('#fff0d8', 0, 26, 0.42, 0.55, 1.6)
+  private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.5, 0.95, 1.6)
   private hunt!: Hunt
   private hands = new Hands()
   private quality: Quality
@@ -39,6 +41,7 @@ export class Game {
   private breathTimer = 0
   private last = 0
   private boardHold = 0
+  private bayEnding = 0
   private frameTimes: number[] = []
   /** Kiểm thử đặt camera cố định */
   freeze = false
@@ -116,6 +119,8 @@ export class Game {
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
     this.boardHold = 0
+    this.bayEnding = 0
+    if (cold) setState({ lightOn: true })
     this.hasDived = false
   }
 
@@ -229,6 +234,13 @@ export class Game {
     return boarding ? this.hunt.label('board') : huntPrompt
   }
 
+  private updateBayEnding(dt: number) {
+    if (this.world.zone !== 'zone_fjord') return
+    const isOver = getState().bag.length > 0 || this.player.atSurface
+    this.bayEnding = isOver ? this.bayEnding + dt : 0
+    if (this.bayEnding >= BAY_ENDING_SEC) finishDive()
+  }
+
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
@@ -253,6 +265,7 @@ export class Game {
     const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0, (species, weight, damaged) => addCatch(species, weight, damaged))
     this.air = Math.max(0, this.air - hunt.airLost)
     if (this.shiftLeft < 0 && player.atSurface && world.zone === 'zone_reef') finishDive()
+    this.updateBayEnding(dt)
 
     this.hudTimer += dt
     if (this.hudTimer < HUD_INTERVAL || !this.isPlaying()) return
@@ -331,7 +344,11 @@ export class Game {
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
     this.world.update(elapsed, dt, this.camera.position)
-    this.lamp.intensity = lightOn ? 150 : 0
+    // nước vịnh tối nên đèn soi xa hơn, tắt dần chậm để vật ở gần không cháy trắng
+    const isBay = this.world.zone === 'zone_fjord'
+    this.lamp.decay = isBay ? 1.1 : 1.6
+    const lampPower = isBay ? 70 : 46
+    this.lamp.intensity = lightOn ? lampPower : 0
     this.followShadow()
     this.wetLens = Math.max(0, this.wetLens - dt * 0.7)
     const faint = this.air <= 0 && this.isPlaying() ? Math.max(0.15, this.graceLeft / DIVE.blackoutGraceSec) : 1

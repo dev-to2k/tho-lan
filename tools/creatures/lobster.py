@@ -288,4 +288,8 @@ def grabbed(t):
     p['telson'] = quat(X, -.3 * c); p['uro_L'] = quat(YY, -.15 * (1 - c)); p['uro_R'] = quat(YY, .15 * (1 - c)); p['root'] = qmul(quat(ZZ, .07 * sin(TAU * t)), quat(YY, .05 * sin(2 * TAU * t)))
     legs(p, 0, lambda i, sd, H, F: F + V(-sd * (.020 + .016 * sin(2 * TAU * t + i * 1.3 + sd)), .012 + .014 * sin(2 * TAU * t + i * 1.7 + sd * 2), .030 * sin(TAU * t * 2 + i * 2.1 + sd))); return p
 C.clip('idle', 3.6, idle, 30); C.clip('walk', 1.0, walk, 20); C.clip('flee', .5, flee, 12); C.clip('grabbed', .8, grabbed, 20)
-if __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.035, aosize=1024, qn=84)
+LOD = [('carapace', 10, 12), ('spine', 1, 3), ('horn', 4, 6), ('eye', 3, 6), ('ped', 3, 7), ('flagellum', 14, 3), ('spl', None), ('anp', 1, 3), ('anf', 5, 3), ('leg', 3, 5), ('mxp', 2, 5), ('mand', 2, 5), ('epistome', 2, 6),
+  ('som', 6, 12), ('pleu', 3, 5), ('swim', 2, 4), ('telson', 5, 8), ('uro', 5, 8)]
+if '--lod' in sys.argv:
+    C.surfs = [s_ for s_ in C.surfs if not (s_.name.startswith('spine') and s_.bone != 'root')]; C.simplify(LOD); C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}_lod1.glb', 512, aod=.035, aosize=512, qn=84)
+elif __name__ == '__main__': C.build(f'/root/w/tho-lan/public/assets/creatures/{NAME}.glb', SIZE, aod=.035, aosize=1024, qn=84, ormsize=min(1024, SIZE) if SIZE > 1024 else 768)
