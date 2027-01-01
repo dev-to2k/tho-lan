@@ -14,6 +14,7 @@ import { decode } from './decode'
 import { createRustMotion } from './motion'
 import { createRustPreyRules } from './prey'
 import { createRustSite } from './site'
+import { RustSolids } from './solids'
 
 const GROUND_STEP = 0.5
 
@@ -103,7 +104,7 @@ function show({ meshes, matrix, extra }: Target, instances: Float32Array, extras
 /** Lõi riêng cho một vùng lặn, site thay cho createSite() */
 export async function openCore(zone: ZoneId) {
   const core = await Core.load(decode(wasmUrl))
-  return { core, site: createRustSite(core, zone) }
+  return { core, site: createRustSite(core, zone), solids: new RustSolids(core) }
 }
 export type RustCore = Awaited<ReturnType<typeof openCore>>
 

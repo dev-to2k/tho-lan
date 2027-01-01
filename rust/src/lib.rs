@@ -3,8 +3,6 @@
 // Đã chuyển sang Rust, chờ nối vào frame()
 #[allow(dead_code)]
 mod bubbles;
-#[allow(dead_code)]
-mod collision;
 mod particles;
 mod motion;
 mod prey;
@@ -27,6 +25,7 @@ mod school;
 mod school_forces;
 mod site;
 mod skeleton;
+mod solids;
 mod switch;
 
 use actors::{ActorRow, Actors};
@@ -44,6 +43,7 @@ use school::{School, Water};
 use school_forces::Rock;
 use site::{Site, Wall};
 use skeleton::{Channel, ClipData, Interpolation, Skeletons};
+use solids::Solids;
 use switch::{FADE_CAPACITY, Smooth};
 
 const BUBBLE_SEED: u32 = 21;
@@ -70,6 +70,7 @@ pub struct Core {
     bubbles: Bubbles,
     sand: SandPuff,
     particles: ParticleList,
+    solids: Solids,
 }
 
 /// JavaScript giữ con trỏ trả về và đưa lại ở mọi hàm sau
@@ -97,6 +98,7 @@ pub extern "C" fn create() -> Box<Core> {
         bubbles: Bubbles::new(BUBBLE_SEED),
         sand: SandPuff::new(SAND_SEED),
         particles: ParticleList::of(&[], &[]),
+        solids: Solids::default(),
     })
 }
 
@@ -234,6 +236,52 @@ pub extern "C" fn smooth_batch(core: &mut Core, batch: u32, margin: f32, fades: 
     let still = &mut core.batches[at].1;
     still.smooth = Some(Smooth::new(margin, fade_batch, still.items.len()));
     fade_batch.unwrap_or(batch)
+}
+
+/// Lưới va chạm của một loại vật, 9 số mỗi tam giác. Trả về mã hình.
+/// # Safety
+/// `data` lấy từ `alloc(floats)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_solid_shape(core: &mut Core, floats: usize, data: *mut f32) -> u32 {
+    core.solids.add_shape(&unsafe { take(data, floats) })
+}
+
+/// Đặt các vật cùng hình, 16 số f64 mỗi ma trận. group 0 luôn có mặt, nhóm khác bật tắt bằng `set_solids_here`.
+/// # Safety
+/// `data` lấy từ `alloc(count * 32)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn add_solids(core: &mut Core, shape: u32, group: u32, count: usize, data: *mut f32) {
+    for matrix in doubles(&unsafe { take(data, count * 32) }).as_chunks::<16>().0 {
+        core.solids.add(shape, group, *matrix);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_solids_here(core: &mut Core, group: u32, is_here: u32) {
+    core.solids.set_here(group, is_here != 0);
+}
+
+/// 6 số f64: chỗ đứng rồi vận tốc
+#[unsafe(no_mangle)]
+pub extern "C" fn solid_body(core: &mut Core) -> *mut f64 {
+    core.solids.body.as_mut_ptr()
+}
+
+/// Đẩy quả cầu ghi ở `solid_body` ra khỏi vật cứng
+#[unsafe(no_mangle)]
+pub extern "C" fn push_solids(core: &mut Core, radius: f64) {
+    core.solids.push(radius);
+}
+
+/// Nhớ các vật quanh một chỗ cho `solid_clearance` với only_near
+#[unsafe(no_mangle)]
+pub extern "C" fn gather_solids(core: &mut Core, x: f64, y: f64, z: f64, reach: f64) {
+    core.solids.gather([x, y, z], reach);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn solid_clearance(core: &Core, x: f64, y: f64, z: f64, limit: f64, only_near: u32) -> f64 {
+    core.solids.clearance([x, y, z], limit, only_near != 0)
 }
 
 /// Một đàn cá. Trả về mã lô.

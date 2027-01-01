@@ -115,6 +115,7 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    if (rust) world.solids = rust.solids
     world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
     world.solids.add(boat.solids, () => !isWading())
     world.terrain = terrain
