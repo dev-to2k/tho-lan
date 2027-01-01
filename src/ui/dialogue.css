@@ -164,11 +164,6 @@
   animation: hint 26s infinite;
 }
 
-/* Chưa biết bơi hoặc đang thiếu hơi thì chỉ nhắc một việc, lời nhắc của con vật nhường chỗ. */
-.ui:has(.hint) .prompt {
-  display: none;
-}
-
 /* --- Nhắc ở màn bán: nút cần bấm sáng lên và nhún nhẹ --- */
 
 .ui:has([data-coach='sell']) .sell,
@@ -198,6 +193,10 @@
 
 /* Màn nhỏ: phụ đề lên đỉnh, giữa đồng hồ và phiếu hàng; câu nhắc ở đáy, tâm ngắm để trống. */
 @container (max-width: 700px) {
+  .story {
+    padding: 0 220px 0 150px;
+  }
+
   :root[data-input='touch'] .story {
     top: var(--top);
     flex-direction: column-reverse;

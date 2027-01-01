@@ -40,7 +40,7 @@ function enter(action: () => void) {
     initAudio()
     void enterLandscape()
     action()
-    setUi({ confirmingNewGame: false, lastSale: null })
+    setUi({ confirmingNewGame: false, lastSale: null, toast: null })
     requestLook()
   }
 }
