@@ -4,6 +4,7 @@ import { DIVE, FJORD, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
 import { input } from '../input/input'
+import { showToast } from '../ui/uiState'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -109,18 +110,36 @@ export class Game {
     if (starts || zone !== before.zone) void this.enterZone(zone)
   }
 
+  /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
+  private targetZone: ZoneId | null = null
+  private entering = Promise.resolve()
+  private isBuilding = false
+
   async enterZone(zone: ZoneId) {
-    if (this.world?.zone !== zone) {
-      if (this.world) {
-        this.scene.remove(this.world.group)
-        this.world.dispose()
-      }
-      this.world = await World.create(zone, this.quality)
-      this.scene.add(this.world.group)
-    }
+    this.targetZone = zone
+    this.entering = this.entering.then(() => this.openZone(zone))
+    await this.entering
+    if (this.targetZone === zone) await this.world.respawn()
+  }
+
+  private async openZone(zone: ZoneId) {
+    if (this.targetZone !== zone) return
+    if (this.world?.zone !== zone) await this.buildWorld(zone)
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await this.world.respawn()
+  }
+
+  /** Bỏ vùng cũ trước khi dựng vùng mới, điện thoại không đủ bộ nhớ cho cả hai */
+  private async buildWorld(zone: ZoneId) {
+    if (this.isPlaying()) showToast('Đang ra chỗ lặn, chờ chút nhé')
+    this.isBuilding = true
+    if (this.world) {
+      this.scene.remove(this.world.group)
+      this.world.dispose()
+    }
+    this.world = await World.create(zone, this.quality)
+    this.scene.add(this.world.group)
+    this.isBuilding = false
   }
 
   private resetDive() {
@@ -333,9 +352,10 @@ export class Game {
     return position.y - wave
   }
 
+  /** Vùng lặn đang dựng thì chưa chơi: chưa trừ hơi, chưa bắt được gì */
   private isPlaying() {
     const { phase } = getState()
-    return phase === 'surface' || phase === 'diving'
+    return !this.isBuilding && (phase === 'surface' || phase === 'diving')
   }
 
   /** Camera lướt chậm qua rạn khi ở menu */
