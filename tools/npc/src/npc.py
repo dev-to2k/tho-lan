@@ -4,11 +4,13 @@ import person
 
 NAME, OUT = sys.argv[1:3]
 c = person.use(NAME)
+from clips import for_person          # phải trước body: thư mục của thợ lặn cũng có clips.py
 import bpy
 import numpy as np
 import body as B
 import garments
 import head as H
+import lod
 from build import build
 
 
@@ -59,11 +61,7 @@ def make():
 
 
 if __name__ == '__main__':
-    try:
-        from clips import CLIPS
-    except ImportError:
-        CLIPS = {}
     parts = make()
     from skeleton import JOINTS, NAMES, PARENT
     pickle.dump(dict(parts=[dict(vars(p)) for p in parts], joints=JOINTS, names=NAMES, parent=PARENT, eye=B.J_EYE), open(OUT.replace('.glb', '.pkl'), 'wb'))
-    build(OUT, parts, CLIPS)
+    build(OUT, lod.levels(parts, 'npc_' + NAME), for_person(c, getattr(c, 'CLIPS', ('stand', 'talk', 'walk'))))

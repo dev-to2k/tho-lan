@@ -12,11 +12,14 @@ FACE += both('cheek', 'cheek-bones-incr', .30) + both('cheek', 'cheek-volume-inc
 FACE += both('eyes', 'eye-height1-incr', .15) + both('eyes', 'eye-height2-incr', .35) + both('eyes', 'eye-height3-incr', .20) + both('eyes', 'eye-corner2-up', .10) + both('eyes', 'eye-bag-decr', .15)
 EXPRESSION = [('eye-left-opened-up', .18), ('eye-right-opened-up', .18), ('mouth-corner-puller', .45), ('eyebrows-left-extern-up', .18), ('eyebrows-right-extern-up', .10)]
 STYLE = dict(eye=1.11, nose=.95, mouth=.98)
-SKIN = dict(age=.32, tan=(.43, .25, .165), spots=10, beard_tint=0, lip_tint=(.95, .42, .42), micro_k=.8, soft=.6)
+SKIN = dict(age=.16, tan=(.455, .258, .170), spots=7, beard_tint=0, lip_tint=(.98, .40, .40), micro_k=.6, soft=.6, lines=.4, seed=23)
 IRIS = (.040, .016, .007)
-HAIR = dict(style='bun', dark='0d0b0b', light='2f2723', thick=.011, line=([0, 15, 30, 42, 52, 60, 68, 75, 85, 100, 120, 180],
-            [7.22, 7.24, 7.20, 7.08, 6.90, 6.62, 6.50, 6.72, 6.72, 6.35, 6.0, 5.85]))
-BROW = dict(color='1a1412', width=.75, strength=.85)
+IRIS_SIZE, LID, LASH = .51, .90, .0060
+HAIR = dict(style='bun', dark='0d0b0a', light='33271f', thick=.013, part=.020, shine=.155, earrings=True,
+            line=([0, 12, 25, 38, 48, 56, 64, 70, 78, 88, 100, 120, 180], [7.22, 7.22, 7.18, 7.07, 6.92, 6.70, 6.50, 6.55, 6.66, 6.62, 6.35, 6.0, 5.85]),
+            loose=[(54, 6.95, .080, .004), (-56, 6.90, .100, .005), (140, 6.02, .050, -.002), (-150, 6.02, .045, -.002)])
+BROW = dict(color='221712', width=.90, strength=.78, lift=.006)
 TOP = dict(sleeve=1.72, hem=-.22, v=(.070, .045), neck=.064, ease=1.12, color='7d2f45')
 TROUSERS = dict(hem=-.72, ease=1.3, color='16161a')
 MOTION = dict(stoop=3, sway=1.25, energy=1.1)
+CLIPS = ('stand', 'talk', 'walk', 'carry')
