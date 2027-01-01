@@ -55,8 +55,8 @@ export async function createReefScene(quality: Quality) {
   })
   const near = new THREE.Group()
   near.add(terrain, ...dressing.fixed, lobster.object)
-  lobster.object.position.set(0.02, GROUND + 0.005, -0.3)
-  lobster.object.rotation.y = DEN.yaw - 0.28
+  lobster.object.position.set(0.02, GROUND - 0.018, -0.3)
+  lobster.object.rotation.y = DEN.yaw - 0.7
   dressing.cells.forEach((cell) => {
     near.add(cell.near)
     if (cell.far) near.add(cell.far)

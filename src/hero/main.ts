@@ -17,7 +17,7 @@ interface Shot {
 const SHOTS: Record<string, Shot> = {
   face: { eye: [0.16, 0.2, -0.95], look: [0.0, 0.13, -0.25], fov: 50 },
   den: { eye: [0.38, 0.4, -1.75], look: [0.02, 0.42, 0.1], fov: 60 },
-  wide: { eye: [1.5, 1.05, -4.2], look: [-0.1, 0.65, 0.6], fov: 68 },
+  wide: { eye: [1.3, 1.0, -3.3], look: [-0.1, 0.72, 0.6], fov: 70 },
 }
 const SHADOW = { high: 2048, medium: 1024, low: 0 }
 const SHADOW_RANGE = 4.5

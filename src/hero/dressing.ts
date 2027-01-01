@@ -40,6 +40,12 @@ const STONES: Stone[] = [
   { kind: 'cliff', at: [-3.2, -0.5, 3.5], turn: [0, 2.85, 0], scale: [0.34, 0.46, 0.4] },
 ]
 
+/** x, z, cỡ, góc: mảng vụn san hô che đường đá cắt cát */
+const HEAPS: [number, number, number, number][] = [
+  [0.85, -0.25, 1.1, 0.3], [1.35, -0.75, 1.2, 1.9], [-0.9, -0.2, 1.1, 2.6], [-1.35, -0.7, 1.2, 0.9], [2.0, -1.0, 1.1, 3.0],
+  [-2.1, -0.75, 1.3, 1.5], [2.7, -0.75, 1.3, 0.4], [1.75, -1.9, 1.1, 1.2], [-1.45, -1.55, 0.9, 2.2], [-2.8, -0.5, 1.3, 2.9],
+]
+
 const KINDS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral'] as const
 type Kind = (typeof KINDS)[number]
 const SOFT: Kind[] = ['sea_fan', 'tube_sponge', 'soft_coral']
@@ -60,11 +66,11 @@ interface ColonyRule {
 // Màu: nền vàng nâu ô liu, vài cụm hồng, tím, vàng nghệ, đỏ cam cho rạn có nhịp
 const RULES: ColonyRule[] = [
   { kind: 'table_coral', count: 14, spacing: 0.6, size: [0.45, 0.95], facing: [0.45, 1], follow: 0.2, tints: ['#c9b46a', '#b08cc0', '#c98a5a'] },
-  { kind: 'plate_coral', count: 34, spacing: 0.34, size: [0.35, 0.8], facing: [0.05, 0.9], follow: 0.5, tints: ['#d0a050', '#9f7fc0', '#d98a70'] },
-  { kind: 'staghorn', count: 90, spacing: 0.17, size: [0.35, 0.85], facing: [0.3, 1], follow: 0.4, tints: ['#e0a850', '#d0905a', '#a58fd8', '#d8c070'] },
-  { kind: 'sea_fan', count: 20, spacing: 0.4, size: [0.35, 0.75], facing: [-0.3, 0.55], follow: 0.45, tints: ['#e04a2c', '#a83fa0', '#f09a28'] },
+  { kind: 'plate_coral', count: 50, spacing: 0.34, size: [0.35, 0.8], facing: [0.05, 0.9], follow: 0.5, tints: ['#d0a050', '#9f7fc0', '#d98a70'] },
+  { kind: 'staghorn', count: 110, spacing: 0.17, size: [0.35, 1.1], facing: [0.3, 1], follow: 0.4, tints: ['#e0a850', '#d0905a', '#a58fd8', '#d8c070'] },
+  { kind: 'sea_fan', count: 30, spacing: 0.4, size: [0.35, 0.75], facing: [-0.3, 0.55], follow: 0.45, tints: ['#e04a2c', '#a83fa0', '#f09a28'] },
   { kind: 'brain_coral', count: 60, spacing: 0.15, size: [0.08, 0.32], facing: [0.1, 1], follow: 0.9, tints: ['#b0a060', '#8a9a78', '#a88468'], sink: 0.22 },
-  { kind: 'soft_coral', count: 130, spacing: 0.12, size: [0.25, 0.7], facing: [-0.3, 0.95], follow: 0.6, tints: ['#f08aa8', '#e8c860', '#c080d8', '#f0a070'] },
+  { kind: 'soft_coral', count: 190, spacing: 0.11, size: [0.25, 0.85], facing: [-0.3, 0.95], follow: 0.6, tints: ['#f08aa8', '#e8c860', '#c080d8', '#f0a070'] },
   { kind: 'tube_sponge', count: 46, spacing: 0.14, size: [0.2, 0.55], facing: [-0.3, 0.7], follow: 0.5, tints: ['#c060d8', '#f0b020', '#e85a3a'] },
 ]
 
@@ -78,14 +84,14 @@ interface CrustRule {
 
 // Vật bám nhỏ, màu đã nằm trong ảnh. Kích thước gốc là thật, 5 đến 12 cm
 const CRUSTS: CrustRule[] = [
-  { kind: 'hai_mien_cam_a', count: 90, spacing: 0.1, size: [0.7, 1.9], facing: [-1, 0.5] },
+  { kind: 'hai_mien_cam_a', count: 130, spacing: 0.1, size: [0.8, 2.6], facing: [-1, 0.5] },
   { kind: 'hai_mien_cam_b', count: 70, spacing: 0.08, size: [0.7, 1.7], facing: [-1, 0.5] },
   { kind: 'hai_tieu', count: 60, spacing: 0.06, size: [0.8, 1.8], facing: [-0.6, 0.7] },
-  { kind: 'san_ho_coc', count: 80, spacing: 0.07, size: [0.8, 1.8], facing: [-1, 0.5] },
+  { kind: 'san_ho_coc', count: 130, spacing: 0.07, size: [0.9, 2.2], facing: [-1, 0.5] },
   { kind: 'giun_quat', count: 50, spacing: 0.12, size: [0.8, 1.7], facing: [0, 1] },
-  { kind: 'tao_voi_a', count: 130, spacing: 0.09, size: [0.8, 2.0], facing: [-0.2, 1] },
+  { kind: 'tao_voi_a', count: 170, spacing: 0.09, size: [0.8, 2.0], facing: [-0.2, 1] },
   { kind: 'tao_voi_b', count: 130, spacing: 0.08, size: [0.8, 2.0], facing: [-0.2, 1] },
-  { kind: 'bo_tao', count: 520, spacing: 0.06, size: [0.7, 1.9], facing: [-0.1, 1] },
+  { kind: 'bo_tao', count: 850, spacing: 0.06, size: [1, 2.8], facing: [-0.1, 1] },
 ]
 
 const DETAIL: Record<Quality, Detail> = {
@@ -94,7 +100,7 @@ const DETAIL: Record<Quality, Detail> = {
   high: { near: 4.5, middle: 14, reach: 80 },
 }
 const CRUST_SHARE: Record<Quality, number> = { low: 0.3, medium: 0.7, high: 1 }
-const TURF: Record<Quality, number> = { low: 1500, medium: 5000, high: 12000 }
+const TURF: Record<Quality, number> = { low: 1500, medium: 5000, high: 6000 }
 
 const lighten = (hex: string) => {
   const color = new THREE.Color(hex)
@@ -137,9 +143,9 @@ function rubble(site: Site, random: () => number) {
     const x = (random() - 0.5) * 6
     const z = -2.2 + random() * 2.8
     const wall = Math.abs(Math.abs(x) - 0.85)
-    const lane = Math.abs(x) < 0.3 && z < 0.5
+    const lane = Math.abs(x) < 0.45 && z < 0.5
     const clump = fbm(x * 1.4 + 5, z * 1.4, 2) + 0.5
-    if (random() > Math.exp(-wall * 1.8) * (0.25 + clump) || (lane && random() < 0.9)) continue
+    if (random() > Math.exp(-wall * 1.8) * (0.25 + clump) || lane) continue
     const isBranch = random() < 0.4
     const size = isBranch ? 0.05 + random() * 0.08 : 0.008 + random() ** 3 * 0.1
     turn.setFromEuler(new THREE.Euler(isBranch ? 1.5 : random(), random() * 6.28, random(), 'YXZ'))
@@ -209,11 +215,12 @@ export interface Dressing {
 export async function createDressing(site: Site, quality: Quality, ground: number): Promise<Dressing> {
   const random = seeded(7)
   const detail = DETAIL[quality]
-  const [boulder, cliff, hang, crusts, oldRocks, far, ...corals] = await Promise.all([
+  const [boulder, cliff, hang, crusts, debris, oldRocks, far, ...corals] = await Promise.all([
     loadScan('boulder'),
     loadScan('cliff'),
     loadSet('hero/hang.glb'),
     loadSet('hero/vat-bam.glb'),
+    loadSet('hero/vun.glb'),
     loadModel('env/rocks.glb'),
     loadModel('env/reef_far.glb'),
     ...KINDS.map((kind) => loadModel(`env/coral/${kind}.glb`)),
@@ -251,8 +258,13 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
   CRUSTS.forEach(({ kind, count, spacing, size: [small, large], facing: [low, high] }, i) => {
     const spots = perches(Math.ceil(count * CRUST_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && perch.point.z < 1.8 && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, 20 + i, -0.1))
     const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004))
-    cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: 9, middle: 60, reach: 130, shadow: false }))
+    cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: 6, middle: 60, reach: 130, shadow: false }))
   })
+
+  const heaps = HEAPS.map(([x, z, size, yaw]) =>
+    new THREE.Matrix4().compose(new THREE.Vector3(x, site.height(x, z) - 0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
+  )
+  cells.push(...buildCells(debris, 'vun', heaps, solid, undefined, { near: 2.5, middle: 30, reach: 90, shadow: false }))
 
   const bits = rubble(site, random)
   cells.push(...buildCells(oldRocks.scene, 'rock_5', bits.stones, keepRock, undefined, { near: 0, middle: 90, reach: 120, shadow: false }))

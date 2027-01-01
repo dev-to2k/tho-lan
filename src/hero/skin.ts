@@ -15,7 +15,7 @@ vec3 reefSkin(vec3 rock, vec3 p, vec3 n) {
   float lum = dot(rock, vec3(0.3, 0.5, 0.2));
   float big = skNoise(p * 2.1), mid = skNoise(p * 6.7 + 3.0), fine = skNoise(p * 31.0 + 9.0);
   float edge = (mid - 0.5) * 0.5 + (fine - 0.5) * 0.3;
-  vec3 c = rock * vec3(1.12, 1.0, 0.86);
+  vec3 c = rock * vec3(0.95, 0.8, 0.64);
   float turf = smoothstep(0.35, 0.6, big + edge + n.y * 0.22);
   c = mix(c, vec3(0.27, 0.23, 0.10) * (lum * 2.6 + 0.2) * (0.7 + 0.6 * fine), turf * 0.8);
   float coralline = smoothstep(0.62, 0.74, skNoise(p * 3.3 + 21.0) + edge * 0.9);
@@ -23,7 +23,7 @@ vec3 reefSkin(vec3 rock, vec3 p, vec3 n) {
   float sponge = smoothstep(0.66, 0.72, skNoise(p * 4.1 + 47.0) + edge * 0.5) * smoothstep(0.35, -0.25, n.y);
   c = mix(c, vec3(0.78, 0.27, 0.06) * (lum * 1.6 + 0.55), sponge * 0.9);
   float pale = smoothstep(0.74, 0.8, skNoise(p * 17.0 + 5.0) * 0.6 + fine * 0.4);
-  return mix(c, vec3(0.66, 0.6, 0.48), pale * 0.35);
+  return mix(c, vec3(0.52, 0.46, 0.36), pale * 0.3);
 }
 `
 

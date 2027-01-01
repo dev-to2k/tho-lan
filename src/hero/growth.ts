@@ -103,9 +103,15 @@ const TURF_TINTS = ['#8a8444', '#6f6a34', '#9a7f46', '#7d4a3c', '#a39a5a'].map((
 /** Thảm tảo sợi phủ đá: làm mềm mọi cạnh đá, thứ dễ nhận ra nhất ở rạn thật */
 export function createTurf(perches: Perch[], random: () => number) {
   const material = swaying(0.16, 'position.y * position.y', 'hero-turf')(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }))
+  // Sợi tảo mảnh, ánh sáng xuyên qua: hai mặt sáng như nhau, không lật pháp tuyến ở mặt sau
+  const { onBeforeCompile } = material
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+  }
   const mesh = new THREE.InstancedMesh(turfTuft(random), material, perches.length)
   perches.forEach((perch, i) => {
-    mesh.setMatrixAt(i, perchMatrix(perch, 0.022 + random() ** 2 * 0.04, random() * 6.28, 0.75))
+    mesh.setMatrixAt(i, perchMatrix(perch, 0.025 + random() ** 2 * 0.045, random() * 6.28, 0.75))
     const patch = fbm(perch.point.x * 1.7 + perch.point.y, perch.point.z * 1.7, 2) + 0.5
     const tint = TURF_TINTS[Math.min(TURF_TINTS.length - 1, Math.max(0, Math.floor(patch * TURF_TINTS.length)))]
     mesh.setColorAt(i, tint.clone().multiplyScalar(0.7 + random() * 0.7))
