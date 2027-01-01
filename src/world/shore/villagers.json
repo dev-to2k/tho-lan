@@ -1,0 +1,343 @@
+{
+ "version": 1,
+ "doc": "design/07-dan-cu-ben.md",
+ "note": "Chưa tính năm người có tên (Ngân, Tư, Mây, Hải, và Erik không ở bến). Buổi để trống = ở trong nhà.",
+ "rules": [
+  "Số người giống nhau trên máy tính và điện thoại. Cần nhẹ thì giảm chi tiết người ở xa, không bớt người.",
+  "Không ai chặn đường từ cầu tới cân và bảng việc.",
+  "Người ở gần ngoái nhìn khi Bảy đi ngang với hàng lớn.",
+  "Câu buột miệng hiện trên đầu, không dừng game, mỗi người tối đa một câu mỗi buổi."
+ ],
+ "villagers": [
+  {
+   "id": "v_vaLuoi1",
+   "name": "Chú Sáu vá lưới",
+   "body": "ong_gia",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "ngồi vá lưới ở mạn cầu",
+   "afternoon": "ngồi vá lưới, chân duỗi",
+   "evening": "uống trà trước cửa",
+   "look": "kính gãy một gọng, buộc chỉ",
+   "line": "Lưới rách thì vá, người lười thì chịu."
+  },
+  {
+   "id": "v_ganhCa",
+   "name": "Cô Tám gánh cá",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "gánh hai rổ từ thuyền lên cân",
+   "afternoon": "rửa rổ ở mép nước",
+   "evening": "dọn cơm",
+   "look": "nón lá, khăn che mặt",
+   "line": "Né cái đòn gánh nghen!"
+  },
+  {
+   "id": "v_phoiCa",
+   "name": "Dì Chín phơi cá",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "trải cá lên giàn",
+   "afternoon": "lật cá, đuổi ruồi",
+   "evening": "gom cá vô nhà",
+   "look": "áo bà ba bạc màu",
+   "line": "Nắng này hai bữa là khô."
+  },
+  {
+   "id": "v_cheoThung",
+   "name": "Anh Lực chèo thúng",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "chèo thúng vào bờ",
+   "afternoon": "úp thúng, cạo hà",
+   "evening": "nhậu với chú Sáu",
+   "look": "cháy nắng, áo ba lỗ",
+   "line": "Bữa nay sóng êm ru."
+  },
+  {
+   "id": "v_boiVac",
+   "name": "Thằng Tí bốc vác",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "khuân thùng xốp",
+   "afternoon": "ngủ trên đống lưới",
+   "evening": "đá banh",
+   "look": "đi chân đất giống Bảy",
+   "line": "Anh Bảy nghỉ vác rồi, còn mình em."
+  },
+  {
+   "id": "v_caPhe",
+   "name": "Chị Út bán cà phê",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "pha cà phê cho khách ngồi ghế nhựa",
+   "afternoon": "rửa ly, nghe radio",
+   "evening": "đóng quán",
+   "look": "tạp dề hoa",
+   "line": "Đen hay sữa?"
+  },
+  {
+   "id": "v_khach1",
+   "name": "Ông Năm uống cà phê",
+   "body": "ong_gia",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "ngồi ghế nhựa, chỉ tay ra biển",
+   "afternoon": "đánh cờ với chú Sáu",
+   "evening": "",
+   "look": "mũ vải, áo sơ mi cũ",
+   "line": "Hồi đó cá nhiều tới nỗi vấp chân."
+  },
+  {
+   "id": "v_be1",
+   "name": "Bé Na",
+   "body": "tre_em",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "đi học, đeo cặp",
+   "afternoon": "chạy thả diều trên cát",
+   "evening": "ngồi học dưới đèn",
+   "look": "tóc hai bím",
+   "line": "Anh Bảy ơi, dưới đó có cá mập không?"
+  },
+  {
+   "id": "v_be2",
+   "name": "Cu Bi",
+   "body": "tre_em",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "chạy theo bé Na",
+   "afternoon": "nhặt ốc mượn hồn",
+   "evening": "",
+   "look": "quần đùi, không áo",
+   "line": "Em nín thở được mười giây rồi!"
+  },
+  {
+   "id": "v_muaCa",
+   "name": "Bà Hai mua cá",
+   "body": "ba_gia",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "trả giá ở vựa chị Ngân",
+   "afternoon": "",
+   "evening": "",
+   "look": "giỏ nhựa đỏ",
+   "line": "Bớt chút coi, mua mở hàng mà."
+  },
+  {
+   "id": "v_ruaThuyen",
+   "name": "Anh Đực rửa thuyền",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "tát nước trong ghe",
+   "afternoon": "chà sàn ghe",
+   "evening": "",
+   "look": "quần xắn gối",
+   "line": "Ghe sạch thì cá nó thương."
+  },
+  {
+   "id": "v_gacCan",
+   "name": "Chú Ba gác bến",
+   "body": "ong_gia",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "kéo dây neo giúp thuyền vào",
+   "afternoon": "ngồi chòi canh",
+   "evening": "đi một vòng rọi đèn",
+   "look": "đèn pin buộc dây",
+   "line": "Cột dây cho chắc, chiều có gió."
+  },
+  {
+   "id": "v_noiTro",
+   "name": "Chị Hoa giặt đồ",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "phơi đồ sau nhà",
+   "afternoon": "bồng con ra hóng gió",
+   "evening": "nấu cơm, khói bếp",
+   "look": "địu em bé",
+   "line": "Nhỏ này mê nhìn biển lắm."
+  },
+  {
+   "id": "v_thoMoc",
+   "name": "Chú Tư Búa thợ mộc",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch0",
+   "morning": "đóng lại ván cầu",
+   "afternoon": "bào gỗ cạnh thuyền của cha",
+   "evening": "",
+   "look": "bút chì gài tai",
+   "line": "Thuyền cha con gỗ còn tốt, bỏ uổng."
+  },
+  {
+   "id": "v_thoLan1",
+   "name": "Anh Phước thợ lặn",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch2",
+   "morning": "kiểm bình, mặc đồ",
+   "afternoon": "rửa đồ lặn",
+   "evening": "",
+   "look": "áo lặn có dấu tên công ty Bảy",
+   "line": "Anh Bảy xuống trước, tụi em theo."
+  },
+  {
+   "id": "v_thoLan2",
+   "name": "Chị Lài thợ lặn",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch2",
+   "morning": "soạn túi lưới",
+   "afternoon": "ghi sổ với Mây",
+   "evening": "",
+   "look": "tóc cột cao",
+   "line": "Hồi đó ai cho con gái đi lặn."
+  },
+  {
+   "id": "v_nuoiTom",
+   "name": "Chú Mười coi bè tôm",
+   "body": "ong_gia",
+   "count": 1,
+   "fromChapter": "ch2",
+   "morning": "chèo thúng ra bè cho ăn",
+   "afternoon": "ngồi bè vá lồng",
+   "evening": "thắp đèn trên bè",
+   "look": "mắt nheo, hút thuốc rê",
+   "line": "Tôm biết lột vỏ, người biết chờ."
+  },
+  {
+   "id": "v_taiXe",
+   "name": "Anh Tâm chạy xe lạnh",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch3",
+   "morning": "lùi xe vào vựa",
+   "afternoon": "chất thùng lên xe",
+   "evening": "chạy đi thành phố",
+   "look": "áo khoác dày giữa trưa nắng",
+   "line": "Trong thùng mát hơn ngoài này nhiều."
+  },
+  {
+   "id": "v_keToan",
+   "name": "Cô Thư ở vựa",
+   "body": "phu_nu",
+   "count": 1,
+   "fromChapter": "ch3",
+   "morning": "ngồi bàn ghi cân",
+   "afternoon": "đếm thùng",
+   "evening": "",
+   "look": "cặp kính, sổ dày",
+   "line": "Anh ký chỗ này, với chỗ này nữa."
+  },
+  {
+   "id": "v_veQue",
+   "name": "Anh Khoa từ thành phố về",
+   "body": "dan_ong",
+   "count": 1,
+   "fromChapter": "ch3",
+   "morning": "khuân đồ vào nhà cũ",
+   "afternoon": "sơn lại cửa",
+   "evening": "ngồi cầu nhìn biển",
+   "look": "ba lô, giày dính cát",
+   "line": "Ở nhà có việc rồi, về thôi."
+  },
+  {
+   "id": "v_thuyThu",
+   "name": "Nhóm thủy thủ (4 người)",
+   "body": "dan_ong",
+   "count": 4,
+   "fromChapter": "ch4",
+   "morning": "chuyền đá cây lên tàu",
+   "afternoon": "vá cờ, sơn mạn tàu",
+   "evening": "ăn cơm trên boong",
+   "look": "áo cùng màu",
+   "line": ""
+  },
+  {
+   "id": "v_hocTro",
+   "name": "Nhóm học trò (4 em)",
+   "body": "tre_em",
+   "count": 4,
+   "fromChapter": "ch4",
+   "morning": "đi học về chung",
+   "afternoon": "tập bơi với ông Tư",
+   "evening": "",
+   "look": "phao tự chế",
+   "line": ""
+  },
+  {
+   "id": "v_khachDuLich",
+   "name": "Khách ghé bến (3 người)",
+   "body": "dan_ong",
+   "count": 3,
+   "fromChapter": "ch5",
+   "morning": "chụp hình cái cân cũ",
+   "afternoon": "ăn ở nhà hàng kính",
+   "evening": "đi dạo trên cầu",
+   "look": "đồ sáng màu, ngơ ngác",
+   "line": ""
+  }
+ ],
+ "chapters": [
+  {
+   "id": "ch0",
+   "villagers": 14,
+   "village": "Chừng mười nóc nhà, mái tôn vá. Ai cũng làm hai việc mới đủ ăn. Nhiều nhà khóa cửa vì con cái đi thành phố.",
+   "note": ""
+  },
+  {
+   "id": "ch1",
+   "villagers": 14,
+   "village": "Cả xóm ra đẩy thuyền của cha xuống nước rồi về việc của mình.",
+   "note": "Mười bốn người đứng chung một khung"
+  },
+  {
+   "id": "ch2",
+   "villagers": 17,
+   "village": "Bảy trả lương cho ba người đầu tiên. Cầu ván có thêm đèn.",
+   "note": "Tiếng cười nhiều hơn tiếng trả giá"
+  },
+  {
+   "id": "ch3",
+   "villagers": 20,
+   "village": "Người đi xa bắt đầu về. Nhà khóa cửa mở lại, tường sơn mới. Trẻ con có dép.",
+   "note": "Đèn sáng thêm vài nhà buổi tối"
+  },
+  {
+   "id": "ch4",
+   "villagers": 28,
+   "village": "Tàu đông, có lớp dạy bơi. Ngày hội ra khơi dồn hết người ra cầu.",
+   "note": "Cảnh hội dùng hình dựng sẵn để đông hơn"
+  },
+  {
+   "id": "ch5",
+   "villagers": 31,
+   "village": "Khách lạ tới. Bến lát đá, vẫn giữ quán cà phê ghế nhựa.",
+   "note": ""
+  },
+  {
+   "id": "ch6",
+   "villagers": 31,
+   "village": "Người làm đồng phục đi ca. Chú Sáu vẫn vá lưới, giờ vá cho vui.",
+   "note": ""
+  },
+  {
+   "id": "ch7",
+   "villagers": 31,
+   "village": "Sáng sớm cuối truyện: đúng mười bốn người đầu tiên, già hơn một chút, làm đúng việc cũ.",
+   "note": ""
+  }
+ ],
+ "launch": {
+  "maxChapter": "ch3",
+  "people": 20
+ }
+}

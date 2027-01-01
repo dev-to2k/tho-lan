@@ -50,6 +50,16 @@ export function createPebbles(stones: THREE.Object3D, lighter: THREE.Object3D) {
 /** Loài nào đã mang sẵn bản rất xa trong model thì không cần mượn bản xa chung */
 export const hasOwnFar = (kind: string) => kind === 'staghorn' || REMADE_CORALS[kind] !== undefined
 
+/** Máy yếu: bỏ bản nặng nhất, mỗi bản lùi xuống một bậc; dáng, màu và chỗ mọc giữ y như máy mạnh */
+export function dropHeaviest(root: THREE.Object3D, name: string) {
+  const levels = [root.getObjectByName(name), ...[1, 2, 3].map((level) => root.getObjectByName(`${name}_lod${level}`))].filter((node) => node !== undefined)
+  if (levels.length < 2) return
+  levels.forEach((node, i) => {
+    if (i === 0) node.name = `${name}_unused`
+    else node.name = i === 1 ? name : `${name}_lod${i - 1}`
+  })
+}
+
 /** Đội mô hình đặt tên _LOD0/1/2, buildCells tìm theo <tên>, <tên>_lod1, <tên>_lod2 */
 export async function loadSet(path: string) {
   const scene = await loadReefModel(path)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SPECIES, UPGRADES } from '../src/game/balance.ts'
-import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, SPECIES_IDS, ZONE_NAMES, speciesName } from '../src/game/career/rules.ts'
+import { BUSINESSES, CHAPTERS, CONTRACTS, GEAR, SPECIES_IDS, TREASURES, ZONE_NAMES, speciesName } from '../src/game/career/rules.ts'
 import words from '../src/i18n/en.ts'
 import dialogue from '../src/story/data/dialogue.json' with { type: 'json' }
 import tutorial from '../src/story/data/tutorial.json' with { type: 'json' }
@@ -20,7 +20,7 @@ test('câu thoại nào cũng có bản tiếng Anh', () => {
 test('câu hướng dẫn nào cũng có bản tiếng Anh', () => {
   const { steps, zoneSteps, shoreSteps, failHints } = tutorial
   const texts = [...steps, ...zoneSteps, ...shoreSteps, ...failHints].flatMap((step) =>
-    ['hint', 'hintTouch', 'hintWade', 'voice'].flatMap((key) => (step as Record<string, unknown>)[key] ?? []))
+    ['hint', 'hintTouch', 'hintWade', 'voice', 'voiceWade'].flatMap((key) => (step as Record<string, unknown>)[key] ?? []))
   assert.deepEqual(missing(texts as string[]), [])
 })
 
@@ -35,6 +35,10 @@ test('tên đồ nghề, loài, chặng, vùng và chuyện làm ăn có bản t
   const named = [...Object.values(SPECIES), ...UPGRADES, ...GEAR, ...BUSINESSES, ...CHAPTERS].map(({ name }) => name)
   const career = SPECIES_IDS.map(speciesName)
   assert.deepEqual(missing([...named, ...career, ...Object.values(ZONE_NAMES), ...CONTRACTS.map(({ brief }) => brief)]), [])
+})
+
+test('món sắm sửa có bản tiếng Anh', () => {
+  assert.deepEqual(missing(TREASURES.flatMap(({ name, line }) => [name, line])), [])
 })
 
 test('bản dịch giữ đủ các chỗ trống và không còn câu nào để trắng', () => {
