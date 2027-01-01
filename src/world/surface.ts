@@ -136,7 +136,7 @@ export function createSurface() {
         float cosT = sqrt(0.5 * (k + sqrt(k * k + soft * soft)));
         float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
         // ngoài vùng trời thì trần nước chỉ soi lại nước, chỉ lọt chút ánh trời
-        fres = mix(0.86, fres, smoothstep(-4.0 * soft, 2.0 * soft, k));
+        fres = mix(0.93, fres, smoothstep(-4.0 * soft, 2.0 * soft, k));
         vec3 R = normalize(1.333 * (V - dot(V, Nf) * Nf) + cosT * Nf);
         float s = max(dot(R, uSunA), 0.0);
         // sườn sóng quay về phía nắng hắt sáng hơn, nhờ vậy trần nước thấy gợn
