@@ -162,8 +162,8 @@ def face(p, skin, r, h, at, fine, nguoi):
     shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1) * lerp(.35, 1, back)
     c = mix(c, lin('262c35'), np.clip(shave * 1.15, 0, .96))                                                                               # da đầu xám xanh dưới chân tóc ngắn
     c = mix(c, lin('0c0e12'), shave * ss(.25, .60, dots + .30 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
-    c = mix(c, lin(nguoi['toc']['mau']) * .75, hair * back * np.clip(near * 1.15 + .35 * (dots - .5) * near, 0, 1) * .94)
-    ink = lin(nguoi['toc']['mau']) * 1.15
+    c = mix(c, lin(nguoi['toc']['mau']) * 1.5, hair * back * np.clip(near * 1.15 + .35 * (dots - .5) * near, 0, 1) * .94)
+    ink = lin(nguoi['toc']['mau']) * 2.4
     sift = ss(.95, .15, s) * .5 + .5 * ss(.75, .25, dots)
     c = mix(c, ink[None] * (.8 + .5 * s)[:, None], ss(-.055, .065, over + .035 * (sift - .5)) * (.72 + .25 * ss(.06, .16, over)) * (1 - back))      # chân tóc trán nhạt dần trong 1 cm, nằm dưới thẻ tóc
     c = mix(c, mix(lin(nguoi['toc']['mau']), lin(nguoi['toc'].get('mau_ngon', nguoi['toc']['mau'])), .22) * (.45 + .75 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8) * ss(.05, .14, over))
