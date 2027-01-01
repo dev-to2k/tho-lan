@@ -1,4 +1,5 @@
 import type { SpeciesId } from '../game/types.ts'
+import { looseBubbles } from './breath.ts'
 import { play, type Mixer } from './mixer.ts'
 import { hiss, tone } from './synth.ts'
 
@@ -123,7 +124,7 @@ function tailFlips(mixer: Mixer) {
     tone(ctx, direct, { frequency: 210 * away ** 0.5, to: 65, peak: 0.5 * away, attack: 0.004, release: 0.1, delay })
     hiss(ctx, direct, { noise, from: 1500 * away, to: 350 * away, q: 0.8, peak: 0.8 * away, attack: 0.015, release: 0.13, delay })
   })
-  play(mixer, 'bubbles', { out: direct, volume: 0.5, rate: 1.4, seconds: 0.8, delay: 0.1 })
+  looseBubbles(mixer, 7, 0.22, 0.1, 0.7)
 }
 
 /** Cua lê chân: gõ đá nặng, chậm, nhỏ dần, lẫn tiếng cào cát. */

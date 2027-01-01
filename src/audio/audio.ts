@@ -1,6 +1,7 @@
 import { CRITICAL_OXYGEN, LOW_OXYGEN } from '../game/balance.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import type { GameEvent } from '../game/types.ts'
+import { getView } from '../story/view.ts'
 import { startAmbience } from './ambience.ts'
 import { blackout, breathIn, breathOut, enterWater, exitWater, heartbeat } from './breath.ts'
 import { alarmed, caught, escaped, hurt, poke, rattle, sold, upgraded } from './catch.ts'
@@ -75,7 +76,9 @@ function setUnderwater(under: boolean) {
 function followState() {
   if (!ctx || !mixer) return
   const { phase, muted } = getState()
-  const shouldRun = phase !== 'paused' && !document.hidden
+  // lúc thoại, game cũng dừng bằng phase 'paused' nhưng tiếng nước và nhạc vẫn phải còn
+  const isStopped = phase === 'paused' && !getView().scene
+  const shouldRun = !isStopped && !document.hidden
   if (shouldRun && ctx.state !== 'running') void ctx.resume()
   if (!shouldRun && ctx.state === 'running') void ctx.suspend()
   mixer.master.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05)
