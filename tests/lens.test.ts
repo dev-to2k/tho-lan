@@ -11,12 +11,19 @@ const turned = (air: number, hit: boolean, time: number) => {
 }
 
 test('góc ngang 90 độ ở màn 16:9 là khoảng 58,7 độ dọc', () => {
-  assert.ok(Math.abs(verticalFov(90, true) - 58.72) < 0.01)
-  assert.ok(verticalFov(110, true) > verticalFov(75, true))
+  assert.ok(Math.abs(verticalFov(90, 16 / 9) - 58.72) < 0.01)
+  assert.ok(verticalFov(110, 16 / 9) > verticalFov(75, 16 / 9))
+})
+
+test('màn rộng như điện thoại vẫn giữ đúng góc ngang đã chọn, màn hẹp giữ góc dọc', () => {
+  const aspect = 844 / 390
+  const horizontal = (Math.atan(Math.tan((verticalFov(100, aspect) * Math.PI) / 360) * aspect) * 360) / Math.PI
+  assert.ok(Math.abs(horizontal - 100) < 0.01)
+  assert.equal(verticalFov(100, 4 / 3), verticalFov(100, 16 / 9))
 })
 
 test('màn dọc giữ góc rộng cố định', () => {
-  assert.equal(verticalFov(75, false), 82)
+  assert.equal(verticalFov(75, 390 / 844), 82)
 })
 
 test('bị kẹp giật mạnh hơn lúc bơi thường', () => {
