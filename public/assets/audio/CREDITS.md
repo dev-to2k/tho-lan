@@ -10,4 +10,4 @@ Tất cả là CC0 (phạm vi công cộng), lấy từ OpenGameArt, cắt và n
 | `heartbeat.mp3` | [Heartbeat sounds](https://opengameart.org/content/heartbeat-sounds) | bart |
 | `coin.mp3` | [Coin sounds](https://opengameart.org/content/coin-sounds-1) | Enci23 |
 
-Các tiếng còn lại (tiếng thở, nước ầm dưới sâu, rạn san hô lách tách, nhạc nền, chọc que, kẹp) tổng hợp bằng WebAudio trong `src/audio/`.
+Các tiếng còn lại (hơi thở, bong bóng, nước và gió theo độ sâu, tôm gõ mõ, băng cọt kẹt, tôm lách cách, cua kẹp, chọc que, tim đập, nhạc nền) tự tổng hợp bằng WebAudio trong `src/audio/`, không dùng bản thu của ai.

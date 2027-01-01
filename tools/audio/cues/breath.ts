@@ -1,7 +1,8 @@
 import { blackout, breathOut, enterWater, exitWater, heartbeat } from '../../../src/audio/breath.ts'
 import type { Cue } from './types.ts'
+import { afterWarmUp } from './warmUp.ts'
 
-export const breathCues: Cue[] = [
+const cues: Cue[] = [
   { name: 'tho-binh-hoi', label: 'Thở bằng bình hơi', seconds: 5, play: (m) => breathOut(m, true) },
   { name: 'nha-bot-nin-tho', label: 'Nín thở, nhả bọt', seconds: 3, play: (m) => breathOut(m, false) },
   { name: 'xuong-nuoc', label: 'Lao xuống nước', seconds: 4, play: enterWater },
@@ -10,3 +11,5 @@ export const breathCues: Cue[] = [
   { name: 'tim-dap-nguy-kich', label: 'Tim đập khi hết hơi tới nơi', seconds: 2, play: (m) => heartbeat(m, true) },
   { name: 'ngat', label: 'Ngất vì hết hơi', seconds: 5, play: blackout },
 ]
+
+export const breathCues = cues.map(afterWarmUp)
