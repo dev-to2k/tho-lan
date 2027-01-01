@@ -125,8 +125,8 @@ export async function createDiver(session: Session) {
     await wait(1)
   }
 
-  async function lureLobster(index: number) {
-    await goToDen(index)
+  /** Đang ở trước cửa hang: chọc que hai lần cho tôm bò ra rồi chộp lưng. */
+  async function pokeAndGrab(index: number) {
     for (let i = 0; i < 2; i++) {
       await aimAt((await read()).creatures[index].position)
       await controls.poke()
@@ -137,6 +137,11 @@ export async function createDiver(session: Session) {
     await grab(0.5)
   }
 
+  async function lureLobster(index: number) {
+    await goToDen(index)
+    await pokeAndGrab(index)
+  }
+
   async function board() {
     await goUp()
     await swimTo(BOAT, { near: 1.5 })
@@ -144,7 +149,7 @@ export async function createDiver(session: Session) {
     await grab(1)
   }
 
-  return { ...controls, read, wait, aimAt, swimTo, goUp, grab, pickShell, goToDen, lureLobster, board }
+  return { ...controls, read, wait, aimAt, swimTo, goUp, grab, pickShell, goToDen, pokeAndGrab, lureLobster, board }
 }
 export type Diver = Awaited<ReturnType<typeof createDiver>>
 

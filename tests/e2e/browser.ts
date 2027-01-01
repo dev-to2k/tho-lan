@@ -9,8 +9,8 @@ import type { AddressInfo } from 'node:net'
 // require để dùng được cả bản playwright cài toàn máy
 const { chromium, devices } = createRequire(import.meta.url)('playwright')
 
-const ROOT = join(import.meta.dirname, '../..')
-const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
+export const ROOT = join(import.meta.dirname, '../..')
+export const SHOTS = process.env.SHOTS ?? join(ROOT, 'tests/.shots')
 export const FRAME_SEC = 1 / 30
 
 const MIME: Record<string, string> = {
@@ -56,6 +56,8 @@ export interface OpenOptions {
   /** chạy trước mã của game, ví dụ để đặt sẵn dữ liệu lưu */
   initScript?: string
   context?: Record<string, unknown>
+  /** nối thêm vào địa chỉ, ví dụ engine=rust */
+  query?: string
   /** giữ cảnh truyện; mặc định tự bấm Bỏ qua */
   story?: boolean
 }
@@ -93,7 +95,7 @@ export async function openGame(profile: ProfileName, options: OpenOptions = {}) 
   page.on('console', (message: any) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(`console: ${message.text()}`)
   })
-  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}` }
+  const session = { page, context, errors, missing, profile, url: `${await gameUrl()}?qa=1&quality=${options.quality ?? 'low'}&${options.query ?? ''}` }
   await page.goto(session.url)
   await takeClock(page)
   return session
