@@ -1,9 +1,15 @@
-//! Lực lên thân thợ lặn: lực nổi theo độ sâu, lực cản bình phương, lực đạp, dòng nước, sức nặng túi hàng.
-//! Viết một lần cho cả bản three.js lẫn bản Rust. Đơn vị: mét, giây, kg, Newton, trục y hướng lên.
+//! Lực lên thân thợ lặn: lực nổi theo độ sâu, lực cản bình phương, lực đạp, dòng nước, áo phao.
+//! Viết một lần cho cả bản three.js lẫn bản Rust. Đơn vị: mét, giây, kg, lít, Newton, trục y hướng lên.
+//! Công thức và số: bảng vật lý của phòng thiết kế (src/game/data/physics.json).
 
 const WATER_DENSITY: f64 = 1025.0;
 const GRAVITY: f64 = 9.81;
-const AIR_PRESSURE: f64 = 101_325.0;
+/// Khung hình dài thì chia nhỏ, để máy 30 và 144 hình mỗi giây bơi giống nhau
+const LONGEST_STEP: f64 = 1.0 / 120.0;
+/// Trang treo lâu hơn mức này thì bỏ phần thừa
+const LONGEST_FRAME: f64 = 0.25;
+/// Đổi độ sâu hơn chừng này trong một khung là vừa được đặt sang chỗ khác, áo phao cân lại ngay
+const TELEPORT: f64 = 1.0;
 
 /// JavaScript ghi thẳng vào theo đúng thứ tự này, mỗi ô một số f64
 #[repr(C)]
@@ -11,35 +17,43 @@ const AIR_PRESSURE: f64 = 101_325.0;
 pub struct Body {
     /// Khối lượng người và đồ, cộng phần nước bị kéo theo
     pub mass: f64,
-    /// Thể tích khí bị áp suất nén được (phổi khi nín thở, bọt khí trong đồ lặn), lít ở mặt nước
+    /// Khí bị áp suất nén được (phổi khi nín thở, bọt khí trong đồ lặn), lít ở mặt nước
     pub gas: f64,
-    /// Độ sâu không nổi không chìm, do số chì đeo quyết định
-    pub neutral_depth: f64,
-    /// Hệ số cản nhân diện tích, mét vuông
-    pub drag_area: f64,
+    /// Cân dưới nước của mọi thứ trừ phần khí kể trên, kg
+    pub dead_weight: f64,
+    /// Hệ số cản nhân diện tích, mét vuông, lúc bơi và lúc buông phím
+    pub drag_swim: f64,
+    pub drag_rest: f64,
+    /// Áo phao tự cân về đứng yên, trễ chừng này giây; 0 là không mặc
+    pub jacket_lag: f64,
 
     // Phần chất game. Giống đời thật hoàn toàn là 1, 1, 1, 0.
     /// Người chơi chịu bao nhiêu phần lực nổi
-    pub buoyancy_felt: f64,
+    pub buoyancy_share: f64,
     /// Lực đạp lúc tăng tốc gấp mấy lần lúc bơi đều
-    pub push_boost: f64,
-    pub current_felt: f64,
-    /// Thả phím thì tự quạt tay giữ chỗ: phần tốc độ ngang mất đi mỗi giây
-    pub settle: f64,
+    pub start_push: f64,
+    pub current_share: f64,
+    /// Buông phím thì tự quạt tay giữ độ sâu, thắng được chừng này Newton
+    pub hold: f64,
 
-    pub velocity: [f64; 3],
     /// Hướng muốn bơi nhân tốc độ bơi đều, so với nước quanh người
     pub wish: [f64; 3],
     pub current: [f64; 3],
     pub depth: f64,
-    /// Sức nặng dưới nước của túi hàng, Newton
-    pub load: f64,
     pub dt: f64,
+
+    /// Đọc và ghi
+    pub velocity: [f64; 3],
+    /// Kết quả: quãng đường đi được trong khung này
+    pub moved: [f64; 3],
+    /// Lực nổi của áo phao, Newton
+    jacket: f64,
+    last_depth: f64,
 }
 
-/// Thể tích còn lại của một lít khí khi xuống sâu (định luật Boyle)
+/// Thể tích còn lại của một lít khí khi xuống sâu: cứ 10 mét thêm một lần áp suất khí quyển
 pub fn squeeze(depth: f64) -> f64 {
-    AIR_PRESSURE / (AIR_PRESSURE + WATER_DENSITY * GRAVITY * depth.max(0.0))
+    1.0 / (1.0 + depth.max(0.0) / 10.0)
 }
 
 fn length(v: [f64; 3]) -> f64 {
@@ -47,61 +61,76 @@ fn length(v: [f64; 3]) -> f64 {
 }
 
 impl Body {
-    /// Lực nổi trừ trọng lượng, Newton, dương là nổi
-    pub fn lift(&self) -> f64 {
-        let litres = self.gas * (squeeze(self.depth) - squeeze(self.neutral_depth));
-        WATER_DENSITY * GRAVITY * litres / 1000.0
+    /// Lực nổi trừ trọng lượng, Newton, dương là nổi; chưa tính áo phao
+    pub fn lift(&self, depth: f64) -> f64 {
+        GRAVITY * (WATER_DENSITY / 1000.0 * self.gas * squeeze(depth) - self.dead_weight)
     }
 
-    /// Lực cản ở tốc độ 1 m/s, Newton
-    fn drag(&self) -> f64 {
-        0.5 * WATER_DENSITY * self.drag_area
+    pub fn advance(&mut self) {
+        let frame = self.dt.clamp(0.0, LONGEST_FRAME);
+        let steps = (frame / LONGEST_STEP).ceil();
+        self.moved = [0.0; 3];
+        if (self.depth - self.last_depth).abs() > TELEPORT {
+            self.jacket = -self.lift(self.depth);
+        }
+        for _ in 0..steps as usize {
+            self.step(frame / steps);
+        }
+        self.last_depth = self.depth;
     }
 
-    /// Đạp vừa đủ để tới tốc độ muốn bơi, nhưng không quá sức
-    fn push(&self, through_water: [f64; 3]) -> [f64; 3] {
+    fn step(&mut self, dt: f64) {
+        let resting = length(self.wish) < 1e-3;
+        let drag = 0.5 * WATER_DENSITY * if resting { self.drag_rest } else { self.drag_swim };
+        let current = self.current.map(|n| n * self.current_share);
+        let mut speed: [f64; 3] = std::array::from_fn(|k| self.velocity[k] - current[k]);
+
+        let mut force = if resting { [0.0; 3] } else { self.push(speed, drag, dt) };
+        let lift = self.lift_with_jacket(self.depth - self.moved[1], dt) * self.buoyancy_share;
+        force[1] += if resting { lift - lift.max(-self.hold).min(self.hold) } else { lift };
+        for k in 0..3 {
+            speed[k] += force[k] / self.mass * dt;
+        }
+        // nghiệm đúng của riêng lực cản bình phương, nên không bao giờ vọt số
+        let slowed = 1.0 / (1.0 + drag * length(speed) * dt / self.mass);
+        for k in 0..3 {
+            self.velocity[k] = speed[k] * slowed + current[k];
+            self.moved[k] += self.velocity[k] * dt;
+        }
+    }
+
+    /// Đạp vừa đủ để tới tốc độ muốn bơi. Sức đạp bơi đều cân đúng lực cản ở tốc độ đó,
+    /// lúc chưa tới 80% tốc độ thì mạnh gấp `start_push` lần, tới 90% thì về bình thường.
+    fn push(&self, speed: [f64; 3], drag: f64, dt: f64) -> [f64; 3] {
         let cruise = length(self.wish);
-        let needed = std::array::from_fn(|k| {
-            self.mass * (self.wish[k] - through_water[k]) / self.dt + self.drag() * cruise * self.wish[k]
-        });
-        let strength = self.push_boost * self.drag() * cruise * cruise;
+        let needed = std::array::from_fn(|k| self.mass * (self.wish[k] - speed[k]) / dt + drag * cruise * self.wish[k]);
+        let along: f64 = (0..3).map(|k| speed[k] * self.wish[k]).sum();
+        let progress = along / (cruise * cruise);
+        let boost = ((0.9 - progress) / 0.1).clamp(0.0, 1.0);
+        let strength = drag * cruise * cruise * (1.0 + (self.start_push - 1.0) * boost);
         let scale = (strength / length(needed).max(1e-9)).min(1.0);
         needed.map(|n| n * scale)
     }
 
-    pub fn step(&mut self) {
-        if self.dt <= 0.0 {
-            return;
+    fn lift_with_jacket(&mut self, depth: f64, dt: f64) -> f64 {
+        let lift = self.lift(depth);
+        if self.jacket_lag <= 0.0 {
+            return lift;
         }
-        let current = self.current.map(|n| n * self.current_felt);
-        let mut speed: [f64; 3] = std::array::from_fn(|k| self.velocity[k] - current[k]);
-        let resting = length(self.wish) < 1e-3;
-        let mut force = if resting { [0.0; 3] } else { self.push(speed) };
-        force[1] += self.lift() * self.buoyancy_felt - self.load;
-        for k in 0..3 {
-            speed[k] += force[k] / self.mass * self.dt;
-        }
-        // nghiệm đúng của riêng lực cản bình phương, nên khung hình dài cũng không vọt số
-        let slowed = 1.0 / (1.0 + self.drag() * length(speed) * self.dt / self.mass);
-        speed = speed.map(|n| n * slowed);
-        if resting {
-            let kept = 1.0 / (1.0 + self.settle * self.dt);
-            speed[0] *= kept;
-            speed[2] *= kept;
-        }
-        self.velocity = std::array::from_fn(|k| speed[k] + current[k]);
+        self.jacket += (-lift - self.jacket) * (1.0 - (-dt / self.jacket_lag).exp());
+        lift + self.jacket
     }
 }
 
-/// JavaScript giữ con trỏ trả về, ghi số vào đó rồi gọi `body_step` mỗi khung
+/// JavaScript giữ con trỏ trả về, ghi số vào đó rồi gọi `body_advance` mỗi khung
 #[unsafe(no_mangle)]
 pub extern "C" fn body_create() -> Box<Body> {
     Box::default()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn body_step(body: &mut Body) {
-    body.step();
+pub extern "C" fn body_advance(body: &mut Body) {
+    body.advance();
 }
 
 #[cfg(test)]

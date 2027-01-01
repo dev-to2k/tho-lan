@@ -122,7 +122,7 @@ fn avoid(p: &mut [f32; 3], v: &mut [f32; 3], bend: &mut f32, rocks: &[Rock], spe
     }
     if urgent > 0.0 {
         let most = TURN * (0.25 + 0.75 * urgent) * dt;
-        turn(v, bend, angle.clamp(-most, most), dt);
+        turn(v, bend, angle.max(-most).min(most), dt);
     }
     // Chốt chặn cuối: bị dồn hay bị nước đẩy vào thì đặt lại ở mặt đá. Hai lượt cho khe giữa hai tảng.
     if inside && push_out(p, rocks, body) {

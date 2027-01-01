@@ -3,7 +3,11 @@ import { addCatch, finishDive, handleBlackout, swimSpeed } from '../game/actions
 import { DIVE, FJORD, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
+import { bodySpec } from '../game/physics'
+import { getCareer } from '../game/career/career'
+import { isCareer } from '../game/save'
 import { input } from '../input/input'
+import { loadBody } from '../rust/body'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -79,12 +83,16 @@ export class Game {
     game.scene.environment = pmrem.fromEquirectangular(sky).texture
     game.scene.environmentIntensity = 0.75
     pmrem.dispose()
-    await Promise.all([game.enterZone(zone), game.hands.load()])
+    await Promise.all([game.enterZone(zone), game.hands.load(), game.loadBody()])
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     subscribe(game.followStore)
     return game
+  }
+
+  private async loadBody() {
+    this.player.body = await loadBody()
   }
 
   /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
@@ -219,6 +227,12 @@ export class Game {
     }
   }
 
+  /** Vịnh Sương chơi thử thì thuyền cho mượn đủ đồ lặn bình */
+  private gear(): readonly string[] {
+    if (isCareer()) return getCareer().gear
+    return this.world.zone === 'zone_fjord' ? ['suit_dry', 'tank_twin'] : []
+  }
+
   private nearBoat() {
     return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
   }
@@ -260,6 +274,7 @@ export class Game {
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
+    player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
     player.keepInside(halfWidth, length, dt)

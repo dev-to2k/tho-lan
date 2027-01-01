@@ -1,0 +1,53 @@
+{
+ "version": 1,
+ "doc": "design/06-vat-ly.md",
+ "units": "mét, kg, lít, giây, newton",
+ "sea": {"rho": 1025, "g": 9.81, "pressureRule": "ap suat tuyet doi (atm) = 1 + depth/10", "gasRule": "the tich khi = the tich o mat nuoc / (1 + depth/10)"},
+ "body": {"massKg": 75, "solidVolumeL": 69.9, "lungFullL": 6.5, "tidalL": 1.0, "breathPeriodSec": 4.5, "neutralDepthM": 10, "addedMassForward": 0.1, "addedMassSide": 0.8},
+ "suits": {
+  "suit_none": {"massKg": 0, "gasL": 0, "fixedLiftKg": 0, "leadKg": 0},
+  "suit_wet": {"massKg": 3, "gasL": 2.7, "fixedLiftKg": 1.2, "leadKg": 2.5},
+  "suit_dry": {"massKg": 5, "gasL": 8, "fixedLiftKg": 2, "leadKg": 10, "autoVent": true}
+ },
+ "tanks": {
+  "tank_none": {"massKg": 0, "gasKg": 0},
+  "tank_small": {"massKg": 9, "gasKg": 1.7},
+  "tank_big": {"massKg": 15, "gasKg": 2.9},
+  "tank_twin": {"massKg": 30, "gasKg": 6.7}
+ },
+ "trim": {"withTank": true, "lagSec": 4, "rule": "Có bình thì áo phao tự cân về nổi trung tính tại độ sâu đang đứng, trễ 4 giây. Lên nhanh thì khí nở trước khi áo kịp xả nên bị kéo lên thêm. Hơi trong bình cạn dần cũng do áo phao bù."},
+ "drag": {
+  "cdaForwardM2": {"tank_none": 0.05, "tank_small": 0.077, "tank_big": 0.085, "tank_twin": 0.11},
+  "suitDryMult": 1.2,
+  "cdaSideM2": 0.35,
+  "cdaReleaseMult": 2.4,
+  "cdaReleaseSneakM2": 0.35
+ },
+ "swim": {"speedRule": "Giữ tốc độ trong economy.json: 1,4 / 1,9 / 2,4 theo chân vịt, nhanh x1,6, nhẹ 0,6. Lực đạp = 0,5 * rho * cdaForward * tocDo^2, nên tốc độ tối đa trên đường ngang không đổi theo bình.", "sprintMult": 1.6, "sneakSpeed": 0.6},
+ "game20": {"buoyancyShare": 0.5, "buoyancyShareSneak": 0.15, "buoyancyShareGrab": 0, "startThrustMult": 3, "holdNewton": 9, "currentShare": 0.4, "currentShareSneak": 0.1, "currentShareGrab": 0, "airDepthDivisor": 30},
+ "current": {
+  "zone_reef": {"speed": 0.1, "surgeSpeed": 0.3, "surgePeriodSec": 7, "surgeFadeDepthM": 8},
+  "zone_wall": {"speed": 0.25, "surgeSpeed": 0.1, "surgePeriodSec": 9, "surgeFadeDepthM": 12},
+  "zone_fjord": {"speed": 0.15, "surgeSpeed": 0, "surgePeriodSec": 0, "surgeFadeDepthM": 0},
+  "rule": "Rong, hạt lơ lửng và đồ trôi chịu đủ dòng. Người chỉ chịu currentShare. Sóng lắc giảm dần tới 0 ở surgeFadeDepthM."
+ },
+ "bubbles": {"volumeRule": "the tich * (1 + d0/10) / (1 + d/10); duong kinh theo can bac ba", "riseRule": "v = 0,71 * can(g * duongKinh), toi thieu 0,22 m/s, toi da 0,7 m/s", "mainDiameterM": 0.06, "exhaleEverySec": 4.5, "breathHold": "nín thở: chỉ vài bọt nhỏ lúc chúi xuống, rồi một chùm lớn 2 m cuối trước khi lên mặt nước"},
+ "bagWeight": {
+  "submergedFraction": {"top_shell": 0.35, "blue_crab": 0.125, "green_lobster": 0.12, "ornate_lobster": 0.12, "king_crab": 0.18, "default": 0.15},
+  "rule": "sức nặng dưới nước = tổng kg * submergedFraction. Nhân buoyancyShare như lực nổi. bag_lift: luôn bằng 0, có bóng hơi đỡ."
+ },
+ "sinking": {
+  "rule": "v = can(2 * g * (massKg - 1,025 * volumeL) / (rho * cdaM2)); âm thì nổi lên",
+  "items": {
+   "green_lobster": {"massKg": 0.6, "volumeL": 0.515, "cdaM2": 0.012},
+   "king_crab": {"massKg": 3.5, "volumeL": 2.8, "cdaM2": 0.12},
+   "top_shell": {"massKg": 0.3, "volumeL": 0.19, "cdaM2": 0.005},
+   "can_full_of_water": {"massKg": 0.015, "volumeL": 0.0056, "cdaM2": 0.007},
+   "flipflop": {"massKg": 0.15, "volumeL": 0.45, "cdaM2": 0.02},
+   "plastic_bottle_empty": {"massKg": 0.02, "volumeL": 0.52, "cdaM2": 0.012},
+   "old_watch": {"massKg": 0.15, "volumeL": 0.03, "cdaM2": 0.0025},
+   "lead_1kg": {"massKg": 1, "volumeL": 0.088, "cdaM2": 0.003},
+   "anchor_15kg": {"massKg": 15, "volumeL": 1.95, "cdaM2": 0.08}
+  }
+ }
+}

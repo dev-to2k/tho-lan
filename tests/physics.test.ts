@@ -1,42 +1,76 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { BodyPhysics, type BodySpec } from '../src/rust/physics.ts'
+import { bodySpec } from '../src/game/physics.ts'
+import type { CatchItem } from '../src/game/types.ts'
+import { BodyPhysics } from '../src/rust/physics.ts'
 
 const wasm = readFileSync(new URL('../src/rust/physics.wasm', import.meta.url))
-const real: BodySpec = { mass: 80, gas: 6, neutralDepth: 10, dragArea: 0.06, buoyancyFelt: 1, pushBoost: 1, currentFelt: 1, settle: 0 }
 const still = () => ({ x: 0, y: 0, z: 0 })
+const noKeys = { sneak: false, grab: false }
 
-test('vật lý bản Rust: nổi ở chỗ nông, chìm ở chỗ sâu, đúng tốc độ giới hạn', async () => {
-  const body = await BodyPhysics.load(wasm)
-  body.setSpec(real)
-  const fall = (depth: number) => {
-    const velocity = still()
-    for (let i = 0; i < 3600; i++) body.step(velocity, still(), { current: still(), depth, load: 0 }, 1 / 60)
-    return velocity.y
-  }
-  const squeeze = (depth: number) => 101325 / (101325 + 1025 * 9.81 * depth)
-  const terminal = Math.sqrt((1025 * 9.81 * 0.006 * (squeeze(10) - squeeze(30))) / (0.5 * 1025 * 0.06))
-  assert.ok(fall(2) > 0.1)
-  assert.ok(Math.abs(fall(30) + terminal) < 0.005)
-})
+interface Swim {
+  depth: number
+  seconds: number
+  gear?: string[]
+  bag?: CatchItem[]
+  wish?: { x: number; y: number; z: number }
+  rate?: number
+  keys?: typeof noKeys
+}
 
-test('thả phím thì lướt thêm một đoạn theo lực cản bình phương', async () => {
+async function swim({ depth, seconds, gear = [], bag = [], wish = still(), rate = 60, keys = noKeys }: Swim) {
   const body = await BodyPhysics.load(wasm)
-  body.setSpec(real)
-  const velocity = { x: 1.5, y: 0, z: 0 }
-  for (let i = 0; i < 180; i++) body.step(velocity, still(), { current: still(), depth: 10, load: 0 }, 1 / 60)
-  assert.ok(Math.abs(velocity.x - 1.5 / (1 + (30.75 * 1.5 * 3) / 80)) < 1e-9)
-})
-
-test('đo: một khung vật lý tốn bao lâu', async () => {
-  const body = await BodyPhysics.load(wasm)
-  body.setSpec(real)
+  body.setSpec(bodySpec(gear, bag, keys))
+  const position = { x: 0, y: -depth, z: 0 }
   const velocity = still()
-  const around = { current: still(), depth: 5, load: 0 }
+  for (let i = 0; i < seconds * rate; i++) body.swim(position, velocity, wish, 1 / rate)
+  return { ...position, rise: position.y + depth, speed: Math.hypot(velocity.x, velocity.y, velocity.z) }
+}
+
+const lobsters: CatchItem[] = [1, 2, 3, 4].map((id) => ({ id, species: 'green_lobster', weightKg: 1, damaged: false }))
+
+test('bảng vật lý: Bảy quần đùi nổi 3,3 kg ở mặt nước, đứng yên ở 10 mét', () => {
+  const { gas, deadWeight } = bodySpec([], [], noKeys)
+  const lift = (depth: number) => (1.025 * gas) / (1 + depth / 10) - deadWeight
+  assert.ok(Math.abs(lift(0) - 3.3) < 0.05)
+  assert.ok(Math.abs(lift(10)) < 0.05)
+  assert.ok(lift(20) < -1)
+})
+
+test('người mới buông phím 10 giây ở 3 tới 10 mét lệch dưới 0,5 mét, kể cả đang mang 4 kg tôm', async () => {
+  for (const depth of [3, 5, 7, 10]) {
+    for (const bag of [[], lobsters]) {
+      const { rise } = await swim({ depth, seconds: 10, bag })
+      assert.ok(Math.abs(rise) < 0.5, `${depth} m lệch ${rise.toFixed(2)} m`)
+    }
+  }
+})
+
+test('đồ lặn bình: áo phao giữ đứng yên ở mọi độ sâu', async () => {
+  for (const gear of [['suit_wet', 'tank_small'], ['suit_dry', 'tank_twin']]) {
+    for (const depth of [3, 14.5, 30]) assert.ok(Math.abs((await swim({ depth, seconds: 10, gear })).rise) < 0.1)
+  }
+})
+
+test('tới gần đúng tốc độ trong bảng kinh tế, đồ nặng hơn thì lên tốc chậm hơn', async () => {
+  const wish = { x: 1.9, y: 0, z: 0 }
+  const light = await swim({ depth: 10, seconds: 0.5, wish })
+  const heavy = await swim({ depth: 10, seconds: 0.5, wish, gear: ['suit_wet'] })
+  assert.ok((await swim({ depth: 10, seconds: 8, wish })).speed > 1.88)
+  assert.ok(heavy.speed < light.speed)
+})
+
+test('máy 30 và 144 hình mỗi giây bơi tới cùng một chỗ', async () => {
+  const wish = { x: 1, y: -0.5, z: 0.5 }
+  const [slow, fast] = await Promise.all([30, 144].map((rate) => swim({ depth: 3, seconds: 5, wish, rate })))
+  for (const axis of ['x', 'y', 'z'] as const) assert.ok(Math.abs(slow[axis] - fast[axis]) < 0.03, `${slow[axis]} ${fast[axis]}`)
+})
+
+test('đo: một khung vật lý', async () => {
   const start = performance.now()
-  for (let i = 0; i < 20000; i++) body.step(velocity, { x: 1, y: 0, z: 0 }, around, 1 / 60)
-  const each = (performance.now() - start) / 20000
-  console.log(`mỗi khung ${(each * 1000).toFixed(2)} phần triệu giây`)
-  assert.ok(each < 0.1)
+  await swim({ depth: 5, seconds: 300, wish: { x: 1, y: 0, z: 0 } })
+  const each = (performance.now() - start) / (300 * 60)
+  console.log(`mỗi khung ${each.toFixed(4)} ms`)
+  assert.ok(each < 0.2)
 })

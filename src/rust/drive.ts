@@ -5,6 +5,7 @@ import type { Cell } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { Core, ITEM_FLOATS, type GroundGrid } from './core'
 import wasmUrl from './core.wasm?url&inline'
+import { decode } from './decode'
 
 const GROUND_STEP = 0.5
 /** Cùng số với VIEW_MARGIN trong scatter.ts */
@@ -16,8 +17,6 @@ interface Target {
   matrix: THREE.InstancedBufferAttribute
   extra: THREE.InstancedBufferAttribute | null
 }
-
-const decode = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (char) => char.charCodeAt(0))
 
 const buffer = (count: number, size: number) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage)
 

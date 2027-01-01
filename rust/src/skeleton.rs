@@ -176,7 +176,7 @@ impl Playback {
             return;
         }
         self.ended = if self.speed < 0.0 { self.time <= 0.0 } else { self.time >= duration };
-        self.time = self.time.clamp(0.0, duration);
+        self.time = self.time.max(0.0).min(duration);
     }
 }
 
@@ -328,7 +328,7 @@ impl Skeletons {
 
     /// Một lưới có xương. Trả về vị trí khớp đầu trong `joints`, chính là ô `skin` của lệnh vẽ.
     pub fn add_skin(&mut self, nodes: &[u32], inverse_bind: &[Mat4], scene: &Scene) -> u32 {
-        assert_eq!(nodes.len(), inverse_bind.len());
+        assert!(nodes.len() == inverse_bind.len());
         let first = self.joints.len() as u32;
         for (&node, &inverse) in nodes.iter().zip(inverse_bind) {
             self.joints.push(multiply(&scene.worlds[node as usize], &inverse));

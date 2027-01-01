@@ -3,19 +3,21 @@
 interface Exports {
   memory: WebAssembly.Memory
   body_create(): number
-  body_step(body: number): void
+  body_advance(body: number): void
 }
 
 /** Ý nghĩa và đơn vị từng số: rust/physics/src/lib.rs */
 export interface BodySpec {
   mass: number
   gas: number
-  neutralDepth: number
-  dragArea: number
-  buoyancyFelt: number
-  pushBoost: number
-  currentFelt: number
-  settle: number
+  deadWeight: number
+  dragSwim: number
+  dragRest: number
+  jacketLag: number
+  buoyancyShare: number
+  startPush: number
+  currentShare: number
+  hold: number
 }
 
 interface Vector {
@@ -24,16 +26,12 @@ interface Vector {
   z: number
 }
 
-export interface Surroundings {
-  current: Vector
-  /** Mét dưới mặt nước */
-  depth: number
-  /** Sức nặng dưới nước của túi hàng, Newton */
-  load: number
-}
-
-const VELOCITY = 8
-const CELLS = 20
+// Thứ tự ô theo struct Body, mỗi ô một số f64
+const WISH = 10
+const DEPTH = 16
+const VELOCITY = 18
+const MOVED = 21
+const CELLS = 24
 
 export class BodyPhysics {
   private wasm: Exports
@@ -54,16 +52,21 @@ export class BodyPhysics {
   }
 
   setSpec(spec: BodySpec) {
-    this.cells.set([spec.mass, spec.gas, spec.neutralDepth, spec.dragArea, spec.buoyancyFelt, spec.pushBoost, spec.currentFelt, spec.settle])
+    const { mass, gas, deadWeight, dragSwim, dragRest, jacketLag, buoyancyShare, startPush, currentShare, hold } = spec
+    this.cells.set([mass, gas, deadWeight, dragSwim, dragRest, jacketLag, buoyancyShare, startPush, currentShare, hold])
   }
 
-  /** Cập nhật velocity tại chỗ. wish: hướng muốn bơi nhân tốc độ bơi đều */
-  step(velocity: Vector, wish: Vector, { current, depth, load }: Surroundings, dt: number) {
-    this.cells.set([velocity.x, velocity.y, velocity.z, wish.x, wish.y, wish.z, current.x, current.y, current.z, depth, load, dt], VELOCITY)
-    this.wasm.body_step(this.body)
+  /** Cập nhật vị trí và vận tốc tại chỗ. wish: hướng muốn bơi nhân tốc độ bơi đều. Mặt nước ở y = 0 */
+  swim(position: Vector, velocity: Vector, wish: Vector, dt: number) {
     const cells = this.cells
+    cells.set([wish.x, wish.y, wish.z], WISH)
+    cells.set([-position.y, dt, velocity.x, velocity.y, velocity.z], DEPTH)
+    this.wasm.body_advance(this.body)
     velocity.x = cells[VELOCITY]
     velocity.y = cells[VELOCITY + 1]
     velocity.z = cells[VELOCITY + 2]
+    position.x += cells[MOVED]
+    position.y += cells[MOVED + 1]
+    position.z += cells[MOVED + 2]
   }
 }
