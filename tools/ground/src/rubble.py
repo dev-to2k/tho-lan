@@ -97,8 +97,8 @@ def build(tile):
         shades = COATS[rng.integers(3)]
         tile.put(stones[rng.integers(12)], x, y, sample(height, x, y)[0] + wide * .2, rng.uniform(0, TAU, 3), wide, shades[rng.integers(3)] * rng.uniform(.35, .8))
     # mỗi lớp: số mẩu, dài từ, dài tới, độ sáng (lớp dưới sẫm vì phủ cặn)
-    layers = [(3000, .022, .050, .62), (1100, .050, .090, .72), (330, .090, .145, .85),
-              (850, .045, .085, 1), (150, .095, .150, .95), (1000, .020, .045, 1.1)]
+    layers = [(3000, .022, .050, .46), (1100, .050, .090, .58), (330, .090, .145, .80),
+              (850, .045, .085, 1), (150, .095, .150, .95), (1000, .020, .045, 1.05)]
     for index, (count, low, high, bright) in enumerate(layers):
         sticks = kinds(lambda seed: stick(seed + index * 50), 18, coat(f'canh_{index}', (low + high) / 2))
         for x, y in rng.random((count, 2)):
