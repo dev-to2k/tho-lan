@@ -39,7 +39,7 @@ uniform vec2 uLampCone;
 vec3 lampAt(vec3 p){
   vec3 v = p - uLampPos;
   float l = max(length(v), 0.35);
-  return uLampColor * smoothstep(uLampCone.x, uLampCone.y, dot(v, uLampDir) / l) * pow(l, -1.6) * exp(-uExt * l);
+  return uLampColor * smoothstep(uLampCone.x, uLampCone.y, dot(v, uLampDir) / l) * pow(l, -1.6) * torchNear(l) * exp(-uExt * l);
 }`
 
 /** Khối hình lặp lại nhiều lần, mỗi bản có hai vec4 riêng */
