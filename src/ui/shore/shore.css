@@ -95,6 +95,17 @@
   gap: 12px 20px;
 }
 
+.bored {
+  grid-column: 1 / -1;
+  color: var(--hose);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.zones small {
+  white-space: normal;
+}
+
 .zones {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -281,6 +292,9 @@
   width: 64px;
   height: 64px;
   object-fit: contain;
+  padding: 4px;
+  border-radius: 6px;
+  background: #24405c;
 }
 
 .deal + .deal,
@@ -521,6 +535,13 @@
   .prices li {
     padding: 4px 0;
     font-size: 15px;
+  }
+}
+
+/* Không đủ chỗ cho cả câu, ghi chú dưới tên vùng đã nói khách ngán */
+@media (max-height: 350px) {
+  .bored {
+    display: none;
   }
 }
 

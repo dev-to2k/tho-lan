@@ -7,7 +7,7 @@ import { careerStore, save, session } from '../save.ts'
 import { emit, getState, setState } from '../store.ts'
 import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, GEAR, initialCareer, meetsContract,
-  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, rollMarket, tripCost, ZONE_REQUIRES,
+  canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
 
 export const getCareer = careerStore.getState
@@ -141,6 +141,13 @@ function nextPastZones() {
   const openZones = PLAYABLE_ZONES.filter((id) => canEnterZone(id, career))
   if (openZones.length < 2) return []
   return [...career.pastZones, career.diveZone].slice(1 - economy.brand.repeatWindow)
+}
+
+/** Khách ngán còn bao nhiêu nếu chuyến tới đi vùng này. Chưa có cơ sở làm ăn thì luôn là 1, vì hệ số chỉ nhân tiền làm ăn. */
+export function nextRepeatMult(zone: CareerZone) {
+  const career = getCareer()
+  if (dailyProfit(career.biz) === 0) return 1
+  return repeatMult({ ...career, diveZone: zone, pastZones: nextPastZones() })
 }
 
 /** Cộng tiền làm ăn, đổi giá chợ, sang ngày rồi ra khơi tới vùng đã chọn. false khi không đi được. */

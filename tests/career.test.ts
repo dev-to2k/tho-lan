@@ -6,7 +6,7 @@ import {
 } from '../src/game/actions.ts'
 import { DIVE } from '../src/game/balance.ts'
 import {
-  bizOffer, buyBiz, buyGear, gearOffer, getCareer, payDebt, PLAYABLE_ZONES, sail, setCareer,
+  bizOffer, buyBiz, buyGear, gearOffer, getCareer, nextRepeatMult, payDebt, PLAYABLE_ZONES, sail, setCareer,
 } from '../src/game/career/career.ts'
 import {
   bizPrice, bizProfit, brandMult, BUSINESSES, canEnterZone, CHAPTERS, companyValue, CONTRACTS, dailyProfit, diveStats, GEAR,
@@ -119,6 +119,12 @@ test('lặn mãi một vùng thì khách ngán: đếm trong 5 lượt gần nh�
   }
   assert.equal(go('zone_reef'), 1, 'mới có một vùng thì chưa phạt')
   setCareer({ gear: allGear })
+  setCareer({ pastZones: ['zone_reef', 'zone_reef'] })
+  assert.equal(nextRepeatMult('zone_reef'), 1, 'chưa làm ăn thì không báo')
+  setCareer({ biz: { ...initialCareer().biz, biz_cage: 1 } })
+  assert.equal(nextRepeatMult('zone_reef'), 0.6)
+  assert.equal(nextRepeatMult('zone_wall'), 1)
+  setCareer({ pastZones: [], biz: initialCareer().biz })
   const counts = (['zone_reef', 'zone_reef', 'zone_wall', 'zone_reef', 'zone_wall', 'zone_wall'] as const).map(go)
   assert.deepEqual(counts, [2, 3, 1, 4, 2, 3])
   assert.deepEqual(saved().career.pastZones, ['zone_reef', 'zone_wall', 'zone_reef', 'zone_wall'])
