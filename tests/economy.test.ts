@@ -62,6 +62,22 @@ test('ngất: giữ đủ con, nửa tiền, phí cứu không làm âm tiền',
   assert.equal(getState().saleMult, 1)
 })
 
+test('nửa giá chỉ áp cho hàng của lượt ngất', () => {
+  startDive()
+  handleBlackout()
+  finishDive()
+  newDay()
+  addCatch('green_lobster', 0.8)
+  assert.equal(saleAmount(), 800_000)
+  startDive()
+  handleBlackout()
+  finishDive()
+  newDay()
+  assert.equal(getState().money, 400_000)
+  addCatch('green_lobster', 0.8)
+  assert.equal(saleAmount(), 800_000)
+})
+
 test('một lượt lặn là một ngày, kể cả khi engine tự đổi phase', () => {
   newDay()
   assert.equal(getState().day, 1)
