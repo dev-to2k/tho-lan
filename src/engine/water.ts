@@ -50,9 +50,9 @@ const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
     { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
   zone_wall: [
-    { depth: 0, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
-    { depth: 8, ext: [0.42, 0.2, 0.16], color: [0.022, 0.2, 0.29] },
-    { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
+    { depth: 0, ext: [0.34, 0.125, 0.1], color: [0.022, 0.2, 0.29] },
+    { depth: 8, ext: [0.34, 0.125, 0.1], color: [0.022, 0.2, 0.29] },
+    { depth: 25, ext: [0.36, 0.135, 0.105], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
     { depth: 0, ext: [0.42, 0.25, 0.27], color: [0.028, 0.13, 0.18] },
@@ -169,6 +169,15 @@ vec3 transmit(float d) {
   return exp(-uExt * vec3(d * d / (d + 2.5), d, d));
 }
 
+// Vệt đèn lặn: lõi sáng ở giữa, quầng mờ dần ra mép, thêm vành và vết loang của chóa đèn
+float torchSpot(vec3 dir, vec3 axis) {
+  float r = acos(clamp(dot(dir, axis), -1.0, 1.0)) * 2.0;
+  vec2 p = (dir - axis).xy;
+  float smudge = sin(p.x * 17.0 + 1.3) * sin(p.y * 14.0 + 0.4) + 0.6 * sin(p.x * 31.0 - p.y * 23.0);
+  float ring = exp(-pow((r - 0.78) * 8.0, 2.0)) * 0.1;
+  return min((exp(-r * r * 2.8) * 0.7 + exp(-r * r * 1.3) * 0.3 + ring) * (1.0 + 0.09 * smudge), 1.0);
+}
+
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
   // vài mét trước mắt nước gần như trong, xa hơn mới phủ màu; vật ở tầm đó cũng đậm màu hơn chút cho khỏi tiệp vào nhau
@@ -186,7 +195,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition));',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
   ],
 ]
 

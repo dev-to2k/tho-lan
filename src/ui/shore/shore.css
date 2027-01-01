@@ -9,9 +9,11 @@
     'tabs panel' minmax(0, 1fr)
     'foot foot' auto / 168px minmax(0, 1fr);
   gap: 18px 28px;
-  padding-inline: max(var(--left), 50vw - 540px) max(var(--right), 50vw - 540px);
+  padding-inline: max(var(--left), 50cqw - 540px) max(var(--right), 50cqw - 540px);
   overflow: hidden;
-  background: linear-gradient(rgb(4 26 32 / 0.72), rgb(4 26 32 / 0.94));
+  background:
+    linear-gradient(rgb(4 26 32 / 0.76), rgb(4 26 32 / 0.9)),
+    url('/assets/ui/harbor.webp') 60% 42% / cover;
 }
 
 .shore h3 {
@@ -91,6 +93,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px 20px;
+}
+
+.bored {
+  grid-column: 1 / -1;
+  color: var(--hose);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.zones small {
+  white-space: normal;
 }
 
 .zones {
@@ -264,10 +277,24 @@
 }
 
 .deal {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.deal > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.deal img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  padding: 4px;
+  border-radius: 6px;
+  background: #24405c;
 }
 
 .deal + .deal,
@@ -430,10 +457,10 @@
 
 /* --- Điện thoại nằm ngang --- */
 
-@media (max-height: 480px) {
+@container (max-height: 480px) {
   .shore {
-    --top: max(10px, env(safe-area-inset-top));
-    --bottom: max(10px, env(safe-area-inset-bottom));
+    --top: max(10px, var(--safe-top));
+    --bottom: max(10px, var(--safe-bottom));
 
     grid-template-columns: 116px minmax(0, 1fr);
     gap: 8px 16px;
@@ -511,9 +538,16 @@
   }
 }
 
+/* Không đủ chỗ cho cả câu, ghi chú dưới tên vùng đã nói khách ngán */
+@media (max-height: 350px) {
+  .bored {
+    display: none;
+  }
+}
+
 /* --- Điện thoại cầm dọc --- */
 
-@media (max-width: 700px) and (orientation: portrait) {
+@container (max-width: 700px) and (orientation: portrait) {
   .shore {
     grid-template:
       'head' auto
@@ -609,7 +643,7 @@
   }
 }
 
-@media (max-width: 700px) and (max-height: 620px) and (orientation: portrait) {
+@container (max-width: 700px) and (max-height: 620px) and (orientation: portrait) {
   .shore {
     gap: 8px;
   }

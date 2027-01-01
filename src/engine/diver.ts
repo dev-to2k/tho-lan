@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { ZoneId } from '../game/types'
 import { leanAboveGround } from './cameraRig'
 import { loadOptional } from './assets'
 import { PARTS, wornParts } from './outfit'
@@ -8,10 +7,12 @@ import { underwater } from './water'
 
 type Clip = 'idle' | 'swim' | 'sprint' | 'surface'
 
-const EYE = new THREE.Vector3(0, 0.7, 0.13) // mắt so với hông khi đứng
-const MOUTH = new THREE.Vector3(0, 0.62, 0.18)
-const LEG_LENGTH = 1.75 // từ mắt tới bàn chân
+// so với gốc xương head ở dáng nghỉ, nên đổi người cao thấp không phải sửa số
+const HEAD_TO_EYE = new THREE.Vector3(0, 0.032, 0.079)
+const HEAD_TO_MOUTH = new THREE.Vector3(0, -0.048, 0.129)
+const ANKLE_TO_SOLE = 0.189
 const UPRIGHT = 0.12
+const FLOATING = 0.8 // dừng bơi dưới nước thì thả người nghiêng, không dựng như đứng trên đất
 const FADE = 0.35
 
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
@@ -21,6 +22,10 @@ const shortestAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(an
 export class Diver {
   root = new THREE.Group()
   ready = false
+  /** mắt, miệng so với hông khi đứng; chiều dài từ mắt tới bàn chân */
+  private eye = new THREE.Vector3()
+  private lips = new THREE.Vector3()
+  private height = 0
   private mixer: THREE.AnimationMixer | null = null
   private actions = new Map<string, THREE.AnimationAction>()
   private clip: Clip | null = null
@@ -44,15 +49,28 @@ export class Diver {
       mesh.receiveShadow = true
       underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
     })
+    this.measure(gltf.scene)
     this.root.add(gltf.scene)
     this.mixer = new THREE.AnimationMixer(gltf.scene)
     gltf.animations.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
     this.ready = true
   }
 
-  /** Đồ trên người đổi theo vùng lặn và các món đang có */
-  dress(zone: ZoneId, owned: readonly string[]) {
-    const worn = wornParts(zone, owned)
+  /** Lấy mốc mắt, miệng, chiều cao từ xương, lúc chưa chạy clip nào */
+  private measure(model: THREE.Object3D) {
+    model.updateMatrixWorld(true)
+    const head = new THREE.Vector3()
+    const ankle = new THREE.Vector3()
+    model.getObjectByName('head')?.getWorldPosition(head)
+    model.getObjectByName('foot_l')?.getWorldPosition(ankle)
+    this.eye.copy(head).add(HEAD_TO_EYE)
+    this.lips.copy(head).add(HEAD_TO_MOUTH)
+    this.height = this.eye.y - ankle.y + ANKLE_TO_SOLE
+  }
+
+  /** Đồ trên người đổi theo các món đang có */
+  dress(owned: readonly string[], isTrial: boolean) {
+    const worn = wornParts(owned, isTrial)
     PARTS.forEach((part) => {
       const node = this.root.getObjectByName(part)
       if (node) node.visible = worn.has(part)
@@ -74,7 +92,7 @@ export class Diver {
     this.turn(dt, player)
     this.tilt(dt, player, ground)
     this.root.rotation.set(this.lean, this.heading + Math.PI, this.bank)
-    this.root.position.copy(EYE).applyEuler(this.root.rotation).negate().add(player.position)
+    this.root.position.copy(this.eye).applyEuler(this.root.rotation).negate().add(player.position)
     this.root.updateMatrixWorld()
   }
 
@@ -106,11 +124,11 @@ export class Diver {
     const swimming = THREE.MathUtils.smoothstep(speed, 0.15, 0.7) * this.forwardness(velocity)
     const climb = Math.asin(THREE.MathUtils.clamp(velocity.y / Math.max(speed, 0.01), -1, 1))
     const along = Math.PI / 2 - climb
-    const wanted = THREE.MathUtils.lerp(UPRIGHT, along, swimming)
+    const wanted = THREE.MathUtils.lerp(player.atSurface ? UPRIGHT : FLOATING, along, swimming)
     const footX = position.x + Math.sin(this.heading)
     const footZ = position.z + Math.cos(this.heading)
     const floor = Math.max(ground(position.x, position.z), ground(footX, footZ))
-    const least = leanAboveGround(position.y - floor, LEG_LENGTH)
+    const least = leanAboveGround(position.y - floor, this.height)
     this.lean += (Math.max(wanted, least) - this.lean) * damp(3.5, dt)
   }
 
@@ -121,6 +139,6 @@ export class Diver {
   }
 
   mouth(target: THREE.Vector3) {
-    return this.root.localToWorld(target.copy(MOUTH))
+    return this.root.localToWorld(target.copy(this.lips))
   }
 }

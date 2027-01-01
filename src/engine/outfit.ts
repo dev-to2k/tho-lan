@@ -1,5 +1,3 @@
-import type { ZoneId } from '../game/types'
-
 /** Tên node trong diver.glb được bật tắt theo đồ đang mặc; body luôn hiện */
 export const PARTS = ['skin', 'hands', 'shorts', 'gloves', 'mask', 'snorkel', 'fins', 'belt', 'bag', 'tank', 'suit'] as const
 export type Part = (typeof PARTS)[number]
@@ -18,12 +16,12 @@ const WORN: Record<string, Part> = {
   tank_twin: 'tank',
 }
 
-/** Vịnh Sương là chuyến lặn thử: thuyền cho mượn đủ đồ lặn bình */
+/** Chuyến lặn thử ở Vịnh Sương: thuyền cho mượn đủ đồ lặn bình */
 const BORROWED: Part[] = ['suit', 'tank', 'mask', 'fins']
 
 /** Các phần hiện trên người; đồ lặn bó che hết da nên tắt phần bên dưới cho khỏi lòi ra */
-export function wornParts(zone: ZoneId, owned: readonly string[]): Set<Part> {
-  const worn = new Set<Part>(zone === 'zone_fjord' ? BORROWED : [])
+export function wornParts(owned: readonly string[], isTrial: boolean): Set<Part> {
+  const worn = new Set<Part>(isTrial ? BORROWED : [])
   owned.forEach((id) => {
     if (WORN[id]) worn.add(WORN[id])
   })

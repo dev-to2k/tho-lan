@@ -8,6 +8,7 @@ import { createPrey, type Prey, type PreyParams, type PreyState } from './prey'
 const FILES: Record<SpeciesId, string> = {
   top_shell: 'creatures/top_shell.glb',
   green_lobster: 'creatures/blue_lobster.glb',
+  ornate_lobster: 'creatures/spiny_lobster.glb',
   king_crab: 'creatures/king_crab.glb',
 }
 
