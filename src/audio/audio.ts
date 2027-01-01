@@ -1,4 +1,6 @@
 import { CRITICAL_OXYGEN, LOW_OXYGEN } from '../game/balance.ts'
+import { diveStats } from '../game/career/rules.ts'
+import { careerStore, isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import type { GameEvent } from '../game/types.ts'
 import { getView } from '../story/view.ts'
@@ -20,11 +22,14 @@ let isUnderwater = false
 let nextBeat = 0
 let nextRattle = 0
 
+/** Bản chơi thử không có kho đồ nghề: chỉ Vịnh Sương là lặn bình. */
+const hasTank = () => (isCareer() ? diveStats(careerStore.getState().gear).hasTank : getState().zone === 'zone_fjord')
+
 function onGameEvent(event: GameEvent) {
   if (!mixer) return
   switch (event.type) {
     case 'breath':
-      return event.phase === 'in' ? breathIn(mixer) : breathOut(mixer, getState().zone === 'zone_fjord')
+      return event.phase === 'in' ? breathIn(mixer) : breathOut(mixer, hasTank())
     case 'enterWater':
       setUnderwater(true)
       return enterWater(mixer)
