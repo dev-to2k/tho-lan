@@ -1,10 +1,17 @@
 import * as THREE from 'three'
 import type { InputState } from '../game/types'
 import type { BodyPhysics } from '../rust/physics'
+import type { Solids } from './solids'
 
 const LOOK_SPEED = 0.0022
 const SURFACE_Y = 0.17 // mắt khi nổi
 const BODY_CLEARANCE = 0.45
+/** Ra quá mép từng này mét thì lực đẩy gần bằng sức bơi */
+const EDGE_FEEL = 0.9
+/** Mắt gần mặt đá hơn mức này là đang bị ép vào khe */
+const SQUEEZE_GAP = 0.15
+/** Mắt dừng cách mặt đá ngần này, đủ để ống kính không cắt vào đá */
+const EYE_GAP = 0.3
 
 export interface SwimStats {
   swimSpeed: number
@@ -25,6 +32,8 @@ export class Player {
   pitch = -0.25
   /** Vật lý viết bằng Rust; null thì dùng cách tính đơn giản ở cuối move() */
   body: BodyPhysics | null = null
+  /** chỗ gần nhất không bị ép vào đá */
+  private lastFree = new THREE.Vector3()
   private wish = new THREE.Vector3()
   private forward = new THREE.Vector3()
   private right = new THREE.Vector3()
@@ -71,24 +80,21 @@ export class Player {
   }
 
   /** zone rộng width x length, thuyền ở giữa cạnh nông */
+  /** Dòng chảy đẩy lại ở mép vùng lặn. Trả về true khi lực đẩy đủ mạnh để người chơi thấy bị giữ lại. */
   keepInside(halfWidth: number, length: number, dt: number) {
     const p = this.position
     const push = (over: number) => Math.min(over, 5) * 0.9 * dt
     if (p.x > halfWidth - 5) p.x -= push(p.x - halfWidth + 5)
     if (p.x < -halfWidth + 5) p.x += push(-halfWidth + 5 - p.x)
     if (p.z > length - 5) p.z -= push(p.z - length + 5)
+    const over = Math.max(Math.abs(p.x) - halfWidth + 5, p.z - length + 5, -7 - p.z)
     if (p.z < -7) p.z += push(-7 - p.z)
+    return over > EDGE_FEEL
   }
 
-  collide(groundHeight: (x: number, z: number) => number, obstacles: Obstacle[], waterTop: number) {
+  collide(groundHeight: (x: number, z: number) => number, solids: Solids, waterTop: number) {
     const p = this.position
-    for (const { center, radius } of obstacles) {
-      const reach = radius + 0.3
-      const distance = p.distanceTo(center)
-      if (distance < reach && distance > 0.001) {
-        p.sub(center).multiplyScalar(reach / distance).add(center)
-      }
-    }
+    solids.push(p, EYE_GAP, this.velocity)
     const floor = groundHeight(p.x, p.z) + BODY_CLEARANCE
     if (p.y < floor) {
       p.y = floor
@@ -98,6 +104,14 @@ export class Player {
       p.y = waterTop + SURFACE_Y
       this.velocity.y = Math.min(0, this.velocity.y)
     }
+    this.avoidSqueeze(solids)
+  }
+
+  /** Khe thấp hơn người: đáy đẩy lên, đá đẩy xuống. Đứng lại ở chỗ vừa rồi chứ không lọt qua đá. */
+  private avoidSqueeze(solids: Solids) {
+    const isSqueezed = solids.clearance(this.position, SQUEEZE_GAP) < SQUEEZE_GAP
+    if (isSqueezed && this.position.distanceTo(this.lastFree) < 0.5) this.position.copy(this.lastFree)
+    else this.lastFree.copy(this.position)
   }
 
   /** Ở sát mặt nước mà không chủ động lặn thì phổi đầy hơi tự đẩy lên */

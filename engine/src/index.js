@@ -17,3 +17,4 @@ export * from './swimmer.js';
 export * from './particles.js';
 export * from './audio.js';
 export * from './lod.js';
+export * from './frame.js';

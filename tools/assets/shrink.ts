@@ -57,7 +57,7 @@ const MIN_SIDE = 512
 const MIN_SIDE_ROCK = 1024
 /** Model to được nhìn sát: mức chung tính theo cỡ vật nên vật 13 m sẽ lệch tới 8 cm */
 const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quality: { color: number; data: number } }> = {
-  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 2048, quality: { color: 45, data: 50 } },
+  'env/ghe-tu.glb': { simplifyError: 0.0004, colorSide: 1792, quality: { color: 50, data: 50 } },
 }
 const WEBP = { smartSubsample: true, effort: 6 }
 /** Đồ dưới đáy và khối rạn: lưới dày, làm tròn tới 1 mm vẫn không thấy khác */
