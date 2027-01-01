@@ -1,8 +1,8 @@
+import type { CSSProperties } from 'react'
 import { bagValue, bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } from '../game/balance.ts'
 import { formatKg, formatMoney, pause, toggleLight, toggleView } from '../game/actions.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
-import { Icon } from './icons.tsx'
 import { CatchPicture } from './pictures.tsx'
 import { useUi } from './uiState.ts'
 
@@ -21,69 +21,33 @@ function oxygenLevel(ratio: number) {
 
 /** Kim quét từ -130 độ (hết hơi) tới 130 độ (đầy hơi). */
 const SWEEP = 260
-const needleAngle = (ratio: number) => (ratio - 0.5) * SWEEP
 
-function pointAt(radius: number, angle: number) {
-  const radian = (angle * Math.PI) / 180
-  return `${(100 + radius * Math.sin(radian)).toFixed(1)} ${(100 - radius * Math.cos(radian)).toFixed(1)}`
+function DialPicture({ name, angle = 0 }: { name: string; angle?: number }) {
+  return <img src={`./assets/ui/khung/${name}.webp`} alt="" style={{ rotate: `${angle}deg` }} />
 }
-
-function arcPath(from: number, to: number) {
-  const isLarge = needleAngle(to) - needleAngle(from) > 180
-  return `M${pointAt(70, needleAngle(from))}A70 70 0 ${Number(isLarge)} 1 ${pointAt(70, needleAngle(to))}`
-}
-
-const TICKS = Array.from({ length: 11 }, (_, index) => needleAngle(index / 10))
 
 function BoatNeedle() {
   const bearing = useGame((state) => state.boatBearing && Math.round((state.boatBearing * 180) / Math.PI))
   if (bearing === null) return null
-  return (
-    <g transform={`rotate(${bearing} 100 100)`}>
-      <path className="dial-boat" d="M100 -3l13 22h-26z" />
-    </g>
-  )
+  return <DialPicture name="mui-ten" angle={bearing} />
 }
 
-/** Phần đứng yên của đồng hồ. Tách riêng để không vẽ lại theo hơi. */
-function DialFace() {
-  return (
-    <>
-      <defs>
-        <linearGradient id="dial-brass" x2="1" y2="1">
-          <stop offset="0" stopColor="#fbe6a8" />
-          <stop offset="0.35" stopColor="#b98a3a" />
-          <stop offset="0.6" stopColor="#f0cd7c" />
-          <stop offset="1" stopColor="#6d4a17" />
-        </linearGradient>
-      </defs>
-      <circle cx="100" cy="100" r="100" fill="url(#dial-brass)" />
-      <circle cx="100" cy="100" r="86" fill="#3c2710" />
-      <circle className="dial-face" cx="100" cy="100" r="83" />
-      <path className="dial-safe" d={arcPath(LOW_OXYGEN, 1)} />
-      <path className="dial-danger" d={arcPath(0, LOW_OXYGEN)} />
-      {TICKS.map((angle) => (
-        <path key={angle} className="dial-tick" d={`M${pointAt(78, angle)}L${pointAt(62, angle)}`} />
-      ))}
-    </>
-  )
-}
-
-/** Đồng hồ hơi bằng đồng: kim vào vùng đỏ là phải ngoi lên. */
+/** Đồng hồ hơi bằng đồng: cung màu vơi dần theo hơi, sắp hết thì cả mặt chuyển đỏ. */
 function AirGauge() {
   const ratio = useGame((state) => Math.round((state.oxygen / state.oxygenMax) * 200) / 200)
   const seconds = useGame((state) => Math.ceil(state.oxygen))
   const depth = useGame((state) => formatKg(state.depth))
+  const level = oxygenLevel(ratio)
   return (
-    <div className="dial" data-level={oxygenLevel(ratio)}>
-      <svg viewBox="0 0 200 200" aria-label={`Còn ${seconds} giây hơi, sâu ${depth} mét`}>
-        <DialFace />
-        <path className="dial-needle" d="M100 30l6 78h-12z" transform={`rotate(${needleAngle(ratio)} 100 100)`} />
-        <circle cx="100" cy="100" r="11" fill="url(#dial-brass)" stroke="#3c2710" strokeWidth="2" />
-        <text className="dial-time" x="100" y="147">{formatTime(seconds)}</text>
-        <text className="dial-depth" x="100" y="171">sâu {depth} m</text>
-        <BoatNeedle />
+    <div className="dial" data-level={level}>
+      <DialPicture name={level === 'ok' ? 'dong-ho' : 'dong-ho-do'} />
+      <img className="dial-air" src="./assets/ui/khung/cung.webp" alt="" style={{ '--air': `${ratio * SWEEP}deg` } as CSSProperties} />
+      <DialPicture name="kim" angle={(ratio - 0.5) * SWEEP} />
+      <svg viewBox="-25 -25 250 250" aria-label={`Còn ${seconds} giây hơi, sâu ${depth} mét`}>
+        <text className="dial-time" x="100" y="152">{formatTime(seconds)}</text>
+        <text className="dial-depth" x="100" y="174">sâu {depth} m</text>
       </svg>
+      <BoatNeedle />
     </div>
   )
 }
@@ -181,6 +145,9 @@ export function Toast() {
   )
 }
 
+/** Cột của nút trong hình nut-tron.webp: đèn, góc nhìn, dừng, nhanh, lên, xuống. */
+const knob = (column: number) => ({ '--picture': column }) as CSSProperties
+
 function TouchControls() {
   const action = useGame((state) => state.action)
   const isPoke = action === 'poke'
@@ -190,17 +157,10 @@ function TouchControls() {
         <i />
       </div>
       <div className="pad">
-        <button className="round pad-sprint" aria-label="Bơi nhanh" {...holdButton('sprint')}>
-          <Icon name="sprint" />
-        </button>
-        <button className="round pad-up" aria-label="Nổi lên" {...holdButton('up')}>
-          <Icon name="up" />
-        </button>
-        <button className="round pad-down" aria-label="Lặn xuống" {...holdButton('down')}>
-          <Icon name="down" />
-        </button>
-        <button className="round pad-action" data-ready={action !== null} {...actionButton()}>
-          <Icon name={isPoke ? 'poke' : 'grab'} />
+        <button className="round pad-sprint" aria-label="Bơi nhanh" {...holdButton('sprint')} style={knob(3)} />
+        <button className="round pad-up" aria-label="Nổi lên" {...holdButton('up')} style={knob(4)} />
+        <button className="round pad-down" aria-label="Lặn xuống" {...holdButton('down')} style={knob(5)} />
+        <button className="round pad-action" data-action={action ?? 'none'} {...actionButton()}>
           <span>{isPoke ? 'Chọc que' : 'Bắt'}</span>
         </button>
       </div>
@@ -213,15 +173,9 @@ function TopButtons() {
   const view = useGame((state) => state.view)
   return (
     <div className="top-buttons">
-      <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight}>
-        <Icon name="light" />
-      </button>
-      <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView}>
-        <Icon name="view" />
-      </button>
-      <button className="round" aria-label="Tạm dừng" onClick={pause}>
-        <Icon name="pause" />
-      </button>
+      <button className="round" aria-label="Đèn lặn" aria-pressed={lightOn} onClick={toggleLight} style={knob(0)} />
+      <button className="round" aria-label="Đổi góc nhìn" aria-pressed={view === 'third'} onClick={toggleView} style={knob(1)} />
+      <button className="round" aria-label="Tạm dừng" onClick={pause} style={knob(2)} />
     </div>
   )
 }

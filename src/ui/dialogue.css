@@ -56,9 +56,8 @@
   gap: 10px;
   min-height: 152px;
   padding: 0 26px 18px;
-  border-radius: 5px;
-  background: linear-gradient(160deg, #f8ebc9, var(--paper));
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.5);
+  border: 0 solid transparent;
+  border-image: var(--slip);
   color: var(--ink);
   animation: fade-in 0.25s ease-out;
 }
@@ -70,7 +69,7 @@
   padding: 5px 18px 6px;
   border-radius: 6px;
   background: var(--voice);
-  box-shadow: var(--bevel), 0 4px 8px rgb(0 0 0 / 0.35);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 0.35);
   color: #2b1c12;
   font-size: 22px;
 }
@@ -152,9 +151,8 @@
   bottom: calc(var(--bottom) + 92px);
   max-width: min(480px, 100vw - 440px);
   padding: 8px 18px;
-  border-radius: 7px;
-  background: linear-gradient(#ffe08a, #f4bd45);
-  box-shadow: 0 5px 12px rgb(0 0 0 / 0.4);
+  border: 0 solid transparent;
+  border-image: var(--tag);
   color: #3a1a04;
   font-size: 18px;
   font-weight: 700;

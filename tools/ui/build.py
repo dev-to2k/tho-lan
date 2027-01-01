@@ -345,7 +345,7 @@ def sign():
     text('THỢ LẶN', 1.72, 0.12, cream, 0.34, at=(0, -0.2), bevel=0.012)
     hemp = plain('#c79f63', rough=0.9, bump=0.02)
     for side in (-1, 1):
-        rope(side * 2.35, 0.72, 2.5, hemp, 0.3)
+        rope(side * 2.35, 0.8, 2.56, hemp, 0.3)
         ring(0.13, 0.06, 0.06, brass(), 0.2, at=(side * 2.35, 0.74))
     for side in (-1, 1):
         for y in (-1.95, -0.6):
@@ -413,19 +413,34 @@ def arc_band(start, end, inner, outer, material, z):
     return prism(points[::-1], 0.008, material, 0, z)
 
 
-def gauge():
-    """Đồng hồ hơi: vỏ đồng tiện, mặt men kem, vạch nổi. Kim nằm riêng để code xoay."""
+def gauge(name, face, groove):
+    """Đồng hồ hơi: vỏ đồng tiện, mặt men, rãnh trống. Cung màu và kim nằm riêng để code điều khiển."""
     size = 2.5
     stage(size, size)
     ring(1.0, 0.86, 0.36, brass(), 0, bevel=0.055)
     ring(0.9, 0.845, 0.28, plain('#5a3a14', rough=0.5, metal=1.0), 0, bevel=0.01)
-    ring(0.87, 0, 0.1, plain('#f8ebcb', rough=0.35, coat=0.6), 0, bevel=0.005)
-    arc_band(0, LOW, 0.63, 0.77, plain('#d23a22', rough=0.4), 0.1)
-    arc_band(LOW, 1, 0.63, 0.77, plain('#12808b', rough=0.4), 0.1)
-    for step in range(11):
-        (x0, y0), (x1, y1) = on_dial(0.78, step / 10), on_dial(0.6, step / 10)
-        stroke([(x0, y0), (x1, y1)], 0.026, 0.02, plain('#fff8e6', rough=0.5), 0.112)
-    shoot('dong-ho', size, size, 168)
+    ring(0.87, 0, 0.1, plain(face, rough=0.35, coat=0.6), 0, bevel=0.005)
+    arc_band(0, 1, 0.6, 0.79, plain(groove, rough=0.6), 0.1)
+    shoot(name, size, size, 168)
+
+
+def arc():
+    """Cung hơi đầy: một phần ba đầu màu cam báo sắp hết, còn lại xanh, có vạch chia."""
+    size = 2.5
+    stage(size, size, shadow=False)
+    arc_band(0, LOW, 0.62, 0.77, plain('#ff8f14', rough=0.35, coat=0.5), 0.12)
+    arc_band(LOW, 1, 0.62, 0.77, plain('#12909c', rough=0.35, coat=0.5), 0.12)
+    for step in range(1, 10):
+        (x0, y0), (x1, y1) = on_dial(0.76, step / 10), on_dial(0.63, step / 10)
+        stroke([(x0, y0), (x1, y1)], 0.02, 0.015, plain('#fff8e6', rough=0.5), 0.13)
+    shoot('cung', size, size, 168)
+
+
+def rope_tile():
+    """Đoạn dây thừng lặp được theo chiều dọc, khớp với dây trên bảng hiệu."""
+    stage(0.4, 1.6)
+    rope(0, -1.12, 1.12, plain('#c79f63', rough=0.9, bump=0.02), 0.3)
+    shoot('day', 0.4, 1.6, 170)
 
 
 def needle():
@@ -441,6 +456,7 @@ ICONS = {
     'dung': [[(-0.17, 0.32), (-0.17, -0.32)], [(0.17, 0.32), (0.17, -0.32)]],
     'len': [[(0, -0.4), (0, 0.36)], [(-0.3, 0.1), (0, 0.4), (0.3, 0.1)]],
     'xuong': [[(0, 0.4), (0, -0.36)], [(-0.3, -0.1), (0, -0.4), (0.3, -0.1)]],
+    'nhin': [[(-0.46, 0.2), (-0.46, 0.44), (-0.22, 0.44)], [(0.46, 0.2), (0.46, 0.44), (0.22, 0.44)], [(0.13 * math.cos(a * math.pi / 8), 0.2 + 0.13 * math.sin(a * math.pi / 8)) for a in range(17)], [(0.3 * math.cos(a * math.pi / 10), -0.42 + 0.34 * math.sin(a * math.pi / 10)) for a in range(11)]],
     'nhanh': [[(-0.36, 0.3), (-0.06, 0), (-0.36, -0.3)], [(0.04, 0.3), (0.34, 0), (0.04, -0.3)]],
 }
 
@@ -518,7 +534,10 @@ ITEMS = {
     'ke': shelf,
     'giay': sheet,
     'dau-trang': header,
-    'dong-ho': gauge,
+    'dong-ho': lambda: gauge('dong-ho', '#f8ebcb', '#b9a67c'),
+    'dong-ho-do': lambda: gauge('dong-ho-do', '#c02c12', '#6d1204'),
+    'cung': arc,
+    'day': rope_tile,
     'kim': needle,
     'mui-ten': boat_pin,
     'can-vanh': stick_ring,

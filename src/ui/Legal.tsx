@@ -1,13 +1,13 @@
 import type { MouseEvent } from 'react'
 import phudu from '@fontsource-variable/phudu/LICENSE?raw'
-import saira from '@fontsource/saira-semi-condensed/LICENSE?raw'
+import beVietnam from '@fontsource/be-vietnam-pro/LICENSE?raw'
 import react from '../../node_modules/react/LICENSE?raw'
 import three from '../../node_modules/three/LICENSE?raw'
 import './legal.css'
 
 const LICENSES = [
   ['Font Phudu (OFL 1.1)', phudu],
-  ['Font Saira Semi Condensed (OFL 1.1)', saira],
+  ['Font Be Vietnam Pro (OFL 1.1)', beVietnam],
   ['three.js (MIT)', three],
   ['React (MIT)', react],
 ]

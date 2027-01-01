@@ -1,0 +1,188 @@
+/* --- Màn bắt đầu: bảng hiệu treo dây --- */
+
+.title {
+  display: flex;
+  align-items: safe center;
+  justify-content: space-between;
+  gap: 32px;
+  padding-inline: max(5vw, var(--left)) max(4vw, var(--right));
+  background: linear-gradient(to right, rgb(0 22 28 / 0.4), transparent 55%);
+}
+
+.title-body {
+  flex: 0 1 600px;
+  min-width: 0;
+}
+
+.sign {
+  position: relative;
+  width: min(600px, 100%);
+  transform-origin: 50% -300px;
+  animation: sway 7s ease-in-out infinite alternate;
+}
+.sign img {
+  display: block;
+  width: 100%;
+}
+
+/* hai sợi dây thừng nối tiếp từ mép trên của hình lên khỏi màn hình */
+.sign::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(100% - 1px);
+  height: 60vh;
+  background:
+    url('/assets/ui/khung/day.webp') 10.83% 100% / 6.25% auto repeat-y,
+    url('/assets/ui/khung/day.webp') 89.17% 100% / 6.25% auto repeat-y;
+}
+
+.tagline {
+  width: fit-content;
+  max-width: 88%;
+  margin: 8px auto 0 !important;
+  padding: 9px 20px;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.title nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px;
+  width: min(480px, 100%);
+  margin: 28px auto 0;
+}
+
+.ui .title nav button {
+  min-height: 62px;
+}
+
+.ui .title nav .primary {
+  grid-column: 1 / -1;
+  flex-direction: column;
+  min-height: 82px;
+  font-size: 32px;
+}
+
+.title nav .primary small {
+  font-size: 15px;
+}
+
+.title nav button:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
+
+.title nav .danger:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.note {
+  margin-top: 12px !important;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgb(60 12 4 / 0.82);
+  font-size: 15px;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 16px;
+  align-self: end;
+  margin-bottom: 24px !important;
+  padding: 18px 22px !important;
+  font-size: 15px;
+  rotate: 1deg;
+}
+
+.controls div {
+  display: contents;
+}
+
+.controls dt {
+  color: #97290f;
+  font-weight: 700;
+}
+
+:root[data-input='touch'] .for-mouse,
+:root:not([data-input='touch']) .for-touch {
+  display: none;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .title {
+    align-items: stretch;
+    padding: 0 var(--right) max(24px, var(--bottom)) var(--left);
+    background: none;
+  }
+
+  .title-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .sign {
+    margin-top: 9vh;
+    padding: 24px 26px;
+  }
+
+  .title h1 {
+    font-size: min(21vw, 84px);
+  }
+}
+
+@media (max-height: 480px) {
+  .title-body {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 0 28px;
+    align-items: center;
+  }
+
+  .title .note {
+    grid-column: 1 / -1;
+  }
+
+  .sign {
+    padding: 18px 28px;
+  }
+
+  .sign::before {
+    inset-inline: 40px;
+  }
+
+  .title h1 {
+    font-size: min(10.500vw, 88px);
+  }
+
+  .tagline {
+    margin-top: 8px !important;
+    font-size: 15px;
+  }
+
+  .title nav {
+    margin: 0;
+  }
+
+  .ui .title nav .primary {
+    min-height: 70px;
+    font-size: 26px;
+  }
+
+  .ui .title nav button {
+    min-height: 54px;
+    padding-inline: 22px;
+    font-size: 18px;
+  }
+}
+
+@media (max-height: 350px) {
+  .tagline {
+    display: none;
+  }
+}
