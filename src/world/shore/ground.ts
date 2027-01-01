@@ -20,6 +20,9 @@ function terrainHeight(x: number, z: number) {
   return near + (far - near) * (row - k)
 }
 
+/** Nước sâu bao nhiêu mét ở điểm này, trên bờ thì âm */
+export const groundDepth = (x: number, z: number) => -terrainHeight(x, z)
+
 /** Độ cao chỗ đứng: sàn cứng được ưu tiên hơn nền đất. */
 export function groundHeight(x: number, z: number) {
   const deck = decks.find((area) => x >= area.x[0] && x <= area.x[1] && z >= area.z[0] && z <= area.z[1])
