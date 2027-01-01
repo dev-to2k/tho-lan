@@ -155,9 +155,6 @@ async function measure({ profile, quality }: Device) {
   }
   // camera màn đầu lướt theo đồng hồ, chỉnh về một giờ cố định
   await page.evaluate(() => ((window as any).__qa.game.last = 10))
-  // chỉnh giờ làm camera nhảy một đoạn, hàng loạt vật đổi mức cùng lúc và mỗi vật vẽ hai bản trong 0,4 giây (crossfade.ts).
-  // Máy nhanh hay chậm thì đoạn nhảy dài ngắn khác nhau, số đếm lệch tới 20 nghìn tam giác, nên chờ các bản tan xong
-  await step(page, 0.6)
   await look('màn đầu')
   await enterSea(session, 'Bắt đầu')
   await look('mặt nước')
