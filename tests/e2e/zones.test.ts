@@ -97,7 +97,7 @@ for (const profile of DEVICES) {
 }
 
 /** Vẽ ở cùng một chỗ dưới nước, hai lần vì khung đầu còn dùng vùng nhìn cũ, rồi đếm ảnh trong bộ nhớ. */
-const countTextures = ({ page }: Session): Promise<number> =>
+const drawAndCount = ({ page }: Session): Promise<number> =>
   page.evaluate(() => {
     const { game, place, setState, stats } = (window as any).__qa
     // trình duyệt nhả chuột là game tạm dừng, mà đang dừng thì game vẽ thưa
@@ -107,6 +107,18 @@ const countTextures = ({ page }: Session): Promise<number> =>
     game.freeze = false
     return stats().textures
   })
+
+/** Hình phụ tải sau khi vào cảnh, nên đếm tới khi ba lần liền không đổi. */
+async function countTextures(session: Session) {
+  let count = await drawAndCount(session)
+  for (let calm = 0, tries = 0; calm < 2 && tries < 30; tries++) {
+    await session.page.waitForTimeout(400)
+    const next = await drawAndCount(session)
+    calm = next === count ? calm + 1 : 0
+    count = next
+  }
+  return count
+}
 
 test('đổi vùng, sang ngày nhiều lần thì bộ nhớ ảnh không phình', async (t) => {
   const session = await openGame('desktop', { initScript: SAME_RANDOM, context: { deviceScaleFactor: 0.4 } })
