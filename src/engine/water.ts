@@ -258,7 +258,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         /* glsl */ `
         // ánh sáng môi trường dưới nước: từ trên sáng hơn từ dưới
         vec3 uwN = inverseTransformDirection(geometryNormal, viewMatrix);
-        vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5) * (1.0 - 0.28 * uwWet * uCausticGain);
+        vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5);
         // nước nông tán ánh trời thành sáng đều và hơi ấm, không để màu trời xanh nhuộm đá cát
         vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;

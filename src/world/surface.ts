@@ -122,10 +122,11 @@ export function createSurface() {
         float fres = 0.02 + 0.98 * pow(1.0 - min(cosT, 1.0), 5.0);
         vec3 R = normalize(1.333 * (V - cosI * N) + cosT * N);
         float s = max(dot(R, uSunA), 0.0);
-        vec3 sky = skyMap(R, 4.0) * 1.25 + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 0.9);
+        vec3 sky = skyMap(R, 4.0) * 2.0 + vec3(1.0, 0.95, 0.85) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.6 + pow(s, 5.0) * 0.7);
         // sườn sóng quay về phía nắng hắt sáng hơn, nhờ vậy trần nước thấy gợn
         float lit = clamp(1.0 + 3.0 * dot(g.xy, normalize(uSunW.xz)), 0.45, 1.9);
-        vec3 color = mix(sky, mirrorColor(reflect(V, N)) * lit, fres);
+        // mặt nước là chỗ sáng nhất khung hình: sườn sóng hứng nắng lóe thêm
+        vec3 color = mix(sky, mirrorColor(reflect(V, N)) * lit * (1.0 + 0.9 * smoothstep(1.15, 1.9, lit)), fres);
         // xuống sâu thì gợn sóng và mây nhòe dần, chỉ còn quầng sáng
         color *= 1.0 - 0.8 * smoothstep(5.0, 15.0, -uCamY);
         return vec4(color * exp(-uExt * dist) + scatter(uCamY, V, dist), 1.0);
