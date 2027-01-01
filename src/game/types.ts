@@ -52,6 +52,9 @@ export interface GameState {
   /** hướng về thuyền so với hướng nhìn (radian, dương là bên phải), null thì ẩn kim */
   boatBearing: number | null
   lightOn: boolean
+  view: 'first' | 'third'
+  /** tự về góc thứ nhất khi lại gần con mồi */
+  autoView: boolean
   quality: Quality
   muted: boolean
 }

@@ -203,15 +203,16 @@ export function load() {
 }
 
 export function saveSettings() {
-  const { quality, muted } = getState()
-  writeKey(SETTINGS_KEY, { quality, muted })
+  const { quality, muted, view, autoView } = getState()
+  writeKey(SETTINGS_KEY, { quality, muted, view, autoView })
 }
 
 /** Gọi một lần lúc khởi động. Trả về true nếu người chơi từng tự chọn chất lượng. */
 export function loadSettings() {
-  const data = readKey(SETTINGS_KEY) as { quality?: Quality; muted?: boolean } | null
+  const data = readKey(SETTINGS_KEY) as { quality?: Quality; muted?: boolean; view?: string; autoView?: boolean } | null
   if (!data) return false
   const quality = (['low', 'medium', 'high'] as const).find((value) => value === data.quality)
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
+  setState({ view: data.view === 'third' ? 'third' : 'first', autoView: data.autoView !== false })
   return quality !== undefined
 }
