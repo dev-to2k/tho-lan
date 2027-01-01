@@ -8,6 +8,7 @@ import type {
   BizId, Business, CareerCatch, CareerSpecies, CareerState, CareerZone, Chapter, ChapterId, Contract, Gear, GearId, Requires,
   SaleLine, Treasure,
 } from './types.ts'
+import { t } from '../../i18n/i18n.ts'
 
 const CHAPTER_NAMES: Record<ChapterId, string> = {
   ch0: 'Tay trắng', ch1: 'Có nghề', ch2: 'Chủ thuyền', ch3: 'Ông chủ nhỏ',
@@ -59,8 +60,8 @@ const chapterRank = (id: ChapterId) => CHAPTERS.findIndex((chapter) => chapter.i
 /** Thứ đầu tiên còn thiếu, null khi đủ. */
 export function missingRequirement({ gear = [], chapter }: Requires, career: CareerState) {
   const needed = GEAR.find((item) => gear.includes(item.id) && !career.gear.includes(item.id))
-  if (needed) return `Cần ${needed.name}`
-  if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return `Mở ở chặng ${CHAPTER_NAMES[chapter]}`
+  if (needed) return t('Cần {name}', { name: t(needed.name) })
+  if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return t('Mở ở chặng {name}', { name: t(CHAPTER_NAMES[chapter]) })
   return null
 }
 

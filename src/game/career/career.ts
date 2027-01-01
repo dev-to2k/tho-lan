@@ -8,6 +8,7 @@ import {
   bizPrice, brandMult, BUSINESSES, dailyProfit, diveStats, dueGifts, dueTreasures, GEAR, initialCareer, meetsContract,
   canEnterZone, missingRequirement, openContract, quoteBag, reachedChapter, repeatMult, rollMarket, TREASURES, tripCost, ZONE_REQUIRES,
 } from './rules.ts'
+import { t } from '../../i18n/i18n.ts'
 
 export const getCareer = careerStore.getState
 export const setCareer = careerStore.setState
@@ -56,7 +57,7 @@ function offer(price: number, requires: Requires): Offer {
 
 export function gearOffer(id: GearId): Offer {
   const item = GEAR.find((gear) => gear.id === id)
-  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  if (!item) return { kind: 'locked', price: 0, reason: t('Chưa bán') }
   if (getCareer().gear.includes(id)) return { kind: 'owned' }
   if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item.requires, getCareer()) ?? '' }
   return offer(item.price, item.requires)
@@ -64,7 +65,7 @@ export function gearOffer(id: GearId): Offer {
 
 export function treasureOffer(id: string): Offer {
   const item = TREASURES.find((treasure) => treasure.id === id)
-  if (!item) return { kind: 'locked', price: 0, reason: 'Chưa bán' }
+  if (!item) return { kind: 'locked', price: 0, reason: t('Chưa bán') }
   if (getCareer().treasures.includes(id)) return { kind: 'owned' }
   if (item.gift) return { kind: 'locked', price: 0, reason: missingRequirement(item, getCareer()) ?? '' }
   return offer(item.price, item)
@@ -181,7 +182,7 @@ function todayPayout() {
 
 function tripOffer(zone: CareerZone, budget: number): Offer {
   const price = tripCost(zone)
-  if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: 'Sắp mở' }
+  if (!PLAYABLE_ZONES.includes(zone)) return { kind: 'locked', price, reason: t('Sắp mở') }
   const reason = missingRequirement(ZONE_REQUIRES[zone], getCareer())
   if (reason) return { kind: 'locked', price, reason }
   return price > budget ? { kind: 'poor', price, missing: price - budget } : { kind: 'ready', price }

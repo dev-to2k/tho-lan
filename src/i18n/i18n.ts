@@ -28,6 +28,12 @@ export function t(text: string, values: Record<string, string | number> = {}): s
   return (words[text] ?? text).replace(/\{(\w+)\}/g, (slot, name: string) => String(values[name] ?? slot))
 }
 
+export const locale = lang === 'vi' ? 'vi-VN' : 'en-US'
+
+/** 1,25 ở tiếng Việt, 1.25 ở tiếng Anh */
+export const formatNumber = (value: number, digits: number) =>
+  value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+
 /** Đổi ngôn ngữ thì tải lại trang, vì nhiều chữ đã dựng sẵn từ lúc mở game. */
 export function setLang(next: Lang) {
   try {

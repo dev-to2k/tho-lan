@@ -1,5 +1,6 @@
 import type { Offer } from '../../game/career/types.ts'
 import { formatShortMoney } from './money.ts'
+import { t } from '../../i18n/i18n.ts'
 
 interface Props {
   offer: Offer
@@ -10,15 +11,15 @@ interface Props {
 }
 
 function offerNote(offer: Offer) {
-  if (offer.kind === 'poor') return `Thiếu ${formatShortMoney(offer.missing)}`
+  if (offer.kind === 'poor') return t('Thiếu {money}', { money: formatShortMoney(offer.missing) })
   if (offer.kind === 'locked') return offer.reason
-  return 'Mua'
+  return t('Mua')
 }
 
 /** Nút mua: giá ở trên, lý do chưa mua được ở dưới. */
 export function OfferButton({ offer, ownedText, label, onBuy }: Props) {
   if (offer.kind === 'owned') return <span className="offer-owned">{ownedText}</span>
-  const price = offer.price > 0 ? formatShortMoney(offer.price) : 'Quà'
+  const price = offer.price > 0 ? formatShortMoney(offer.price) : t('Quà')
   const note = offerNote(offer)
   return (
     <button

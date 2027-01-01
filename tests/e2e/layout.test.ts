@@ -19,7 +19,7 @@ interface Screen {
   buttons: number
 }
 
-const TITLE: Screen = { name: 'màn đầu, người mới', root: '.title', state: { phase: 'title' }, buttons: 3 }
+const TITLE: Screen = { name: 'màn đầu, người mới', root: '.title', state: { phase: 'title' }, buttons: 4 }
 const HUD: Screen = {
   name: 'đang lặn', root: '.hud', buttons: 7,
   state: { phase: 'diving', bag: BIG_BAG, prompt: 'E: bắt từ trên lưng', action: 'grab', shiftLeft: 20 },
@@ -27,7 +27,7 @@ const HUD: Screen = {
 const MARKET: Screen = { name: 'chợ, túi nhiều con', root: '.market', state: { phase: 'market', bag: BIG_BAG, saleMult: 0.5, money: 0 }, buttons: 3 }
 const PAUSED: Screen = { name: 'tạm dừng', root: '.pause', state: { phase: 'paused' }, buttons: 7 }
 const BLACKOUT: Screen = { name: 'ngất', root: '.blackout', state: { phase: 'blackout' }, buttons: 1 }
-const TITLE_SAVED: Screen = { ...TITLE, name: 'màn đầu, có ván lưu', buttons: 4 }
+const TITLE_SAVED: Screen = { ...TITLE, name: 'màn đầu, có ván lưu', buttons: 5 }
 
 let session: Session
 

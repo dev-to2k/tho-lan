@@ -5,6 +5,7 @@ import { useGame } from '../../game/store.ts'
 import { describeGear, LADDERS } from './gearText.ts'
 import { GearPicture } from '../pictures.tsx'
 import { OfferButton } from './OfferButton.tsx'
+import { t } from '../../i18n/i18n.ts'
 
 const byTier = (a: Gear, b: Gear) => a.tier - b.tier
 const listGroup = (group: GearGroup) => GEAR.filter((gear) => gear.group === group).sort(byTier)
@@ -14,7 +15,7 @@ function GearItem({ gear, current, ownedText }: { gear: Gear; current?: Gear; ow
   return (
     <li>
       <div>
-        <h3>{gear.name}</h3>
+        <h3>{t(gear.name)}</h3>
         <p>{describeGear(gear, current)}</p>
       </div>
       <GearPicture key={gear.id} id={gear.id} />
@@ -22,7 +23,7 @@ function GearItem({ gear, current, ownedText }: { gear: Gear; current?: Gear; ow
         <OfferButton
           offer={gearOffer(gear.id)}
           ownedText={ownedText}
-          label={`Mua ${gear.name}`}
+          label={t('Mua {name}', { name: t(gear.name) })}
           onBuy={() => buyGear(gear.id)}
         />
       </div>
@@ -39,7 +40,7 @@ function LadderItem({ group, owned }: { group: GearGroup; owned: GearId[] }) {
   const repair = better?.id === 'boat_wood' ? listGroup('boat_repair').find((gear) => !owned.includes(gear.id)) : undefined
   const next = repair ?? better
   if (next) return <GearItem gear={next} current={current} ownedText="" />
-  return current && <GearItem gear={current} ownedText="Món tốt nhất" />
+  return current && <GearItem gear={current} ownedText={t('Món tốt nhất')} />
 }
 
 export function GearTab() {
@@ -52,7 +53,7 @@ export function GearTab() {
         <LadderItem key={group} group={group} owned={owned} />
       ))}
       {listGroup('tool').filter((gear) => gear.launch).map((gear) => (
-        <GearItem key={gear.id} gear={gear} ownedText="Đang dùng" />
+        <GearItem key={gear.id} gear={gear} ownedText={t('Đang dùng')} />
       ))}
     </ul>
   )
