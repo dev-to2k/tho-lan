@@ -4,7 +4,7 @@ const { chromium } = require('playwright')
 const out = process.argv[2]
 const base = process.argv[3] || 'http://localhost:4173'
 const gear = (process.argv[4] || 'snorkel').split(',') // món mang theo: snorkel,fins,tank
-// KHUNG=844x390: khung hình điện thoại, mật độ 3 và mức đồ hoạ low như máy thật; ảnh ra 2532x1170
+// KHUNG=844x390: khung hình điện thoại, mật độ 3, mức đồ hoạ low và bộ file nhẹ (assets-phone) như máy thật; ảnh ra 2532x1170
 const [W, H] = (process.env.KHUNG || '1280x720').split('x').map(Number)
 const PHONE = W === 844 && H === 390
 // TATBONG=toc,skin: node không đổ bóng, để biết mảng tối là bóng thật hay do ảnh nướng
@@ -29,7 +29,7 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
 }
 ;(async () => {
   const browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 480, height: 270 }, deviceScaleFactor: PHONE ? 3 : 1 })
+  const page = await browser.newPage({ viewport: PHONE ? { width: W, height: H } : { width: 480, height: 270 }, deviceScaleFactor: PHONE ? 3 : 1, isMobile: PHONE, hasTouch: PHONE })
   // GLB=/file/tạm.glb: chụp thử thợ lặn mới mà không đụng file trong public
   if (process.env.GLB) await page.route('**/diver.glb*', (r) => r.fulfill({ path: process.env.GLB, contentType: 'model/gltf-binary' }))
   page.on('pageerror', (e) => console.log('LỖI', e.message))
@@ -49,7 +49,7 @@ for (const d of [0.8, 2.5]) for (const [name, deg] of [['truoc', 0], ['cheo', 38
   await page.evaluate(() => __qa.setState({ phase: 'diving' }))
   await page.evaluate(() => { __qa.setState({ view: 'third', autoView: false }); __qa.place(2, -2.1, 2, 0.6, 0, true); __qa.game.frame(performance.now()) })
   await page.waitForFunction(() => __qa.game.view.diver.ready, null, { timeout: 200000 })
-  await page.setViewportSize({ width: W, height: H }) // vào game ở khung nhỏ cho nhanh, tới lúc chụp mới phóng ra
+  if (!PHONE) await page.setViewportSize({ width: W, height: H }) // vào game ở khung nhỏ cho nhanh, tới lúc chụp mới phóng ra
   await page.waitForTimeout(500)
   for (const [name, shot] of Object.entries(SHOTS)) {
     if (only && !only.includes(name)) continue
