@@ -12,7 +12,7 @@ const LICENSES = [
   ['React (MIT)', react],
 ]
 
-const SOUNDS = ['RandomMind', 'BMacZero', 'rubberduck', 'bart', 'Enci23']
+const SOUNDS = ['RandomMind', 'BMacZero', 'rubberduck', 'Enci23']
 
 function openNext(event: MouseEvent<HTMLButtonElement>) {
   const dialog = event.currentTarget.nextElementSibling as HTMLDialogElement
@@ -39,10 +39,13 @@ export function Legal() {
         <p>Nơi đặt trang web thấy địa chỉ IP của bạn khi trang được tải, như mọi trang web khác.</p>
 
         <h3>Hình ảnh</h3>
-        <p>Đá, cát, gỗ và bầu trời dựng từ bản chụp của Poly Haven. Bàn tay dựng từ mô hình của MakeHuman. Cả hai đều là CC0.</p>
+        <p>
+          Đá, cát, gỗ, bầu trời và cá mập dựng từ kho Poly Haven. Dây thừng từ ambientCG. Bàn tay dựng từ mô hình của
+          MakeHuman. Cả ba đều là CC0.
+        </p>
 
         <h3>Âm thanh</h3>
-        <p>Tiếng nước, nhịp tim và tiếng xu từ OpenGameArt, của {SOUNDS.join(', ')}.</p>
+        <p>Tiếng nước và tiếng xu từ OpenGameArt, của {SOUNDS.join(', ')}.</p>
 
         <h3>Chữ và phần mềm</h3>
         {LICENSES.map(([name, text]) => (
