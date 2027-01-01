@@ -11,8 +11,8 @@ export const [LOW_OXYGEN, CRITICAL_OXYGEN] = DIVE.warnAt
 export const SPECIES = {
   top_shell: data.species.top_shell,
   green_lobster: data.species.green_lobster,
-  blue_crab: { ...fullData.species.blue_crab, name: fullData.species.blue_crab.nameVi, count: fullData.species.blue_crab.countPerDive.zone_reef },
-  ornate_lobster: { ...fullData.species.ornate_lobster, name: fullData.species.ornate_lobster.nameVi, count: fullData.species.ornate_lobster.countPerDive.zone_wall },
+  blue_crab: { ...fullData.species.blue_crab, name: fullData.species.blue_crab.nameVi },
+  ornate_lobster: { ...fullData.species.ornate_lobster, name: fullData.species.ornate_lobster.nameVi },
   king_crab: FJORD.king_crab,
 }
 
