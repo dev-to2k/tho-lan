@@ -18,7 +18,7 @@ export async function createReefBlocks(site: Site, quality: Quality, dens: DenSp
   const places = spots.map(({ position, yaw }) => new THREE.Matrix4().makeRotationY(yaw - Math.PI).setPosition(position))
   const [{ cells, small, rockMaterials, obstacles }, rockGrain] = await Promise.all([
     createDressing(site, quality, places),
-    createCloseUp('reefrock', { repeat: 2.6, strength: 0.5, bump: 0.55, calm: 1, midway: 9 }),
+    createCloseUp('reefrock', { repeat: 2.6, strength: 1, bump: 1.1, calm: 1, midway: 9, nearby: 0.55 }),
   ])
   rockMaterials.forEach((material) => {
     rockGrain(material)
