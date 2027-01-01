@@ -40,7 +40,7 @@ const PHONE: Profile = {
 /** Máy tính: đủ độ phân giải, đủ tam giác, chỉ bỏ phần thừa */
 const DESKTOP: Profile = {
   target: 'node_modules/.cache/assets-desktop',
-  quality: { color: 90, data: 85 },
+  quality: { color: 86, data: 76 },
   halveImages: false,
   grid: { creature: 1 / 16384, scene: 1 / 4096 },
   normalBits: 10,
