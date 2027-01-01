@@ -426,7 +426,7 @@ class CompatRenderer extends Renderer {
     item.mirrored = mesh.matrixWorld.determinant() < 0;
     if (mesh.frustumCulled) {
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      const { center, radius } = mesh.isInstancedMesh ? (mesh.boundingSphere ?? (mesh.computeBoundingSphere(), mesh.boundingSphere)) : geometry.boundingSphere;
+      const { center, radius } = mesh.isInstancedMesh ? (mesh.boundingSphere ?? (mesh.computeBoundingSphere(), mesh.boundingSphere)) : mesh.boundingSphere ?? geometry.boundingSphere;
       item.sphere.center.copy(center).applyMatrix4(mesh.matrixWorld);
       item.sphere.radius = radius * mesh.matrixWorld.getMaxScaleOnAxis();
     } else item.sphere.radius = Infinity;
@@ -450,6 +450,7 @@ class CompatRenderer extends Renderer {
       else if (!material.depthTest && !material.depthWrite) this.backdrop.push(item);
       else this.solid.push(item);
     }
+    this.frameSource?.collect(); // lõi Rust, xem frame.js
     this.solid.sort(nearFirst);
     this.glass.sort(farFirst);
   }
@@ -721,6 +722,7 @@ class CompatRenderer extends Renderer {
     this.useVertexArray(state.vao);
     const total = index ? index.count : geometry.attributes.position.count;
     const first = drawRange.start, count = Math.min(total - first, drawRange.count);
+    item.frame?.point(item, p, state);
     const mode = mesh.isPoints ? gl.POINTS : gl.TRIANGLES, copies = instances(item);
     if (index) {
       const type = GL_TYPES[index.array.constructor.name], offset = first * index.array.BYTES_PER_ELEMENT;
