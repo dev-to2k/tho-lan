@@ -2,7 +2,7 @@ import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
 import { bagValue, DIVE, fitIntoBag, FJORD, initialState, PLAYER, UPGRADES } from './balance.ts'
 import { careerSaleAmount, checkContract, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { diveStats } from './career/rules.ts'
-import { isCareer, isTrialBay, load, readCareerSave, save, saveSettings, session } from './save.ts'
+import { backupUnreadable, isCareer, isTrialBay, load, onSavedElsewhere, readCareerSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
@@ -149,6 +149,7 @@ export function newGame() {
   const { quality, muted } = getState()
   session.hasDived = false
   session.isTrial = false
+  backupUnreadable()
   const fresh = isCareer() ? startCareer() : {}
   setState({ ...initialState(), quality, muted, ...fresh, phase: 'surface' })
   save()
@@ -199,6 +200,14 @@ export function backToTitle() {
   load()
   setState({ phase: 'title' })
 }
+
+// Ván đang chơi ở tab khác: tab này về màn hình chính, không ghi gì, để số cũ không đè số mới.
+onSavedElsewhere(() => {
+  const { phase, quality, muted } = getState()
+  if (phase === 'loading' || phase === 'title' || isTrialBay()) return
+  session.hasDived = false
+  setState({ ...initialState(), quality, muted, phase: 'title' })
+})
 
 export function setQuality(quality: Quality) {
   setState({ quality })

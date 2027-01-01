@@ -20,6 +20,8 @@ interface SaveData {
   upgrades: UpgradeId[]
   /** đang dở chuyến lặn lúc lưu */
   diving: boolean
+  /** hôm nay đã lặn; save cũ không có */
+  dived?: boolean
 }
 
 interface CareerSave {
@@ -125,11 +127,11 @@ function isCareerSave(value: unknown): value is CareerSave {
 /** Bỏ dở chuyến lặn: mất hàng, trả phí cứu, về bờ. Ngày cộng khi ra khơi lần sau, cùng lúc với tiền làm ăn. */
 function settleAbandonedCareer(data: CareerSave): CareerSave {
   if (!data.diving) return data
-  return { ...data, diving: false, ashore: true, bag: [], money: Math.max(0, data.money - DIVE.blackoutFee) }
+  return { ...data, diving: false, ashore: true, bag: [], saleMult: 1, money: Math.max(0, data.money - DIVE.blackoutFee) }
 }
 
 /** Ván demo chơi tiếp được ở bản đầy đủ: giữ tiền, nợ, ngày, túi; món đã mua thành đồ nghề cùng ID. */
-function fromDemoSave({ upgrades, ...data }: SaveData): CareerSave {
+function fromDemoSave({ upgrades, dived: _dived, ...data }: SaveData): CareerSave {
   const { active: _, ...career } = initialCareer()
   return { ...data, ashore: true, career: { ...career, gear: [...career.gear, ...upgrades] } }
 }
@@ -164,8 +166,10 @@ function loadCareer() {
 
 /** Bỏ dở chuyến lặn thì mất hàng và trả phí cứu, để tắt trang không lợi hơn bị ngất. */
 function settleAbandonedDive(data: SaveData): SaveData {
-  if (!data.diving) return data
-  return { ...data, diving: false, bag: [], money: Math.max(0, data.money - DIVE.blackoutFee), day: data.day + 1 }
+  // Đã lên bờ rồi mới tắt trang: chơi tiếp là sang ngày mới, không mất gì
+  if (!data.diving) return data.dived ? { ...data, dived: false, day: data.day + 1 } : data
+  const money = Math.max(0, data.money - DIVE.blackoutFee)
+  return { ...data, diving: false, dived: false, bag: [], saleMult: 1, money, day: data.day + 1 }
 }
 
 function readDemoSave() {
@@ -188,8 +192,28 @@ export function save(diving = false) {
   if (isTrialBay()) return
   if (isCareer()) return saveCareer(diving)
   const { money, debt, day, totalEarned, saleMult, bag, upgrades } = getState()
-  const data: SaveData = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, upgrades, diving }
+  const data: SaveData = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, upgrades, diving, dived: session.hasDived }
   writeKey(SAVE_KEY, data)
+}
+
+/** Gọi trước khi ván mới ghi đè: bản lưu đọc không được thì giữ một bản sao. */
+export function backupUnreadable() {
+  const key = isCareer() ? CAREER_KEY : SAVE_KEY
+  const data = readKey(key)
+  if (isCareer() ? isCareerSave(data) : isSave(data)) return
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw) localStorage.setItem(`${key}.bak`, raw)
+  } catch {
+    // trình duyệt chặn lưu thì không có gì để giữ
+  }
+}
+
+/** Báo khi tab khác vừa ghi ván này. */
+export function onSavedElsewhere(listener: () => void) {
+  globalThis.addEventListener?.('storage', ({ key }) => {
+    if (key === (isCareer() ? CAREER_KEY : SAVE_KEY)) listener()
+  })
 }
 
 /** Save hỏng hoặc khác phiên bản thì bỏ qua, trả về false. */
