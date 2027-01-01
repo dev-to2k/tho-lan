@@ -7,6 +7,7 @@ import type { Quality } from '../game/types'
 import { fbm, seeded } from '../world/noise'
 import { createPebbles, dropHeaviest, hasOwnFar, loadCoral, loadSet } from '../world/reefModels'
 import { flows, PLANTS, type Plant } from '../world/flow'
+import { cullInstances } from '../world/patches'
 import { bending, buildCells, obstacleFor, solid, type Cell, type Detail } from '../world/scatter'
 import type { Site } from '../world/terrain'
 import { growPolyps } from './polyps'
@@ -151,6 +152,8 @@ const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
 const LAYOUT_SEEDS = [7, 41, 89]
+/** Rêu chia ô ngần này mét để bỏ ô ngoài khung hình */
+const TURF_PATCH = 0.5
 const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
@@ -323,7 +326,7 @@ function settleHeap(site: Site, place: THREE.Matrix4, local: THREE.Matrix4) {
 export interface Dressing {
   cells: Cell[]
   /** rêu và mảnh vụn của từng khối, chỉ hiện khi lại gần */
-  small: { meshes: THREE.Object3D[]; center: THREE.Vector3 }[]
+  small: { meshes: THREE.Object3D[]; center: THREE.Vector3; cull: () => void }[]
   rockMaterials: THREE.Material[]
   obstacles: Obstacle[]
 }
@@ -430,7 +433,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     const turf = tufts[k % tufts.length].clone()
     turf.applyMatrix4(place)
     const twigs = createTwigs(layoutOf(k).rubble.branches.map((local) => settle(site, place, local)), twigMaterial, random)
-    return { meshes: [turf, twigs], center: new THREE.Vector3().setFromMatrixPosition(place) }
+    return { meshes: [turf, twigs], center: new THREE.Vector3().setFromMatrixPosition(place), cull: cullInstances(turf, TURF_PATCH) }
   })
   return { cells, small, rockMaterials: [...rockMaterials], obstacles }
 }
