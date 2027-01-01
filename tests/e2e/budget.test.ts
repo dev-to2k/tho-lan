@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, test, type TestContext } from 'node:test'
 import { closeAll, ENGINE, openGame, step, type ProfileName, type Session } from './browser.ts'
-import { enterSea } from './diver.ts'
+import { enterSea, placeSameCatch, SAME_RANDOM } from './diver.ts'
 
 interface Limits {
   triangles: number
@@ -47,8 +47,6 @@ const DEVICES: Device[] = [
 
 const LABELS: Record<Metric, string> = { triangles: 'tam giác', drawCalls: 'lượt vẽ', textureMB: 'MB ảnh trong bộ nhớ hình', downloadMB: 'MB tải tới lúc lặn' }
 
-// Cảnh rải ngẫu nhiên mỗi ngày: cố định để lần chạy nào cũng đếm cùng một cảnh.
-const SAME_RANDOM = `{ let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 }`
 // Số tam giác không phụ thuộc độ phân giải, nên vẽ ít điểm ảnh cho nhanh.
 const FEW_PIXELS = { deviceScaleFactor: 0.4 }
 // Dời chỗ nhìn thì vật đổi mức chi tiết vẽ cả hai bản trong 0,4 giây (crossfade.ts): chờ tan xong mới đếm.
@@ -110,19 +108,6 @@ function drawAndCount() {
   }
 }
 type View = ReturnType<typeof drawAndCount> & { name: string }
-
-/**
- * Rải con vật lại từ một dãy số cố định. File tải xong theo thứ tự khác nhau thì game lấy số ngẫu nhiên lệch nhau,
- * mỗi con ốc lọt thêm vào khung là 5.000 tam giác và 2 lượt vẽ.
- */
-async function placeSameCatch(page: any) {
-  await page.evaluate(SAME_RANDOM)
-  await page.evaluate(async () => {
-    const { world } = (window as any).__qa.game
-    Object.defineProperty(world, 'before', { value: [], configurable: true })
-    await world.respawn()
-  })
-}
 
 /** Đặt người chơi cạnh cửa hang, nhìn chếch xuống. */
 function placeAtDen({ x, z, yaw }: { x: number; z: number; yaw: number }) {

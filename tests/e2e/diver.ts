@@ -170,3 +170,19 @@ export async function enterSea(session: Session, label: string | RegExp) {
   await storyDone(page)
   await step(page, 0.5)
 }
+
+/** Cảnh rải ngẫu nhiên mỗi ngày: cố định để lần chạy nào cũng đếm cùng một cảnh. */
+export const SAME_RANDOM = `{ let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 }`
+
+/**
+ * Rải con vật lại từ một dãy số cố định. File tải xong theo thứ tự khác nhau thì game lấy số ngẫu nhiên lệch nhau,
+ * mỗi con ốc lọt thêm vào khung là 5.000 tam giác, 2 lượt vẽ và vài ảnh trong bộ nhớ.
+ */
+export async function placeSameCatch(page: any) {
+  await page.evaluate(SAME_RANDOM)
+  await page.evaluate(async () => {
+    const { world } = (window as any).__qa.game
+    Object.defineProperty(world, 'before', { value: [], configurable: true })
+    await world.respawn()
+  })
+}
