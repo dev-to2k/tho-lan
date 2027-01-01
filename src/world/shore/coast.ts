@@ -9,9 +9,9 @@ const OFFSET = new THREE.Vector3(12.8, 0, -30)
 const SHELF = -0.6
 const SHELF_DROP = 3
 
-/** Bờ nhìn từ dưới nước lên: cả bến gộp thành một lưới tô màu, một lượt vẽ. */
+/** Bờ nhìn từ dưới nước lên: cả bến gộp thành một lưới tô màu, một lượt vẽ. File riêng chỉ có khối và màu, không có ảnh. */
 export async function createCoast() {
-  const gltf = await loadOptional('shore/ben.glb')
+  const gltf = await loadOptional('shore/ben-xa.glb')
   if (!gltf) return null
   gltf.scene.updateMatrixWorld(true)
   const parts: THREE.BufferGeometry[] = []

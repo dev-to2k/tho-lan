@@ -6,6 +6,7 @@ import type { DayPart } from '../../game/day'
 import type { Quality } from '../../game/types'
 import { loadSkies } from './daylight'
 import layout from './layout.json'
+import { mergeStill } from './merge'
 import { loadNpc, type Npc } from './npc'
 import { createVillagers } from './villagers'
 
@@ -158,6 +159,7 @@ export async function createHarbour(quality: Quality) {
     if (isCutOut) material.roughness = 1
     underwater(material, isCutOut && !material.name.includes('luoi') ? withLeaves(options) : options)
   })
+  mergeStill(scene)
   const group = new THREE.Group()
   const surface = createSurface()
   const morningHills = scene.getObjectByName('nui_xa_sang')
