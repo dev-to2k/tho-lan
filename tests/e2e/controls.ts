@@ -19,7 +19,6 @@ const KEYS = { forward: 'KeyW', sprint: 'ShiftLeft', up: 'Space', down: 'KeyC', 
 
 function keyboardAndMouse({ page }: Session): Controls {
   const held = new Set<Hold>()
-  const mouse = { x: 640, y: 360 }
   const press = (action: Hold, on: boolean) => {
     if (action === 'sneak') return on ? page.mouse.down({ button: 'right' }) : page.mouse.up({ button: 'right' })
     return on ? page.keyboard.down(KEYS[action]) : page.keyboard.up(KEYS[action])
@@ -37,10 +36,11 @@ function keyboardAndMouse({ page }: Session): Controls {
       const limit = (value: number) => Math.max(-170, Math.min(170, value))
       const dx = limit(right / RADIANS_PER_PIXEL)
       const dy = limit(-up / RADIANS_PER_PIXEL)
-      // chuột bị khóa nên chỉ quãng dời có nghĩa; về giữa trước khi chạm mép
-      mouse.x += dx
-      mouse.y += dy
-      await page.mouse.move(mouse.x, mouse.y)
+      // chuột đang khóa thì con trỏ đứng yên, game chỉ nhận quãng dời
+      await page.evaluate(([movementX, movementY]: number[]) => {
+        const init = { pointerType: 'mouse', bubbles: true, movementX, movementY }
+        document.pointerLockElement?.dispatchEvent(new PointerEvent('pointermove', init))
+      }, [dx, dy])
     },
     async releaseAll() {
       for (const action of [...held]) await hold(action, false)

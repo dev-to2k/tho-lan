@@ -24,6 +24,9 @@ const STOP_SECONDS = 10
 /** Nhịp dài hơn mức này là vừa tạm dừng, không tính vào giờ dừng */
 const MAX_TICK_SECONDS = 0.5
 
+/** Lên khỏi nước: về chợ, lên bến, hoặc còn đang ngồi thuyền về */
+const DIVE_OVER: Phase[] = ['market', 'shore', 'voyage']
+
 /** Những việc một ảnh chụp không thấy được, nhớ trong một lượt lặn. */
 const freshDive = () => ({
   deepest: 0,
@@ -124,7 +127,7 @@ export function createZoneTutorial() {
 
   /** Hết lượt: bước nào đã nhắc thì thôi, bước chưa gặp thì để lần sau */
   function endDive(phase: Phase) {
-    if (phase === 'market') finish([...dive.shown])
+    if (DIVE_OVER.includes(phase)) finish([...dive.shown])
     if (phase === 'title') trialDone = []
     dive = freshDive()
   }
@@ -136,7 +139,7 @@ export function createZoneTutorial() {
   }
 
   return (now: Sense, swimming: boolean) => {
-    if (['title', 'market', 'blackout'].includes(now.phase)) endDive(now.phase)
+    if (now.phase === 'title' || now.phase === 'blackout' || DIVE_OVER.includes(now.phase)) endDive(now.phase)
     if (!swimming) return show(null)
     remember(dive, now)
     if (getView().scene) return
