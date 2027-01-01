@@ -38,7 +38,11 @@ interface CareerSave {
   career: Omit<CareerState, 'active'>
 }
 
-const isFullPage = () => new URLSearchParams(globalThis.location?.search ?? '').get('full') === '1'
+// Link artifact không truyền tham số sau dấu hỏi, chỉ giữ phần sau dấu thăng
+const isFullPage = () => {
+  const { search = '', hash = '' } = globalThis.location ?? {}
+  return new URLSearchParams(search).get('full') === '1' || hash === '#full'
+}
 
 /** Nằm ở đây, không ở career.ts, để hai file không import vòng. Giao diện dùng getCareer, useCareer. */
 export const careerStore = createStore<CareerState>({ ...initialCareer(), active: isFullPage() })
