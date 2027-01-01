@@ -30,7 +30,7 @@ export function growPolyps(material: THREE.Material, height: number, tip: number
       /* glsl */ `diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.5, vTip)) + ${tip.toFixed(2)} * vTip * vTip * vTip;
       float plNear = ${buds ? '1.0 - smoothstep(1.2, 2.8, distance(vWPos, cameraPosition))' : '0.0'};
       if (plNear > 0.0) {
-        float bud = polyp(vWPos * 95.0);
+        float bud = polyp(vWPos * 95.0 + 0.7 * sin(vWPos.yzx * 83.0) + 0.5 * sin(vWPos.zxy * 131.0));
         diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * bud, plNear);
         vec3 budSlope = vec3(dFdx(bud), dFdy(bud), 0.0);
         normal = normalize(normal - budSlope * 0.9 * plNear);
