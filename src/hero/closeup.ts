@@ -48,12 +48,12 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
             #ifdef USE_MAP
               // Ảnh trải UV bị kéo ở mép đá: lại gần thì chỉ giữ mảng màu lớn, vân nhỏ lấy từ lớp chiếu ba mặt
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
-              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0).rgb / sharp, 0.3, 3.0), closeBy * ${calm.toFixed(2)});
+              diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0).rgb / sharp, 0.3, 3.0), closeBy * closeBy * ${calm.toFixed(2)});
             #endif
             #ifdef USE_NORMALMAP_TANGENTSPACE
               vec3 broad = texture2D(normalMap, vNormalMapUv, 3.0).xyz * 2.0 - 1.0;
               broad.xy *= normalScale;
-              normal = normalize(mix(normal, normalize(tbn * broad), closeBy * ${calm.toFixed(2)}));
+              normal = normalize(mix(normal, normalize(tbn * broad), closeBy * closeBy * ${calm.toFixed(2)}));
             #endif
             diffuseColor.rgb *= mix(vec3(1.0), clamp(gc / max(gm, 0.02), 0.2, 2.4), closeBy * ${strength.toFixed(2)});
             vec3 gx = texture2D(uCloseN, cp.zy).xyz * 2.0 - 1.0;

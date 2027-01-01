@@ -34,6 +34,8 @@ export function growSkin(material: THREE.Material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${SKIN_GLSL}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = reefSkin(diffuseColor.rgb, vWPos, inverseTransformDirection(normal, viewMatrix));\n#include <lights_physical_fragment>')
+      // cát trắng hắt ánh xanh lên sườn và mặt dưới đá: chỗ khuất nắng vẫn thấy hình khối
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.09, 0.16, 0.16) * (0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y) * openness(vWPos);')
   }
   material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-skin`
 }

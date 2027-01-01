@@ -132,11 +132,11 @@ const MAT_TINTS = ['#a08a68', '#8f8a60', '#96766a'].map((hex) => new THREE.Color
 
 const DETAIL: Record<Quality, Detail> = {
   low: { near: 1.3, middle: 4, reach: 50, shadowReach: 6 },
-  medium: { near: 2.5, middle: 7, reach: 60, shadowReach: 8 },
+  medium: { near: 1.5, middle: 4, reach: 60, shadowReach: 8 },
   high: { near: 2, middle: 8, reach: 80 },
 }
 const LAYOUT_SEEDS = [7, 41, 89]
-const TURF: Record<Quality, number> = { low: 900, medium: 4000, high: 5000 }
+const TURF: Record<Quality, number> = { low: 900, medium: 1500, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
@@ -237,7 +237,7 @@ interface Layout {
 const stoneMatrix = ({ at, turn, scale }: Stone) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...scale))
 
-/** Máy yếu: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
+/** Điện thoại: các món gần giống nhau dùng chung một lưới để vẽ một lượt, chỗ mọc vẫn y nguyên */
 const LOOKALIKES: Record<string, string> = { mang_reu_b: 'mang_reu_a', mang_reu_c: 'mang_reu_a', hai_mien_cam_b: 'hai_mien_cam_a', tao_voi_b: 'tao_voi_a' }
 
 const isMatKind = (kind: string) => kind.startsWith('mang_reu')
@@ -281,6 +281,7 @@ export interface Dressing {
 /** Dựng khối rạn có hang tôm ở mỗi chỗ trong places */
 export async function createDressing(site: Site, quality: Quality, places: THREE.Matrix4[]): Promise<Dressing> {
   const detail = DETAIL[quality]
+  const light = quality !== 'high'
   const [hang, stones, crusts, debris, mats, far, lighter, ...corals] = await Promise.all([
     loadSet('hero/hang.glb'),
     loadSet('hero/tang-ran.glb'),
@@ -293,7 +294,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   ])
   const roots = { hang, tang_a: stones }
   const pebbleSet = createPebbles(stones, lighter)
-  if (quality === 'low') addLighterLevel(stones, 'tang_a', lighter, 3)
+  if (light) addLighterLevel(stones, 'tang_a', lighter, 3)
   CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter, 2))
   KINDS.forEach((kind, i) => {
     if (hasOwnFar(kind)) return
@@ -302,7 +303,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   })
   // đo mặt đá trước khi bỏ bản nặng, để san hô mọc đúng một chỗ trên mọi máy
   const surfaces = new Map(STONES.map(({ kind }) => [kind, bakedGeometry(roots[kind], kind)]))
-  if (quality === 'low') {
+  if (light) {
     KINDS.forEach((kind, i) => dropHeaviest(corals[i], kind))
     CRUSTS.forEach(({ kind }) => dropHeaviest(isMatKind(kind) ? mats : crusts, kind))
     Object.entries(roots).forEach(([name, root]) => dropHeaviest(root, name))
@@ -323,7 +324,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   for (const kind of new Set(STONES.map((stone) => stone.kind))) {
     const locals = STONES.filter((stone) => stone.kind === kind).map(stoneMatrix)
     const matrices = everywhere(locals)
-    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: quality === 'low' ? 4 : 2.5, middle: 9, reach: 90 }))
+    cells.push(...buildCells(roots[kind], kind, matrices, keepRock, undefined, { near: light ? 4 : 2.5, middle: 9, reach: 90 }))
     const geometry = surfaces.get(kind)!
     locals.forEach((matrix) => pieces.push({ geometry, matrix }))
     const node = roots[kind].getObjectByName(kind)!
@@ -350,25 +351,25 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
     )
     const plant = BENDS[kind]
     const prepare = plant ? bending(flows.zone_reef, plant, `hero-${kind}`, '_sway') : solid
-    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, lightShadow: true })
+    const coral = buildCells(root, kind, colonies.map(({ matrix }) => matrix), prepare, colonies.map(({ color }) => color), { ...detail, middle: FLAT.includes(kind) ? 9 : detail.middle, lightShadow: true, shadow: quality === 'high' || !plant })
     materialsOf(coral).forEach((material) => growPolyps(material, max.y, TIPS[kind] ?? 0, quality !== 'low'))
     cells.push(...coral)
   })
   const crustSpots = new Map<string, THREE.Matrix4[]>()
   CRUSTS.forEach(({ kind }, i) => {
-    const shape = quality === 'low' ? (LOOKALIKES[kind] ?? kind) : kind
+    const shape = light ? (LOOKALIKES[kind] ?? kind) : kind
     const matrices = places.flatMap((place, k) => layoutOf(k).crusts[i].matrices.map((local) => place.clone().multiply(local)))
     crustSpots.set(shape, [...(crustSpots.get(shape) ?? []), ...matrices])
   })
   crustSpots.forEach((matrices, kind) => {
     const isMat = isMatKind(kind)
-    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: quality === 'low' ? 1 : 5, middle: quality === 'low' ? 5 : 14, reach: 130, shadow: false }))
+    cells.push(...buildCells(isMat ? mats : crusts, kind, matrices, solid, isMat ? matrices.map(() => MAT_TINTS[Math.floor(random() * MAT_TINTS.length)]) : undefined, { near: light ? 1 : 5, middle: light ? 5 : 14, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, -0.005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(size, size, size)),
   )
-  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: quality === 'low' ? 5 : 30, reach: 90, shadow: false }))
+  cells.push(...buildCells(debris, 'vun', places.flatMap((place) => heaps.map((local) => settle(site, place, local))), solid, undefined, { near: 2.5, middle: light ? 5 : 30, reach: 90, shadow: false }))
   const pebbles = places.flatMap((place, k) => layoutOf(k).rubble.stones.map((local) => settle(site, place, local)))
   cells.push(...buildCells(pebbleSet, 'cuoi', pebbles, keepRock, undefined, { near: 12, middle: 40, reach: 120, shadow: false }))
 

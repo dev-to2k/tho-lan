@@ -114,6 +114,7 @@ export class World {
     if (fish) world.seabed.add(fish.group)
     if (reef) {
       world.reef = reef
+      reef.gather(scenery.cells)
       world.obstacles.push(...reef.obstacles)
       world.seabed.add(reef.group)
       lightGrotto(terrain.group)
