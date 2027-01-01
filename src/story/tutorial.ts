@@ -1,8 +1,10 @@
 import data from './data/tutorial.json' with { type: 'json' }
 import type { Phase } from '../game/types.ts'
 import type { StoryGame, TutorialStep } from './types.ts'
+import { breathingKit } from '../game/actions.ts'
 import { bagWeight, SPECIES, UPGRADES } from '../game/balance.ts'
-import { getCareer } from '../game/career/career.ts'
+import { gearOffer, getCareer } from '../game/career/career.ts'
+import { GEAR } from '../game/career/rules.ts'
 import { isCareer } from '../game/save.ts'
 import { getState, onEvent, subscribe } from '../game/store.ts'
 import { showToast } from '../ui/uiState.ts'
@@ -13,11 +15,6 @@ import { getView } from './view.ts'
 import { createZoneTutorial } from './zoneTutorial.ts'
 
 const STEPS: TutorialStep[] = data.steps
-/** Tạo một lần để câu nhắc không bị vẽ lại mỗi nhịp */
-const WADE_STEPS = Object.fromEntries(
-  STEPS.map((step) => [step.id, { ...step, hint: step.hintWade ?? step.hint, hintTouch: step.hintWade ?? step.hintTouch, voice: undefined }]),
-)
-const FINS = UPGRADES.find((item) => item.id === 'fins_basic')!
 const LURE_RANGE = SPECIES.green_lobster.lureRangeM
 const LOOK_ANGLE = Math.PI / 6
 const SWIM_DISTANCE = 4
@@ -48,13 +45,13 @@ const freshFacts = () => ({
   start: null as Sense | null,
   last: null as Sense | null,
   swum: 0,
-  /** ca này dài bao nhiêu giây */
-  shiftSeconds: 0,
   /** đã xuống nửa hơi trong lượt lặn này */
   lowAir: false,
   boarded: false,
   sold: false,
   skippedBuy: false,
+  /** số món đang có lúc vừa lên bờ */
+  gearAtShore: null as number | null,
   startedNewDay: false,
   /** giây còn lại của ca lúc bắt gãy râu */
   brokenAt: null as number | null,
@@ -80,11 +77,17 @@ interface Rule {
 const isSwimming = (phase: Phase) => phase === 'surface' || phase === 'diving'
 const hasLobster = ({ bag }: Sense) => bag.some((item) => item.species === 'green_lobster')
 const countShells = ({ bag }: Sense) => bag.filter((item) => item.species === 'top_shell').length
-const ownsFins = () => getState().upgrades.includes(FINS.id) || getCareer().gear.includes(FINS.id)
-/** Bản demo cho sẵn que chọc */
-const hasLure = () => !isCareer() || getCareer().gear.includes('tool_lure')
-const lastCall = ({ shiftSeconds }: Facts) => Math.min(LAST_CALL_SECONDS, shiftSeconds * LAST_CALL_SHARE)
-const canBuyFins = () => !ownsFins() && getState().money >= FINS.price
+const countGear = () => (isCareer() ? getCareer().gear : getState().upgrades).length
+const hasLure = () => breathingKit().hasLure
+/** Ca của mấy ngày đầu chỉ 90 giây, nhắc ở phút cuối là quá sớm */
+const lastCall = () => Math.min(LAST_CALL_SECONDS, breathingKit().shiftTimeSec * LAST_CALL_SHARE)
+
+/** Kệ đồ nghề có món mua nổi */
+function canBuyGear() {
+  if (isCareer()) return GEAR.some(({ id }) => gearOffer(id).kind === 'ready')
+  const { money, upgrades } = getState()
+  return UPGRADES.some(({ id, gift, price }) => !gift && !upgrades.includes(id) && money >= price)
+}
 
 /** Không nhét thêm nổi một ổ ốc nhỏ nhất */
 const isBagFull = ({ bag }: Sense) => bagWeight(bag) + SPECIES.top_shell.kgMin > getState().bagCapacityKg
@@ -132,7 +135,7 @@ const RULES: Record<string, Rule> = {
     done: ({ now }) => now.bag.some((item) => item.species === 'green_lobster' && !item.damaged),
   },
   surface: {
-    show: ({ now, facts }) => hasLobster(now) || now.shiftLeft <= lastCall(facts) || isBagFull(now),
+    show: ({ now }) => hasLobster(now) || now.shiftLeft <= lastCall() || isBagFull(now),
     done: ({ facts }) => facts.boarded,
     ashore: true,
   },
@@ -142,8 +145,8 @@ const RULES: Record<string, Rule> = {
     ashore: true,
   },
   buy: {
-    show: canBuyFins,
-    done: ({ facts }) => facts.skippedBuy || ownsFins(),
+    show: canBuyGear,
+    done: ({ facts }) => facts.skippedBuy || (facts.gearAtShore !== null && countGear() > facts.gearAtShore),
     ashore: true,
   },
   next_day: {
@@ -158,18 +161,18 @@ const RULES: Record<string, Rule> = {
 /** Nhớ lại khi đổi màn: lên thuyền, rời thuyền, hết lượt lặn. */
 function rememberMove(facts: Facts, from: Phase, to: Phase) {
   if (isSwimming(from) && to === 'market') facts.boarded = true
+  if (to === 'market') facts.gearAtShore = countGear()
   if (from === 'market' && isSwimming(to)) {
     facts.startedNewDay = true
-    facts.skippedBuy = canBuyFins()
+    facts.skippedBuy = canBuyGear()
   }
   if (isSwimming(to) || to === 'paused') return
-  Object.assign(facts, { start: null, last: null, swum: 0, shiftSeconds: 0, lowAir: false, brokenAt: null })
+  Object.assign(facts, { start: null, last: null, swum: 0, lowAir: false, brokenAt: null })
 }
 
 /** Nhớ lại từng nhịp khi đang bơi. Đo ngang để sóng nhấp nhô không tính là bơi. */
 function rememberSwim(facts: Facts, now: Sense) {
   facts.start ??= now
-  facts.shiftSeconds = Math.max(facts.shiftSeconds, now.shiftLeft)
   if (facts.last) facts.swum += Math.hypot(now.x - facts.last.x, now.z - facts.last.z)
   if (!now.atSurface && now.air <= LOW_AIR) facts.lowAir = true
 }
@@ -205,12 +208,8 @@ function markDone(moment: Moment, swimming: boolean) {
 /** Hết hơi thì phải thở đã, rồi tới giờ về thuyền, mọi việc khác để sau. */
 const URGENT = ['breathe', 'surface']
 
-/** Chưa có que thì chưa dạy bắt tôm, và ca lặn kết thúc ở bờ chứ không ở thuyền. */
-function forGear(steps: TutorialStep[]) {
-  if (hasLure()) return steps
-  const ready = steps.filter(({ needs }) => needs !== 'tool_lure')
-  return ready.map((step) => (step.hintWade ? WADE_STEPS[step.id] : step))
-}
+/** Chưa có que thì chưa dạy bắt tôm. */
+const forGear = (steps: TutorialStep[]) => (hasLure() ? steps : steps.filter(({ needs }) => needs !== 'tool_lure'))
 
 function pickStep(moment: Moment, steps: TutorialStep[]) {
   const waiting = steps.filter(({ id }) => !moment.isDone(id) && RULES[id].show(moment))

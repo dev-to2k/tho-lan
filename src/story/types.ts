@@ -41,8 +41,6 @@ export interface TutorialStep {
   speaker?: SpeakerId
   /** món phải có thì bước mới hiện */
   needs?: string
-  /** câu thay hint khi lội từ bờ, chưa có thuyền chở */
-  hintWade?: string
 }
 
 /** Nút cần làm nổi ở màn bán hàng */

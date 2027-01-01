@@ -4,7 +4,6 @@ import * as React from 'react'
 import {
   addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll,
 } from '../src/game/actions.ts'
-import { setCareer, startCareer } from '../src/game/career/career.ts'
 import { SPECIES } from '../src/game/balance.ts'
 import { getState, setState } from '../src/game/store.ts'
 import type { Phase, SpeciesId } from '../src/game/types.ts'
@@ -95,6 +94,8 @@ beforeEach(() => {
   backToTitle()
   resetProgress()
   newGame()
+  // đủ đồ để học bắt tôm, ca ngày thường
+  setState({ upgrades: ['mask_old', 'bag_net', 'tool_lure'], bagCapacityKg: 4, shiftLeft: 180 })
   respawn()
 })
 
@@ -186,7 +187,7 @@ test('sắp hết ca hoặc túi đầy thì nhắc về thuyền', () => {
   finish('look', 'swim', 'dive', 'pickup', 'breathe', 'find_lobster')
   tick()
   assert.equal(hint(), null)
-  setState({ shiftLeft: 60 })
+  setState({ shiftLeft: 22 })
   assert.equal(hint(), 'surface')
   setState({ shiftLeft: 200 })
   assert.equal(hint(), null)
@@ -195,27 +196,26 @@ test('sắp hết ca hoặc túi đầy thì nhắc về thuyền', () => {
   assert.equal(hint(), 'surface')
 })
 
-test('chưa có que chọc: không dạy bắt tôm, gần hết ca 90 giây mới nhắc vào bờ', () => {
-  startCareer()
-  setCareer({ active: true, gear: [] })
+test('chưa có que: không dạy bắt tôm, ca 90 giây thì gần cuối mới nhắc về', () => {
+  setState({ upgrades: [], bagCapacityKg: 1.2, shiftLeft: 90 })
   finish('look', 'swim', 'dive', 'pickup', 'breathe')
-  setState({ shiftLeft: 200 })
-  finishDive()
-  newDay()
-  setCareer({ gear: [] })
-  setState({ shiftLeft: 90 })
-  respawn()
   tick({ x: 0, y: -3.5, z: 28.5 })
   assert.equal(hint(), null)
   setState({ shiftLeft: 30 })
   assert.equal(hint(), null)
   setState({ shiftLeft: 22 })
-  assert.equal(getView().hint?.hint, 'Hết ca: bơi vào bờ')
-  assert.deepEqual(getView().subtitles, [])
-  const shown = getView()
-  tick()
-  assert.equal(getView(), shown)
-  setCareer({ active: false })
+  assert.equal(hint(), 'surface')
+})
+
+test('tay trắng: bán xong nhắc mua cái kính, mua là xong bước', () => {
+  setState({ upgrades: [] })
+  addCatch('top_shell', 0.5)
+  finishDive()
+  setState({ money: 200_000 })
+  sellAll()
+  assert.equal(coach(), 'buy')
+  buyUpgrade('mask_old')
+  assert.equal(coach(), 'next_day')
 })
 
 test('chưa đủ tiền thì bỏ qua bước mua, hôm sau đủ tiền mới nhắc', () => {

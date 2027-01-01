@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test'
 import type { CatchItem } from '../src/game/types.ts'
 import type { Contract } from '../src/game/career/types.ts'
 import { addCatch, backToTitle, continueGame, finishDive, newGame, sellAll, startDive } from '../src/game/actions.ts'
-import { buyBiz, buyGear, getCareer, payDebt, PLAYABLE_ZONES, sail, setCareer } from '../src/game/career/career.ts'
+import { buyBiz, buyGear, getCareer, PLAYABLE_ZONES, sail, setCareer } from '../src/game/career/career.ts'
 import { initialCareer, openContract } from '../src/game/career/rules.ts'
 import { setState } from '../src/game/store.ts'
 import data from '../src/story/data/dialogue.json' with { type: 'json' }
@@ -47,6 +47,14 @@ async function dive(...bag: [species: CatchItem['species'], kg: number, damaged?
   return skipAll()
 }
 
+/** Góp đủ ba lần cho chiếc thuyền của cha, mua luôn mọi món phải có trước */
+function repairBoat() {
+  setState({ money: 60_000_000 })
+  const ids = ['mask_old', 'bag_net', 'tank_small', 'boat_basket', 'boat_fix_1', 'boat_fix_2', 'boat_wood'] as const
+  ids.forEach((id) => buyGear(id))
+  assert.ok(getCareer().gear.includes('boat_wood'))
+}
+
 async function nextDay() {
   setView({ subtitles: [] })
   assert.ok(sail('zone_reef'))
@@ -65,9 +73,8 @@ beforeEach(async () => {
 
 test('hết phần khởi đầu thì sang ch1', async () => {
   await dive(['top_shell', 0.3])
-  setState({ money: 30_000_000 })
-  payDebt(20_000_000)
-  assert.deepEqual(await skipAll(), ['ch1_enter'], 'phát ngay dù lượt này đã đủ hai cảnh')
+  repairBoat()
+  assert.ok((await skipAll()).includes('ch1_enter'), 'phát ngay dù lượt này đã đủ hai cảnh')
   assert.equal(getProgress().chapter, 'ch1')
 })
 
@@ -133,7 +140,7 @@ function contractBag({ species, minKg, count }: Contract) {
   return Array.from({ length: count }, (_, id) => ({ id, species, weightKg: minKg, damaged: false })) as CatchItem[]
 }
 
-test('chơi từ nợ tới 1 tỷ USD: đủ tám chặng, mọi cảnh mạch chính, rồi cảnh kết', async () => {
+test('chơi từ số 0 tới 1 tỷ USD: đủ tám chặng, mọi cảnh mạch chính, rồi cảnh kết', async () => {
   PLAYABLE_ZONES.push('zone_wall', 'zone_fjord')
   const played: string[] = []
   const WORTH = { ch1: 60e6, ch2: 250e6, ch3: 1e9, ch4: 50e9, ch5: 1e12, ch6: 25e12, ch7: 25e12 }
@@ -148,8 +155,7 @@ test('chơi từ nợ tới 1 tỷ USD: đủ tám chặng, mọi cảnh mạch 
     played.push(...(await skipAll()))
     sellAll()
     if (day === 5) {
-      setState({ money: 25e6 })
-      payDebt(20e6)
+      repairBoat()
     }
     if (day > 8 && day % 5 === 0) {
       setState({ money: WORTH[getCareer().chapter as keyof typeof WORTH] })

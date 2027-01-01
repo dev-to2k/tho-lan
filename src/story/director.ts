@@ -20,6 +20,7 @@ const SPOOKED_COOLDOWN_MS = 25_000
 const MORNING_TRIGGERS = ['zone_first_enter', 'contract_start', 'ending']
 /** Người chơi lên từ trước khi có cốt truyện thì coi như đã xem. */
 const OPENING_SCENES = ['open_scale', 'open_boat', 'open_job', 'open_tu', 'zone_reef_intro', 'ch0_enter']
+const OPENING_AT_SEA = ['open_job', 'open_tu']
 /** Bắt được con tôm đầu là xong ba việc mở đầu, từ đó mới có cảnh đầu ngày */
 const FIRST_JOBS_END = 'catch_green_lobster'
 
@@ -92,6 +93,9 @@ function morningScene() {
   return waiting.find((scene) => scene.trigger !== 'ending' || !hasMainStory) ?? today
 }
 
+/** Chưa có bến thì các cảnh mở màn phát nối nhau trên mặt nước. */
+const nextOpening = () => (isPlaying() ? (queuedScenes().find(({ trigger }) => trigger === 'opening') ?? null) : null)
+
 export function advanceLine() {
   const { scene, lineIndex } = getView()
   if (!scene) return
@@ -107,7 +111,7 @@ export function skipScene() {
     resume()
     void requestLook()
   }
-  openSoon(nextShoreScene)
+  openSoon(isAshore() ? nextShoreScene : nextOpening)
 }
 
 // --- Phụ đề ---
@@ -180,7 +184,6 @@ export function signal(trigger: string, target: string | null) {
 function onGameEvent(event: GameEvent) {
   if (isTrialBay()) return
   if (event.type === 'caught') signal('first_catch', event.item.species)
-  if (event.type === 'upgraded') signal('first_buy', event.id)
   if (event.type === 'hurt') signal('crab_pinched', null)
   // engine chưa có mã lý do, chỉ phân biệt được qua câu báo
   if (event.type === 'escaped' && event.reason.startsWith('Bơi nhanh')) saySpooked()
@@ -209,6 +212,7 @@ function skipOpening() {
 function leaveTitle() {
   if (getState().phase !== 'market' && isNewGame()) {
     resetProgress()
+    if (isPlaying()) setProgress({ queue: OPENING_AT_SEA })
     return openNow(sceneFor('game_start', null, []))
   }
   if (!loadProgress() && getState().totalEarned > 0) skipOpening()
@@ -234,6 +238,12 @@ function startDay() {
   if (!owesBlackoutBark) sayBark('day_start_generic')
 }
 
+/** Mua một món có khi được tặng thêm món khác. */
+function announceUpgrades(before: GameState, state: GameState) {
+  const added = state.upgrades.filter((id) => !before.upgrades.includes(id))
+  added.forEach((id) => signal('first_buy', id))
+}
+
 function followPlace(before: GameState, { phase, day }: GameState) {
   if (phase === 'paused') return
   const cameFrom = { shore: wasAshore, title: before.phase === 'title', blackout: before.phase === 'blackout' }
@@ -252,6 +262,7 @@ function followGame() {
   if (state.phase === 'title' && before.phase !== 'title') clearStage()
   if (isTrialBay()) return
   followPlace(before, state)
+  if (before.phase === 'market' && state.phase === 'market') announceUpgrades(before, state)
   sayReefIntro()
   sayLowAir()
   sayDiveBark()

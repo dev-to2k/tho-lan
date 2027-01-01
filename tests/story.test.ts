@@ -163,7 +163,7 @@ test('ván mới: xóa tiến độ cũ, phát cảnh mở đầu, không mở n
   await settle()
   assert.equal(sceneId(), 'open_scale')
   assert.equal(getState().phase, 'paused')
-  assert.deepEqual(getProgress(), { seen: ['open_scale'], queue: [], chapter: 'ch0', tutorialDone: [] })
+  assert.deepEqual(getProgress(), { seen: ['open_scale'], queue: ['open_job', 'open_tu'], chapter: 'ch0', tutorialDone: [] })
 })
 
 test('xem hết từng câu hay bỏ qua giữa chừng đều chơi tiếp được', async () => {
@@ -174,11 +174,18 @@ test('xem hết từng câu hay bỏ qua giữa chừng đều chơi tiếp đư
   skipScene()
   assert.equal(sceneId(), null)
   assert.equal(getState().phase, 'surface')
+  await settle()
+  assert.deepEqual(await skipAll(), ['open_job', 'open_tu'], 'chưa có bến thì mở màn phát nối nhau')
+  assert.equal(getState().phase, 'surface')
 
   setState({ phase: 'title' })
   newGame()
   await settle()
-  textsOf('open_scale').forEach(() => advanceLine())
+  for (const id of ['open_scale', 'open_job', 'open_tu']) {
+    assert.equal(sceneId(), id)
+    textsOf(id).forEach(() => advanceLine())
+    await settle()
+  }
   assert.equal(sceneId(), null)
   assert.equal(getState().phase, 'surface')
   advanceLine()
@@ -300,6 +307,16 @@ test('mua đồ lần đầu phát ngay, kể cả khi đã hết lượt cảnh
   buyUpgrade('fins_basic')
   await settle()
   assert.equal(sceneId(), null)
+})
+
+test('mua túi thì được tặng que: mỗi món một cảnh', async () => {
+  await atSea()
+  await goAshore()
+  setState({ money: 350_000 })
+  buyUpgrade('mask_old')
+  buyUpgrade('bag_net')
+  await settle()
+  assert.deepEqual(await skipAll(), ['buy_mask_old', 'buy_bag_net', 'gift_tool_lure'])
 })
 
 test('thuyền của cha hạ thủy: vào chặng 1 ngay, kể cả khi đã hết lượt cảnh', async () => {
