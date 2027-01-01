@@ -112,6 +112,8 @@ export async function createDiver(session: Session) {
 
   /** Nổi trước cửa hang, chếch trên lưng: đủ gần để chọc que, đủ cao để chộp. */
   async function goToDen(index: number) {
+    // ngoi lên lấy hơi, cũng là lúc con tôm vừa bị động yên lại
+    await goUp()
     const { home, yaw } = (await read()).creatures[index]
     const ahead = (distance: number, height: number) => ({
       x: home.x + Math.sin(yaw) * distance, y: home.y + height, z: home.z + Math.cos(yaw) * distance,
