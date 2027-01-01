@@ -95,12 +95,13 @@ const CRUSTS: CrustRule[] = [
 ]
 
 const DETAIL: Record<Quality, Detail> = {
-  low: { near: 2, middle: 7, reach: 50 },
-  medium: { near: 3, middle: 9, reach: 60 },
-  high: { near: 4.5, middle: 14, reach: 80 },
+  low: { near: 0, middle: 3, reach: 50 },
+  medium: { near: 2.5, middle: 7, reach: 60 },
+  high: { near: 3.2, middle: 9, reach: 80 },
 }
+const CORAL_SHARE: Record<Quality, number> = { low: 0.45, medium: 0.8, high: 1 }
 const CRUST_SHARE: Record<Quality, number> = { low: 0.3, medium: 0.7, high: 1 }
-const TURF: Record<Quality, number> = { low: 1500, medium: 5000, high: 6000 }
+const TURF: Record<Quality, number> = { low: 1200, medium: 4000, high: 6000 }
 
 const lighten = (hex: string) => {
   const color = new THREE.Color(hex)
@@ -245,11 +246,16 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
     matrices.forEach((matrix) => pieces.push({ geometry, matrix }))
   }
 
+  const den = STONES.find((stone) => stone.kind === 'hang')!
+  const moss = new THREE.Matrix4().makeRotationY(den.turn[1]).setPosition(den.at[0], ground + den.at[1], den.at[2])
+  cells.push(...buildCells(hang, 'hang_tao', [moss], solid, undefined, { near: 1.5, middle: 20, reach: 90, shadow: false }))
+
   const perches = createPerches(pieces, random)
   KINDS.forEach((kind, i) => {
     const { count, spacing, size: [small, large], facing: [low, high], follow, tints, sink } = RULES.find((rule) => rule.kind === kind)!
-    const spots = perches(count, spacing, (perch) => isSeen(perch, ground) && !coversMouth(perch, large * 0.35, ground) && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, i, -0.05))
-    const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 1.5 * (large - small), random() * 6.28, follow, sink))
+    const spots = perches(Math.ceil(count * CORAL_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && !coversMouth(perch, large * 0.35, ground) && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, i, -0.05))
+    // cụm nhỏ ở gần cửa hang, cụm lớn lùi ra sau để không che tôm
+    const matrices = spots.map((perch) => perchMatrix(perch, (small + random() ** 1.5 * (large - small)) * (perch.point.z < 0.5 ? 0.65 : 1), random() * 6.28, follow, sink))
     const prepare = SOFT.includes(kind) ? swaying(0.05, '_sway', `hero-${kind}`) : solid
     addFarLevel(corals[i].scene, kind, far.scene)
     cells.push(...buildCells(corals[i].scene, kind, matrices, prepare, random, { ...detail, palette: tints.map(lighten) }))
@@ -258,7 +264,7 @@ export async function createDressing(site: Site, quality: Quality, ground: numbe
   CRUSTS.forEach(({ kind, count, spacing, size: [small, large], facing: [low, high] }, i) => {
     const spots = perches(Math.ceil(count * CRUST_SHARE[quality]), spacing, (perch) => isSeen(perch, ground) && perch.point.z < 1.8 && perch.normal.y >= low && perch.normal.y <= high && inPatch(perch, 20 + i, -0.1))
     const matrices = spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004))
-    cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: 6, middle: 60, reach: 130, shadow: false }))
+    cells.push(...buildCells(crusts, kind, matrices, solid, undefined, { near: quality === 'high' ? 4.5 : 0, middle: 60, reach: 130, shadow: false }))
   })
 
   const heaps = HEAPS.map(([x, z, size, yaw]) =>
