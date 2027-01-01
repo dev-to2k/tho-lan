@@ -6,7 +6,7 @@ import { breathingKit } from '../game/actions'
 import type { GameState, SpeciesId } from '../game/types'
 import { input } from '../input/input'
 import type { Creature } from '../world/creatures'
-import { distanceTo, grabPrey, pokePrey, scare, updatePrey } from '../world/prey'
+import { distanceTo } from '../world/prey'
 import type { World } from '../world/world'
 import type { Hands } from './hands'
 import type { Player } from './player'
@@ -103,7 +103,7 @@ export class Hunt {
     for (const creature of this.world.creatures) {
       const lampOnPrey = lightOn && this.angleTo(creature, player) < 0.3
       const before = creature.prey.alert
-      const fled = updatePrey(creature.prey, { position: player.position, speed: player.speed, lampOnPrey }, dt)
+      const fled = this.world.preyRules.update(creature.prey, { position: player.position, speed: player.speed, lampOnPrey }, dt)
       if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
       if (!fled) continue
       const isDazzled = lampOnPrey && player.speed <= PLAYER.sneakSpeed * 1.3
@@ -119,7 +119,7 @@ export class Hunt {
       this.angleTo(creature, player) < THREE.MathUtils.degToRad(params.lureAngleDeg ?? 0)
     this.pokeCooldown = 0.8
     emit({ type: 'poke' })
-    if (inRange) pokePrey(creature.prey)
+    if (inRange) this.world.preyRules.poke(creature.prey)
   }
 
   private promptFor(creature: Creature, distance: number, player: Player): string | null {
@@ -128,11 +128,11 @@ export class Hunt {
     if (species === 'top_shell') return inReach ? LABELS.pickup : LABELS.shellNear
     if (species === 'king_crab') {
       if (distance >= 5) return null
-      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behind
+      if (this.world.preyRules.grab(prey, player.position) === 'pinched') return LABELS.behind
       return inReach ? LABELS.grabCrab : LABELS.followCrab
     }
     if (species === 'blue_crab') {
-      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
+      if (this.world.preyRules.grab(prey, player.position) === 'pinched') return LABELS.behindSmall
       return inReach ? LABELS.grabSmall : LABELS.sneak
     }
     if (prey.state === 'lured') {
@@ -150,16 +150,16 @@ export class Hunt {
     this.held = 0
     this.grabLocked = true
     const { prey, species } = creature
-    const result = grabPrey(prey, player.position)
+    const result = this.world.preyRules.grab(prey, player.position)
     if (result === 'unavailable') return 0
     // hai lượt lội chỉ cho thấy tôm, bắt được ngay thì hỏng bước học dùng que
     if (isWading() && species === 'green_lobster' && !breathingKit().hasLure) {
-      scare(prey)
+      this.world.preyRules.scare(prey)
       emit({ type: 'escaped', species, reason: 'Nó thụt sâu vô khe. Phải có que mới dụ ra được' })
       return 0
     }
     if (result === 'too_low' || result === 'pinched') {
-      scare(prey)
+      this.world.preyRules.scare(prey)
       const pinched = result === 'pinched'
       emit({ type: 'escaped', species, reason: pinched ? t('Bắt từ phía trước nên bị kẹp') : t('Bắt thấp quá, phải chộp từ trên lưng') })
       if (pinched) emit({ type: 'hurt' })
