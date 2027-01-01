@@ -45,8 +45,8 @@ interface DepthKey {
 
 const DEPTH_KEYS: Record<ZoneId, DepthKey[]> = {
   zone_reef: [
-    { depth: 0, ext: [0.4, 0.2, 0.17], color: [0.055, 0.37, 0.35] },
-    { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.045, 0.295, 0.305] },
+    { depth: 0, ext: [0.4, 0.2, 0.17], color: [0.055, 0.345, 0.375] },
+    { depth: 8, ext: [0.42, 0.215, 0.18], color: [0.042, 0.272, 0.33] },
     { depth: 25, ext: [0.44, 0.215, 0.165], color: [0.01, 0.14, 0.29] },
   ],
   zone_fjord: [
@@ -159,7 +159,7 @@ vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
   // vài mét trước mắt nước gần như trong, xa hơn mới phủ màu; vật ở tầm đó cũng đậm màu hơn chút cho khỏi tiệp vào nhau
   float veil = d * d / (d + 4.0);
-  float pop = uCamY < 0.0 ? 0.4 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
+  float pop = uCamY < 0.0 ? 0.28 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
   color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
   return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), veil);
 }
@@ -237,7 +237,7 @@ export function underwater<T extends THREE.MeshStandardMaterial>(material: T, op
         vec3 uwN = inverseTransformDirection(geometryNormal, viewMatrix);
         vec3 uwAmb = uwDown * mix(0.45, 1.25, uwN.y * 0.5 + 0.5);
         // nước nông tán ánh trời thành sáng đều và hơi ấm, không để màu trời xanh nhuộm đá cát
-        vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.16, 1.0, 0.8);
+        vec3 uwWarm = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.87);
         irradiance = mix(irradiance, uwWarm, 0.8 * uwWet * uCausticGain) * uwAmb;
         #if defined( RE_IndirectSpecular )
           radiance *= uwDown;
