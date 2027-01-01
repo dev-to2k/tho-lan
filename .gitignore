@@ -28,3 +28,5 @@ __pycache__
 tests/.shots
 # Sinh tự động từ public/assets
 public/assets-phone
+# sinh bằng tools/npc/src/target.py từ target CC0 của MakeHuman
+tools/npc/mh

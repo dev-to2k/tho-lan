@@ -111,7 +111,7 @@ uniform vec3 uSunGain;
 // Chiếu caustics dọc theo tia nắng đã khúc xạ
 vec3 causticAt(vec3 p, float bias) {
   float depth = max(-p.y, 0.0);
-  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 5.0;
+  vec2 uv = (p.xz + uSunW.xz / uSunW.y * depth) / 3.9;
   float f = mod(uTime * 8.0, 32.0);
   float a = floor(f);
   float lod = bias + depth * 0.045;
@@ -142,9 +142,7 @@ vec3 scatter(float fromY, vec3 dir, float d) {
   // ánh sáng trong nước dồn từ trên xuống: ngước lên sáng đục như sữa, nhìn xuống tối dần (theo ảnh lặn thật)
   float up = uCamY < 0.0 ? dir.y : 0.0;
   phase *= max(1.0 + 0.85 * up, 0.55) + 0.9 * max(up, 0.0) * up;
-  // ngang mắt và phía dưới ngả lam đậm, ngước lên mới về màu gốc, để nền nước không thành một mảng phẳng
-  vec3 deep = uCamY < 0.0 ? mix(vec3(0.5, 0.7, 0.92), vec3(1.0), smoothstep(-0.25, 0.4, dir.y)) : vec3(1.0);
-  return uWaterCol * deep * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
+  return uWaterCol * exp(uKd * min(fromY, 0.0)) * (uExt / k) * (1.0 - exp(-k * d)) * phase;
 }
 
 // Nước nhìn theo một hướng cho tới mặt nước hoặc tới vô tận
@@ -174,9 +172,14 @@ float torchSpot(vec3 dir, vec3 axis) {
   float r = acos(clamp(dot(dir, axis), -1.0, 1.0)) * 2.0;
   vec2 p = (dir - axis).xy;
   float smudge = sin(p.x * 17.0 + 1.3) * sin(p.y * 14.0 + 0.4) + 0.6 * sin(p.x * 31.0 - p.y * 23.0);
-  float ring = exp(-pow((r - 0.78) * 8.0, 2.0)) * 0.1;
+  // pow với cơ số âm ra số hỏng trên vài card điện thoại, nên nhân tay
+  float fromRing = (r - 0.78) * 8.0;
+  float ring = exp(-fromRing * fromRing) * 0.1;
   return min((exp(-r * r * 2.8) * 0.7 + exp(-r * r * 1.3) * 0.3 + ring) * (1.0 + 0.09 * smudge), 1.0);
 }
+
+// Mắt co lại khi vật sát đèn: dưới 2 m giảm sáng để không cháy trắng
+float torchNear(float d) { return (d * d + 0.25) / (d * d + 2.0); }
 
 vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float d = waterPath(cam, p);
@@ -184,7 +187,9 @@ vec3 applyWaterColumn(vec3 color, vec3 cam, vec3 p) {
   float veil = d * d / (d + 4.0);
   float pop = uCamY < 0.0 ? 0.28 * smoothstep(0.7, 1.8, d) * exp(-d / 7.0) : 0.0;
   color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + pop), 0.0);
-  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), veil);
+  // sương nước lên sớm hơn phần màu bị nuốt một chút, để khe đá ở xa không đen kịt
+  float haze = d * d / (d + 2.6);
+  return color * exp(-uExt * vec3(d * d / (d + 9.0), veil, veil)) + scatter(min(cam.y, 0.0), normalize(p - cam), haze);
 }
 `
 
@@ -195,7 +200,7 @@ const LIGHT_HOOKS: [string, string][] = [
   ],
   [
     'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
+    'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= transmit(length(geometryPosition)) * torchNear(length(geometryPosition)) * torchSpot(-directLight.direction, -spotLight.direction);',
   ],
 ]
 

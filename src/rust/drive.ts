@@ -98,6 +98,7 @@ export async function driveWithRust(cells: Cell[], schools: School[], site: Site
     levels.forEach(({ mesh }, level) => targets.set(batch * 4 + level, createTarget([mesh], flock.spec.count, 'swim')))
   }
 
+  cells.length = 0 // Rust đã giữ các vật này, showCells khỏi chọn lại lần nữa
   const all = [...targets.values()].flatMap(({ meshes }) => meshes)
   return (time: number, dt: number, camera: THREE.Vector3) => {
     const { draws, instances, extras } = core.frame(time, dt, [camera.x, camera.y, camera.z], viewMatrix.elements, VIEW_MARGIN)
