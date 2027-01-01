@@ -7,31 +7,6 @@ export function noiseBuffer(ctx: BaseAudioContext, seconds: number) {
   return buffer
 }
 
-/** Tôm gõ mõ trên rạn: hàng trăm tiếng tách rất ngắn, to nhỏ khác nhau. */
-export function crackleBuffer(ctx: BaseAudioContext) {
-  const seconds = 7
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let snap = 0; snap < seconds * 26; snap++) {
-    const start = Math.floor(Math.random() * (data.length - 900))
-    const loudness = 0.04 + 0.7 * Math.random() ** 5
-    const decay = 40 + Math.random() * 90
-    for (let i = 0; i < 800; i++) data[start + i] += (Math.random() * 2 - 1) * loudness * Math.exp(-i / decay)
-  }
-  return buffer
-}
-
-/** Vang mờ cho nhạc nền. */
-export function reverbBuffer(ctx: BaseAudioContext) {
-  const seconds = 4
-  const buffer = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate)
-  for (const channel of [0, 1]) {
-    const data = buffer.getChannelData(channel)
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3
-  }
-  return buffer
-}
-
 /** Gain lên rồi xuống, tự tắt sau attack + release. */
 export function envelope(ctx: BaseAudioContext, peak: number, attack: number, release: number, at = ctx.currentTime) {
   const gain = ctx.createGain()

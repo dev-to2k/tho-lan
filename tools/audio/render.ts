@@ -3,9 +3,10 @@ import { ambienceCues } from './cues/ambience.ts'
 import { breathCues } from './cues/breath.ts'
 import { catchCues } from './cues/catch.ts'
 import { musicCues } from './cues/music.ts'
+import { sceneCues } from './cues/scene.ts'
 
 const RATE = 44100
-const groups = { ambience: ambienceCues, breath: breathCues, catch: catchCues, music: musicCues }
+const groups = { ambience: ambienceCues, breath: breathCues, catch: catchCues, music: musicCues, scene: sceneCues }
 
 /** Dựng một tiếng qua đúng bộ trộn của game, trả về mẫu float32 xen kẽ hai kênh dạng base64. */
 async function render(cue: (typeof ambienceCues)[number]) {
