@@ -11,6 +11,7 @@ import { loadCaustics, loadTexture } from './assets'
 import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
+import { AdaptiveResolution } from './resolution'
 import { PostPipeline } from './post'
 import { SafetyStop } from './ascent'
 import { View } from './view'
@@ -47,6 +48,7 @@ export class Game {
   private boardHold = 0
   private bayEnding = 0
   private frameTimes: number[] = []
+  private resolution: AdaptiveResolution
   /** Kiểm thử đặt camera cố định */
   freeze = false
 
@@ -59,6 +61,7 @@ export class Game {
     this.renderer.shadowMap.enabled = SHADOW_SIZE[quality] > 0
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.post = new PostPipeline(this.renderer, quality)
+    this.resolution = new AdaptiveResolution(Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
     this.setupLights()
     window.addEventListener('resize', this.resize)
     this.resize()
@@ -94,7 +97,6 @@ export class Game {
     await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
   }
 
-  private renderScale = 1
   private hasDived = false
   private seen = { day: getState().day, zone: getState().zone, phase: getState().phase }
 
@@ -154,20 +156,10 @@ export class Game {
     this.scene.add(this.camera, this.sun, this.sun.target)
   }
 
-  /** Máy vẽ không kịp thì hạ độ phân giải từng nấc, giữ game mượt trước đã */
-  private keepSmooth() {
-    if (this.frameTimes.length < 60 || this.renderScale <= 0.5) return
-    const mean = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length
-    this.frameTimes.length = 0
-    if (mean < 1 / 38) return
-    this.renderScale = Math.max(0.5, this.renderScale - 0.12)
-    this.resize()
-  }
-
   private resize = () => {
     const width = window.innerWidth
     const height = window.innerHeight
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.post.maxPixelRatio) * this.renderScale)
+    this.renderer.setPixelRatio(this.resolution.value)
     this.renderer.setSize(width, height, false)
     const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
     this.post.setSize(buffer.x, buffer.y)
@@ -355,7 +347,7 @@ export class Game {
     const dt = Math.min(elapsed - this.last, 0.05)
     this.frameTimes.push(elapsed - this.last)
     if (this.frameTimes.length > 60) this.frameTimes.shift()
-    this.keepSmooth()
+    if (this.resolution.sample(elapsed - this.last)) this.resize()
     this.last = elapsed
     const { phase, lightOn } = getState()
     waterUniforms.uTime.value = elapsed
@@ -390,7 +382,7 @@ export class Game {
   stats() {
     const mean = this.frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, this.frameTimes.length)
     const { render, memory } = this.renderer.info
-    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures }
+    return { fps: Math.round(1 / mean), drawCalls: render.calls, triangles: render.triangles, textures: memory.textures, resolution: `${this.renderer.domElement.width}x${this.renderer.domElement.height}` }
   }
 
   destroy() {
