@@ -359,7 +359,7 @@ export function reefRock(key: string, grain: RockGrain, { sandLine, footing, sha
               vec3 gx = texture2D(uGrainN, grainAt.zy).xyz * 2.0 - 1.0;
               vec3 gy = texture2D(uGrainN, grainAt.xz).xyz * 2.0 - 1.0;
               vec3 gz = texture2D(uGrainN, grainAt.xy).xyz * 2.0 - 1.0;
-              vec3 bump = vec3(0.0, gx.y, gx.x) * rockW.x + vec3(gy.x, 0.0, -gy.y) * rockW.y + vec3(gz.x, gz.y, 0.0) * rockW.z;
+              vec3 bump = vec3(0.0, gx.y, gx.x) * rockW.x + vec3(gy.x, 0.0, gy.y) * rockW.y + vec3(gz.x, gz.y, 0.0) * rockW.z;
               normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz * 0.9);`,
             )
         },
