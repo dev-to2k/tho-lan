@@ -154,16 +154,18 @@ const MAT_DETAIL = { light: { near: 6, middle: 15 }, full: { near: 7, middle: 30
 /** San hô não chỉ to bằng nắm tay, lấy mức chung thì đứng sát vẫn lộ mảng */
 const BRAIN_DETAIL = { near: 7, middle: 30 }
 /** Tán rộng cả mét, viền là thứ thấy rõ nhất */
-const TABLE_DETAIL = { light: { near: 7, middle: 14 }, full: { near: 4, middle: 14 } }
+const TABLE_DETAIL = { light: { near: 5, middle: 14 }, full: { near: 4, middle: 14 } }
 const LAYOUT_SEEDS = [7, 41, 89]
-const TURF: Record<Quality, number> = { low: 650, medium: 1200, high: 5000 }
+const TURF: Record<Quality, number> = { low: 450, medium: 1200, high: 5000 }
 
 /** Màu của khóm, lệch sáng tối một chút giữa các cây; nâng sáng vì texture gốc tối */
 function tintOf(tints: string[], random: () => number) {
   const color = new THREE.Color(tints[Math.floor(random() * tints.length)])
   const strongest = Math.max(color.r, color.g, color.b)
-  color.offsetHSL((random() - 0.5) * 0.05, 0, 0)
-  return color.multiplyScalar(((0.9 + random() * 0.25) * 1.45) / strongest)
+  const lift = random()
+  // sắc lệch lấy từ chính lift, gọi random() thêm một lần là cả bố cục rạn đổi theo
+  color.offsetHSL((((lift * 7) % 1) - 0.5) * 0.05, 0, 0)
+  return color.multiplyScalar(((0.9 + lift * 0.25) * 1.45) / strongest)
 }
 
 const materialsOf = (cells: Cell[]) =>
@@ -270,10 +272,13 @@ const isCarpet = (kind: string) => kind === 'bo_tao' || isMatKind(kind)
 /** Bán kính của mảng bám ở cỡ 1, mét */
 const CARPET_REACH = { mat: 0.22, leaf: 0.07 }
 
-/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá thì không trải */
+/** Trải mảng theo mặt phẳng trung bình của đá bên dưới, hơi chìm để mép không hở. Đá gồ ghề quá hoặc hụt một bên thì không trải */
 function layFlat({ point, normal }: Perch, reach: number, dust: Perch[]): Perch | undefined {
   const under = dust.filter((other) => other.point.distanceTo(point) < reach && other.normal.dot(normal) > 0.2)
   if (under.length < 3) return { point, normal }
+  const middle = under.reduce((sum, other) => sum.add(other.point), new THREE.Vector3()).divideScalar(under.length)
+  // sát mép đá, điểm đỡ dồn về một bên: trải ra là chìa nửa mảng vào nước
+  if (middle.distanceTo(point) > reach * 0.25) return undefined
   const facing = under.reduce((sum, other) => sum.add(other.normal), normal.clone()).normalize()
   const heights = under.map((other) => other.point.clone().sub(point).dot(facing))
   const level = heights.reduce((sum, height) => sum + height, 0) / heights.length
