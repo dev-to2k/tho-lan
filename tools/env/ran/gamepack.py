@@ -16,7 +16,7 @@ def nguon(r):
         # y: mat cat cua ban dung (y=0) phai trung mat cat model cu
         s[1]=(hi[1]-g['sand'])/b[1]; P=(P-a)*s+lo; P[:,1]=P[:,1]-lo[1]+a[1]*s[1]+g['sand']; print(r,'ti le',s.round(3),'hop',P.min(0).round(2),P.max(0).round(2)); N=N/s; l=np.linalg.norm(N,axis=1,keepdims=True); N=np.where(l>1e-6,N/np.maximum(l,1e-6),[0,1.,0])
     G=bl.GLB(); m=pack.material(G,ten,[Image.open(f'{d}/tang_{k}.png') for k in pack.K],(97,97,97)); pack.node(G,ten+'_LOD0',P,N,U,None,F,m); G.save(f'{OUT}/{ten}-nguon.glb')
-    big=r[:4]=='hang'; cmd=['python3',WT+'/tools/blender/xuat.py',f'{OUT}/{ten}-nguon.glb',f'{OUT}/{ten}.glb','--loai','hang' if big else 'da','--ten',ten,'--chon',ten+'_LOD0','--lod','7000,3000,900' if big else '8000,3000,800' if r=='vach' else '4000,1200,320','--anh','1024','--chat-luong','84','--kb','900' if big or r=='vach' else '330']
+    big=r[:4]=='hang'; cmd=['python3',WT+'/tools/blender/xuat.py',f'{OUT}/{ten}-nguon.glb',f'{OUT}/{ten}.glb','--loai','hang' if big else 'da','--ten',ten,'--chon',ten+'_LOD0','--lod','7000,3000,900' if big else '4000,1200,400' if r=='vach' else '4000,1200,320','--anh','1024','--chat-luong','84','--kb','900' if big or r=='vach' else '330']
     p=subprocess.run(cmd,capture_output=True,text=True); print(p.stdout[-2500:],p.stderr[-800:])
 AO=.45; NQ=49   # muc nen normal
 REU=np.array([.66,.76,.58])   # vach to: sam va xanh reu cho gan tong voi hang
