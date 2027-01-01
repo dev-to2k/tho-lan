@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { PLAYER } from '../game/balance'
 import { emit, getState } from '../game/store'
+import { showToast } from '../ui/uiState'
 import type { GameState, SpeciesId } from '../game/types'
 import { input } from '../input/input'
 import type { Creature } from '../world/creatures'
@@ -12,10 +13,11 @@ import type { Player } from './player'
 const TOUCH = window.matchMedia('(pointer: coarse)').matches
 const LABELS = {
   sneak: TOUCH ? 'Đẩy cần nhẹ tay để áp sát' : 'Giữ chuột phải để áp sát',
-  poke: TOUCH ? 'Chạm Que để dụ tôm ra' : 'Q: chọc que dụ tôm ra',
+  poke: TOUCH ? 'Chạm Chọc que để dụ tôm ra' : 'Q: chọc que dụ tôm ra',
   pokeAgain: TOUCH ? 'Chọc thêm một lần' : 'Q: chọc thêm một lần',
   above: 'Ngoi cao hơn, bắt từ trên lưng',
   grabLobster: TOUCH ? 'Giữ Bắt: chộp từ trên lưng' : 'Giữ E: chộp từ trên lưng',
+  shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
@@ -40,7 +42,6 @@ export class Hunt {
   private hands: Hands
   /** con vừa bắt, còn giãy trên tay */
   private trophy: { creature: Creature; left: number } | null = null
-  private rod: THREE.Mesh
   private held = 0
   private pokeCooldown = 0
   private grabLocked = false
@@ -52,9 +53,6 @@ export class Hunt {
     this.world = world
     this.camera = camera
     this.hands = hands
-    this.rod = createRod()
-    camera.getObjectByName('rod')?.removeFromParent()
-    camera.add(this.rod)
   }
 
   label(key: keyof typeof LABELS) {
@@ -110,7 +108,7 @@ export class Hunt {
   private promptFor(creature: Creature, distance: number, player: Player): string | null {
     const { prey, species } = creature
     const inReach = distance < PLAYER.reachM
-    if (species === 'top_shell') return inReach ? LABELS.pickup : null
+    if (species === 'top_shell') return inReach ? LABELS.pickup : LABELS.shellNear
     if (species === 'king_crab') {
       if (!inReach) return distance < 5 ? LABELS.behind : null
       return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
@@ -137,7 +135,10 @@ export class Hunt {
       if (pinched) emit({ type: 'hurt' })
       return pinched ? 8 : 0
     }
-    if (!tryCatch(species, creature.weightKg, result === 'damaged')) return 0
+    if (!tryCatch(species, creature.weightKg, result === 'damaged')) {
+      showToast('Túi đầy rồi, lên thuyền bán đã')
+      return 0
+    }
     prey.state = 'grabbed'
     this.trophy = { creature, left: species === 'top_shell' ? 0.7 : 2 }
     return 0
@@ -162,7 +163,7 @@ export class Hunt {
 
   private poseHands(target: Creature | null, player: Player, distance: number) {
     if (this.trophy) return this.hands.setPose('hold')
-    if (this.rod.visible) return this.hands.setPose('hold_rod')
+    if (this.hands.rodVisible) return this.hands.setPose('hold_rod')
     if (this.held > 0) return this.hands.setPose('grab')
     if (target && distance < 1.5) return this.hands.setPose('reach')
     this.hands.setPose(player.speed > 0.5 ? 'swim' : 'idle')
@@ -206,18 +207,8 @@ export class Hunt {
 
   /** Que chỉ giơ ra khi gần tôm, thọc tới theo nhịp chọc */
   private animateRod(target: Creature | null, player: Player) {
-    const ready = target?.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
+    const ready = !!target && target.species === 'green_lobster' && target.prey.state === 'idle' && distanceTo(target.prey, player.position) < 3.2 && !this.trophy
     const thrust = Math.sin(Math.min(1, this.pokeCooldown / 0.8) * Math.PI) * 0.38
-    this.rod.visible = ready
-    this.rod.position.set(0.2, -0.2, -0.55 - thrust)
+    this.hands.showRod(ready, thrust)
   }
-}
-
-function createRod() {
-  const material = new THREE.MeshStandardMaterial({ color: '#6b4f2c', roughness: 0.75 })
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, 1.3, 8), material)
-  rod.name = 'rod'
-  rod.rotation.set(-Math.PI / 2 + 0.16, 0, 0.12)
-  rod.visible = false
-  return rod
 }

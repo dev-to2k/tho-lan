@@ -26,7 +26,7 @@ const spin = new THREE.Quaternion()
 const tilt = new THREE.Quaternion()
 
 /** Đặt một vật lên đáy, nghiêng theo mặt đất một phần */
-function groundMatrix(site: Site, x: number, z: number, scale: number, yaw: number, sink: number, lean: number) {
+export function groundMatrix(site: Site, x: number, z: number, scale: number, yaw: number, sink: number, lean: number) {
   site.normal(x, z, normal)
   normal.lerp(UP, 1 - lean).normalize()
   tilt.setFromUnitVectors(UP, normal)
@@ -62,7 +62,7 @@ const NEAR_DISTANCE = 13
 const FAR_DISTANCE = 44
 
 /** Ô cảnh: gần thì bản đầy đủ, xa thì bản nhẹ, quá xa thì nước đã che hết */
-interface Cell {
+export interface Cell {
   center: THREE.Vector3
   near: THREE.Group
   far: THREE.Group | null
@@ -70,7 +70,7 @@ interface Cell {
 
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
 
-function buildCells(root: THREE.Object3D, name: string, matrices: THREE.Matrix4[], prepare: Prepare, tint?: Random): Cell[] {
+export function buildCells(root: THREE.Object3D, name: string, matrices: THREE.Matrix4[], prepare: Prepare, tint?: Random): Cell[] {
   const node = root.getObjectByName(name)
   if (!node) return []
   const light = root.getObjectByName(`${name}_lod1`)
@@ -97,7 +97,7 @@ function pickTint(random: Random) {
   return new THREE.Color(r * shade, g * shade, b * shade)
 }
 
-function showCells(cells: Cell[], camera: THREE.Vector3) {
+export function showCells(cells: Cell[], camera: THREE.Vector3) {
   for (const { center, near, far } of cells) {
     const distance = Math.hypot(center.x - camera.x, center.z - camera.z)
     const isNear = distance < NEAR_DISTANCE || !far
@@ -113,10 +113,10 @@ function once(material: THREE.MeshStandardMaterial, make: () => THREE.Material) 
   return prepared.get(material)!
 }
 
-const solid = (material: THREE.MeshStandardMaterial) => once(material, () => underwater(material))
+export const solid = (material: THREE.MeshStandardMaterial) => once(material, () => underwater(material))
 
 /** Lá rong, san hô mềm: đung đưa theo sóng, COLOR.r là trọng số */
-function swaying(amount: number, weight: string, key: string) {
+export function swaying(amount: number, weight: string, key: string) {
   return (material: THREE.MeshStandardMaterial) =>
     once(material, () => {
       material.side = THREE.DoubleSide
@@ -175,7 +175,7 @@ const namedChildren = (root: THREE.Object3D, pattern: RegExp) => {
   return found
 }
 
-function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstacle[] {
+export function obstacleFor(node: THREE.Object3D, matrix: THREE.Matrix4): Obstacle[] {
   const box = new THREE.Box3().setFromObject(node)
   const size = box.getSize(new THREE.Vector3())
   const scale = new THREE.Vector3().setFromMatrixScale(matrix).x

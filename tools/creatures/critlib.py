@@ -284,3 +284,22 @@ def leg_ik(H, K, F, target):
 def leg_pose(pose, hip, knee, H, K, F, target):
     y, a, b, n = leg_ik(H, K, F, target)
     pose[hip] = qmul(quat((0, 1, 0), y), quat(n, a)); pose[knee] = quat(n, b)
+
+# ---------- part helpers ----------
+def surf_grid(sf, nu=300, nv=300):
+    U, W = np.meshgrid(np.linspace(.01, .97, nu), np.linspace(0, 1, nv, endpoint=False), indexing='ij'); return sf.pos(U, W), sf.normals(U, W)
+def scatter(P, n, mind, seed, ok=None, N=None):
+    P = np.asarray(P).reshape(-1, 3); r = np.random.default_rng(seed); idx = r.permutation(len(P))[:n * 30]
+    if ok is not None: idx = idx[ok(P[idx])]
+    out = []; t = {}
+    for j in idx:
+        p = P[j]; k = tuple((p // mind).astype(int)); near = [q for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1) for q in t.get((k[0]+dx, k[1]+dy, k[2]+dz), ())]
+        if all(((q - p) ** 2).sum() > mind ** 2 for q in near): out.append(j); t.setdefault(k, []).append(p)
+        if len(out) >= n: break
+    return P[out] if N is None else (P[out], np.asarray(N).reshape(-1, 3)[out])
+def bumps(P, pts, r, h, seed=0, sharp=1.5):
+    d, i = cells(P, pts); R = r * (.6 + .8 * np.random.default_rng(seed).random(len(pts)))[i]; t = np.clip(1 - d / R, 0, 1); return h * (R / r) * t ** sharp, t
+def seg(p0, p1, r, flat=.82, r1=None, bend=V(0, 0, 0), up=(0, 1, 0), rim=1.14, n=2.2):
+    """one arthropod podomere: narrow condyle, swelling shaft, flared distal rim"""
+    r1 = r1 or r; ts = (0, .03, .12, .3, .55, .8, .92, .97, 1); k = (.2, .74, .86, .96, 1.02, 1.02, rim, rim * .96, .35)
+    return loft([(*(p0 + (p1 - p0) * t + bend * 4 * t * (1 - t)), m * (r + (r1 - r) * t), m * (r + (r1 - r) * t) * flat) for t, m in zip(ts, k)], up=up, n=n)

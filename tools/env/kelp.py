@@ -9,15 +9,15 @@ def atlas():
     def blade(x0,w,seed,kind):
         u=((X*S-x0)/w*2-1); q=np.roll(N1,seed*97,0); q2=np.roll(N2,seed*151,0); q3=np.roll(N3,seed*53,1); m=(X*S>=x0)&(X*S<x0+w)
         if kind=='macro':                                     # la dai nhan nheo, mep rang cua, ngon rach
-            W=.86*ss(-.01,.10,v)**.8*(1-.72*ss(.5,1.0,v)**1.6); saw=np.abs(((v*46+q*.25)%1)-.5)*.055; W=W-saw+.035*q; hole=ss(2.35,2.5,q2+1.1*v+.3*q)
+            W=.86*ss(-.01,.10,v)**.8*(1-.72*ss(.5,1.0,v)**1.6); saw=np.abs(((v*46+q*.25)%1)-.5)*.055; W=W-saw+.035*q; hole=ss(2.9,3.0,q2+.9*v+.3*q)
             ph=(v*26+np.abs(u)*3.2+q*.9+q2*.22)*2*np.pi; rug=np.abs(np.sin(ph/2+.5*np.sin(ph*.5+u*3)))**.7*ss(0,.25,np.abs(u)); h=rug*9+q2*1.6+q3*.35; d=rug
-            base=col(.40,.315,.085); dark=col(.235,.185,.05); lite=col(.56,.44,.14)
+            base=col(.47,.37,.11); dark=col(.30,.235,.065); lite=col(.66,.53,.19)
         elif kind=='strap':                                   # tao thap: song giua day, hai canh gon
-            W=.80*ss(-.01,.06,v)*(1-.9*ss(.62,1.0,v)**2)+.05*q+.03*q2; hole=ss(2.5,2.6,q2+.7*v); ph=(v*17+q*.8+np.sign(u)*.25)*2*np.pi; rug=(.5+.5*np.sin(ph))*ss(.25,.9,np.abs(u)); mid=np.exp(-(u/.13)**2); h=rug*10+mid*7+q3*.4+q2; d=rug*.7+mid*.2
-            base=col(.35,.25,.075); dark=col(.20,.14,.045); lite=col(.50,.36,.12)
+            W=.84*ss(-.01,.10,v)*(1-.35*ss(.5,.95,v))*np.sqrt(np.clip((1.0-v)/.07,0,1))+.05*q+.03*q2; hole=ss(3.0,3.1,q2+.8*v); ph=(v*17+q*.8+np.sign(u)*.25)*2*np.pi; rug=(.5+.5*np.sin(ph))*ss(.25,.9,np.abs(u)); mid=np.exp(-(u/.13)**2); h=rug*10+mid*7+q3*.4+q2; d=rug*.7+mid*.2
+            base=col(.43,.32,.10); dark=col(.27,.20,.06); lite=col(.60,.45,.16)
         else:                                                 # co bien dai: gan song song, dom phu sinh
             W=.90*(1-.55*ss(.85,1.,v)**2)+.03*q2; hole=ss(2.6,2.7,q2+.6*v); vein=.5+.5*np.cos(u*np.pi*7); h=vein*1.6+q3*.3; d=vein*.45
-            base=col(.20,.30,.085); dark=col(.12,.20,.055); lite=col(.36,.42,.15)
+            base=col(.27,.38,.12); dark=col(.18,.28,.08); lite=col(.44,.51,.20)
         a=np.clip((W-np.abs(u))*w/2/1.5+.5,0,1)*(1-hole); cc=mix(np.broadcast_to(dark,(S,S,3)),np.broadcast_to(lite,(S,S,3)),np.clip(d*.85+.08*q3+.1*q2,0,1)); cc=mix(cc,np.broadcast_to(base,(S,S,3)),np.full((S,S),.35))
         edge=ss(.10,0,W-np.abs(u)); cc=mix(cc,cc*col(.62,.55,.5),edge*.7); cc=cc*(1+.16*q+.05*q3)[...,None]; cc=mix(cc,cc*col(1.15,.85,.55),ss(.55,1,v)*.55)
         bry=ss(1.55,1.95,q2+.5*q+.25*q3)*ss(.15,.5,v)*(.75 if kind!='grass' else .9); cc=mix(cc,np.broadcast_to(col(.62,.58,.47),(S,S,3))*(1+.12*q3[...,None]),bry*.75); h=h+bry*1.5        # mang dong vat hinh reu
@@ -55,23 +55,23 @@ def holdfast(m,R,n,h):
     for i in range(n): a=i/n*2*math.pi+r.uniform(-.2,.2); q=R*r.uniform(.6,1); rope(m,[Vector((0,0,h)),Vector((math.cos(a)*q*.55,math.sin(a)*q*.55,h*.55)),Vector((math.cos(a+.3)*q,math.sin(a+.3)*q,-.06))],[.022,.014,.008],[0,0,0])
 MAC=[(3,184),(197,184),(391,184)]
 def tall():
-    m=M(); holdfast(m,.26,12,.20); H=10.; n=0
+    m=M(); holdfast(m,.26,9,.20); H=10.; n=0
     for s,(top,a0) in enumerate(((1.,0),(.90,2.2),(.72,4.3))):
         h=H*top; path=[]
-        for i in range(25): t=i/24; z=.15+t*(h-.15); w=a0+t*3.4; rr=.05+.20*min(1,t*3); path.append(Vector((math.cos(w)*rr+.22*math.sin(t*4+s*2)*t,math.sin(w)*rr+.18*math.cos(t*3.3+s)*t,z)))
-        rope(m,path,[.017-.008*i/24 for i in range(25)],[p.z/H*.85 for p in path]); z=.9; k=0
+        for i in range(19): t=i/18; z=.15+t*(h-.15); w=a0+t*3.4; rr=.05+.20*min(1,t*3); path.append(Vector((math.cos(w)*rr+.22*math.sin(t*4+s*2)*t,math.sin(w)*rr+.18*math.cos(t*3.3+s)*t,z)))
+        rope(m,path,[.017-.008*i/18 for i in range(19)],[p.z/H*.85 for p in path]); z=.9; k=0
         while z<h-.05:
-            i=min(23,int((z-.15)/(h-.15)*24)); f=(z-.15)/(h-.15)*24-i; p=path[i].lerp(path[i+1],f); a=k*2.4+s+r.uniform(-.5,.5); d=Vector((math.cos(a),math.sin(a),r.uniform(.35,.8))).normalized(); t=z/h; sw=z/H*.85
+            i=min(17,int((z-.15)/(h-.15)*18)); f=(z-.15)/(h-.15)*18-i; p=path[i].lerp(path[i+1],f); a=k*2.4+s+r.uniform(-.5,.5); d=Vector((math.cos(a),math.sin(a),r.uniform(.35,.8))).normalized(); t=z/h; sw=z/H*.85
             D,X,Z=frame(d); bl=r.uniform(.07,.10); br=.021*r.uniform(.8,1.2)                     # phao khi hinh qua le
             q0,q1,q2=p,p+d*(bl*.62+.03),p+d*(bl+.05); vv=[q0]+[q1+(X*math.cos(b)+Z*math.sin(b))*br for b in(0,1.57,3.14,4.71)]+[q2]; m.add(vv,[(0,1+(j+1)%4,1+j) for j in range(4)]+[(5,1+j,1+(j+1)%4) for j in range(4)],[(960/S,.2+.02*j) for j in range(6)],[(sw,.5,0)]*6)
-            ln=r.uniform(.55,.85)*(1-.35*max(0,(t-.85)/.15))*(.75+.25*min(1,t*3)); leaf(m,q2-d*.012,d,ln,ln*r.uniform(.19,.25),MAC[r.integers(3)],3,2,r.uniform(.5,1.25),(sw,min(1,sw+.15)),roll=r.uniform(-.5,.5))
+            ln=r.uniform(.72,1.05)*(1-.35*max(0,(t-.85)/.15))*(.75+.25*min(1,t*3)); leaf(m,q2-d*.012,d,ln,ln*r.uniform(.23,.31),MAC[r.integers(3)],3,2,r.uniform(.8,1.7),(sw,min(1,sw+.15)),roll=r.uniform(-.5,.5))
             z+=.30-.14*t+r.uniform(-.03,.03); k+=1; n+=1
         leaf(m,path[-1],Vector((1,.3*s,.4)),.9,.2,MAC[s],4,2,.9,(top*.85,min(1,top*.85+.15)))
     print('so la',n); return m.done('kelp_tall')
 def short():
     m=M(); holdfast(m,.13,9,.10); p=[Vector((.05*math.sin(t*2.5),.03*t,.08+t*.62)) for t in np.linspace(0,1,7)]; rope(m,p,[.020,.017,.016,.016,.017,.019,.012],[x.z/2*.6 for x in p],5,1.4)
-    for i in range(17):
-        a=i*2.4+r.uniform(-.25,.25); k=i/16; e=.25+1.5*k; b=p[-2].lerp(p[-1],k); ln=r.uniform(.95,1.45)*(1-.2*abs(k-.5)); leaf(m,b,Vector((math.cos(a),math.sin(a),e)),ln,r.uniform(.13,.18),(586,192),6,2,r.uniform(.7,1.5)*(1.1-.5*k),(.25,1.),roll=r.uniform(-.3,.3),wave=.10)
+    for i in range(20):
+        a=i*2.4+r.uniform(-.25,.25); k=i/19; e=.35+1.6*k; b=p[-2].lerp(p[-1],k); ln=r.uniform(.85,1.35)*(1-.3*abs(k-.5)); leaf(m,b,Vector((math.cos(a),math.sin(a),e)),ln,r.uniform(.095,.14),(586,192),7,2,r.uniform(1.6,3.0)*(1.1-.35*k),(.25,1.),roll=r.uniform(-.3,.3),wave=.10)
     return m.done('kelp_short')
 def grass():
     m=M()
