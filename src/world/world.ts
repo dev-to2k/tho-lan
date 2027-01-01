@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import { takeLoadedTextures } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
-import { setWaterZone } from '../engine/water'
+import { setWaterZone, waterUniforms } from '../engine/water'
 import type { Quality, ZoneId } from '../game/types'
 import { REEF, FJORD, SPECIES } from '../game/balance'
 import { createBoat } from './boat'
@@ -56,6 +57,9 @@ export class World {
   site: Site
   zone: ZoneId
   private quality: Quality
+  private spawnTurn = 0
+  /** ảnh nạp lẻ, chỉ shader giữ nên không tìm được qua material */
+  private textures: THREE.Texture[] = []
   private surface = createSurface()
   private scenery: Awaited<ReturnType<typeof createScenery>> | null = null
   private boat: Awaited<ReturnType<typeof createBoat>> | null = null
@@ -72,12 +76,14 @@ export class World {
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
     setWaterZone(zone)
+    takeLoadedTextures()
     const [terrain, scenery, boat, fish] = await Promise.all([
       createTerrain(world.site, quality),
       createZoneScenery(zone, world.site, quality),
       createBoat(),
       createFish(world.site, zone, quality),
     ])
+    world.textures = takeLoadedTextures()
     world.boat = boat
     world.fish = fish
     world.scenery = scenery
@@ -91,27 +97,39 @@ export class World {
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
-    this.creatures.forEach((creature) => this.group.remove(creature.object))
+    const turn = ++this.spawnTurn
+    const creatures = await this.createCatch()
+    // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
+    if (turn !== this.spawnTurn) return
+    // con cũ ở lại tới khi có con mới, biển không lúc nào trống
+    this.creatures.forEach((creature) => {
+      this.group.remove(creature.object)
+      freeMemory(creature.object)
+    })
+    this.creatures = creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  private async createCatch() {
     const { height } = this.site
     if (this.zone === 'zone_fjord') {
-      this.creatures = await createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
-    } else if (this.zone === 'zone_wall') {
-      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0).map((spot) => ({ ...spot, yaw: openYaw(this.site, spot) }))
-      this.creatures = await createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
-    } else {
-      // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
-      const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
-        x: x + Math.sin(yaw) * 0.18,
-        z: z + Math.cos(yaw) * 0.18,
-        yaw,
-      }))
-      const [lobsters, shells] = await Promise.all([
-        createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
-        createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height),
-      ])
-      this.creatures = [...lobsters, ...shells]
+      return createCreatures('king_crab', FJORD.king_crab, pickSome(FJORD_CRAB_SPOTS, FJORD.king_crab.count, 1), height)
     }
-    this.creatures.forEach((creature) => this.group.add(creature.object))
+    if (this.zone === 'zone_wall') {
+      const spots = pickSome(WALL_LOBSTER_SPOTS, WALL_LOBSTER_COUNT, 0).map((spot) => ({ ...spot, yaw: openYaw(this.site, spot) }))
+      return createCreatures('green_lobster', SPECIES.green_lobster, spots, height)
+    }
+    // tôm nằm sát miệng hang, râu chìa ra chỗ có nắng
+    const lobsterSpots = pickSome(DENS, SPECIES.green_lobster.count, 2).map(({ x, z, yaw }) => ({
+      x: x + Math.sin(yaw) * 0.18,
+      z: z + Math.cos(yaw) * 0.18,
+      yaw,
+    }))
+    const [lobsters, shells] = await Promise.all([
+      createCreatures('green_lobster', SPECIES.green_lobster, lobsterSpots, height),
+      createCreatures('top_shell', SPECIES.top_shell, pickSome(SHELLS, SPECIES.top_shell.count, 4), height),
+    ])
+    return [...lobsters, ...shells]
   }
 
   /** Cát tung lên khi chộp con vật */
@@ -138,18 +156,29 @@ export class World {
   }
 
   dispose() {
-    this.group.traverse((node) => {
-      const mesh = node as THREE.Mesh
-      if (!mesh.isMesh) return
-      mesh.geometry.dispose()
-      for (const material of [mesh.material].flat()) disposeTextures(material)
-    })
+    this.spawnTurn++
+    freeMemory(this.group)
+    this.textures.forEach((texture) => texture.dispose())
   }
 }
 
-/** Trả bộ nhớ card đồ họa của ảnh bề mặt; vùng sau cần lại thì three.js tự nạp lên */
+/** Trả bộ nhớ card đồ họa của cả nhánh; cần lại thì three.js tự nạp lên */
+function freeMemory(root: THREE.Object3D) {
+  root.traverse((node) => {
+    if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose()
+    if (node instanceof THREE.InstancedMesh) node.dispose()
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return
+    node.geometry.dispose()
+    for (const material of [node.material].flat()) disposeTextures(material)
+  })
+}
+
+/** Ảnh nằm trong material, và trong uniform riêng của shader tự viết */
 function disposeTextures(material: THREE.Material) {
-  for (const value of Object.values(material)) {
+  const shared: object[] = Object.values(waterUniforms)
+  const uniforms = material instanceof THREE.ShaderMaterial ? Object.values(material.uniforms) : []
+  const own = uniforms.filter((uniform) => !shared.includes(uniform)).map(({ value }) => value)
+  for (const value of [...Object.values(material), ...own]) {
     if (value instanceof THREE.Texture) value.dispose()
   }
 }

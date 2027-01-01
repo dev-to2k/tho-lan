@@ -46,6 +46,7 @@ export class Hunt {
   /** con vừa bắt, còn giãy trên tay */
   private trophy: { creature: Creature; left: number } | null = null
   private held = 0
+  private target: Creature | null = null
   private pokeCooldown = 0
   private grabLocked = false
   private eye = new THREE.Vector3()
@@ -162,7 +163,7 @@ export class Hunt {
       return
     }
     const big = creature.species === 'king_crab'
-    const place = new THREE.Vector3(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
+    const place = this.toPrey.set(0, big ? -0.3 : -0.2, big ? -0.75 : -0.5)
     creature.object.position.copy(this.camera.localToWorld(place))
     this.camera.getWorldQuaternion(creature.object.quaternion)
     creature.object.rotateX(0.55)
@@ -185,6 +186,8 @@ export class Hunt {
       this.grabLocked = false
     }
     const target = this.nearest(player)
+    if (target !== this.target) this.held = 0
+    this.target = target
     this.animateRod(target, player)
     this.updateTrophy(dt)
     this.poseHands(target, player, target ? distanceTo(target.prey, player.position) : Infinity)
