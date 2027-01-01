@@ -37,6 +37,8 @@ const DETAIL_DISTANCE = 2
 const DRAW_DISTANCE = 14
 /** Xa hơn thì nước mờ, không cần vệt bóng */
 const SHADOW_DISTANCE = 7
+/** Bóng nắng vẽ lại cả con một lần nữa nên chỉ dành cho con ở gần */
+const SUN_SHADOW_DISTANCE = 5
 /** Đáy thuộc rạn đá nhiều hơn ngần này thì không vùi cát được */
 const SAND_LIMIT = 0.35
 /** King crab dang chân rộng: nghiêng theo mặt đáy dưới các bàn chân, không theo một điểm dưới bụng, mét */
@@ -76,6 +78,7 @@ export class Creature {
   private size: number
   private shadow: THREE.Object3D | undefined
   private feet: FootShadows | undefined
+  private casters: THREE.Object3D[] = []
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.species = species
@@ -92,6 +95,7 @@ export class Creature {
     if (this.feet) object.add(this.feet.mesh)
     this.light = object.getObjectByName(LIGHT_NAME)
     this.detail = this.light && object.getObjectByName(DETAIL_NAME)
+    object.traverse((node) => node.castShadow && this.casters.push(node))
     if (clips.length === 0) return
     this.mixer = new THREE.AnimationMixer(object)
     clips.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
@@ -129,6 +133,7 @@ export class Creature {
       this.mixer.update(dt)
     }
     if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
+    this.casters.forEach((mesh) => (mesh.castShadow = distance < SUN_SHADOW_DISTANCE))
     this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
     if (this.feet) this.feet.mesh.visible = prey.state !== 'grabbed' && distance < SHADOW_DISTANCE
     // con đang trên tay do Hunt đặt chỗ
@@ -214,6 +219,13 @@ function attachLight(root: THREE.Object3D, lightRoot: THREE.Object3D) {
   light.visible = false
 }
 
+/** Con ở sau lưng thì khỏi vẽ. Chân và râu duỗi ra khi cử động nên khối bao phải rộng hơn lúc đứng yên */
+function addViewMargin(mesh: THREE.Mesh) {
+  if (!(mesh instanceof THREE.SkinnedMesh)) return
+  mesh.computeBoundingSphere()
+  mesh.boundingSphere!.radius *= 1.6
+}
+
 async function loadSpecies(species: SpeciesId, quality: Quality) {
   const { file, hasLod } = LOOKS[species]
   const light = hasLod ? await loadOptional(`creatures/${file}_lod1.glb`) : null
@@ -232,12 +244,13 @@ export async function createCreatures(
 ) {
   const gltf = await loadSpecies(species, quality)
   if (!gltf) return []
+  gltf.scene.updateMatrixWorld(true)
   gltf.scene.traverse((node) => {
     const mesh = node as THREE.Mesh
     if (!mesh.isMesh) return
     mesh.castShadow = true
     mesh.receiveShadow = true
-    mesh.frustumCulled = false
+    addViewMargin(mesh)
     prepareMaterial(mesh, species)
   })
   return places.map(({ x, z, yaw }) => {
