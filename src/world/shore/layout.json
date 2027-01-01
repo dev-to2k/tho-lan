@@ -1,0 +1,45 @@
+{
+  "note": "Bến Gành Rạn, khung toạ độ của đội Blender. Mét, Y lên, mặt nước y=0, +Z ra biển. areas: vùng đi được, y là độ cao ở hai đầu z. solids: hộp chắn người, [x1, x2, z1, z2].",
+  "areas": [
+    { "id": "bai_cat", "x": [-30, 4], "z": [-20, -9], "y": [1.2, 1.2] },
+    { "id": "doc_cat", "x": [-30, 4], "z": [-9, 0], "y": [1.2, 0] },
+    { "id": "bai_nong", "x": [-30, -3], "z": [0, 13], "y": [0, -0.95] },
+    { "id": "bo_ke", "x": [3.9, 32], "z": [-20, 0], "y": [1.2, 1.2] },
+    { "id": "goc_cau", "x": [0.6, 4], "z": [-9.5, 0], "y": [1.2, 1.2] },
+    { "id": "cau", "x": [0.8, 3.2], "z": [-0.5, 26], "y": [1.2, 1.2] },
+    { "id": "choi_ong_tu", "x": [3.1, 6.6], "z": [15, 19], "y": [1.2, 1.2] }
+  ],
+  "blocks": [
+    { "id": "nha_bay", "center": [-17, 1.2, -12.5], "size": [4.2, 2.5, 3.4], "color": "#8a7350", "roof": "#6f5f45", "walls": true },
+    { "id": "vua_ngan", "center": [15, 1.2, -10], "size": [10, 3.3, 7], "color": "#7d6a4f", "roof": "#6d7f84", "walls": false },
+    { "id": "tiem_do", "center": [26, 1.2, -10.5], "size": [6, 3.1, 6], "color": "#3f726c", "roof": "#8e4a34", "walls": false },
+    { "id": "choi_ong_tu", "center": [5.1, 1.2, 17], "size": [2.8, 2.3, 3.4], "color": "#7a6244", "roof": "#8d7a50", "walls": false },
+    { "id": "nha_dan_1", "center": [-7, 1.2, -17], "size": [6, 3.2, 4.5], "color": "#9aa79a", "roof": "#7c3f2e", "walls": true },
+    { "id": "nha_dan_2", "center": [-26, 1.2, -16.5], "size": [5, 3, 4], "color": "#a89274", "roof": "#6d7f84", "walls": true },
+    { "id": "can", "center": [12, 1.2, -5.2], "size": [0.8, 1.5, 0.6], "color": "#a8392f", "walls": true },
+    { "id": "bang_viec", "center": [8.4, 1.2, -6.4], "size": [1.7, 2, 0.14], "color": "#6b4a2c", "walls": true },
+    { "id": "thung_da", "center": [16, 1.2, -5.4], "size": [1.7, 0.9, 1], "color": "#dfe4e1", "walls": true },
+    { "id": "quay_tiem", "center": [26, 1.2, -7.9], "size": [3.6, 1, 0.7], "color": "#7c5b3a", "walls": true },
+    { "id": "gian_luoi", "center": [-9.5, 0.9, -6], "size": [4.6, 1.9, 0.25], "color": "#4d7486", "walls": true },
+    { "id": "thuyen_cha", "center": [-3.6, 0.35, -3.2], "size": [2, 1, 5.6], "color": "#55708a", "walls": true },
+    { "id": "thung_chai", "center": [-13, 0.35, -2.6], "size": [1.9, 0.6, 1.9], "color": "#3b3128", "walls": true }
+  ],
+  "boat": { "id": "thuyen_tu", "center": [-0.5, 0, 20.5], "size": [1.9, 1.05, 5.8], "color": "#2f6f93" },
+  "people": [
+    { "id": "npc_ngan", "at": [12, -6.3], "yaw": 0, "color": "#b0445a" },
+    { "id": "npc_tu", "at": [4.6, 16.2], "yaw": -1.3, "color": "#5d6b52" },
+    { "id": "npc_may", "at": [-14.2, -10.2], "yaw": 0.6, "color": "#d9b45a" },
+    { "id": "npc_hai", "at": [20.6, -2.6], "yaw": -0.7, "color": "#31465c" }
+  ],
+  "spots": {
+    "scale": [12, -4],
+    "board": [8.4, -5.2],
+    "shop": [26, -6.6],
+    "tu": [3.7, 16.2],
+    "boat": [1.3, 20.5],
+    "beach": [-14, 2.5],
+    "father_boat": [-2, -3],
+    "home": [-17, -10]
+  },
+  "spawn": { "morning": { "at": [-16.2, -9.4], "yaw": 3.5 }, "landing": { "at": [2, 19], "yaw": 0.25 }, "beach": { "at": [-14, 4], "yaw": -0.35 } }
+}

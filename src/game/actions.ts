@@ -3,6 +3,7 @@ import { bagValue, DIVE, fitIntoBag, FJORD, initialState, PLAYER, UPGRADES } fro
 import { careerSaleAmount, checkContract, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import { diveStats } from './career/rules.ts'
 import { isCareer, isTrialBay, load, readCareerSave, save, saveSettings, session } from './save.ts'
+import { getDay, loadDay, phaseAfterDive, startMorning } from './day.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
 
 export { canSave, load, loadSettings, readSave, save } from './save.ts'
@@ -21,7 +22,7 @@ export const formatKg = (kg: number) => kg.toFixed(1).replace('.', ',')
 
 export function isPlaying() {
   const { phase } = getState()
-  return phase === 'surface' || phase === 'diving'
+  return phase === 'surface' || phase === 'diving' || phase === 'shore'
 }
 
 /** Đã xuống nước hôm nay, bỏ về lúc này là mất hàng. */
@@ -94,9 +95,10 @@ export function handleBlackout() {
 
 /** Lên thuyền, cũng là bước kế sau khi ngất. Cảnh thử Vịnh Sương thì về màn hình chính. */
 export function finishDive() {
-  if (!isPlaying() && getState().phase !== 'blackout') return
+  const { phase } = getState()
+  if (!isPlaying() && phase !== 'blackout') return
   if (isTrialBay()) return backToTitle()
-  setState({ phase: 'market', lightOn: false, ...CLEAR_TARGET })
+  setState({ phase: getDay().active ? phaseAfterDive(phase === 'blackout') : 'market', lightOn: false, ...CLEAR_TARGET })
   refillAtBoat()
   if (isCareer()) checkContract()
   save()
@@ -128,13 +130,16 @@ export function buyUpgrade(id: UpgradeId) {
   return true
 }
 
+/** Ngày bắt đầu trên bến ở bản #ngay, ngay dưới nước ở demo. */
+const startPhase = (): Phase => (getDay().active ? 'shore' : 'surface')
+
 /** Rời thuyền: sang ngày nếu hôm nay đã lặn. Hàng của lượt ngất phải bán trước, để không kéo giá hàng mới.
  * Engine rải lại sinh vật khi `day` đổi. */
 export function newDay() {
   if (isCareer()) return sailAgain()
   const { day, saleMult } = getState()
   if (saleMult < 1) sellAll()
-  setState({ phase: 'surface', day: session.hasDived ? day + 1 : day, ...FRESH_DIVE })
+  setState({ phase: startPhase(), day: session.hasDived ? day + 1 : day, ...FRESH_DIVE })
   session.hasDived = false
   save()
 }
@@ -151,7 +156,8 @@ export function newGame() {
   session.hasDived = false
   session.isTrial = false
   const fresh = isCareer() ? startCareer() : {}
-  setState({ ...initialState(), quality, muted, ...fresh, phase: 'surface' })
+  setState({ ...initialState(), quality, muted, ...fresh, phase: startPhase() })
+  startMorning()
   save()
 }
 
@@ -161,7 +167,8 @@ export function continueGame() {
   if (isCareer()) return continueCareer()
   if (!load()) return newGame()
   session.hasDived = false
-  setState({ phase: 'surface', ...FRESH_DIVE })
+  loadDay()
+  setState({ phase: startPhase(), ...FRESH_DIVE })
 }
 
 /** Lưu lúc ở bờ thì mở lại ở bờ, để không lặn được hai lượt trong một ngày. */

@@ -9,6 +9,8 @@ export type ZoneId = 'zone_reef' | 'zone_fjord'
 export type Phase =
   | 'loading'
   | 'title'
+  | 'shore' // đi lại trên bến, sáng và chiều (bản #ngay)
+  | 'voyage' // thuyền đang chạy giữa bến và chỗ lặn
   | 'surface' // nổi trên mặt nước, cạnh thuyền
   | 'diving'
   | 'market' // mở bảng bán hàng và nâng cấp trên thuyền

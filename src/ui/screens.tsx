@@ -20,6 +20,8 @@ import {
   toggleMute,
   toggleAutoView,
 } from '../game/actions.ts'
+import { useDay } from '../game/day.ts'
+import { backToShore } from '../game/dayActions.ts'
 import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
@@ -185,6 +187,7 @@ export function MarketScreen() {
   const money = useGame((state) => state.money)
   const debt = useGame((state) => state.debt)
   const day = useGame((state) => state.day)
+  const onShore = useDay((state) => state.active)
   return (
     <main className="screen market">
       <header className="market-head">
@@ -204,9 +207,16 @@ export function MarketScreen() {
         </ul>
       </section>
       <footer>
-        <button className="primary" onClick={enter(newDay)}>
-          Ngày mới, xuống nước
-        </button>
+        {!onShore && (
+          <button className="primary" onClick={enter(newDay)}>
+            Ngày mới, xuống nước
+          </button>
+        )}
+        {onShore && (
+          <button className="primary" onClick={enter(backToShore)}>
+            Rời vựa, ra bến
+          </button>
+        )}
       </footer>
     </main>
   )

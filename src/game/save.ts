@@ -143,7 +143,7 @@ export function readCareerSave() {
 function saveCareer(diving: boolean) {
   const { phase, money, debt, day, totalEarned, saleMult, bag } = getState()
   const { active: _, ...career } = careerStore.getState()
-  const ashore = phase === 'market' || phase === 'blackout'
+  const ashore = ['market', 'blackout', 'shore', 'voyage'].includes(phase)
   const data: CareerSave = { version: SAVE_VERSION, money, debt, day, totalEarned, saleMult, bag, diving, ashore, career }
   writeKey(CAREER_KEY, data)
 }

@@ -2,6 +2,7 @@ import { bagValue, bagWeight, CRITICAL_OXYGEN, LOW_OXYGEN, priceOf, SPECIES } fr
 import { formatKg, formatMoney, pause, toggleLight, toggleView } from '../game/actions.ts'
 import { useGame } from '../game/store.ts'
 import { actionButton, bindStick, holdButton } from '../input/input.ts'
+import { GoalLine } from './day/GoalLine.tsx'
 import { Icon } from './icons.tsx'
 import { useUi } from './uiState.ts'
 
@@ -123,7 +124,7 @@ function Reticle() {
 }
 
 /** "E: bắt từ trên lưng" thành phím E và lời nhắc. Cảm ứng thì ẩn phím. */
-function Prompt() {
+export function Prompt() {
   const prompt = useGame((state) => state.prompt)
   if (!prompt) return null
   const [, key, text] = prompt.match(/^([^:]{1,14}): (.+)$/) ?? [null, null, prompt]
@@ -218,6 +219,7 @@ export function Hud() {
       <DiveComputer />
       <BagMeter />
       <TopButtons />
+      <GoalLine />
       <ShiftWarning />
       <Reticle />
       <Prompt />
