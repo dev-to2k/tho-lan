@@ -5,7 +5,7 @@
 # tools/diver/nen.sh gear-pro <nguồn> [ra, mặc định public/assets/diver/gear-pro.glb]
 # Không có LOD1, LOD2: camera cách 2,5 m nên luôn dùng LOD0. Mỗi ảnh dưới 90 KB để shrink.ts không thu đôi trên điện thoại:
 # hai máy dùng đúng một cỡ ảnh. Thử từ mức giữ kỹ nhất: lệch bề mặt 0,9 mm, WebP 82; nới dần tới 1,3 mm, WebP 76
-# (ở 1 m trên màn 1080p, 1,25 mm là một điểm ảnh). Mặt, tóc, da, bàn tay, găng giữ nguyên lưới.
+# (ở 1 m trên màn 1080p, 1,25 mm là một điểm ảnh). Mặt, tóc, da, bàn tay, găng, chân vịt carbon (cong theo hàng đỉnh) giữ nguyên lưới.
 # Vẫn vượt thì thoát mã 1 và KHÔNG thay file ra. Nguồn phải là bản vừa dựng: nén lại file đã nén thì lệnh từ chối.
 # Thêm vật liệu mới thì khai cỡ ảnh màu/normal/ORM ở --co-anh.
 set -e
@@ -32,7 +32,7 @@ PY
 for muc in 0.9/82 1.0/82 1.1/82 1.1/76 1.2/76 1.3/76; do
   sai=${muc%/*} nen=${muc#*/}
   if [ $mon = gear-pro ]; then
-    set -- --chi fins_pro,tank_twin,suit_dry --sai "$sai" \
+    set -- --chi tank_twin,suit_dry --sai "$sai,fins_pro=0" \
       --co-anh fins_pro=1024/1024/512,tank_big=1024/1024/512,tank_twin=1024/1024/512,suit_dry=1024/1024/512
   else
     set -- --chi body,suit,mask,snorkel,fins,belt,tank --sai "$sai,body=0,toc=0,skin=0,hands=0,gloves=0,tank=1.1" \

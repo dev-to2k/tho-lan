@@ -102,13 +102,14 @@ def loop(center, x, y, r, thick, mat, n=11, sides=5, **kw):
 
 # ---------- rổ nhựa ----------
 def bag_crate():
-    """Rổ 32 x 19 x 18 cm, thành và đáy đục ô thật, bốn dây thừng chụm lên khoen đai."""
-    parts, (hook,), _ = waist(84)
-    red_, thin, rope = plastic(), plastic(seed=406, worn=.10), G.cord(*ROPE, 451)
+    """Rổ 32 x 19 x 18 cm, thành và đáy đục ô thật. Áp sát hông trái qua tấm lót: hai dây đai vòng dưới đáy, treo lên đai lưng,
+    một dây bản ôm cả hông lẫn rổ."""
+    parts, _, _ = waist()
+    red_, thin = plastic(), plastic(seed=406, worn=.10)
     L, D, H = .160, .094, .180                                                # nửa dài (dọc người: trước sau), nửa rộng, cao
-    tilt = np.radians(7)                                                      # miệng rổ hơi ngả ra ngoài
+    tilt = np.radians(5)                                                      # thành trong nghiêng theo hông
     ex, ey = A([np.cos(tilt), np.sin(tilt), 0]), A([-np.sin(tilt), np.cos(tilt), 0])
-    o = A([.384, -.318, .010])
+    o = A([.299, -.196, .030])
     at = lambda x, y, z: o + np.multiply.outer(x, ex) + np.multiply.outer(y, ey) + np.multiply.outer(z, A([0, 0, 1.]))
     grow = lambda y: .86 + .14 * y / H
 
@@ -131,13 +132,13 @@ def bag_crate():
         y = .020 + k * (H - .050) / 4
         parts.append(band([(-.0018, y - .0035), (.0018, y - .0035), (.0018, y + .0035), (-.0018, y + .0035)], 'crate_rail', thin))
 
-    def bar(p, q, up, half=.0032):
-        return tube([p, q], half * 1.4, thin, HIPS, sides=4, caps=False, flat=.55, up=up, key='crate_bar', density=.8)
+    def bar(p, q, up, half=.0032, key='crate_bar'):
+        return tube([p, q], half * 1.4, thin, HIPS, sides=4, caps=False, flat=.55, up=up, key=key, density=.8)
     y0, y1 = .012, H - .020
     wall = lambda sx, sz, y: at(sx * D * grow(y), y, sz * L * grow(y))
     for s in (1, -1):
         for z in np.linspace(-.80, .80, 11):
-            parts.append(bar(wall(s, z, y0), wall(s, z, y1), (0, 0, 1)))
+            parts.append(bar(wall(s, z, y0), wall(s, z, y1), (0, 0, 1), key='crate_bar' if s > 0 else 'crate_bar_in'))   # thành trong có bóng người nướng riêng
         for x in np.linspace(-.70, .70, 6):
             parts.append(bar(wall(x, s, y0), wall(x, s, y1), ex))
     k = .86 * .97
@@ -145,15 +146,54 @@ def bag_crate():
         parts.append(bar(at(-D * k, .006, z * L * k), at(D * k, .006, z * L * k), ey))
     for x in np.linspace(-.66, .66, 5):
         parts.append(bar(at(x * D * k, .006, -L * k), at(x * D * k, .006, L * k), ey))
-    # khoen thép móc vào đai, bốn dây thừng buộc ở góc
-    knot = hook + [.042, -.034, 0]
-    parts.append(loop(hook + [.023, -.014, 0], A([.60, -.80, 0]), A([0, 0, 1.]), .020, .0032, chrome(), key='bag_ring'))
-    for sx in (1, -1):
-        for sz in (1, -1):
-            c = at(sx * (D - .012), H + .003, sz * (L - .012))
-            parts.append(tube(spline([c + [0, -.030, 0], c + [0, .004, 0], (c + knot) / 2 + [0, -.006, 0], knot], 6), .0040, rope, HIPS, sides=5, caps=False, key='crate_rope', density=1.1))
-            parts.append(tube([c + [0, -.008, 0], c, c + [0, .010, 0]], A([.007, .0095, .006]), rope, HIPS, sides=5, key='crate_knot'))
-    parts.append(tube([knot + [0, -.013, 0], knot, knot + [0, .012, 0]], A([.008, .0125, .008]), rope, HIPS, sides=7, key='crate_top'))
+    # tấm lót cao su giữa rổ và hông: lót kín khe, nhận bóng của rổ
+    body = G.BODY[G.USED]
+    body = body[(body[:, 0] > .08) & np.isin(G.BONE[G.USED], [G.bone(k) for k in ('hips', 'spine', 'thigh_l')])]
+    ys, zs = np.linspace(.004, -.204, 8), np.linspace(-.105, .165, 9)
+    close_ = lambda y, z: np.argsort(np.hypot(body[:, 1] - y, body[:, 2] - z))[:6]
+    X = A([[body[close_(y, np.clip(z, -.03, .11)), 0].max() for z in zs] for y in ys])
+    X = G.gaussian_filter1d(G.gaussian_filter1d(X, 1, axis=0), 1, axis=1)
+    X -= .9 * np.maximum(np.abs(zs - .035) - .095, 0)                          # ôm vòng ra trước, ra sau
+    Z, Y = np.meshgrid(zs, ys)
+    X = np.minimum(X + .0165, ((o[0] - D * .86 * np.cos(tilt)) - (Y - o[1]) * np.sin(tilt) * 1.4) - .004)
+    Z = .035 + (Z - .035) * (1 - .16 * np.abs(np.linspace(-1, 1, 8))[:, None] ** 4)                # bo góc
+    grid = np.stack([X, Y, Z], -1)
+    c = grid.mean((0, 1))
+    skirt = np.pad(grid, ((1, 1), (1, 1), (0, 0)), mode='edge')                # viền gấp vào người
+    edge = np.ones(skirt.shape[:2], bool)
+    edge[1:-1, 1:-1] = False
+    skirt[edge] += (skirt[edge] - c) * [0, .03, .03] - [.012, 0, 0]
+    parts.append(G.Patch(skirt, G.rubber('1a1e21', '2c3236', 452, .72, salty=0.), HIPS, outward=A([1., 0, 0]), key='crate_pad', density=.8))
+    # hai dây đai đứng: từ đai lưng xuống giữa rổ và hông, vòng dưới đáy, lên mặt ngoài, gập vào miệng
+    ring_p, _ = G.belt_ring(np.radians(np.arange(20, 160, 2)), G.CLEAR + .0140)
+    w0, w1 = D * .86, D
+    for z in (-.075, .075):
+        top = ring_p[np.abs(ring_p[:, 2] - (o[2] + z)).argmin()]
+        q = [(-w1 - .005, H - .004), (-w0 - .0045, .012), (-w0 + .004, -.0045), (w0 - .004, -.0045), (w0 + .0055, .006), (w1 + .0065, H - .034), (w1 + .0115, H - .026), (w1 + .0120, H - .002), (w1 + .004, H + .0035), (w1 - .010, H + .001), (w1 - .012, H - .024)]
+        path = np.vstack([[top, top + [.002, -.022, 0]], [at(x, y, z) for x, y in q]])
+        long = np.vstack([np.linspace(path[k], path[k + 1], 3 if np.linalg.norm(path[k + 1] - path[k]) > .05 else 2)[:-1] for k in range(len(path) - 1)] + [path[-1:]])
+        t = np.gradient(long, axis=0)
+        out = np.cross(t, (0, 0, 1.))
+        k = np.argmax(long[:, 0])
+        out *= np.sign((out[k] * (long[k] - at(0, H / 2, z))).sum())
+        parts.append(G.strap(long, out, .026, .0024, webbing, HIPS, bevel=.0008, key='crate_sling', density=.9))
+        parts.append(G.box(at(w0 + .0115 + .0108 * .55, H * .52, z), [ey, (0, 0, 1), ex], (.010, .016, .0035), G.rubber('1d2124', '4e5458', 441, .5), HIPS, small=True, key='crate_buckle'))
+    # dây ôm ngang: căng quanh hông và rổ cùng lúc
+    y = -.088
+    hips = G.BODY[G.USED]
+    hips = hips[(np.abs(hips[:, 1] - y) < .02) & np.isin(G.BONE[G.USED], [G.bone(k) for k in ('hips', 'thigh_l', 'thigh_r')])][:, [0, 2]]
+    u = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+    fat = lambda q, r: (q[:, None] + r * np.stack([np.cos(u), np.sin(u)], -1)).reshape(-1, 2)
+    box_ = at(*(lambda q: (q[:, 0], np.full(len(q), y - o[1]), q[:, 1]))(ring(y - o[1])))[:, [0, 2]]
+    both, mid = np.vstack([fat(hips, G.CLEAR + .0110), fat(box_, .0085)]), A([.09, .03])
+    u = np.linspace(0, 2 * np.pi, 41)
+    r = G.hull_radius(both, mid, u)
+    path = np.stack([mid[0] + r * np.cos(u), np.full(41, y) + .006 * np.cos(u), mid[1] + r * np.sin(u)], -1)
+    path[-1] = path[0]
+    n = np.cross(np.gradient(path, axis=0), (0, 1., 0))
+    n *= np.sign((n[20] * (path[20] - [mid[0], y, mid[1]])).sum())
+    n[0] = n[-1] = [1, 0, 0]
+    parts.append(G.strap(path, n, .034, .003, webbing, HIPS, key='crate_band', density=.9))
     return parts
 
 
