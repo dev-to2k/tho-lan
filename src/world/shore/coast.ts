@@ -40,7 +40,7 @@ function paintPart({ geometry, material, matrixWorld }: THREE.Mesh) {
     if (point.y < SHELF) point.y = SHELF + (point.y - SHELF) * SHELF_DROP
     position.setXYZ(i, point.x, point.y, point.z)
     tone.copy(paint)
-    if (source.attributes.color) tone.multiply(vertex.fromBufferAttribute(source.attributes.color, i))
+    if (source.attributes.color) tone.multiply(vertex.setRGB(source.attributes.color.getX(i), source.attributes.color.getY(i), source.attributes.color.getZ(i)))
     color.setXYZ(i, tone.r, tone.g, tone.b)
   }
   part.setAttribute('position', position)
