@@ -121,7 +121,9 @@ export function createSurface() {
         // sườn sóng quay về phía nắng hắt sáng hơn, nhờ vậy trần nước thấy gợn
         float lit = clamp(1.0 + 3.0 * dot(g.xy, normalize(uSunW.xz)), 0.45, 1.9);
         vec3 color = mix(sky, mirrorColor(reflect(V, N)) * lit, fres);
-        return vec4(applyWaterColumn(color, cameraPosition, vW), 1.0);
+        // xuống sâu thì gợn sóng và mây nhòe dần, chỉ còn quầng sáng
+        color *= 1.0 - 0.8 * smoothstep(5.0, 15.0, -uCamY);
+        return vec4(color * exp(-uExt * dist) + scatter(uCamY, V, dist), 1.0);
       }
       vec4 fromAbove(vec3 V, float dist) {
         vec3 g = waveSlope(vW.xz, dist, 0.42, 1.6);
