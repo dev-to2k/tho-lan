@@ -5,6 +5,7 @@ Dùng lại công cụ của body.py. Lưới dày có cơ tạc bằng muscle.p
 """
 from dataclasses import replace
 import numpy as np, bpy
+from scipy.spatial import cKDTree
 import body as B
 import da_mat
 import mat
@@ -35,7 +36,7 @@ def make_skin(where=True):
     m = B.region(skin_region() & where)
     dent = ss(.05, .02, np.abs(m.P[:, 0])) * ss(-.0, -.02, m.P[:, 2]) * ss(.09, .12, m.P[:, 1]) * ss(.27, .23, m.P[:, 1])
     m.P = lerp(m.P, m.smooth(m.P, 10), dent[:, None])                     # target cơ để lại một hố ở thắt lưng
-    m.P = lerp(m.P, m.smooth(m.P, 3), mat.soft(m.P)[:, None])
+    m.P = lerp(m.P, m.smooth(m.P, 7), mat.soft(m.P)[:, None])
     cage = m
     m = B.subdivide(m, 2)
     n = unit(m.smooth(m.normals(), 6))
@@ -45,11 +46,11 @@ def make_skin(where=True):
     m.P = m.P + n * (h * .001 * (1 - tuck) - .010 * tuck)[:, None]         # da chui vào trong cạp quần
     m.A['hair'], m.A['top'], m.A['cap'] = (m.smooth(k, 1) for k in toc.zones(m.P, NGUOI['toc']))
     rims = mat.lid_rims(m)
-    m.A['lash'] = ss(.0021, .0006, m.distance(np.isin(np.arange(len(m.P)), np.concatenate(rims))))
+    m.A['lash'] = ss(.0024, .0008, cKDTree(np.concatenate(rims)).query(m.P)[0])
     mouth = m.border() & (np.abs(m.P[:, 0]) < .026) & (np.abs(m.P[:, 1] - EYE[1] + .066) < .02) & (m.P[:, 2] > EYE[2] - .02)
     m.A['slit'] = ss(.0032, .0008, m.distance(mouth)) if mouth.any() else m.A['lash'] * 0
     print('khe miệng', mouth.sum())
-    m.rims, m.cage = [m.P[r] for r in rims], (cage.Q, len(cage.P))
+    m.rims, m.cage = rims, (cage.Q, len(cage.P))
     m.A['scalp'], m.A['scalp_n'] = m.P.copy(), m.smooth(m.normals(), 4)
     m.P = m.P + m.normals() * (m.A['cap'] * toc.volume(m.P) * .85 + .0006 * m.A['hair'])[:, None]   # khối nền dưới lọn tóc
     return m
