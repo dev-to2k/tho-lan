@@ -83,13 +83,17 @@ function drawAndCount() {
     return [...images.values()].reduce((sum, size) => sum + size, 0)
   }
 
+  // khung nặng nhất là khung có vẽ lại bóng; game chỉ vẽ lại bóng vài khung một lần
+  game.frameCount = 0
   clock.draw()
   const edges = countEdges()
   const full = stats()
-  shadow.autoUpdate = false
+  // tắt hẳn để khung này chắc chắn không có lượt bóng
+  const drawShadow = shadow.render
+  shadow.render = () => {}
   clock.draw()
   const bare = stats()
-  shadow.autoUpdate = true
+  shadow.render = drawShadow
   return {
     triangles: full.triangles, drawCalls: full.drawCalls, textures: full.textures, textureMB: textureMB(), edges,
     shadowTriangles: full.triangles - bare.triangles,

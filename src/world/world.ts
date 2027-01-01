@@ -61,7 +61,7 @@ export class World {
   private seabed = new THREE.Group()
   creatures: Creature[] = []
   obstacles: Obstacle[] = []
-  bubbles = new Bubbles()
+  bubbles: Bubbles
   sandPuff = new SandPuff()
   site: Site
   zone: ZoneId
@@ -87,6 +87,7 @@ export class World {
   private constructor(zone: ZoneId, quality: Quality) {
     this.zone = zone
     this.quality = quality
+    this.bubbles = new Bubbles(quality)
     this.site = createSite(zone)
     this.ground = createGround(this.site, quality)
   }

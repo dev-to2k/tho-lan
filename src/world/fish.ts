@@ -9,7 +9,7 @@ import { avoidRocks, rocksNear } from './rocks'
 import type { Site } from './terrain'
 
 interface SchoolSpec extends FlockSpec {
-  /** Có `<file>.glb` cho con ở gần và `<file>_lod1.glb` cho con ở xa, máy yếu */
+  /** Có `<file>.glb` cho máy mạnh và `<file>_lod1.glb` cho con ở xa, máy yếu */
   file: string
 }
 
@@ -50,8 +50,11 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
 }
 
 const COUNT_SHARE: Record<Quality, number> = { low: 0.5, medium: 0.8, high: 1 }
-/** Trong khoảng này mới dùng bản đầy đủ, mét */
-const DETAIL_DISTANCE: Record<Quality, number> = { low: 0, medium: 4, high: 4.5 }
+/** Trong khoảng này mới dùng lưới kỹ hơn trong hai lưới của mức đó, mét */
+const DETAIL_DISTANCE: Record<Quality, number> = { low: 1.5, medium: 1.5, high: 4.5 }
+/** Đuôi file của lưới gần và lưới xa. _lod2 (tools/creatures/far.ts) chỉ có ở các đàn đông con */
+const MESHES: Record<Quality, string[]> = { low: ['_lod1', '_lod2'], medium: ['_lod1', '_lod2'], high: ['', '_lod1'] }
+const CROWDED = new Set(['anthias', 'chromis', 'fish_a', 'sergeant_major'])
 /** Xa hơn nữa thì nước đã nuốt mất */
 const DRAW_DISTANCE = 24
 /** Cá rạn đi lên xuống vẫn giữ thân gần ngang, không dựng đứng như cái lá */
@@ -203,11 +206,16 @@ async function loadFish(file: string) {
 export async function createFish(site: Site, zone: ZoneId, quality: Quality) {
   const group = new THREE.Group()
   const specs = SCHOOLS[zone].map((spec) => ({ ...spec, count: Math.ceil(spec.count * COUNT_SHARE[quality]) }))
-  const filesOf = ({ file }: SchoolSpec) => (quality === 'low' ? [`${file}_lod1`] : [file, `${file}_lod1`])
+  const filesOf = ({ file }: SchoolSpec) => {
+    const endings = MESHES[quality].filter((ending) => ending !== '_lod2' || CROWDED.has(file))
+    return endings.map((ending) => file + ending)
+  }
   const files = [...new Set(specs.flatMap(filesOf))]
   const models = new Map(await Promise.all(files.map(async (file) => [file, await loadFish(file)] as const)))
   const schools = specs.flatMap((spec, i) => {
     const meshes = filesOf(spec).map((file) => models.get(file)).filter((mesh) => !!mesh)
+    // _lod2 không mang ảnh riêng
+    if (quality !== 'high') meshes.forEach((mesh) => (mesh.material = meshes[0].material))
     return meshes.length > 0 ? [new School(spec, meshes, quality, 100 + i)] : []
   })
   schools.forEach((school) => school.levels.forEach((level) => group.add(level.mesh)))
