@@ -68,7 +68,7 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
               // vết và định thức của ma trận độ kéo: bằng 4 khi trải đều, kéo gấp rưỡi là 4,7, gấp đôi là 6,25
               float spread = yy * dot(ux, ux) - 2.0 * xy * dot(ux, uy) + xx * dot(uy, uy), turn = ux.x * uy.y - ux.y * uy.x;
               float pulled = smoothstep(4.2, 5.2, spread * spread / max(turn * turn * (xx * yy - xy * xy), 1e-30));
-              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.8, 1.0, pulled);
+              float calm = max(closeBy, midway) * ${calm.toFixed(2)} * mix(0.35 * closeBy, 1.0, pulled);
               vec3 sharp = max(texture2D(map, vMapUv).rgb, 0.02);
               diffuseColor.rgb *= mix(vec3(1.0), clamp(texture2D(map, vMapUv, 4.0 + 2.5 * pulled).rgb / sharp, 0.3, 3.0), calm);
               #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -85,6 +85,6 @@ export async function createCloseUp(name: string, { repeat, strength, bump, calm
           #include <lights_physical_fragment>`,
         )
     }
-    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close4-${name}-${repeat}-${calm}-${midway}`
+    material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)}-close5-${name}-${repeat}-${calm}-${midway}`
   }
 }
