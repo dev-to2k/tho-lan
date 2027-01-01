@@ -26,6 +26,7 @@ import { useGame } from '../game/store.ts'
 import { initAudio } from '../audio/audio.ts'
 import { requestLook } from '../input/input.ts'
 import { NoMaskSetting } from './day/NoMask.tsx'
+import { enterLandscape } from '../input/landscape.ts'
 import { Icon } from './icons.tsx'
 import { Legal } from './Legal.tsx'
 import { setUi, useUi } from './uiState.ts'
@@ -34,6 +35,7 @@ import { setUi, useUi } from './uiState.ts'
 function enter(action: () => void) {
   return () => {
     initAudio()
+    void enterLandscape()
     action()
     setUi({ confirmingNewGame: false, lastSale: null })
     requestLook()

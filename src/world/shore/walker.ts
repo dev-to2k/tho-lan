@@ -108,7 +108,7 @@ export class Walker {
     const owned = [...getState().upgrades, ...getCareer().gear]
     if (owned.join() === this.owned) return
     this.owned = owned.join()
-    const worn = wornParts('zone_reef', owned)
+    const worn = wornParts(owned, false)
     let lowest = 0
     for (const node of this.bones.values()) {
       if (!(node instanceof THREE.Mesh)) continue
