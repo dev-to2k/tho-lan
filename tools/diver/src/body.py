@@ -137,9 +137,15 @@ def subdivide(m, levels):
     return r
 
 
-def decimate(m, target):
+def decimate(m, target, keep=None):
+    """keep: 0..1 theo đỉnh, chỗ gần 1 giữ dày hơn"""
     o = to_bpy(m)
     mod = o.modifiers.new('d', 'DECIMATE')
+    if keep is not None:
+        g = o.vertex_groups.new(name='keep')
+        for i, k in enumerate(1 - .88 * keep):
+            g.add([i], float(k), 'REPLACE')
+        mod.vertex_group, mod.vertex_group_factor = 'keep', 1
     mod.ratio = min(1, target / len(m.tri()[0]))
     r = from_bpy(o)
     drop(o)
@@ -312,13 +318,16 @@ W_HEAD = weight_of('head')
 W_LEG = np.maximum(*(weight_of('thigh_' + s, 'shin_' + s, 'foot_' + s) for s in 'lr'))
 CEN = BP[BF].mean(1)
 ON_ARM = np.maximum(W_ARM['l'], W_ARM['r'])[BF].mean(1)
+LIP = np.zeros(len(BP))
+for _k, _v in np.loadtxt(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mh', 'moi.txt')):
+    LIP[int(_k)] = _v
 SLEEVE, CUFF = 1.90, 1.80             # tay áo dài tới đâu, cổ găng lên tới đâu
 COLLAR = np.array([0, .556, 0]), unit(np.array([0, 1, .55]))
 HEM, SHORTS_TOP, SHORTS_HEM = -.045, .05, -.345
 
 
 def region(mask, P=BP):
-    return Mesh(P, BF, S.VT[BUV], W=BW, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
+    return Mesh(P, BF, S.VT[BUV], W=BW, lip=LIP, arm=np.stack([W_ARM['l'], W_ARM['r']], 1)).take(np.flatnonzero(mask))
 
 
 def make_shirt(body_tree, colliders, shorts):
@@ -667,9 +676,9 @@ def finish(name, lows, baked, double=False, flat=()):
     return Part(name, P, N, UV, F, ix, w, img(srgb(color)), img(nm * .5 + .5), orm, double)
 
 
-def lower(hi, target, lip=False):
+def lower(hi, target, lip=False, keep=None):
     """Giảm lưới -> các bộ (P,N,UV,F,W,extra)."""
-    lo = decimate(hi, target)
+    lo = decimate(hi, target, keep)
     W = transfer(lo.P, Mesh(hi.P, hi.Q, hi.T, W=hi.A['W']))['W']
     ix, uv, f = weld_split(lo)
     out = [(lo.P[ix], lo.normals()[ix], uv, f, W[ix], False)]

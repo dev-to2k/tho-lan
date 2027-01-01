@@ -18,6 +18,8 @@ const SHOTS = {
 ;(async () => {
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  // GLB=/file/tạm.glb: chụp thử thợ lặn mới mà không đụng file trong public
+  if (process.env.GLB) await page.route('**/diver.glb*', (r) => r.fulfill({ path: process.env.GLB, contentType: 'model/gltf-binary' }))
   page.on('pageerror', (e) => console.log('LỖI', e.message))
   await page.goto(`${base}/?qa=1&quality=high`)
   await page.waitForFunction(() => window.__qa && __qa.getState().phase === 'title', null, { timeout: 120000 })
