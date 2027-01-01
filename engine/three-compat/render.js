@@ -668,7 +668,7 @@ class CompatRenderer extends Renderer {
       const solid = !material.alphaTest && !material.transparent;
       const map = (flag, unit, texture, kind, opaque = true) => flags & flag && this.bind(unit, gl.TEXTURE_2D, this.mapHandle(texture, kind, opaque));
       map(F.MASK | F.HAS_MAP, MAP_UNITS.uMap, material.map, 'color', solid);
-      uniform1f(gl, u.uAlphaCutoff, material.alphaTest);
+      uniform1f(gl, u.uAlphaCutoff, shadow && material.alphaToCoverage ? 0.5 : material.alphaTest); // như three
       if (shadow) uniform1f(gl, u.uUvScale, material.map?.repeat.x ?? 1);
       else {
         map(F.HAS_NORMAL_MAP, MAP_UNITS.uNormalMap, material.normalMap, 'normal');
