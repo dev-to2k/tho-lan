@@ -57,6 +57,10 @@ const CLOSE_UP: Record<string, { simplifyError: number; colorSide: number; quali
   'env/ghe-tu.glb': { simplifyError: 0.0013, colorSide: 1536, quality: { color: 62, data: 40 } },
 }
 const WEBP = { smartSubsample: true, effort: 6 }
+/** Đồ dưới đáy và khối rạn: lưới dày, làm tròn tới 1 mm vẫn không thấy khác */
+const isSet = (source: string) => /[\\/](seabed|hero|coral)[\\/]/.test(source)
+/** Normal và độ nhám của các món đó đã có vân dày, nén thêm mắt không thấy */
+const SET_DATA_QUALITY = 42
 /** Caustics bị cắt theo ô 256 px nên chép nguyên */
 const COPY_AS_IS = /^water\/|\.(mp3|md)$/
 
@@ -81,7 +85,8 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   const document = await io.read(source)
   const closeUp = profile.halveImages ? CLOSE_UP[path.relative(SOURCE, source).replaceAll('\\', '/')] : undefined
-  const quality = closeUp?.quality ?? profile.quality
+  const isPhoneSet = profile.halveImages && isSet(source)
+  const quality = closeUp?.quality ?? (isPhoneSet ? { ...profile.quality, data: SET_DATA_QUALITY } : profile.quality)
   for (const texture of document.getRoot().listTextures()) {
     const isColor = listTextureSlots(texture).includes('baseColorTexture')
     const smaller = await shrinkImage(texture.getImage()!, isColor ? quality.color : quality.data, profile.halveImages ? MIN_SIDE : Infinity, isColor ? closeUp?.colorSide : 0)
@@ -92,7 +97,7 @@ async function shrinkModel(source: string, target: string, profile: Profile) {
   if (profile.simplifyError) {
     await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: closeUp?.simplifyError ?? profile.simplifyError[kind] }))
   }
-  roundPositions(document, profile.grid[kind])
+  roundPositions(document, isPhoneSet ? profile.grid.scene : profile.grid[kind])
   // POSITION giữ float: shader rong và cá đọc position theo mét
   await document.transform(quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD|COLOR|JOINTS|WEIGHTS)/, quantizeNormal: profile.normalBits, quantizeTexcoord: profile.texcoordBits }))
   // giữ đuôi .glb để máy chủ không tự giải nén; loadModel nhận ra gzip qua hai byte đầu
