@@ -3,6 +3,7 @@ import { getState, onEvent, subscribe } from '../game/store.ts'
 import type { GameEvent } from '../game/types.ts'
 import { startAmbience } from './ambience.ts'
 import { blackout, breathIn, breathOut, enterWater, exitWater, heartbeat } from './breath.ts'
+import { followCareer } from './career.ts'
 import { alarmed, caught, escaped, hurt, poke, rattle, sold, upgraded } from './catch.ts'
 import { createMixer, loadSamples, MASTER_VOLUME, type Mixer } from './mixer.ts'
 import { startMusic } from './music.ts'
@@ -80,7 +81,8 @@ function followState() {
   if (!shouldRun && ctx.state === 'running') void ctx.suspend()
   mixer.master.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05)
   if (phase === 'diving') setUnderwater(true)
-  else if (isUnderwater && phase !== 'blackout' && phase !== 'paused') setUnderwater(false)
+  else if (phase === 'market' || (isUnderwater && phase !== 'blackout' && phase !== 'paused')) setUnderwater(false)
+  ambience?.setAshore(phase === 'market')
   music?.setMood(getState())
   followOxygen(ctx.currentTime)
   followAlert(ctx.currentTime)
@@ -98,8 +100,10 @@ export function initAudio() {
   void loadSamples(built).then(() => {
     ambience = startAmbience(built)
     setUnderwater(isUnderwater)
+    ambience.setAshore(getState().phase === 'market')
   })
   onEvent(onGameEvent)
+  followCareer(built)
   subscribe(followState)
   document.addEventListener('visibilitychange', followState)
   followState()

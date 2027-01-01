@@ -1,8 +1,9 @@
 import type { SpeciesId } from '../game/types.ts'
+import { looseBubbles } from './breath.ts'
 import { play, type Mixer } from './mixer.ts'
 import { hiss, tone } from './synth.ts'
 
-interface Hit {
+export interface Hit {
   /** giây, tính từ đầu cụm */
   at: number
   frequency: number
@@ -17,8 +18,8 @@ const NOTE = { C4: 262, F4: 349, G4: 392, A4: 440, C5: 523, F5: 698, G5: 784, A5
 const CALM = 0.25
 
 /** Số ngẫu nhiên quanh `value`, lệch tối đa `spread` lần */
-const around = (value: number, spread: number) => value * (1 + (Math.random() * 2 - 1) * spread)
-const times = <T>(count: number, make: (i: number) => T) => Array.from({ length: count }, (_, i) => make(i))
+export const around = (value: number, spread: number) => value * (1 + (Math.random() * 2 - 1) * spread)
+export const times = <T>(count: number, make: (i: number) => T) => Array.from({ length: count }, (_, i) => make(i))
 
 /** Một cú gõ: chớp nhiễu cực ngắn làm vật cứng rung lên rồi tắt, đỉnh bằng `level`. */
 function strike(rate: number, { frequency, ring, level }: Hit) {
@@ -38,7 +39,7 @@ function strike(rate: number, { frequency, ring, level }: Hit) {
 }
 
 /** Dựng cả cụm gõ vào một buffer nên chỉ tốn hai node; đỉnh cụm luôn bằng `volume`. */
-function knock({ ctx, direct }: Mixer, hits: Hit[], volume: number) {
+export function knock({ ctx, direct }: Mixer, hits: Hit[], volume: number) {
   const rate = ctx.sampleRate
   const seconds = Math.max(...hits.map(({ at, ring }) => at + ring * 7))
   const buffer = ctx.createBuffer(1, Math.ceil(seconds * rate) + 1, rate)
@@ -57,7 +58,7 @@ function knock({ ctx, direct }: Mixer, hits: Hit[], volume: number) {
 }
 
 /** Vỏ kitin: tiếng tách khô, thêm một họa âm lệch cho khỏi giống tiếng bíp. */
-function chitin(at: number, frequency: number, level: number): Hit[] {
+export function chitin(at: number, frequency: number, level: number): Hit[] {
   return [
     { at, frequency, ring: 0.0018, level },
     { at, frequency: frequency * 1.63, ring: 0.001, level: level * 0.6 },
@@ -65,7 +66,7 @@ function chitin(at: number, frequency: number, level: number): Hit[] {
 }
 
 /** Vật nặng gõ đá: thân trầm và đầu gõ sáng, loa điện thoại nghe được phần sáng. */
-function thunk(at: number, frequency: number, level: number): Hit[] {
+export function thunk(at: number, frequency: number, level: number): Hit[] {
   return [
     { at, frequency, ring: 0.022, level },
     { at, frequency: frequency * 2.7, ring: 0.009, level: level * 0.6 },
@@ -74,7 +75,7 @@ function thunk(at: number, frequency: number, level: number): Hit[] {
 }
 
 /** Chuông nhỏ, các nốt cách nhau `gap` giây. */
-function chime({ ctx, direct }: Mixer, notes: number[], { peak, gap, delay }: { peak: number; gap: number; delay: number }) {
+export function chime({ ctx, direct }: Mixer, notes: number[], { peak, gap, delay }: { peak: number; gap: number; delay: number }) {
   notes.forEach((frequency, i) => {
     const at = delay + i * gap
     const release = i === notes.length - 1 ? 1.1 : 0.6
@@ -123,7 +124,7 @@ function tailFlips(mixer: Mixer) {
     tone(ctx, direct, { frequency: 210 * away ** 0.5, to: 65, peak: 0.5 * away, attack: 0.004, release: 0.1, delay })
     hiss(ctx, direct, { noise, from: 1500 * away, to: 350 * away, q: 0.8, peak: 0.8 * away, attack: 0.015, release: 0.13, delay })
   })
-  play(mixer, 'bubbles', { out: direct, volume: 0.5, rate: 1.4, seconds: 0.8, delay: 0.1 })
+  looseBubbles(mixer, 7, 0.22, 0.1, 0.7)
 }
 
 /** Cua lê chân: gõ đá nặng, chậm, nhỏ dần, lẫn tiếng cào cát. */
