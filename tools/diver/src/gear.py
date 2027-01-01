@@ -265,16 +265,6 @@ def tank_paint(c):
     return col, .0005 * (1 - chip) - .0003 * s + .0002 * fbm(P * 130, 3, 50), mix(.5 + .15 * n, .36 + .45 * rusty, chip) + .1 * streak, chip * (1 - .85 * rusty)
 
 
-def glass(c):
-    """Kính tối giữa, viền đọng muối; atlas không có độ trong suốt."""
-    r = np.hypot(c['P'][..., 0] / .07, (c['P'][..., 1] - MASK_Y) / .044)
-    haze = ss(.72, 1., r + .25 * (fbm(c['P'] * 60, 3, 61) - .5))
-    sky = ss(-.03, .05, c['P'][..., 1] - MASK_Y)
-    col = mix(mix(lin('0d1a1f'), lin('2b4a55'), sky * .7), lin('8fa3a3'), haze * .45)
-    s = scratches(c, 260, .16, 62)
-    return mix(col, lin('9fb0b0'), s * .25), -.00003 * s, .07 + .4 * haze + .15 * s, 0 * s
-
-
 def cord(base='3f8f6f', worn='a3b89b', seed=71):
     def f(c):
         twist = np.sin((c['v'] * 1000 / 5 + c['U'] * 2) * 2 * np.pi) * .5 + .5
@@ -349,10 +339,10 @@ def mask():
     between = lambda t: z * (1 - t) + (front - .012) * t
     skirt = [oval(.050, .038, z + .004), oval(.0675, .0475, z - .004), oval(.0715, .0505, z + .0005), oval(.0715, .0505, between(.12)), oval(.0665, .0465, between(.35)), oval(.0735, .049, between(.75)), oval(.0765, .0515, between(1.))]
     frame = close(A([oval(.0765, .0515, front - .013), oval(.0805, .0555, front - .0115), oval(.082, .057, front - .009), oval(.082, .057, front + .001), oval(.0795, .0545, front + .004), oval(.0745, .0495, front + .004), oval(.073, .048, front + .0015)]))
-    lens = [oval(.0735, .0485, front + .0015), oval(.05, .033, front + .002), oval(0, 0, front + .0022)]
+    wall = close(A([oval(.0735, .0485, front - .004), oval(.0645, .0445, between(.35)), oval(.064, .044, z + .002)]))      # thành trong, thấy qua kính
     parts = [Patch(close(A(skirt)), rubber('121415', '4a4e50', 101, .5), HEADW),
              Patch(frame, steel('7c8286', 102, .42), HEADW, outward=frame - [0, MASK_Y, front - .03]),
-             Patch(close(A(lens)), glass, HEADW, outward=A([0, 0, 1.]), density=.8)]
+             Patch(wall, rubber('1a1c1d', '3c4041', 106, .6), HEADW, outward=[0, MASK_Y, .17] - wall, density=.5)]
     p, n = head_path()
     lug = A([.086, MASK_Y + .001, front - .014])
     ends = lambda s: spline([lug * [s, 1, 1], A([s * .0885, MASK_Y + .004, .135]), p[0] * [s, 1, 1]], 6)
@@ -371,6 +361,14 @@ def mask():
         parts.append(box(lug * [k, 1, 1] + [k * .001, 0, -.002], [(0, 0, 1), (0, 1, 0), (k, 0, 0)], (.014, .0145, .0042), steel('888d90', 104, .5), HEADW, key='mask_lug'))
         parts.append(box(A([k * .0915, MASK_Y + .004, .140]), [(0, .05, 1), (0, 1, 0), (k, 0, 0)], (.005, .0135, .0035), steel('a0a4a6', 105, .4), HEADW, bevel=.0015, small=True, key='mask_loop'))
     return parts
+
+
+def mask_lens():
+    """Mặt kính của mask, từ mép vào giữa. Nướng trong suốt ở mask_old.py."""
+    a = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    k, front = 2 / 2.35, .194
+    ring = lambda rx, ry, z: np.stack([rx * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** k, MASK_Y + ry * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** k, np.full(len(a), z)], -1)
+    return A([ring(.0735, .0485, front + .0015), ring(.05, .033, front + .002), ring(0, 0, front + .0022)])
 
 
 def mouth():

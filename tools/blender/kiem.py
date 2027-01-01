@@ -121,7 +121,7 @@ def kiem(path, tam_giac=None, kb=None, anh=None, chi=None, ktx2=False, tung_mon=
         if anh and max(size) > anh:
             loi.append(f'{ten}: {size[0]}x{size[1]}, tối đa {anh}')
     for m in j.get('materials', []):
-        if m.get('alphaMode') == 'BLEND':
+        if m.get('alphaMode') == 'BLEND' and not m.get('name', '').endswith('kinh'):      # chỉ mặt kính được trong suốt
             loi.append(f'vật liệu {m.get("name")}: alphaMode BLEND')
 
     hong_so = []
