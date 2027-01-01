@@ -12,6 +12,8 @@ import { Hands } from './hands'
 import { Hunt } from './hunt'
 import { Player } from './player'
 import { PostPipeline } from './post'
+import { SafetyStop } from './ascent'
+import { View } from './view'
 import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 
 const SHADOW_SIZE: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 }
@@ -31,6 +33,8 @@ export class Game {
   private lamp = new THREE.SpotLight('#fff3df', 0, 26, 0.5, 0.95, 1.6)
   private hunt!: Hunt
   private hands = new Hands()
+  private view = new View()
+  private safetyStop = new SafetyStop(false)
   private quality: Quality
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
@@ -77,9 +81,17 @@ export class Game {
     pmrem.dispose()
     await Promise.all([game.enterZone(zone), game.hands.load()])
     game.camera.add(game.hands.root)
+    void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     subscribe(game.followStore)
     return game
+  }
+
+  /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
+  private async loadDiver() {
+    await this.view.load()
+    this.scene.add(this.view.diver.root)
+    await this.renderer.compileAsync(this.view.diver.root, this.camera, this.scene)
   }
 
   private renderScale = 1
@@ -115,6 +127,8 @@ export class Game {
     this.player.position.set(0.8, cold ? -14.5 : 0.1, 2.2)
     this.player.yaw = Math.PI
     this.player.pitch = -0.25
+    this.view.reset(this.player)
+    this.safetyStop.reset(cold)
     this.air = cold ? FJORD.airMaxSec : DIVE.airMaxSec
     this.shiftLeft = DIVE.shiftTimeSec
     this.graceLeft = DIVE.blackoutGraceSec
@@ -187,8 +201,7 @@ export class Game {
     if (this.breathTimer > interval) {
       this.breathTimer = 0
       emit({ type: 'breath', phase: 'out' })
-      const mouth = this.camera.localToWorld(new THREE.Vector3(0.05, -0.22, -0.18))
-      this.world.bubbles.emit(mouth, scuba ? 34 : 8, 0.16)
+      this.world.bubbles.emit(this.view.mouth(this.camera), scuba ? 34 : 8, 0.16)
     }
     if (this.air > 0) return
     this.graceLeft -= dt
@@ -231,7 +244,10 @@ export class Game {
 
   private promptFor(boarding: boolean, huntPrompt: string | null) {
     if (!this.hasDived) return this.hunt.label('dive')
-    return boarding ? this.hunt.label('board') : huntPrompt
+    if (boarding) return this.hunt.label('board')
+    const stop = this.safetyStop.prompt(-this.player.position.y)
+    if (stop) return stop
+    return this.view.blocksCatch ? this.hunt.label('closer') : huntPrompt
   }
 
   private updateBayEnding(dt: number) {
@@ -260,9 +276,11 @@ export class Game {
     }
     if (player.position.y < wave - 0.8) this.hasDived = true
     this.breathe(dt)
+    this.safetyStop.update(dt, -player.position.y)
     this.shiftLeft -= dt
     const boarding = this.updateBoarding(dt)
-    const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0, (species, weight, damaged) => addCatch(species, weight, damaged))
+    if (this.view.blocksCatch) input.poke = false
+    const hunt = this.hunt.update(dt, player, this.air, this.shiftLeft > 0 && !this.view.blocksCatch, (species, weight, damaged) => addCatch(species, weight, damaged))
     this.air = Math.max(0, this.air - hunt.airLost)
     if (this.shiftLeft < 0 && player.atSurface && world.zone === 'zone_reef') finishDive()
     this.updateBayEnding(dt)
@@ -284,12 +302,20 @@ export class Game {
     })
   }
 
+  /** Camera về mắt thợ lặn rồi lùi ra nếu đang ở góc thứ ba */
+  private placeCamera(dt: number, time: number) {
+    this.player.applyTo(this.camera, this.freeze ? 0 : time, 0)
+    this.view.update(dt, time, this.camera, this.player, this.world)
+    this.lamp.position.set(0.18, 0.12, 0).add(this.view.eye)
+    this.lamp.target.position.set(0, 0, -6).add(this.view.eye)
+  }
+
   /** Chạy luật chơi nhanh mà không vẽ, cho bài kiểm thử trên máy không có card đồ họa */
   advance(seconds: number) {
     for (let passed = 0; passed < seconds && this.isPlaying(); passed += 0.05) {
       const time = this.last + passed
       this.simulate(0.05, time)
-      this.player.applyTo(this.camera, time, 0)
+      this.placeCamera(0.05, time)
       this.camera.updateMatrixWorld()
       this.world.update(time, 0.05, this.camera.position)
     }
@@ -332,14 +358,15 @@ export class Game {
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
       this.simulate(dt, elapsed)
-      this.player.applyTo(this.camera, elapsed, 0)
+      this.placeCamera(dt, elapsed)
     } else if (this.freeze) {
-      this.player.applyTo(this.camera, 0, 0)
+      this.placeCamera(dt, elapsed)
     } else if (phase === 'title' || phase === 'loading') {
+      this.view.hide()
       this.cinematic(elapsed)
     }
     const swimming = this.isPlaying() || this.freeze
-    this.hands.root.visible = swimming && !this.player.atSurface
+    this.hands.root.visible = swimming && !this.player.atSurface && this.view.showsHands
     this.hands.update(dt, this.player.speed)
     this.camera.updateMatrixWorld()
     updateWaterForDepth(this.cameraHeight(elapsed))
