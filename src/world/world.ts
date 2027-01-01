@@ -95,7 +95,7 @@ export class World {
     this.ground = createGround(this.site, quality)
   }
 
-  static async create(zone: ZoneId, quality: Quality) {
+  static async create(zone: ZoneId, quality: Quality, renderer: THREE.WebGLRenderer) {
     const rust = await openRust(zone)
     const world = new World(zone, quality, rust?.site ?? createSite(zone))
     setWaterZone(zone)
@@ -129,7 +129,7 @@ export class World {
     if (zone === 'zone_reef') world.addProps()
     fish?.setRocks(world.obstacles)
     forgetReefModels()
-    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles)
+    world.rust = await startRust(rust, scenery.cells, fish.schools, world.obstacles, { renderer, group: world.group })
     world.bubbles.source = world.rust?.bubbles ?? null
     world.sandPuff.source = world.rust?.sand ?? null
     return world
@@ -137,13 +137,15 @@ export class World {
 
   /** Nhận nguyên đàn con vật đang sống từ cảnh cũ */
   adopt(old: World) {
+    old.rust?.view?.releaseCreatures()
     this.creatures = old.creatures
     this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.rust?.view?.takeCreatures(this.creatures)
   }
 
   /** Đồ vật dưới đáy: vật cản có ngay, hình tải sau */
   private addProps() {
-    this.props = createProps(this.ground)
+    this.props = createProps(this.ground, (cells) => this.reef?.gather(cells))
     this.terrain!.addMounds(this.props.mounds)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
@@ -165,9 +167,11 @@ export class World {
     this.creatures = creatures
     lastSpots.set(this.zone, creatures.map(({ prey }) => ({ ...prey.home, yaw: prey.yaw })))
     this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.rust?.view?.takeCreatures(this.creatures)
   }
 
   private clearCatch() {
+    this.rust?.view?.releaseCreatures()
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
@@ -292,6 +296,7 @@ export class World {
 
   dispose() {
     this.spawnTurn++
+    this.rust?.view?.dispose()
     freeMemory(this.group)
     this.textures.forEach((texture) => texture.dispose())
   }
