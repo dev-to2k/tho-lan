@@ -71,6 +71,7 @@ interface Item {
   color?: THREE.Color
   center: THREE.Vector3
   radius: number
+  limits: Limits
   /** tới camera, tính lại mỗi khung hình */
   distance: number
 }
@@ -84,6 +85,13 @@ export interface Cell {
   shadows: THREE.InstancedMesh[][]
   items: Item[]
   detail: Detail
+}
+
+/** Khoảng cách đổi mức của một vật, mét, tính tới tâm vật */
+interface Limits {
+  near: number
+  middle: number
+  reach: number
 }
 
 type Prepare = (m: THREE.MeshStandardMaterial) => THREE.Material
@@ -130,10 +138,11 @@ function shadowOnly(source: THREE.InstancedMesh) {
   return mesh
 }
 
-function createItem(matrix: THREE.Matrix4, box: THREE.Box3, color?: THREE.Color): Item {
+function createItem(matrix: THREE.Matrix4, box: THREE.Box3, detail: Detail, color?: THREE.Color): Item {
   const center = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix)
   const size = box.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrix))
-  return { matrix, color, center, radius: size.length() / 2, distance: 0 }
+  const radius = size.length() / 2
+  return { matrix, color, center, radius, distance: 0, limits: limitsOf(radius, detail) }
 }
 
 const groupOf = (levels: THREE.InstancedMesh[][]) => {
@@ -162,7 +171,7 @@ export function buildCells(
     mesh.geometry.computeBoundingBox()
     box.union(mesh.geometry.boundingBox!)
   })
-  const items = matrices.map((matrix, i) => createItem(matrix, box, colors?.[i]))
+  const items = matrices.map((matrix, i) => createItem(matrix, box, detail, colors?.[i]))
   const far = levels.slice(1)
   return [{ near: groupOf([levels[0], ...shadows]), far: far.length > 0 ? groupOf(far) : null, levels, shadows, items, detail }]
 }
@@ -179,12 +188,18 @@ function pickTint(random: Random, palette: THREE.Color[]) {
   return palette[Math.floor(random() * palette.length)].clone().multiplyScalar(0.8 + random() * 0.5)
 }
 
-function levelAt({ distance, radius }: Item, { near, middle, reach }: Detail) {
-  const gap = distance - radius
-  const size = radius * detailScale
-  if (distance > reach * size || gap > REACH_LIMIT) return -1
-  if (distance < near * size && gap < NEAR_LIMIT) return 0
-  return distance < middle * size && gap < MIDDLE_LIMIT ? 1 : 2
+function limitsOf(radius: number, { near, middle, reach }: Detail): Limits {
+  return {
+    near: Math.min(near * radius, NEAR_LIMIT + radius),
+    middle: Math.min(middle * radius, MIDDLE_LIMIT + radius),
+    reach: Math.min(reach * radius, REACH_LIMIT + radius),
+  }
+}
+
+function levelAt(distance: number, { near, middle, reach }: Limits) {
+  if (distance > reach) return -1
+  if (distance < near) return 0
+  return distance < middle ? 1 : 2
 }
 
 function addInstance(meshes: THREE.InstancedMesh[], matrix: THREE.Matrix4, color?: THREE.Color) {
@@ -210,13 +225,14 @@ function upload(mesh: THREE.InstancedMesh) {
 const atLevel = <T,>(levels: T[], level: number) => levels[Math.min(level, levels.length - 1)]
 
 export function showCells(cells: Cell[], camera: THREE.Vector3) {
-  for (const { levels, shadows, items, detail } of cells) {
+  for (const { levels, shadows, items } of cells) {
     const meshes = [...levels, ...shadows].flat()
     meshes.forEach((mesh) => (mesh.count = 0))
     items.forEach((item) => (item.distance = item.center.distanceTo(camera)))
     items.sort((a, b) => a.distance - b.distance)
     for (const item of items) {
-      const level = levelAt(item, detail)
+      // máy chậm: coi như mọi thứ ở xa hơn, bản nhẹ vào sớm hơn
+      const level = levelAt(item.distance / detailScale, item.limits)
       if (level < 0) continue
       viewSphere.set(item.center, item.radius + VIEW_MARGIN)
       if (!viewFrustum.intersectsSphere(viewSphere)) continue
@@ -291,6 +307,7 @@ interface RockLook {
 const BOULDER_SINK = 0.17 // phần chân đá chìm trong cát, theo mét của model
 const CLIFF_SINK = 1.3
 export const CLIFF_LOOK: RockLook = { sandLine: CLIFF_SINK, footing: 1.4, shade: 0.95, scan: 0.2 }
+export const DEN_LOOK: RockLook = { sandLine: 0, footing: 0.12, shade: 1.5, scan: 1 }
 
 export async function loadGrain(): Promise<RockGrain> {
   const [color, normal] = await Promise.all([loadTexture('textures/reefrock_color.webp', true), loadTexture('textures/reefrock_normal.webp', false)])
@@ -760,5 +777,5 @@ export async function createScenery(site: Site, quality: Quality, dens: DenSpot[
     group.add(near)
     if (far) group.add(far)
   })
-  return { group, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
+  return { group, cells, obstacles, update: (camera: THREE.Vector3) => showCells(cells, camera) }
 }
