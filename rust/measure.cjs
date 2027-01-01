@@ -23,7 +23,7 @@ async function run() {
       let time = game.last
       const step = () => {
         time += 1 / 60
-        if (world.rust) return world.rust(time, 1 / 60, eye)
+        if (world.rust) return world.rust.update(time, 1 / 60, eye)
         world.scenery.update(eye)
         world.fish.update(time, 1 / 60, eye)
       }

@@ -1,9 +1,7 @@
 // Ghi cách con vật phản ứng ở bản JavaScript làm đáp án cho bản Rust: node rust/tests/prey-reference.ts
 import { writeFileSync } from 'node:fs'
-import * as THREE from 'three'
-import { createServer } from 'vite'
 import { SPECIES } from '../../src/game/balance.ts'
-import { CrabMotion, LobsterMotion, type MotionWorld } from '../../src/world/motion.ts'
+import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion, type MotionWorld } from '../../src/world/motion.ts'
 import { createPrey, grabPrey, pokePrey, scare, updatePrey, type Point, type Prey, type PreyParams } from '../../src/world/prey.ts'
 
 const DT = 1 / 30
@@ -16,12 +14,6 @@ const FIELDS = [
   'luredCrawlSec', 'grabMinHeightM', 'fleeSpeed', 'fleeDurationSec', 'hideTimeSec', 'backAngleDeg',
 ] as const
 
-// Bộ số của ghẹ trong tests/motion.test.ts: nhánh này chưa có ghẹ trong poc.json. Bỏ alertDecay để thử số mặc định
-const BLUE_CRAB = {
-  catchType: 'back_grab', holdTime: 0.4, senseRadius: 4, alertRate: 1,
-  fleeSpeed: 2.8, fleeDurationSec: 1.8, hideTimeSec: 12, backAngleDeg: 110,
-}
-
 type Mover = (prey: Prey, world: MotionWorld) => void
 
 interface Kind {
@@ -31,19 +23,7 @@ interface Kind {
   mover: () => Mover
 }
 
-// creatures.ts là bản đang chạy trong game, import kiểu Vite nên phải nạp qua Vite
-// assets.ts hỏi loại màn hình ngay lúc nạp
-Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false }) } })
-const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, ws: false, watch: null } })
-const { Creature } = await vite.ssrLoadModule('/src/world/creatures.ts')
-const live = (species: string) => () => {
-  let creature: InstanceType<typeof Creature> | null = null
-  return (prey: Prey, world: MotionWorld) => {
-    creature ??= new Creature(species, prey, 1, new THREE.Object3D(), [])
-    creature.update(DT, () => -99, world.hunter)
-  }
-}
-const moved = (create: () => CrabMotion | LobsterMotion) => () => {
+const moved = (create: () => Motion) => () => {
   const motion = create()
   return (prey: Prey, world: MotionWorld) => {
     const pose = motion.update(prey, world, DT)
@@ -53,11 +33,10 @@ const moved = (create: () => CrabMotion | LobsterMotion) => () => {
 let mirrored = false
 
 const KINDS: Record<string, Kind> = {
-  shell: { params: SPECIES.top_shell, escape: [0, Math.PI, 1, 1, 0], mover: live('top_shell') },
-  lobster: { params: SPECIES.green_lobster, escape: [0, Math.PI, 0.45, 1, 0.45], mover: moved(() => new LobsterMotion(0.4)) },
-  live_lobster: { params: SPECIES.green_lobster, escape: [0, Math.PI, 0.45, 1, 0], mover: live('green_lobster') },
-  king_crab: { params: SPECIES.king_crab, escape: [0, Math.PI / 2, 1, 1, 0], mover: live('king_crab') },
-  blue_crab: { params: BLUE_CRAB, escape: [1, 0, 1, 2.2, 0], mover: moved(() => new CrabMotion(true)) },
+  shell: { params: SPECIES.top_shell, escape: [0, Math.PI, 1, 1, 0], mover: moved(() => new StillMotion()) },
+  lobster: { params: SPECIES.green_lobster, escape: [0, Math.PI, 0.45, 1, 0.45], mover: moved(() => new LobsterMotion(0.07)) },
+  king_crab: { params: SPECIES.king_crab, escape: [0, Math.PI / 2, 1, 1, 0], mover: moved(() => new KingCrabMotion()) },
+  blue_crab: { params: SPECIES.blue_crab, escape: [1, 0, 1, 2.2, 0], mover: moved(() => new CrabMotion(true)) },
 }
 
 type Act = 'none' | 'poke' | 'grab' | 'bag'
@@ -82,9 +61,9 @@ const SCENES: Scene[] = [
   { name: 'chộp tôm khi chưa dụ', kind: 'lobster', from: [1, 0, 0.5], steps: [[1, [1, 0, 0.5], 'grab'], [1, [1, 0, 0.5]]] },
   { name: 'bơi nhanh tới trước mặt tôm', kind: 'lobster', from: [6, 0, 1], steps: [[2.5, [1, 0, 0.3]], [14, [5, 0, 1]]] },
   { name: 'bơi nhanh tới sau lưng tôm', kind: 'lobster', from: [6, BEHIND, 1], steps: [[3, [1, BEHIND, 0.3]], [3, [6, BEHIND, 0.3]]] },
+  { name: 'rọi đèn từ sau lưng', kind: 'lobster', from: [3, BEHIND, 0.5], steps: [[6, [1.5, BEHIND, 0.5], 'none', true], [2, [1.5, 60, 0.5], 'none', true]] },
   { name: 'tôm nghi rồi nguôi', kind: 'lobster', from: [5, 40, 0.5], steps: [[1.8, [2.4, 40, 0.5]], [6, [2.4, 40, 0.5]]] },
   { name: 'rọi đèn, tới chậm', kind: 'lobster', from: [3, 30, 0.5], steps: [[6, [1.5, 30, 0.5], 'none', true], [3, [1.5, 30, 0.5], 'none', true], [1, [1.5, 30, 0.5]]] },
-  { name: 'tôm chạy kiểu đang dùng trong game', kind: 'live_lobster', from: [6, 15, 1], steps: [[2.5, [1, 15, 0.3]], [14, [5, 15, 1]]] },
   { name: 'ghẹ: áp sát chậm từ sau rồi bắt', kind: 'blue_crab', from: [3, BEHIND, 0.5], steps: [[20, [0.6, BEHIND, 0.3], 'grab'], [1, [0.6, BEHIND, 0.3], 'bag'], [0.5, [0.6, BEHIND, 0.3]]] },
   { name: 'ghẹ nghi rồi nguôi', kind: 'blue_crab', from: [5, 40, 0.5], steps: [[1.8, [2.4, 40, 0.5]], [6, [2.4, 40, 0.5]]] },
   { name: 'ghẹ: bắt từ trước bị kẹp', kind: 'blue_crab', from: [1, 30, 0.3], steps: [[1, [1, 30, 0.3], 'grab'], [15, [1, 30, 0.3]]] },
@@ -161,4 +140,3 @@ function play({ name, kind, from, steps, sand = [-1e9, 1e9], yaw = 0.7 }: Scene)
 }
 
 writeFileSync(new URL('./prey-reference.txt', import.meta.url), SCENES.flatMap(play).join('\n') + '\n')
-await vite.close()
