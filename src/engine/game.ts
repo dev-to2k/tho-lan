@@ -29,7 +29,7 @@ import { SUN_DIR_WATER, updateWaterForDepth, waterUniforms } from './water'
 const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 2048 }
 /** Điện thoại vẽ lại bóng mỗi ba khung. Nắng đứng yên nên bóng đá không đổi, chỉ cá và tay trễ một chút */
 const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
-const SHADOW_RANGE = 17
+const SHADOW_RANGE = 11
 const HUD_INTERVAL = 0.1
 /** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
 const LONGEST_FRAME = 0.1
@@ -522,7 +522,11 @@ export class Game {
     const dt = Math.min(elapsed - this.last, 0.05)
     if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
     if (this.frameTimes.length > FRAMES_KEPT) this.frameTimes.shift()
-    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) this.resize()
+    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) {
+      // máy chậm thì bớt cả chi tiết chứ không chỉ độ phân giải
+      setDetailScale(this.resolution.value / Math.min(window.devicePixelRatio, this.post.maxPixelRatio))
+      this.resize()
+    }
     this.last = elapsed
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
