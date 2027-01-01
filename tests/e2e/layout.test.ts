@@ -24,7 +24,7 @@ const HUD: Screen = {
   name: 'đang lặn', root: '.hud', buttons: 7,
   state: { phase: 'diving', bag: BIG_BAG, prompt: 'E: bắt từ trên lưng', action: 'grab', shiftLeft: 20 },
 }
-const MARKET: Screen = { name: 'chợ, túi nhiều con', root: '.market', state: { phase: 'market', bag: BIG_BAG, saleMult: 0.5, money: 0 }, buttons: 3 }
+const MARKET: Screen = { name: 'chợ, túi nhiều con', root: '.market', state: { phase: 'market', bag: BIG_BAG, saleMult: 0.5, money: 0 }, buttons: 5 }
 const PAUSED: Screen = { name: 'tạm dừng', root: '.pause', state: { phase: 'paused' }, buttons: 7 }
 const BLACKOUT: Screen = { name: 'ngất', root: '.blackout', state: { phase: 'blackout' }, buttons: 1 }
 const TITLE_SAVED: Screen = { ...TITLE, name: 'màn đầu, có ván lưu', buttons: 4 }
@@ -51,16 +51,26 @@ async function inspectSizes({ root, state }: Screen, inspect: (input: number[]) 
   return problems
 }
 
-/** Chạy trong trang: cuộn tới từng nút như người chơi rồi thử chạm giữa nút và bốn phía quanh đó. */
-function findBadButtons([width, height, minTap]: number[]) {
+/**
+ * Chạy trong trang: cuộn tới từng nút như người chơi rồi thử chạm giữa nút và bốn phía quanh đó.
+ * Cầm máy dọc thì game tự xoay ngang (src/input/landscape.ts), nên đo theo khung đã xoay.
+ */
+function findBadButtons([screenWidth, screenHeight, minTap]: number[]) {
   const problems: string[] = []
+  const isTurned = matchMedia('(pointer: coarse) and (orientation: portrait)').matches
+  const [width, height] = isTurned ? [screenHeight, screenWidth] : [screenWidth, screenHeight]
+  const boxOf = (element: Element) => {
+    const box = element.getBoundingClientRect()
+    return isTurned ? new DOMRect(box.top, screenWidth - box.right, box.height, box.width) : box
+  }
+  const elementAt = (x: number, y: number) => (isTurned ? document.elementFromPoint(screenWidth - y, x) : document.elementFromPoint(x, y))
   const middle = (box: DOMRect) => box.top + box.height / 2
   const nameOf = (element: Element | null) => element?.getAttribute('aria-label') ?? element?.textContent?.trim().slice(0, 24) ?? 'ngoài màn hình'
   const canScroll = (element: Element) => /auto|scroll/.test(getComputedStyle(element).overflowY)
 
   const scrollTo = (button: Element) => {
     for (let box = button.parentElement; box; box = box.parentElement) {
-      if (canScroll(box)) box.scrollTop += middle(button.getBoundingClientRect()) - middle(box.getBoundingClientRect())
+      if (canScroll(box)) box.scrollTop += middle(boxOf(button)) - middle(boxOf(box))
     }
   }
   const checkTouch = (button: Element, box: DOMRect) => {
@@ -68,7 +78,7 @@ function findBadButtons([width, height, minTap]: number[]) {
     const y = middle(box)
     const reach = minTap / 2 - 1
     for (const [dx, dy] of [[0, 0], [-reach, 0], [reach, 0], [0, -reach], [0, reach]]) {
-      const hit = document.elementFromPoint(x + dx, y + dy)
+      const hit = elementAt(x + dx, y + dy)
       if (button.contains(hit)) continue
       problems.push(`chạm nút "${nameOf(button)}", lệch tâm (${dx}, ${dy}), lại trúng "${nameOf(hit)}"`)
       return
@@ -76,14 +86,14 @@ function findBadButtons([width, height, minTap]: number[]) {
   }
   const checkButton = (button: Element) => {
     scrollTo(button)
-    const box = button.getBoundingClientRect()
+    const box = boxOf(button)
     const size = `${box.width.toFixed(0)}x${box.height.toFixed(0)}`
     if (Math.min(box.width, box.height) < minTap) problems.push(`nút "${nameOf(button)}" chỉ ${size}`)
     if (box.top < -1 || box.bottom > height + 1) problems.push(`nút "${nameOf(button)}" thò ra ngoài theo chiều dọc`)
     checkTouch(button, box)
   }
   const checkWidth = (element: Element) => {
-    const { left, right } = element.getBoundingClientRect()
+    const { left, right } = boxOf(element)
     if (right > left && (left < -1 || right > width + 1)) problems.push(`"${element.className || element.tagName}" tràn ngang, từ ${left.toFixed(0)} tới ${right.toFixed(0)}`)
   }
 
@@ -105,16 +115,18 @@ for (const screen of [TITLE, HUD, MARKET, PAUSED, BLACKOUT, TITLE_SAVED]) {
   })
 }
 
-test('màn đầu: thấy trọn tên game', { todo: 'lỗi đang mở: màn thấp 568x320 và 667x375 cắt mất tên game, cuộn cũng không tới' }, async () => {
+test('màn đầu: thấy trọn tên game', async () => {
   const findHiddenTitle = () => {
     document.querySelector('.title')!.scrollTop = 0
-    const { top } = document.querySelector('.title h1')!.getBoundingClientRect()
+    const box = document.querySelector('.title h1')!.getBoundingClientRect()
+    const isTurned = matchMedia('(pointer: coarse) and (orientation: portrait)').matches
+    const top = isTurned ? innerWidth - box.right : box.top
     return top < 0 ? [`tên game bị cắt ${-top.toFixed(0)} px phía trên`] : []
   }
   assert.deepEqual(await inspectSizes(TITLE, findHiddenTitle), [])
 })
 
-test('đang lặn: nút không che bảng túi', { todo: 'lỗi đang mở: ở 568x320 nút Bơi nhanh đè lên bảng túi' }, async () => {
+test('đang lặn: nút không che bảng túi', async () => {
   const findCoveredBag = () => {
     const bag = document.querySelector('.bag')!.getBoundingClientRect()
     const covers = ({ left, right, top, bottom }: DOMRect) => left < bag.right && right > bag.left && top < bag.bottom && bottom > bag.top
@@ -124,13 +136,13 @@ test('đang lặn: nút không che bảng túi', { todo: 'lỗi đang mở: ở 
   assert.deepEqual(await inspectSizes(HUD, findCoveredBag), [])
 })
 
-test('chợ: danh sách cân đọc được trọn dòng', { todo: 'lỗi đang mở: ở 568x320 giá bị cắt mép phải và danh sách thấp hơn một dòng' }, async () => {
+test('chợ: danh sách cân đọc được trọn dòng', async () => {
   const findCutList = () => {
     const list = document.querySelector('.receipt ul')!
-    const row = list.querySelector('li')!.getBoundingClientRect()
+    const row = list.querySelector('li')!.offsetHeight
     const problems: string[] = []
     if (list.scrollWidth > list.clientWidth) problems.push(`giá bị cắt ${list.scrollWidth - list.clientWidth} px bên phải`)
-    if (list.clientHeight < row.height) problems.push(`danh sách cao ${list.clientHeight} px, một dòng cần ${row.height.toFixed(0)} px`)
+    if (list.clientHeight < row) problems.push(`danh sách cao ${list.clientHeight} px, một dòng cần ${row} px`)
     return problems
   }
   assert.deepEqual(await inspectSizes(MARKET, findCutList), [])
