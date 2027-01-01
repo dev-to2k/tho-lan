@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { needsLure, PLAYER } from '../game/balance'
+import { needsLure, PLAYER, SPECIES } from '../game/balance'
 import { emit, getState } from '../game/store'
 import { showToast } from '../ui/uiState'
 import { breathingKit } from '../game/actions'
@@ -29,11 +29,16 @@ const LABELS = {
   grabSmall: TOUCH ? t('Giữ Bắt: nắm mai ghẹ từ phía sau') : t('Giữ E: nắm mai ghẹ từ phía sau'),
   grabCrab: TOUCH ? t('Giữ Bắt: ôm mai cua') : t('Giữ E: ôm mai cua'),
   closer: TOUCH ? t('Chạm nút góc nhìn để nhìn gần và bắt') : t('V: nhìn gần để bắt'),
+  homeward: t('Đủ việc rồi, theo mũi tên đỏ về bờ'),
+  homewardBoat: t('Đủ việc rồi, theo mũi tên đỏ về thuyền'),
   dive: TOUCH ? t('Giữ nút mũi tên xuống để lặn') : t('Giữ C: lặn xuống'),
   board: TOUCH ? t('Giữ Bắt để lên thuyền') : t('Giữ E để lên thuyền'),
   ashore: TOUCH ? t('Giữ Bắt để lội về bờ') : t('Giữ E để lội về bờ'),
-  needLure: t('Tôm trong khe đá, chưa có que thì chưa bắt được'),
+  needLure: t('Tôm lanh lắm, chưa có que thì chưa bắt được'),
 }
+
+/** Con nằm trong tầm này mới được nhắm và mới được nhắc tới, mét và radian */
+const NOTICE = { withinM: 6, angle: 1.2 }
 
 /** Giữ trên tay cho người chơi ngắm trước khi vào túi, giây */
 const TROPHY_SEC: Partial<Record<SpeciesId, number>> = { top_shell: 0.7, king_crab: 4 }
@@ -75,13 +80,13 @@ export class Hunt {
 
   private nearest(player: Player) {
     let best: Creature | null = null
-    let bestScore = 6
+    let bestScore = NOTICE.withinM
     for (const creature of this.world.creatures) {
       if (!creature.visible || creature.prey.state === 'flee' || creature.prey.state === 'grabbed') continue
       const distance = distanceTo(creature.prey, player.position)
       const angle = this.angleTo(creature, player)
       const score = distance + angle * 1.5
-      if (angle < 1.2 && score < bestScore) {
+      if (angle < NOTICE.angle && score < bestScore) {
         best = creature
         bestScore = score
       }
@@ -107,7 +112,10 @@ export class Hunt {
       if (before < 0.5 && creature.prey.alert >= 0.5) emit({ type: 'alarmed' })
       if (!fled) continue
       const isDazzled = lampOnPrey && player.speed <= PLAYER.sneakSpeed * 1.3
-      const reason = isDazzled ? t('Đèn rọi vào mặt, nó giật mình chạy mất') : t('Bơi nhanh quá, nó giật mình chạy mất')
+      // con chạy ngoài tầm mắt thì im, kẻo tưởng là con đang nhắm
+      if (distanceTo(creature.prey, player.position) > NOTICE.withinM || this.angleTo(creature, player) > NOTICE.angle) continue
+      const who = { name: t(SPECIES[creature.species].name).toLowerCase() }
+      const reason = isDazzled ? t('Đèn rọi vào mặt, {name} giật mình chạy mất', who) : t('Bơi nhanh quá, {name} giật mình chạy mất', who)
       emit({ type: 'escaped', species: creature.species, reason })
     }
   }
@@ -157,7 +165,7 @@ export class Hunt {
     // hai lượt lội chỉ cho thấy tôm, bắt được ngay thì hỏng bước học dùng que
     if (isWading() && species === 'green_lobster' && !breathingKit().hasLure) {
       this.world.preyRules.scare(prey)
-      emit({ type: 'escaped', species, reason: 'Nó thụt sâu vô khe. Phải có que mới dụ ra được' })
+      emit({ type: 'escaped', species, reason: t('Nó lùi mất rồi. Phải có que mới dụ ra được') })
       return 0
     }
     if (result === 'too_low' || result === 'pinched') {
