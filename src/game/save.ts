@@ -247,8 +247,8 @@ export function load() {
 
 /** Các lựa chọn của người chơi, giữ nguyên khi đổi ván hay về màn hình chính. */
 export function pickSettings() {
-  const { quality, muted, fov, cameraShake } = getState()
-  return { quality, muted, fov, cameraShake }
+  const { quality, muted, fov, cameraShake, bareEyeBlur } = getState()
+  return { quality, muted, fov, cameraShake, bareEyeBlur }
 }
 
 export function saveSettings() {
@@ -262,6 +262,6 @@ export function loadSettings() {
   const quality = (['low', 'medium', 'high'] as const).find((value) => value === data.quality)
   setState({ quality: quality ?? getState().quality, muted: data.muted === true })
   const isFov = isAmount(data.fov) && data.fov! >= FOV.min && data.fov! <= FOV.max
-  setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false })
+  setState({ fov: isFov ? data.fov : FOV.normal, cameraShake: data.cameraShake !== false, bareEyeBlur: data.bareEyeBlur !== false })
   return quality !== undefined
 }

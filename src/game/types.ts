@@ -58,6 +58,8 @@ export interface GameState {
   fov: number
   /** rung hình khi bị kẹp, sắp hết hơi */
   cameraShake: boolean
+  /** nhòe rìa hình khi lặn mà chưa có kính */
+  bareEyeBlur: boolean
 }
 
 /** Input đã chuẩn hóa từ bàn phím, chuột, cảm ứng. Engine đọc mỗi frame. */

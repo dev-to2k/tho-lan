@@ -242,3 +242,8 @@ export function setCameraShake(cameraShake: boolean) {
   setState({ cameraShake })
   saveSettings()
 }
+
+export function setBareEyeBlur(bareEyeBlur: boolean) {
+  setState({ bareEyeBlur })
+  saveSettings()
+}
