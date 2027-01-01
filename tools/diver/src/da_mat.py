@@ -8,6 +8,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 import body as B
 import mat
+import toc
 from bakelib import fbm, lin, mix, noise, ss, worley
 
 lerp = B.lerp
@@ -140,7 +141,7 @@ def face(p, skin, r, h, at, fine, nguoi):
     c, rough = c * (1 - .07 * k * pore)[:, None], rough + .06 * k * pore
 
     # lông mày, viền mí, khe miệng: nhám và phẳng để không loé trắng
-    c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * .88)
+    c = mix(c, lin(mau['long_may']), mat.brow_mask(p, nguoi['long_may']) * (.84 + .12 * noise(g3 * [900, 2600, 900], 77)))
     c = mix(c, lin('2a1a16'), lash * .80)
     c = mix(c, lin('4a201b'), slit * .85)
     rim = np.maximum(slit, lash * .6)
@@ -149,11 +150,17 @@ def face(p, skin, r, h, at, fine, nguoi):
     # chân tóc
     s = B.strands(np.arctan2(p[:, 0], .10 + 0 * x), p[:, 2], 71)                                                         # vệt chải dọc từ trán ra sau
     dots = noise(p * 1500, 72)
-    back = ss(.0, -.03, z)                                                                                               # hai bên và gáy: nền tối lan quá mép cắt, che khe giữa các ngọn tóc
-    fade = .42 + .58 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
-    shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1)
-    c = mix(c, lin('4b4e52'), shave * .84)                                                                               # da đầu xám xanh dưới chân tóc ngắn
-    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .25 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
-    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50 - .46 * back, 1.0 - .45 * back, top + (s - .5) * .8 + .25 * back * (dots - .5)) * np.minimum(1, top * 12))
+    over, side = toc.margins(p, nguoi['toc'])                                                                            # dm: quá chân tóc, quá mép cắt
+    back = ss(.0, -.03, z)
+    fade = .55 + .45 * ss(-.040, .035, y + .25 * (mid - .5) * .02)                                                       # thưa dần xuống tai và gáy
+    near = ss(-.26, .0, side + .05 * (mid - .5))                                                                        # tối dần lên mép cắt: 2 cm chuyển từ cạo sang dài
+    shave = np.clip(hair * fade * (.92 + .16 * (fine - .5)), 0, 1) * lerp(.35, 1, back)
+    c = mix(c, lin('34383d'), shave * .90)                                                                               # da đầu xám xanh dưới chân tóc ngắn
+    c = mix(c, lin('101113'), shave * ss(.30, .62, dots + .30 * (fbm(g3 * 420, 2, 74) - .5)) * .80)
+    c = mix(c, lin('0e0e10'), hair * back * np.clip(near * 1.15 + .35 * (dots - .5) * near, 0, 1) * .94)
+    ink = lin(nguoi['toc']['mau']) * 1.6
+    sift = ss(.95, .15, s) * .5 + .5 * ss(.75, .25, dots)
+    c = mix(c, ink[None] * (.8 + .5 * s)[:, None], ss(-.040, .085, over + .06 * (sift - .5)) * (.72 + .25 * ss(.06, .16, over)) * (1 - back))      # chân tóc trán nhạt dần trong 1 cm, nằm dưới thẻ tóc
+    c = mix(c, lin('0b0a0b') * (.5 + 1.5 * s)[:, None], ss(.50, 1.0, top + (s - .5) * .8) * ss(.05, .14, over))
     dry = np.maximum(hair * .8, top)
     return c, lerp(rough, .62, dry), lerp(hh, (dots - .5) * .5 * hair + s * 1.6 * top, dry)
