@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  addCatch, backToTitle, breathingKit, buyUpgrade, continueGame, finishDive, handleBlackout, loadSettings, newDay, newGame, pause, readSave,
+  addCatch, backToTitle, breathingKit, buyUpgrade, catchPrice, continueGame, finishDive, handleBlackout, loadSettings, newDay, newGame, pause, readSave,
   saleAmount, sellAll, setBareEyeBlur, setCameraShake, setFov, startBay, startDive, swimSpeed, toggleLight,
 } from '../src/game/actions.ts'
 import { DIVE, FOV } from '../src/game/balance.ts'
@@ -18,6 +18,7 @@ import economy from '../src/game/data/economy.json' with { type: 'json' }
 import speciesData from '../src/game/data/species.json' with { type: 'json' }
 import { session } from '../src/game/save.ts'
 import { getState, setState } from '../src/game/store.ts'
+import { describeGear } from '../src/ui/shore/gearText.ts'
 import type { CatchItem } from '../src/game/types.ts'
 
 const FULL_KEY = 'tho-lan.full'
@@ -751,4 +752,38 @@ test('tượng tôm hùm vàng: không mua được, tự có khi lên chặng T
   assert.ok(sail('zone_reef'))
   assert.equal(getCareer().treasures.filter((id) => id === statue).length, 1)
   assert.equal(netWorth(1e12, 0, getCareer()), worth)
+})
+
+test('giá báo lúc bắt khớp phiếu cân: theo giá chợ hôm đó, con thứ 11 bán dồn', () => {
+  setCareer({ market: { top_shell: 1.2, green_lobster: 0.8 } })
+  setState({ bagCapacityKg: 50 })
+  startDive()
+  for (let i = 0; i < 11; i++) addCatch('top_shell', 0.3)
+  addCatch('green_lobster', 1)
+  const { bag } = getState()
+  const { lines } = quoteBag(bag, getCareer())
+  assert.deepEqual(bag.map(catchPrice), lines.map((line) => line.amount))
+  assert.equal(catchPrice(bag[11]), 800_000)
+  assert.ok(catchPrice(bag[10]) < catchPrice(bag[9]))
+})
+
+test('túi chật thì đổi con theo giá chợ hôm đó', () => {
+  setCareer({ market: { green_lobster: 0.1, top_shell: 2 } })
+  setState({ bagCapacityKg: 1 })
+  startDive()
+  addCatch('green_lobster', 1)
+  assert.ok(addCatch('top_shell', 0.5))
+  assert.deepEqual(getState().bag.map(({ species }) => species), ['top_shell'])
+})
+
+test('Vách Hòn Mây mở khi có đủ thuyền thúng và bình nhỏ, cửa hàng nói rõ cần cả hai', () => {
+  assert.ok(builtZones.includes('zone_wall'))
+  const boat = GEAR.find(({ id }) => id === 'boat_basket')!
+  assert.equal(describeGear(boat), 'Cùng bình hơi nhỏ thì ra được Vách Hòn Mây')
+  setState({ money: 10_000_000, phase: 'market' })
+  assert.ok(buyGear('boat_basket'))
+  const offer = departOffer('zone_wall')
+  assert.ok(offer.kind === 'locked' && offer.reason === 'Cần bình nhỏ', JSON.stringify(offer))
+  assert.ok(buyGear('tank_small'))
+  assert.equal(departOffer('zone_wall').kind, 'ready')
 })

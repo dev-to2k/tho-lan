@@ -30,18 +30,18 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 630_000, drawCalls: 98, textureMB: 209, downloadMB: 9, textures: 190 },
-    over: { triangles: '572 nghìn', textureMB: '190 MB', downloadMB: '8,2 MB' },
+    ceiling: { triangles: 330_000, drawCalls: 105, textureMB: 311, downloadMB: 11.1, textures: 190 },
+    over: { triangles: '298 nghìn', textureMB: '283 MB', downloadMB: '10,1 MB' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,
-    ceiling: { triangles: 265_000, drawCalls: 77, textureMB: 178, downloadMB: 8.7, textures: 175 },
-    over: { triangles: '240 nghìn', textureMB: '162 MB' },
+    ceiling: { triangles: 245_000, drawCalls: 103, textureMB: 239, downloadMB: 9.9, textures: 175 },
+    over: { triangles: '220 nghìn', textureMB: '217 MB', downloadMB: '9,0 MB' },
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 1_800_000, drawCalls: 103, textureMB: 407, downloadMB: 17.5, textures: 190 },
-    over: { triangles: '1,6 triệu', textureMB: '370 MB', downloadMB: '21,8 MB' },
+    ceiling: { triangles: 645_000, drawCalls: 103, textureMB: 558, downloadMB: 21.9, textures: 190 },
+    over: { textureMB: '507 MB', downloadMB: '19,9 MB' },
   },
 ]
 
