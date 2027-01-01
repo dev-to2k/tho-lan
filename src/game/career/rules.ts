@@ -56,10 +56,17 @@ export const initialCareer = (): CareerState => ({
 
 const chapterRank = (id: ChapterId) => CHAPTERS.findIndex((chapter) => chapter.id === id)
 
+/** Tên ngắn cho thẻ giá trên điện thoại, chỉ rộng chừng 90 px. */
+const SHORT_NAMES: Partial<Record<GearId, string>> = {
+  mask_old: 'kính', bag_net: 'túi lưới', bag_crate: 'thùng lưới', fins_basic: 'chân vịt', suit_dry: 'đồ lặn khô',
+  tank_small: 'bình nhỏ', tank_big: 'bình lớn', tank_twin: 'bình đôi', boat_basket: 'thuyền thúng',
+  boat_fix_1: 'trám thuyền', boat_fix_2: 'thay ván', boat_wood: 'thuyền của cha',
+}
+
 /** Thứ đầu tiên còn thiếu, null khi đủ. */
 export function missingRequirement({ gear = [], chapter }: Requires, career: CareerState) {
   const needed = GEAR.find((item) => gear.includes(item.id) && !career.gear.includes(item.id))
-  if (needed) return `Cần ${needed.name}`
+  if (needed) return `Cần ${SHORT_NAMES[needed.id] ?? needed.name.toLowerCase()}`
   if (chapter && chapterRank(career.chapter) < chapterRank(chapter)) return `Mở ở chặng ${CHAPTER_NAMES[chapter]}`
   return null
 }

@@ -55,6 +55,19 @@ test('ngất túi rỗng: lượt sau bán đủ giá', () => {
   assert.equal(saleAmount(), 800_000)
 })
 
+test('ngất, tải lại rồi tắt trang giữa lượt kế: hàng nửa giá còn nguyên, bán xong thì lượt sau đủ giá', () => {
+  blackoutWith(1)
+  reopen()
+  startDive()
+  reopen()
+  assert.equal(getState().bag.length, 1)
+  finishDive()
+  assert.equal(sellAll(), 400_000)
+  newDay()
+  catchAndBoard()
+  assert.equal(saleAmount(), 800_000)
+})
+
 test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và vẫn nửa giá', () => {
   setState({ money: 500_000, upgrades: ['mask_old'] }) // chưa có mặt nạ thì được cứu miễn phí
   startDive()
@@ -67,23 +80,31 @@ test('tải lại ở màn ngất: phí cứu trừ một lần, hàng còn và 
   assert.equal(sellAll(), 400_000)
 })
 
-test('tải lại giữa lượt nhiều lần: lặn tiếp, không mất hàng, không trừ tiền', () => {
+test('tắt trang giữa lượt nhiều lần: không trừ tiền, giữ túi, vẫn là ngày đó', () => {
   setState({ money: 500_000, upgrades: ['mask_old'] })
   startDive()
-  addCatch('top_shell', 0.3)
-  for (let i = 0; i < 3; i++) {
+  for (const count of [1, 2, 3]) {
+    addCatch('top_shell', 0.3)
     reopen()
     assert.equal(getState().money, 500_000)
-    assert.equal(getState().bag.length, 1)
+    assert.equal(getState().bag.length, count)
+    assert.equal(getState().day, 1)
   }
 })
 
-test('về màn hình chính giữa lượt: vào lại thì còn nguyên hàng và tiền', () => {
+test('chưa có kính: ngất không mất tiền, hàng vẫn chỉ bán nửa giá', () => {
+  setState({ money: 150_000 })
+  blackoutWith(1)
+  assert.equal(getState().money, 150_000)
+  assert.equal(sellAll(), 400_000)
+})
+
+test('về màn hình chính giữa lượt: lần sau lặn tiếp, không mất gì', () => {
   setState({ money: 500_000, upgrades: ['mask_old'] })
   startDive()
   addCatch('top_shell', 0.3)
   backToTitle()
-  assert.equal(readSave()?.money, 500_000)
+  assert.equal(readSave()?.diving, true)
   reopen()
   assert.equal(getState().money, 500_000)
   assert.equal(getState().bag.length, 1)
@@ -104,7 +125,7 @@ test('mở lại sau khi bán rồi mua: tiền, nợ và đồ nghề còn nguy
   assert.equal(swimSpeed(), 1.9)
 })
 
-test('lặn xong tải lại ở chợ vẫn được tính là một ngày', { todo: 'lỗi đang mở: tải lại ở chợ thì số ngày đứng yên' }, () => {
+test('lặn xong tải lại ở chợ vẫn được tính là một ngày', () => {
   catchAndBoard()
   sellAll()
   reopen()
@@ -176,7 +197,7 @@ test('dữ liệu lưu mẫu không hỏng thì nhận', () => {
   assert.equal(readSave()?.money, 1)
 })
 
-test('bắt đầu ván mới không xóa mất bản lưu đọc không được', { todo: 'lỗi đang mở: bản lưu cũ bị ghi đè, không giữ bản sao' }, () => {
+test('bắt đầu ván mới không xóa mất bản lưu đọc không được', () => {
   const old = JSON.stringify({ ...good, version: 2, money: 9_000_000 })
   memory.set(SAVE, old)
   newGame()

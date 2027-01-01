@@ -1,6 +1,6 @@
-import type { Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
-import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, rescueFee, UPGRADES } from './balance.ts'
-import { careerKit, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
+import type { CatchItem, Phase, Quality, SpeciesId, UpgradeId } from './types.ts'
+import { bagValue, demoShiftSec, demoStats, DIVE, fitIntoBag, FJORD, FOV, initialState, pinchLoss, priceOf, rescueFee, UPGRADES } from './balance.ts'
+import { careerKit, careerPrice, careerSaleAmount, checkContract, checkOrder, diveSetup, getCareer, sail, sellCareerBag, setCareer, startCareer } from './career/career.ts'
 import type { SavedDive } from './save.ts'
 import { backupUnreadable, forgetDive, isCareer, isTrialBay, load, onSavedElsewhere, pickSettings, readCareerSave, readSave, save, saveSettings, session } from './save.ts'
 import { emit, getState, setState, subscribe } from './store.ts'
@@ -43,7 +43,7 @@ subscribe(() => {
 export function addCatch(species: SpeciesId, weightKg: number, damaged = false) {
   const { bag, bagCapacityKg } = getState()
   const item = { id: Date.now() + Math.random(), species, weightKg, damaged }
-  const next = fitIntoBag(bag, item, bagCapacityKg)
+  const next = fitIntoBag(bag, item, bagCapacityKg, catchPrice)
   if (!next) return false
   setState({ bag: next })
   saveDive()
@@ -125,6 +125,9 @@ export function finishDive() {
   }
   save()
 }
+
+/** Tiền bán của một con đang ở trong túi, khớp với phiếu cân ở chợ. */
+export const catchPrice = (item: CatchItem) => (isCareer() ? careerPrice(item) : priceOf(item))
 
 export function saleAmount() {
   if (isCareer()) return careerSaleAmount()
