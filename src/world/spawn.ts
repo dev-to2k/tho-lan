@@ -37,6 +37,9 @@ const STALE_M = 2
 /** Gần hơn mức này là hai con chồng lên nhau, mét */
 const TOUCH_M = 0.8
 const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x, z)
+/** Người lặn đứng cách con vật chừng này lúc bắt. Nền ở đó cao hơn con vật quá mức thì bị nâng lên, tay không với tới, mét */
+const REACH_RING_M = 0.8
+const MAX_RISE_M = 0.25
 const between = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 function toPlacement([x, z, clear, facing]: Spot, random: () => number): Placement {
@@ -71,6 +74,15 @@ export function shuffleFresh<T extends { x: number; z: number }>(places: T[], be
 const canHover = (rocks: Rock[], x: number, y: number, z: number) =>
   rocks.every(({ center, radius }) => Math.hypot(center.x - x, center.y - y, center.z - z) > radius + BODY_M)
 
+/** Chỗ dốc quá thì đứng phía cao hơn không chộp được con vật */
+function isLevel(height: SpawnGround['height'], x: number, z: number) {
+  const limit = height(x, z) + MAX_RISE_M
+  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
+    if (height(x + Math.sin(angle) * REACH_RING_M, z + Math.cos(angle) * REACH_RING_M) > limit) return false
+  }
+  return true
+}
+
 /** Danh sách trả về chỉ gồm con mới */
 export function scatterPlacements(
   spots: Spot[],
@@ -83,7 +95,7 @@ export function scatterPlacements(
     const distance = Math.hypot(x, z)
     const floor = height(x, z)
     const isReachable = isInside(bounds, x, z) && distance > ENTRY_CLEAR_M && distance < rule.reachM && -floor >= minDepth && -floor <= maxDepth
-    return clear >= rule.clearM && isReachable && canHover(rocks, x, floor + HOVER_M, z)
+    return clear >= rule.clearM && isReachable && canHover(rocks, x, floor + HOVER_M, z) && isLevel(height, x, z)
   })
   const pool = shuffleFresh(usable.map((spot) => toPlacement(spot, random)), before, random)
   const chosen: Placement[] = []
