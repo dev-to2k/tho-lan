@@ -1,7 +1,8 @@
 // Mặt đi được và va chạm của bến, theo layout.json của đội Blender. Không import three để chạy thử được bằng node.
 import layout from './layout.json' with { type: 'json' }
 
-const STEP = 0.45 // bậc cao nhất bước lên được
+const STEP = 0.7 // bậc cao nhất trèo lên được
+const DROP = 1.2 // bậc cao nhất nhảy xuống được: từ cầu xuống bãi
 const BODY = 0.32 // bán kính người
 const WALL_TOP = 3 // vật cản nào cũng cao hơn đầu người, tính từ mặt đất
 
@@ -45,7 +46,7 @@ function isOutside(x: number, z: number, height: number) {
 
 function canStand(x: number, z: number, fromY: number) {
   const height = groundHeight(x, z)
-  return !isOutside(x, z, height) && Math.abs(height - fromY) < STEP && !isBlocked(x, height + 0.5, z)
+  return !isOutside(x, z, height) && height - fromY < STEP && fromY - height < DROP && !isBlocked(x, height + 0.5, z)
 }
 
 export interface Spot2 {

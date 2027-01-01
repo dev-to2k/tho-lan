@@ -83,7 +83,8 @@ export function spotLabel(spot: SpotId): string | null {
     board: isBack ? null : 'xem bảng việc',
     shop: 'xem kệ đồ nghề',
     tu: 'nói chuyện với ông Tư',
-    may: 'nói chuyện với Mây',
+    // Mây đứng sát cửa: tối về thì ưu tiên vào nhà
+    may: isBack && settled ? null : 'nói chuyện với Mây',
     hai: 'nói chuyện với anh Hải',
     boat: canLeave && go === 'boat' ? 'lên thuyền ra khơi' : null,
     beach: canLeave && go === 'wade' ? 'hít hơi, lặn xuống' : null,

@@ -21,7 +21,7 @@ const EYE = 1.6
 const BACK = 3.3
 const SIDE = 0.45
 const REACH = 1.9
-const NEAR = 3.4 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
+const NEAR = 3.8 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
 
@@ -168,7 +168,7 @@ export class Shore {
     this.heading += shortest(Math.atan2(-x, -z) - this.heading) * damp(11, dt)
   }
 
-  private placeCamera(dt: number, camera: THREE.PerspectiveCamera) {
+  placeCamera(dt: number, camera: THREE.PerspectiveCamera) {
     const eye = new THREE.Vector3(this.position.x, this.position.y + EYE, this.position.z)
     const rotation = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')
     const offset = new THREE.Vector3(SIDE, 0.18, BACK).applyEuler(rotation)

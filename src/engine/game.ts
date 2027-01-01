@@ -154,6 +154,8 @@ export class Game {
     if (phase === 'surface' || phase === 'title' || (this.shore && this.shore !== shore)) return
     this.shore = shore
     shore.enter()
+    // cảnh thoại có thể mở ngay lúc này và dừng bến lại, nên đặt camera trước
+    shore.placeCamera(0, this.camera)
     this.scene.add(shore.group)
     this.world.group.visible = false
   }

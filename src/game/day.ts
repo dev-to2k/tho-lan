@@ -104,6 +104,7 @@ export const hasClearVision = () => !getDay().active || owns('mask_old')
 /** Chỉ ghi phần sống qua lần tải trang. Kèm số ngày: bỏ dở chuyến lặn thì ngày nhảy, bản ghi cũ tự hết hạn. */
 function setDay(partial: Partial<DayState>) {
   store.setState(partial)
+  if (!getDay().active) return
   const { panel: _panel, near: _near, active: _active, travel: _travel, night: _night, ...kept } = getDay()
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...kept, day: getState().day }))

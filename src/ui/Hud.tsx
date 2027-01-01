@@ -8,7 +8,7 @@ import { actionButton, bindStick, holdButton } from '../input/input.ts'
 import { useDay } from '../game/day.ts'
 import { GoalLine } from './day/GoalLine.tsx'
 import { CatchPicture } from './pictures.tsx'
-import { useUi } from './uiState.ts'
+import { setUi, useUi } from './uiState.ts'
 
 const SHIFT_WARNING_SECONDS = 30
 
@@ -161,9 +161,11 @@ export function Toast() {
   const toast = useUi((state) => state.toast)
   if (!toast) return null
   const { id, item, text } = toast
-  if (!item) return <p className="toast" key={id}>{text}</p>
+  // hết hiện thì xóa, không thì lần dựng HUD sau nó hiện lại
+  const clear = () => setUi({ toast: null })
+  if (!item) return <p className="toast" key={id} onAnimationEnd={clear}>{text}</p>
   return (
-    <div className="toast toast-catch" key={id}>
+    <div className="toast toast-catch" key={id} onAnimationEnd={clear}>
       <CatchPicture species={item.species} />
       <b>{SPECIES[item.species].name}</b>
       <span>
