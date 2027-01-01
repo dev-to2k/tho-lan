@@ -30,18 +30,18 @@ const DESKTOP: Limits = { triangles: 1_000_000, drawCalls: 300, textureMB: 350, 
 const DEVICES: Device[] = [
   {
     name: 'điện thoại mức vừa', profile: 'phone', quality: 'medium', budget: PHONE,
-    ceiling: { triangles: 370_000, drawCalls: 105, textureMB: 311, downloadMB: 11.1, textures: 190 },
-    over: { triangles: '336 nghìn', textureMB: '283 MB', downloadMB: '10,3 MB' },
+    ceiling: { triangles: 230_000, drawCalls: 105, textureMB: 311, downloadMB: 8, textures: 190 },
+    over: { triangles: 'khoảng 210 nghìn', textureMB: '283 MB' },
   },
   {
     name: 'điện thoại mức nhẹ (mặc định)', profile: 'phone', quality: 'low', budget: PHONE,
-    ceiling: { triangles: 270_000, drawCalls: 103, textureMB: 239, downloadMB: 9.9, textures: 175 },
-    over: { triangles: '243 nghìn', textureMB: '217 MB', downloadMB: '9,3 MB' },
+    ceiling: { triangles: 200_000, drawCalls: 103, textureMB: 239, downloadMB: 8, textures: 175 },
+    over: { textureMB: '217 MB' },
   },
   {
     name: 'máy tính mức đẹp', profile: 'desktop', quality: 'high', budget: DESKTOP,
-    ceiling: { triangles: 725_000, drawCalls: 103, textureMB: 558, downloadMB: 21.9, textures: 190 },
-    over: { textureMB: '507 MB', downloadMB: '20,0 MB' },
+    ceiling: { triangles: 725_000, drawCalls: 103, textureMB: 558, downloadMB: 16, textures: 190 },
+    over: { textureMB: '507 MB' },
   },
 ]
 
@@ -129,6 +129,18 @@ async function readDownloadMB(page: any): Promise<number> {
   return bytes / 2 ** 20
 }
 
+/** Chờ tới khi một giây liền không có gì tải thêm */
+async function settledDownloadMB(page: any) {
+  let before = -1
+  let now = await readDownloadMB(page)
+  while (now > before) {
+    before = now
+    await page.waitForTimeout(1000)
+    now = await readDownloadMB(page)
+  }
+  return now
+}
+
 async function measure({ profile, quality }: Device) {
   const session: Session = await openGame(profile, { quality, initScript: SAME_RANDOM, context: FEW_PIXELS })
   const { page, context, missing, errors } = session
@@ -142,10 +154,10 @@ async function measure({ profile, quality }: Device) {
   await look('màn đầu')
   await enterSea(session, 'Bắt đầu')
   await look('mặt nước')
+  // đo lúc đã bơi được: có cả tiếng tải sau khi bấm Bắt đầu, chưa có đồ ở xa vốn chỉ tải khi lặn xuống
+  const downloadMB = await settledDownloadMB(page)
   await page.evaluate(() => (window as any).__qa.place(0.8, -2, 12, Math.PI / 2, 0, false))
   await look('dưới rạn')
-  // tiếng chỉ tải sau khi bấm Bắt đầu, nên đo khi đã lặn
-  const downloadMB = await readDownloadMB(page)
   await page.evaluate(placeAtDen)
   await look('sát hang tôm')
   await goToBay(page)

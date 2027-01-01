@@ -43,6 +43,11 @@ const STONES: Stone[] = [
   { kind: 'tang_a', at: [1.7, -0.3, 2.7], turn: [0, 3.35, 0], scale: [1.63, 1.75, 1.14] },
   { kind: 'tang_a', at: [-1.9, -0.3, 2.9], turn: [0, 2.85, 0], scale: [1.63, 1.85, 1.14] },
   { kind: 'tang_a', at: [-0.1, -0.35, 3.0], turn: [0, 0.9, 0], scale: [1.12, 1.50, 0.91] },
+  // đá đổ dưới chân lưng rạn, phá dáng hộp
+  { kind: 'tang_a', at: [0.8, -0.35, 4.1], turn: [0, 1.7, 0.1], scale: [0.8, 0.75, 0.7] },
+  { kind: 'tang_a', at: [-1.3, -0.35, 4.4], turn: [0.08, 4.4, 0], scale: [0.9, 0.6, 0.75] },
+  { kind: 'tang_a', at: [-3.0, -0.3, 3.3], turn: [0, 2.4, 0.1], scale: [0.8, 1.05, 0.8] },
+  { kind: 'tang_a', at: [3.0, -0.3, 3.1], turn: [0.1, 5.6, 0], scale: [0.85, 1.0, 0.8] },
 ]
 
 /** x, z, cỡ, góc: mảng vụn san hô che đường đá cắt cát */
@@ -86,6 +91,10 @@ const THICKETS: Thicket[] = [
   { kind: 'staghorn', at: [-2.2, 1.2, 1.9], reach: 1.0, count: 36, spacing: 0.19, size: [0.5, 1.0], follow: 0.35, tints: OLIVES },
   // lưng khối, chỗ người chơi bơi vòng ra sau
   { kind: 'staghorn', at: [1.9, 1.3, 3.0], reach: 1.0, count: 30, spacing: 0.2, size: [0.5, 1.0], follow: 0.4, tints: BROWNS },
+  { kind: 'staghorn', at: [-0.8, 0.6, 4.3], reach: 1.0, count: 26, spacing: 0.18, size: [0.45, 0.95], follow: 0.5, tints: ROSES },
+  { kind: 'staghorn', at: [3.0, 0.7, 3.1], reach: 0.9, count: 24, spacing: 0.18, size: [0.45, 0.9], follow: 0.5, tints: OLIVES },
+  { kind: 'soft_coral', at: [0.5, 0.75, 4.1], reach: 0.8, count: 14, spacing: 0.15, size: [0.4, 0.8], follow: 0.6, tints: ['#e88fa0', '#dd8494'] },
+  { kind: 'sea_fan', at: [-2.5, 0.9, 3.6], reach: 0.8, count: 6, spacing: 0.25, size: [0.5, 0.9], follow: 0.4, tints: ['#8d6fb5', '#7f62a8'] },
   { kind: 'plate_coral', at: [-1.9, 1.3, 3.2], reach: 1.0, count: 7, spacing: 0.4, size: [0.5, 0.95], follow: 0.3, tints: OLIVES },
   { kind: 'plate_coral', at: [-2.25, 0.65, 0.2], reach: 0.7, count: 6, spacing: 0.34, size: [0.45, 0.9], follow: 0.35, tints: ['#b89f80', '#ab9274'] },
   { kind: 'plate_coral', at: [3.1, 0.95, 0], reach: 0.8, count: 6, spacing: 0.36, size: [0.45, 0.85], follow: 0.2, tints: OLIVES },
@@ -167,11 +176,11 @@ function bakedGeometry(root: THREE.Object3D, name: string) {
   return baked!
 }
 
-/** Lưng rạn không ai thấy, trong lòng hang thì tối: không mọc gì ở đó */
+/** Trong lòng hang thì tối, không mọc gì ở đó */
 function isSeen({ point }: Perch) {
   const insideDen = Math.abs(point.x) < 0.66 && point.y < 0.6 && point.z > 0.16
   const buried = point.y < 0.03
-  const behind = point.z > 4.2
+  const behind = point.z > 5.2
   return !insideDen && !buried && !behind
 }
 
@@ -258,7 +267,7 @@ function planLayout(pieces: RockPiece[], quality: Quality, seed: number): Layout
     return spots.map((perch) => perchMatrix(perch, (small + random() * (large - small)) * (1.1 - 0.45 * edge(perch) ** 2), random() * 6.28, follow, SINK[kind]))
   })
   const crusts = CRUSTS.map(({ kind, count, spacing, size: [small, large], facing }, i) => {
-    const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 4 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
+    const spots = perches(count, spacing, (perch) => isSeen(perch) && perch.point.z < 5 && faces(perch, facing) && inPatch(perch, seed + 20 + i, isCarpet(kind) ? -0.3 : 0.08))
     return { kind, matrices: spots.map((perch) => perchMatrix(perch, small + random() ** 2 * (large - small), random() * 6.28, 0.9, 0.004)) }
   })
   const turf = perches(TURF[quality], 0.025, (perch) => isSeen(perch) && perch.normal.y > -0.5 && fbm(perch.point.x * 2, perch.point.z * 2 + perch.point.y, 2) > -0.2)

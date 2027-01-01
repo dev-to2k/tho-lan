@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { ZoneId } from '../game/types'
 
 // Viền trắng quanh con bắt được: vẽ lại lưới màu trắng, nở ra theo pháp tuyến, rồi vẽ con vật đè lên.
 // Nhờ vậy chỉ còn viền ngoài, không có nét trắng giữa thân. Có kiểm độ sâu nên đá che thì viền cũng bị che.
@@ -8,6 +9,9 @@ const OUTLINE_NAME = 'outline'
 const OUTLINE_ORDER = 5
 const CREATURE_ORDER = 6
 
+/** Viền mảnh dần rồi tắt ở nơi nước nuốt mất con vật, mét. Vịnh tối nên thân chìm sớm hơn */
+const FADE: Record<ZoneId, [number, number]> = { zone_reef: [10, 14], zone_wall: [10, 14], zone_fjord: [5, 8] }
+
 const material = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
   // không ghi độ sâu để con vật đè lên được
@@ -15,8 +19,7 @@ const material = new THREE.ShaderMaterial({
   uniforms: {
     /** Mảnh nhất (ở xa) và dày nhất (ở gần), phần của nửa chiều cao màn hình */
     uWidth: { value: new THREE.Vector2(0.0055, 0.0095) },
-    /** Viền mảnh dần rồi tắt ở nơi nước nuốt mất con vật, mét */
-    uFade: { value: new THREE.Vector2(10, 14) },
+    uFade: { value: new THREE.Vector2(...FADE.zone_reef) },
     /** Trên 1 để sau bước chỉnh tông vẫn là trắng hẳn, không xám */
     uColor: { value: new THREE.Color().setScalar(1.4) },
   },
@@ -49,6 +52,10 @@ const material = new THREE.ShaderMaterial({
       gl_FragColor = vec4(uColor, 1.0);
     }`,
 })
+
+export function setOutlineZone(zone: ZoneId) {
+  material.uniforms.uFade.value.set(...FADE[zone])
+}
 
 function createOutline(source: THREE.Mesh, skin?: THREE.SkinnedMesh) {
   if (source instanceof THREE.InstancedMesh) {

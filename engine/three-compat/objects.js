@@ -1,6 +1,6 @@
 // Cây cảnh kiểu three.js: vật thể, lưới, camera, đèn. Chỉ là dữ liệu, không gọi WebGL.
 import { EventDispatcher } from './events.js';
-import { BufferGeometry, InstancedBufferAttribute } from './geometry.js';
+import { BufferGeometry, InstancedBufferAttribute, PlaneGeometry } from './geometry.js';
 import {
   Box3, Color, Euler, Frustum, MathUtils, Matrix4, Quaternion, Ray, Sphere, Vector2, Vector3,
 } from './math.js';
@@ -47,6 +47,8 @@ export class Object3D extends EventDispatcher {
   }
 
   onBeforeRender() {}
+  onBeforeShadow() {}
+  onAfterShadow() {}
   onAfterRender() {}
   raycast() {}
 
@@ -79,6 +81,10 @@ export class Object3D extends EventDispatcher {
       if (hit) return hit;
     }
     return undefined;
+  }
+  getObjectsByProperty(key, value, found = []) {
+    this.traverse((node) => { if (node[key] === value) found.push(node); });
+    return found;
   }
   traverse(fn) {
     fn(this);
@@ -251,6 +257,20 @@ export class Mesh extends Object3D {
   raycast(raycaster, hits) { raycastMesh(this, this.matrixWorld, raycaster, hits); }
 }
 
+const spriteSheet = new PlaneGeometry(1, 1);
+
+/** Tấm ảnh luôn quay về mắt; center là điểm neo, (0.5, 0.5) là giữa tấm. */
+export class Sprite extends Object3D {
+  constructor(material) {
+    super();
+    this.isSprite = true;
+    this.type = 'Sprite';
+    this.geometry = spriteSheet;
+    this.material = material;
+    this.center = new Vector2(0.5, 0.5);
+  }
+}
+
 function raycastMesh(mesh, matrixWorld, { ray, near, far }, hits) {
   const { geometry, material } = mesh;
   if (!material) return;
@@ -317,13 +337,22 @@ export class InstancedMesh extends Mesh {
       for (let k = first; k < hits.length; k++) hits[k].instanceId = instanceId;
     }
   }
-  copy() { noCopy('InstancedMesh'); }
+  copy(source, recursive) {
+    super.copy(source, recursive);
+    this.count = source.count;
+    this.instanceMatrix = source.instanceMatrix.clone();
+    this.instanceColor = source.instanceColor?.clone() ?? null;
+    this.boundingBox = source.boundingBox?.clone() ?? null;
+    this.boundingSphere = source.boundingSphere?.clone() ?? null;
+    return this;
+  }
   dispose() { this.dispatchEvent({ type: 'dispose' }); }
 }
 
 /** Khung xương. boneMatrices = xương.matrixWorld * nghịch đảo lúc bind, 16 số mỗi xương, mới sau update(). */
-export class Skeleton {
+export class Skeleton extends EventDispatcher {
   constructor(bones, boneInverses) {
+    super();
     if (bones.length !== boneInverses.length) throw new Error('three-compat: Skeleton thiếu boneInverses');
     this.uuid = uuid();
     this.bones = bones.slice();
@@ -334,6 +363,7 @@ export class Skeleton {
     this.bones.forEach((bone, i) => _m.multiplyMatrices(bone.matrixWorld, this.boneInverses[i]).toArray(this.boneMatrices, i * 16));
   }
   clone() { return new Skeleton(this.bones, this.boneInverses); }
+  dispose() { this.dispatchEvent({ type: 'dispose' }); }
   getBoneByName(name) { return this.bones.find((bone) => bone.name === name); }
 }
 

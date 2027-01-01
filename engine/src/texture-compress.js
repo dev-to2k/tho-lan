@@ -380,9 +380,10 @@ function saveState(gl) {
 /**
  * Nén một Texture của cảnh kèm mọi mip. Trả handle dùng như texture thường, hoặc null khi máy không hỗ trợ.
  * kind: 'color' | 'normal' | 'data'. Normal chỉ còn x, y: shader phải tự tính z.
+ * from: texture chưa nén của chính ảnh này, đã có mip (uploadTexture), để khỏi nạp lại. Xong thì nơi gọi tự xóa.
  * alpha: bỏ trống thì tự dò (phải chờ card một nhịp); biết trước thì truyền true/false cho nhanh.
  */
-export function compressTexture(gl, texture, { kind = 'color', alpha, anisotropy = 1 } = {}) {
+export function compressTexture(gl, texture, { kind = 'color', alpha, anisotropy = 1, from = null } = {}) {
   const { source, srgb, repeat } = texture;
   const w0 = source.width, h0 = source.height;
   if (gl.isContextLost() || w0 < 4 || h0 < 4 || !pick(gl, kind, srgb, false)) return null;
@@ -438,10 +439,10 @@ export function compressTexture(gl, texture, { kind = 'color', alpha, anisotropy
     selectProgram('mip');
     const rgba = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, resize = width !== w0 || height !== h0;
     if (resize) { temp.push(tex2d(rgba, w0, h0, 1, gl.LINEAR)); upload(); }
-    const full = tex2d(rgba, width, height, levels, gl.LINEAR);
-    temp.push(full);
-    if (!resize) upload();
-    for (let i = resize ? 0 : 1; i < levels; i++) {
+    const ready = from && !resize, full = ready ? from : tex2d(rgba, width, height, levels, gl.LINEAR);
+    if (!ready) temp.push(full);
+    if (!ready && !resize) upload();
+    for (let i = ready ? levels : resize ? 0 : 1; i < levels; i++) {
       gl.bindTexture(gl.TEXTURE_2D, i ? full : temp[0]);
       onlyLevel(Math.max(i - 1, 0));
       attach(full, i);

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { takeLoadedTextures } from '../engine/assets'
 import type { Obstacle } from '../engine/player'
+import { Solids } from '../engine/solids'
 import { setWaterZone, waterUniforms } from '../engine/water'
 import { isWading, showNests, wadeNests, weighNests } from '../engine/wade'
 import { createReefBlocks, lightGrotto } from '../hero/block'
@@ -14,6 +15,7 @@ import { createFjordScenery } from './fjord'
 import { createGround } from './ground'
 import { Bubbles, createMarineSnow, SandPuff } from './particles'
 import { preyRules, type Point } from './prey'
+import { setOutlineZone } from './outline'
 import { createProps } from './props'
 import { forgetReefModels } from './reefModels'
 import { createScenery, type DenSpot } from './scatter'
@@ -60,7 +62,10 @@ export class World {
   group = new THREE.Group()
   private seabed = new THREE.Group()
   creatures: Creature[] = []
+  /** quả cầu thô cho đàn cá và camera */
   obstacles: Obstacle[] = []
+  /** lưới nhẹ cho người lặn chạm vào */
+  solids = new Solids()
   bubbles: Bubbles
   sandPuff = new SandPuff()
   site: Site
@@ -95,6 +100,7 @@ export class World {
   static async create(zone: ZoneId, quality: Quality) {
     const world = new World(zone, quality)
     setWaterZone(zone)
+    setOutlineZone(zone)
     takeLoadedTextures()
     const [terrain, scenery, boat, fish, reef] = await Promise.all([
       createTerrain(world.site, quality),
@@ -108,6 +114,8 @@ export class World {
     world.fish = fish
     world.scenery = scenery
     world.obstacles = scenery.obstacles
+    world.solids.add([...scenery.cells.flatMap((cell) => cell.solids), ...(reef?.solids ?? [])])
+    world.solids.add(boat.solids, () => !isWading())
     world.terrain = terrain
     world.seabed.add(terrain.group, scenery.group)
     world.group.add(createBackdrop(), world.seabed, boat.group, world.surface, createMarineSnow(quality), world.bubbles.mesh, world.sandPuff.mesh)
@@ -137,23 +145,30 @@ export class World {
     this.props = createProps(this.ground, this.terrain!.material)
     this.obstacles = [...this.obstacles, ...this.props.obstacles]
     this.seabed.add(this.props.group)
-    void this.props.load()
+    void this.props.load(this.solids)
   }
 
   /** Mỗi ngày mới con vật đầy lại, chọn ngẫu nhiên một phần chỗ đặt sẵn */
   async respawn() {
     const turn = ++this.spawnTurn
     if (isWading() && !this.coast) void this.addCoast(turn)
+    // bãi cạn không có ghẹ, con cũ ở lại thì lời nhắc đầu tiên chỉ nhầm con
+    if (isWading()) this.clearCatch()
     const creatures = await this.createCatch()
     // trong lúc tải đã sang lượt khác thì lượt đó tự rải con mới
     if (turn !== this.spawnTurn) return
     // con cũ ở lại tới khi có con mới, biển không lúc nào trống
+    this.clearCatch()
+    this.creatures = creatures
+    this.creatures.forEach((creature) => this.group.add(creature.object))
+  }
+
+  private clearCatch() {
     this.creatures.forEach((creature) => {
       this.group.remove(creature.object)
       freeMemory(creature.object)
     })
-    this.creatures = creatures
-    this.creatures.forEach((creature) => this.group.add(creature.object))
+    this.creatures = []
   }
 
   private async addCoast(turn: number) {

@@ -157,8 +157,7 @@ export async function loadNpc(id: string, quality: Quality) {
    * dropped là món đang đặt dưới đất.
    */
   function pose({ dt, isLarge, isNear }: Beat, turn: number, clip: string, rate = 1, dropped: string | null = null) {
-    const isFine = isLarge && quality !== 'low'
-    for (const mesh of bodies) mesh.visible = mesh.name.endsWith('LOD0') === isFine
+    for (const mesh of bodies) mesh.visible = mesh.name.endsWith('LOD0') === isLarge
     const hasShadow = isNear && quality !== 'low'
     for (const caster of casters) caster.castShadow = hasShadow
     blob.visible = !hasShadow
@@ -173,7 +172,7 @@ export async function loadNpc(id: string, quality: Quality) {
     mixer.update(dt)
     headInClip.copy(head.quaternion)
     head.quaternion.premultiply(extraTurn.setFromAxisAngle(UP, turn))
-    showProps(clip, dropped, isFine)
+    showProps(clip, dropped, isLarge)
     hasStarted = true
     hasMoved = true
   }

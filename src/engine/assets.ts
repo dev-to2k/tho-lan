@@ -47,11 +47,24 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   return compressor ? compressor.compress(texture) : texture
 }
 
-/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không */
+/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không. Luôn trả bản mới vì unpackModel sửa thẳng trên buffer */
 async function unzip(buffer: ArrayBuffer) {
   const [first, second] = new Uint8Array(buffer, 0, 2)
-  if (first !== 0x1f || second !== 0x8b) return buffer
+  if (first !== 0x1f || second !== 0x8b) return buffer.slice(0)
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+const downloads = new Map<string, Promise<ArrayBuffer>>()
+
+/** Mỗi file model chỉ tải một lần: sang ngày mới hay quay lại vùng cũ thì dựng lại từ bản đã tải */
+function download(path: string) {
+  const saved = downloads.get(path)
+  if (saved) return saved
+  const file = fileLoader.loadAsync(`${ROOT}/${path}`) as Promise<ArrayBuffer>
+  downloads.set(path, file)
+  // rớt mạng thì lần sau được tải lại
+  file.catch(() => downloads.delete(path))
+  return file
 }
 
 /** Lưới đá còn hở đáy hoặc hở lưng: vẽ cả mặt trong để không nhìn xuyên. Vá lưới xong file nào thì bỏ file đó khỏi đây */
@@ -64,8 +77,7 @@ function showInside(gltf: GLTF) {
 }
 
 export async function loadModel(path: string): Promise<GLTF> {
-  const buffer = (await fileLoader.loadAsync(`${ROOT}/${path}`)) as ArrayBuffer
-  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(buffer)), '')
+  const gltf = await gltfLoader.parseAsync(unpackModel(await unzip(await download(path))), '')
   if (LEAKY_ROCKS.includes(path)) showInside(gltf)
   if (compressor) await compressModel(gltf, compressor)
   return gltf

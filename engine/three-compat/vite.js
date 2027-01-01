@@ -27,7 +27,7 @@ export function threeCompat({ compress = process.env.NEN === '1' } = {}) {
     },
     /** THREE.Tên hay renderer.hàm chưa có thì dừng ngay, kẻo tới lúc chạy mới lộ. */
     transform(code, id) {
-      if (id.includes('node_modules') || id.includes('three-compat')) return;
+      if (id.includes('node_modules') || id.includes('three-compat') || id.startsWith(here('../src/'))) return; // chỉ soi mã game
       const stop = (missing) => { if (missing.length) this.error(`Engine riêng chưa có: ${missing.join(', ')} (trong ${id})`); };
       stop(rendererUses(code).filter((name) => !rendererNames.has(name)).map((name) => `renderer.${name}`));
       const space = /import\s*\*\s*as\s+(\w+)\s+from\s*["'][^"']*\bthree\b[^"']*["']/.exec(code)?.[1];

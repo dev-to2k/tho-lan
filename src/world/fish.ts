@@ -41,6 +41,8 @@ const SCHOOLS: Record<ZoneId, SchoolSpec[]> = {
     { file: 'fish_a', count: 36, length: 0.2, center: [-14, -9, 16], roam: 4, spread: 1.5, speed: 0.85, align: 0.9 },
     { file: 'grouper', count: 1, length: 0.75, center: [-4, -10, 32], roam: 6, spread: 2, speed: 0.3, align: 0.2 },
     { file: 'chromis', count: 40, length: 0.085, center: [4, -7, 14], roam: 2, spread: 1.2, speed: 0.22, align: 0.15 },
+    // cá mập rạn vây đen, hiền, chỉ lượn ngang cho người chơi ngắm
+    { file: 'shark', count: 1, length: 1.4, center: [3, -7.6, 20], roam: 8, spread: 1, speed: 0.6, align: 0.3 },
   ],
   zone_fjord: [
     { file: 'saithe', count: 52, length: 0.48, center: [3, -14.5, 15], roam: 8, spread: 2.4, speed: 0.85, align: 0.92 },

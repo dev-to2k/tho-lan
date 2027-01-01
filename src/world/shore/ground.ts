@@ -54,6 +54,9 @@ export interface Spot2 {
   z: number
 }
 
+/** Góc lách khi đụng vật đặt xéo, ví dụ mạn thuyền: nhẹ trước, gắt sau */
+const DODGES = [0.5, -0.5, 1, -1, 1.35, -1.35]
+
 /** Bước một đoạn, vướng thì trượt dọc theo vật cản. */
 export function step(from: Spot2, dx: number, dz: number): Spot2 {
   const { x, z } = from
@@ -61,5 +64,10 @@ export function step(from: Spot2, dx: number, dz: number): Spot2 {
   if (canStand(x + dx, z + dz, y)) return { x: x + dx, z: z + dz }
   if (canStand(x + dx, z, y)) return { x: x + dx, z }
   if (canStand(x, z + dz, y)) return { x, z: z + dz }
+  for (const angle of DODGES) {
+    const part = Math.cos(angle)
+    const turned = { x: x + (dx * part - dz * Math.sin(angle)) * part, z: z + (dx * Math.sin(angle) + dz * part) * part }
+    if (canStand(turned.x, turned.z, y)) return turned
+  }
   return from
 }
