@@ -169,8 +169,11 @@ export class World {
   }
 
   /** Cát tung lên khi chộp con vật */
-  stirSand({ x, y, z }: Point) {
-    this.sandPuff.emit(new THREE.Vector3(x, y + 0.03, z), this.quality === 'low' ? 6 : 11, 0.3)
+  /** thin: lúc khoe con mồi, bụi ít và nằm thấp để không che nó */
+  stirSand({ x, y, z }: Point, thin = false) {
+    const origin = new THREE.Vector3(x, y + 0.03, z)
+    if (thin) return this.sandPuff.emit(origin, 5, 0.16)
+    this.sandPuff.emit(origin, this.quality === 'low' ? 6 : 11, 0.3)
   }
 
   get bounds() {
