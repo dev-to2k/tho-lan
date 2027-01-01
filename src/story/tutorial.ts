@@ -222,6 +222,16 @@ function pickStep(moment: Moment, steps: TutorialStep[]) {
   return urgent[0] ?? waiting[0] ?? null
 }
 
+/** Lội từ bãi thì không có thuyền để về, và ông Tư không ở cạnh mà gọi. Dựng sẵn để mỗi nhịp không sinh vật mới. */
+const WADE_STEPS = STEPS.flatMap((step) =>
+  (step.hintWade ? [{ ...step, hint: step.hintWade, hintTouch: step.hintWade, voice: undefined }] : []))
+
+function forWading(step: TutorialStep | null) {
+  const { active, plan } = getDay()
+  if (!step || !active || plan.go !== 'wade') return step
+  return WADE_STEPS.find(({ id }) => id === step.id) ?? step
+}
+
 const SEA_STEPS = STEPS.filter((step) => !isShoreStep(step))
 const SHORE_STEPS = STEPS.filter(isShoreStep)
 /** Ở bến đi lại được thì bán ở cân và ngủ ở nhà, màn chợ chỉ còn để mua */
@@ -282,7 +292,7 @@ export function startTutorial(game: StoryGame) {
     markDone(moment, swimming)
     doneCount = getProgress().tutorialDone.length
     if (swimming) checkFails(moment, before)
-    const step = isLearningToWalk() ? WALK : pickStep(moment, stepsFor(now.phase, swimming))
+    const step = isLearningToWalk() ? WALK : forWading(pickStep(moment, stepsFor(now.phase, swimming)))
     show(step)
     facts.speak(step)
   }

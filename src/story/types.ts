@@ -36,6 +36,8 @@ export interface TutorialStep {
   id: string
   hint: string
   hintTouch?: string
+  /** thay cho hint khi chưa có thuyền, phải bơi vào bờ */
+  hintWade?: string
   voice?: string
   /** ai nói voice, không ghi thì là npc_tu */
   speaker?: SpeakerId
