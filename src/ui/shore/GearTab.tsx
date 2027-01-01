@@ -7,6 +7,7 @@ import { describeGear, LADDERS } from './gearText.ts'
 import { GearPicture } from '../pictures.tsx'
 import { formatShortMoney } from './money.ts'
 import { OfferButton } from './OfferButton.tsx'
+import { t } from '../../i18n/i18n.ts'
 
 const MILLION = 1_000_000
 
@@ -22,7 +23,7 @@ function BoatFund({ owned }: { owned: GearId[] }) {
   return (
     <>
       <p className="fund-text">
-        Góp {paid / MILLION} trên {formatShortMoney(total)}
+        {t('Góp {paid} trên {total}', { paid: paid / MILLION, total: formatShortMoney(total) })}
       </p>
       <div className="fund" aria-hidden="true">
         {parts.map((gear) => (
@@ -42,11 +43,11 @@ interface GearItemProps {
 }
 
 /** Một món đứng trên kệ, thẻ giá treo dưới mép kệ. */
-function GearItem({ gear, current, ownedText, verb = 'Mua', children }: GearItemProps) {
+function GearItem({ gear, current, ownedText, verb = t('Mua'), children }: GearItemProps) {
   return (
     <li>
       <div>
-        <h3>{gear.name}</h3>
+        <h3>{t(gear.name)}</h3>
         {children ?? <p>{describeGear(gear, current)}</p>}
       </div>
       <GearPicture key={gear.id} id={gear.id} />
@@ -54,7 +55,7 @@ function GearItem({ gear, current, ownedText, verb = 'Mua', children }: GearItem
         <OfferButton
           offer={gearOffer(gear.id)}
           ownedText={ownedText}
-          label={`${verb} ${gear.name}`}
+          label={`${verb} ${t(gear.name)}`}
           verb={verb}
           onBuy={() => buyGear(gear.id)}
         />
@@ -73,13 +74,13 @@ function LadderItem({ group, owned }: { group: GearGroup; owned: GearId[] }) {
   const next = repair ?? better
   if (next?.id === 'boat_wood' || next?.group === 'boat_repair') {
     return (
-      <GearItem gear={next} ownedText="" verb="Góp">
+      <GearItem gear={next} ownedText="" verb={t('Góp')}>
         <BoatFund owned={owned} />
       </GearItem>
     )
   }
   if (next) return <GearItem gear={next} current={current} ownedText="" />
-  return current && <GearItem gear={current} ownedText="Đã có" />
+  return current && <GearItem gear={current} ownedText={t('Đã có')} />
 }
 
 export function GearTab() {
@@ -92,7 +93,7 @@ export function GearTab() {
         <LadderItem key={group} group={group} owned={owned} />
       ))}
       {listGroup('tool').filter((gear) => gear.launch).map((gear) => (
-        <GearItem key={gear.id} gear={gear} ownedText="Đang dùng" />
+        <GearItem key={gear.id} gear={gear} ownedText={t('Đang dùng')} />
       ))}
     </ul>
   )

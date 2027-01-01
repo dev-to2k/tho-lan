@@ -149,11 +149,14 @@ def put(o, m): o.data.materials.clear(); o.data.materials.append(m); return o
 def lift(c): return np.clip(c, 0, 1)
 
 
-def build(name, hi, low, size, file=None, angle=60, margin=.003, ext=.01, ao_in=.22, q=80, lods=(.30, .08), metal=None, ao=24, nsize=None):
+def build(name, hi, low, size, file=None, angle=60, margin=.003, ext=.01, ao_in=.22, q=80, lods=(.30, .08), metal=None, ao=24, nsize=None, osize=None):
     """Nuong hi vao low, sinh ba muc, tra ve danh sach node de xuat chung."""
     low.name = name + '_LOD0'; fix_normals(low); smooth(low); unwrap(low, angle, margin)
     mp = bake(hi, low, size, name, ext, ao)
     if nsize: k = size // nsize; a = mp['normal'].reshape(nsize, k, nsize, k, 3).mean((1, 3)) * 2 - 1; mp['normal'] = a / np.linalg.norm(a, axis=2, keepdims=True) / 2 + .5
+    if osize:
+        k = mp['ao'].shape[0] // osize
+        for w in ('ao', 'rough'): mp[w] = mp[w].reshape(osize, k, osize, k, 3).mean((1, 3))
     mp['ao'] = np.maximum(mp['ao'], .35); finish(low, mp, name, ao_in=ao_in, q=q, metal=metal)
     out = [low]; t = tris(low)
     for i, k in enumerate(lods, 1):

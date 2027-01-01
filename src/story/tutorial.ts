@@ -14,6 +14,7 @@ import { getProgress, setProgress } from './progress.ts'
 import { sense, type Sense } from './sense.ts'
 import { getView } from './view.ts'
 import { createZoneTutorial } from './zoneTutorial.ts'
+import { t } from '../i18n/i18n.ts'
 
 const STEPS: TutorialStep[] = data.steps
 const LURE_RANGE = SPECIES.green_lobster.lureRangeM
@@ -187,7 +188,7 @@ function rememberSwim(facts: Facts, now: Sense) {
 function showFail(facts: Facts, id: FailId) {
   if (facts.failShown[id] >= FAIL_HINT_TIMES) return
   facts.failShown[id] += 1
-  showToast(FAIL_HINTS[id])
+  showToast(t(FAIL_HINTS[id]))
 }
 
 /** Chỉ nhắc lỗi bắt tôm tới khi bắt được một con lành. */
