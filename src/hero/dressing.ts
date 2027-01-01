@@ -323,7 +323,7 @@ export async function createDressing(site: Site, quality: Quality, places: THREE
   ])
   const roots = { hang, boulder, cliff, rock_3: oldRocks.scene, rock_0: oldRocks.scene }
   addLighterLevel(boulder, 'boulder', far.scene, 2)
-  CRUSTS.forEach(({ kind }) => addLighterLevel(crusts, kind, lighter.scene, 2))
+  CRUSTS.forEach(({ kind }) => addLighterLevel(isMatKind(kind) ? mats : crusts, kind, lighter.scene, 2))
   KINDS.forEach((kind, i) => {
     if (REMADE[kind]) return
     addLighterLevel(corals[i], kind, far.scene, 2)

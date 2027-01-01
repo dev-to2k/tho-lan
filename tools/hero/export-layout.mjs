@@ -13,19 +13,8 @@ const QUALITIES = ['high', 'low']
 const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 const WRITE_DELAY = 10_000 // mount mạng ghi trễ
 
-const CORALS = ['staghorn', 'table_coral', 'plate_coral', 'brain_coral', 'sea_fan', 'tube_sponge', 'soft_coral']
-/** Mọi file mà createDressing dùng, tính từ public/assets */
-const FILES = [
-  'hero/hang.glb',
-  'hero/vat-bam.glb',
-  'hero/vun.glb',
-  'env/rocks.glb',
-  'env/reef_far.glb',
-  ...['boulder_05', 'cliff_02'].flatMap((name) => [0, 1].map((level) => `env/rock/rock_${name}_lod${level}.glb`)),
-  ...CORALS.map((kind) => `env/coral/${kind}.glb`),
-]
-/** Đá quét giữ tên gốc trong file, game gọi bằng tên ngắn */
-const SCAN_NAMES = { 'env/rock/rock_boulder_05_lod0.glb': 'boulder', 'env/rock/rock_cliff_02_lod0.glb': 'cliff' }
+/** Đá quét giữ tên gốc trong file, bố cục gọi bằng tên ngắn của game */
+const SCAN_NAMES = { namaqualand_boulder_05: 'boulder', drone_rock_02: 'cliff' }
 /** Vật nằm trên cát: y tính từ mặt cát ngay dưới chân vật, không phải từ gốc khối */
 const ON_SAND = ['vun', 'rock_5', 'nhanh_gay']
 
@@ -58,18 +47,21 @@ async function readLayout({ files, scanNames, onSand, quality }) {
   }
   const sourceOf = ([mesh, ...others]) => {
     const source = sources.get(keyOf(mesh.geometry))
-    if (!source || others.length > 0) throw new Error('Có lưới không khớp đúng một node trong các file')
+    if (!source || others.length > 0) throw new Error(`Không tìm ra file của lưới ${keyOf(mesh.geometry).slice(0, 60)}, ${others.length + 1} phần`)
     return source
   }
 
   const { cells, small } = await createDressing({ height: () => 0 }, quality, [new Matrix4()])
+  // file đá quét mang mức trong tên file, các file khác mang trong tên node
+  const levelOf = ({ file, node }) => Number((file.match(/_lod(\d)\.glb$/) ?? node.match(/_lod(\d)$/i) ?? [0, 0])[1])
   const models = cells.map(({ levels, items }) => {
     const found = levels.map(sourceOf)
-    const node = scanNames[found[0].file] ?? found[0].node.replace('_LOD0', '')
+    const plain = found[0].node.replace(/_lod\d$/i, '')
+    const node = scanNames[plain] ?? plain
     const model = {
       file: found[0].file,
       node,
-      levels: found.map((_, level) => (level === 0 ? node : `${node}_lod${level}`)),
+      levels: found.map((source) => (levelOf(source) === 0 ? node : `${node}_lod${levelOf(source)}`)),
       sources: found,
       onSand: onSand.includes(node),
       count: items.length,
@@ -99,7 +91,8 @@ async function readLayout({ files, scanNames, onSand, quality }) {
   // Số liệu của cảnh đang chạy, để đối chiếu với file đã ghi
   const shown = []
   scene.traverse((mesh) => {
-    if (!mesh.isInstancedMesh) return
+    // lưới đổ bóng riêng chỉ là bản sao của lưới chính
+    if (!mesh.isInstancedMesh || mesh.castShadow) return
     const generatedIndex = small[0].meshes.findIndex(({ geometry }) => keyOf(geometry) === keyOf(mesh.geometry))
     const source = sources.get(keyOf(mesh.geometry)) ?? generated[generatedIndex]
     if (!source) return
@@ -108,7 +101,7 @@ async function readLayout({ files, scanNames, onSand, quality }) {
       node: source.node,
       capacity: mesh.instanceMatrix.count,
       triangles: trianglesOf(mesh.geometry),
-      matrices: Array.from(mesh.instanceMatrix.array.slice(0, mesh.count * 16)),
+      matrices: Array.from({ length: mesh.count }, (_, i) => mesh.matrixWorld.clone().multiply(new Matrix4().fromArray(mesh.instanceMatrix.array, i * 16)).elements).flat(),
       colors: Array.from(mesh.instanceColor?.array.slice(0, mesh.count * 3) ?? []),
     })
   })
@@ -148,29 +141,34 @@ function check(layout, shown, ground) {
 
 async function exportLayout(browser, quality) {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  page.on('pageerror', (error) => console.error(error.message))
+  // các model mà trang thật sự tải, tính từ public/assets
+  const files = new Set()
+  page.on('request', (request) => {
+    const file = request.url().match(/\/assets\/((?:env|hero)\/.+\.glb)$/)?.[1]
+    if (file) files.add(file)
+  })
   await page.goto(`${server}/hero.html?still&shot=den&quality=${quality}`)
   // chờ vài khung hình để trang chia xong các mức chi tiết, rồi dừng vẽ cho nhẹ máy
   await page.waitForFunction(() => window.__ready && window.__hero.renderer.info.render.frame > 3, null, { timeout: 180_000 })
   await page.evaluate(() => window.__hero.renderer.setAnimationLoop(null))
-  const { models, generated, shown } = await page.evaluate(readLayout, { files: FILES, scanNames: SCAN_NAMES, onSand: ON_SAND, quality })
+  const { models, generated, shown } = await page.evaluate(readLayout, { files: [...files], scanNames: SCAN_NAMES, onSand: ON_SAND, quality })
   const ground = await page.evaluate(async () => (await import('/src/hero/reef.ts')).GROUND)
   await page.close()
 
   const path = join(target, `bo-cuc-${quality}.json`)
   const text = JSON.stringify({ version: 1, units: 'm', axes: 'Y lên, cửa hang nhìn về -Z', quality, models, generated })
+  const layout = JSON.parse(text)
+  const compared = check(layout, shown, ground)
   await writeFile(path, text)
   await sleep(WRITE_DELAY)
-  const saved = await readFile(path, 'utf8')
-  if (saved !== text) throw new Error(`${path} đọc lại không giống bản đã ghi`)
-  const layout = JSON.parse(saved)
-  const compared = check(layout, shown, ground)
-  const all = [...layout.models, ...layout.generated]
+  if ((await readFile(path, 'utf8')) !== text) throw new Error(`${path} đọc lại không giống bản đã ghi`)
+  const nearest = [...layout.models.map(({ count, sources }) => count * sources[0].triangles), ...layout.generated.map(({ count, triangles }) => count * triangles)]
   console.log(path, {
     model: layout.models.length,
     vậtModel: sum(layout.models, ({ count }) => count),
     vậtSinh: sum(layout.generated, ({ count }) => count),
-    tamGiácBảnGần: sum(all, ({ count, sources, triangles }) => count * (triangles ?? sources[0].triangles)),
-    tamGiácTrang: sum(shown.filter((mesh) => all.some(({ file, node, sources }) => mesh.file === file && mesh.node === (sources?.[0].node ?? node))), ({ capacity, triangles }) => capacity * triangles),
+    tamGiácBảnGần: sum(nearest, (triangles) => triangles),
     vậtĐãSoVịTrí: compared,
     KB: Math.round(Buffer.byteLength(text) / 1024),
   })

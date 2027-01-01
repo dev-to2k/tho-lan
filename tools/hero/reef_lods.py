@@ -1,4 +1,4 @@
-"""reef-lod.glb: bản nhẹ nhất của vật bám (_lod2) và san hô (_lod3), chỉ có lưới, game mượn vật liệu của bản gần.
+"""reef-lod.glb: bản nhẹ nhất của vật bám, thảm rêu (_lod2) và san hô (_lod3, riêng san hô cành có cả _lod2), chỉ có lưới, game mượn vật liệu của bản gần.
 Chạy: python3 tools/hero/reef_lods.py
 
 Vật đặc thì decimate. Cành, ống thì dựng lại thành ống ít cạnh, lá cắt alpha thì dựng lại thành tấm phẳng;
@@ -216,13 +216,12 @@ def rows_of(part, *shares):
 # ---- vật bám: 12-40 tam giác ----
 
 def sea_squirts(parts):
-    """Hải tiêu: sáu ống ba cạnh, vòi phụ của bốn con lớn là một tam giác"""
-    tris = []
-    for i, body in enumerate(parts[:6]):
-        tris += tube(body, rows_of(body, 0.15, 0.85), 3, (1.45, 1.45), phase=i)[0]
+    """Hải tiêu: mỗi con một ống ba cạnh, vòi phụ là hai tam giác"""
+    bodies = [p for p in parts if len(p['pos']) == len(parts[0]['pos'])]
+    tris = [tri for i, body in enumerate(bodies) for tri in tube(body, rows_of(body, 0.15, 0.85), 3, (1.45, 1.45), phase=i)[0]]
     tris = [[{**corner, 'nrm': corner['nrm'] + [0, 0, 0.25]} for corner in tri] for tri in tris]  # thân gốc phình, vai hứng sáng từ trên
-    for siphon in parts[6:10]:
-        tris += tube(siphon, rows_of(siphon, 0, 1), 3, (1.5, 1.2), pointed=True)[0][:1]
+    for siphon in parts[len(bodies):]:
+        tris += tube(siphon, rows_of(siphon, 0, 1), 3, (1.5, 1.2), pointed=True)[0][:2]
     return mesh_of(tris)
 
 
@@ -271,13 +270,37 @@ def fan_worms(parts):
 
 def leafy_algae(parts):
     """Tảo vôi: mỗi cánh ba tam giác, đế decimate"""
-    return join([decimate(parts[0], 13), mesh_of([tri for leaf in parts[1:] for tri in grow(petal(leaf), 1.25)])])
+    return join([decimate(parts[0], 40 - 3 * len(parts[1:])), mesh_of([tri for leaf in parts[1:] for tri in grow(petal(leaf), 1.25)])])
 
 
 def turf_algae(parts):
     """Bó tảo: nửa số lá, phóng to cho đủ rậm"""
     around = sorted(parts, key=lambda p: math.atan2(*p['pos'].mean((0, 1))[:2]))
     return mesh_of([tri for leaf in around[::2] for tri in both_sides(grow(sheet(leaf, 1, 1), 1.3))])
+
+
+def moss_mat(parts):
+    """Thảm rêu: nón dẹt mười cạnh, độ cao khớp theo bình phương nhỏ nhất với mặt gốc, thêm một bụi cỏ hai mặt"""
+    sides, mat = 10, parts[0]
+    spots = mat['uv'].reshape(-1, 2)
+    centre = (spots.min(0) + spots.max(0)) / 2
+    angles = np.arange(sides) / sides * math.tau
+    rim = [spots[np.argmax((spots - centre) @ [math.cos(a), math.sin(a)])] for a in angles]
+    corners = [at_uv(mat, *spot) for spot in [centre, *rim]]
+    fan = [(0, i + 1, (i + 1) % sides + 1) for i in range(sides)]
+    flat_spots = [np.array([corners[i]['pos'][:2] for i in face]) for face in fan]
+    rows, heights = [], []
+    for point in np.unique(mat['pos'].reshape(-1, 3).round(5), axis=0):
+        angle = [np.linalg.norm(weights(point[:2], tri) @ tri - point[:2]) for tri in flat_spots]
+        face = int(np.argmin(angle))
+        row = np.zeros(sides + 1)
+        row[list(fan[face])] = weights(point[:2], flat_spots[face])
+        rows.append(row)
+        heights.append(point[2])
+    for corner, height in zip(corners, np.linalg.lstsq(np.array(rows), np.array(heights), rcond=None)[0]):
+        corner['pos'] = np.array([*corner['pos'][:2], height])
+    tuft = max(parts[1:], key=length)
+    return mesh_of([facing([corners[i] for i in face]) for face in fan] + both_sides(grow(sheet(tuft, 1, 1), 1.2)))
 
 
 # ---- san hô: 60-90 tam giác ----
@@ -289,10 +312,15 @@ def staghorn(parts):
     return join([decimate(parts[0], 9), mesh_of(tris)])
 
 
-def table_coral(parts):
-    disc = shell(parts[0], 50, 14)
-    disc['col'][..., :3] *= 1.15  # bù phần mấu trắng li ti đã bỏ
-    return join([disc, decimate(parts[1], 18)])
+def staghorn_middle(parts):
+    """Bậc giữa của san hô cành: thân chính gãy khúc theo dáng gốc, nhánh con là chóp ba cạnh"""
+    branches = sorted(parts[1:], key=length, reverse=True)
+    tris = []
+    for i, branch in enumerate(branches[:62]):
+        start = 0.18 if branch['uv'][..., 1].min() < 0.1 else 0
+        bent = i < 8
+        tris += tube(branch, rows_of(branch, start, 0.55, 1) if bent else rows_of(branch, start, 1), 3, (1.5, 1.5, 1) if bent else (1.9, 1), pointed=True, phase=i)[0]
+    return join([decimate(parts[0], 24), mesh_of(tris)])
 
 
 def plate_coral(parts):
@@ -328,11 +356,10 @@ CRUSTS = {
     'tao_voi_b': leafy_algae,
     'bo_tao': turf_algae,
 }
+MATS = ('mang_reu_a', 'mang_reu_b', 'mang_reu_c')
 CORALS = {
     'staghorn': staghorn,
-    'table_coral': table_coral,
     'plate_coral': plate_coral,
-    'brain_coral': lambda parts: decimate(join(parts), 80),
     'sea_fan': sea_fan,
     'tube_sponge': tube_sponge,
     'soft_coral': lambda parts: decimate(join(parts), 90),
@@ -367,11 +394,15 @@ def main():
     made = []
     for name, maker in CRUSTS.items():
         made.append(build(f'{name}_lod2', maker(split(read(bpy.data.objects[f'{name}_LOD1']))), False))
+    load('hero/mang-reu.glb')
+    for name in MATS:
+        made.append(build(f'{name}_lod2', moss_mat(split(read(bpy.data.objects[f'{name}_LOD0']))), False))
     for name, maker in CORALS.items():
         load(f'env/coral/{name}.glb')
         # bản gần có đủ cành và ống nguyên vẹn, quạt biển thì bản lod1 mới có tấm ảnh liền
         source = bpy.data.objects[f'{name}_lod1' if name == 'sea_fan' else name]
         made.append(build(f'{name}_lod3', maker(split(read(source))), '_SWAY' in source.data.attributes))
+    made.append(build('staghorn_lod2', staghorn_middle(split(read(bpy.data.objects['staghorn']))), False))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in made:
         obj.select_set(True)

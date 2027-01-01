@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
-/** Điện thoại đọc bản nhẹ do tools/phone/build.ts sinh ra, cùng tên file */
+/** Điện thoại đọc bản nhẹ do tools/assets/shrink.ts sinh ra, cùng tên file */
 const ROOT = window.matchMedia('(pointer: coarse)').matches ? './assets-phone' : './assets'
 
 const manager = new THREE.LoadingManager()
@@ -31,7 +31,7 @@ async function readTexture(path: string, color: boolean, repeat: boolean) {
   return texture
 }
 
-/** Model bản điện thoại được nén gzip (hai byte đầu 1f 8b) */
+/** Model trong bản build được nén gzip (hai byte đầu 1f 8b), lúc dev thì không */
 async function unzip(buffer: ArrayBuffer) {
   const [first, second] = new Uint8Array(buffer, 0, 2)
   if (first !== 0x1f || second !== 0x8b) return buffer
