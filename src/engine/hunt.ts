@@ -22,6 +22,8 @@ const LABELS = {
   shellNear: 'Ổ ốc hương ngay đây, lại gần',
   pickup: TOUCH ? 'Giữ Bắt để nhặt' : 'Giữ E để nhặt',
   behind: 'Vòng ra sau lưng cua',
+  behindSmall: 'Vòng ra sau lưng ghẹ kẻo bị kẹp',
+  grabSmall: TOUCH ? 'Giữ Bắt: nắm mai ghẹ từ phía sau' : 'Giữ E: nắm mai ghẹ từ phía sau',
   grabCrab: TOUCH ? 'Giữ Bắt: ôm mai cua' : 'Giữ E: ôm mai cua',
   closer: TOUCH ? 'Chạm nút góc nhìn để nhìn gần và bắt' : 'V: nhìn gần để bắt',
   dive: TOUCH ? 'Giữ nút mũi tên xuống để lặn' : 'Giữ C: lặn xuống',
@@ -116,6 +118,10 @@ export class Hunt {
     if (species === 'king_crab') {
       if (!inReach) return distance < 5 ? LABELS.behind : null
       return grabPrey(prey, player.position) === 'pinched' ? LABELS.behind : LABELS.grabCrab
+    }
+    if (species === 'blue_crab') {
+      if (grabPrey(prey, player.position) === 'pinched') return LABELS.behindSmall
+      return inReach ? LABELS.grabSmall : LABELS.sneak
     }
     if (prey.state === 'lured') {
       if (player.position.y - prey.position.y < (prey.params.grabMinHeightM ?? 0)) return LABELS.above
