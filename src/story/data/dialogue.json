@@ -294,7 +294,9 @@
       "sell_high_price": "marketMult trung bình của hàng bán từ 1,1",
       "sell_low_price": "marketMult trung bình tới 0,9",
       "shore_idle": "đứng ở SHORE 20 giây không bấm gì, rồi mỗi 60 giây",
-      "zone_repeat": "lên bờ khi hệ số đổi món của lượt vừa rồi dưới 1 (lượt thứ ba trở đi ở cùng vùng trong 5 lượt gần nhất), và chỉ khi đã có cơ sở làm ăn"
+      "zone_repeat": "lên bờ khi hệ số đổi món của lượt vừa rồi dưới 1 (lượt thứ ba trở đi ở cùng vùng trong 5 lượt gần nhất), và chỉ khi đã có cơ sở làm ăn",
+      "job_repeat": "nhận lại đúng bước ngày đầu vì lần trước chưa đủ; thay cho cảnh job_offer hoặc open_job",
+      "job_short": "về bờ mà chưa đủ mục tiêu chính của bước ngày đầu; thay cho cảnh job_done"
     }
   },
   "scenes": [
@@ -2255,6 +2257,26 @@
         "Nước bữa nay đục phía nam. Tui nói vậy thôi."
       ],
       "requiresScene": "day_hai_intro"
+    },
+    {
+      "id": "bark_job_again",
+      "situation": "job_repeat",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Đơn cũ còn đó, chưa ai giành của em đâu.",
+        "Còn thiếu bao nhiêu thì xuống lấy bấy nhiêu."
+      ]
+    },
+    {
+      "id": "bark_job_short",
+      "situation": "job_short",
+      "target": null,
+      "speaker": "npc_ngan",
+      "lines": [
+        "Chưa đủ số, nhưng hàng này chị vẫn cân, vẫn trả tiền.",
+        "Thiếu chút thôi. Nghỉ cho lại hơi rồi xuống nữa."
+      ]
     }
   ],
   "objectives": [

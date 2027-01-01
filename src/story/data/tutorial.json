@@ -90,7 +90,7 @@
     },
     {
       "id": "surface",
-      "showWhen": "đã có tôm, hoặc ca còn 60 giây, hoặc túi đầy",
+      "showWhen": "đã có tôm, hoặc ca chỉ còn một phần tư thời gian (tối đa 60 giây), hoặc túi đầy",
       "doneWhen": "giữ E ở thuyền",
       "hint": "Nổi lên và về thuyền theo la bàn",
       "hintTouch": "Nổi lên và về thuyền theo la bàn",
@@ -132,11 +132,13 @@
     },
     {
       "when": "bắt khi tôm còn trong hang",
-      "hint": "Gãy râu, còn nửa giá. Lần sau dụ nó ra trước"
+      "hint": "Gãy râu, còn nửa giá. Lần sau dụ nó ra trước",
+      "needs": "tool_lure"
     },
     {
       "when": "LURED hết giờ",
-      "hint": "Chậm quá, nó về hang rồi. Chọc lại 2 lần"
+      "hint": "Chậm quá, nó về hang rồi. Chọc lại 2 lần",
+      "needs": "tool_lure"
     },
     {
       "when": "cua kẹp",
@@ -145,6 +147,10 @@
     {
       "when": "ngất",
       "hint": "Ngất: mất nửa tiền hàng. Hơi còn một phần ba thì quay lên"
+    },
+    {
+      "when": "giữ E vào tôm trong hang khi chưa có tool_lure",
+      "hint": "Chưa có gì dụ nó ra khỏi hang"
     }
   ],
   "zoneSteps": [

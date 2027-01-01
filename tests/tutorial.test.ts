@@ -4,6 +4,7 @@ import * as React from 'react'
 import {
   addCatch, backToTitle, buyUpgrade, finishDive, handleBlackout, newDay, newGame, pause, resume, sellAll,
 } from '../src/game/actions.ts'
+import { setCareer, startCareer } from '../src/game/career/career.ts'
 import { SPECIES } from '../src/game/balance.ts'
 import { getState, setState } from '../src/game/store.ts'
 import type { Phase, SpeciesId } from '../src/game/types.ts'
@@ -191,6 +192,29 @@ test('sắp hết ca hoặc túi đầy thì nhắc về thuyền', () => {
   assert.equal(hint(), null)
   for (let i = 0; i < 8; i++) addCatch('top_shell', 0.5)
   assert.equal(hint(), 'surface')
+})
+
+test('chưa có que chọc: không dạy bắt tôm, gần hết ca 90 giây mới nhắc vào bờ', () => {
+  startCareer()
+  setCareer({ active: true, gear: [] })
+  finish('look', 'swim', 'dive', 'pickup', 'breathe')
+  setState({ shiftLeft: 200 })
+  finishDive()
+  newDay()
+  setCareer({ gear: [] })
+  setState({ shiftLeft: 90 })
+  respawn()
+  tick({ x: 0, y: -3.5, z: 28.5 })
+  assert.equal(hint(), null)
+  setState({ shiftLeft: 30 })
+  assert.equal(hint(), null)
+  setState({ shiftLeft: 22 })
+  assert.equal(getView().hint?.hint, 'Hết ca: bơi vào bờ')
+  assert.deepEqual(getView().subtitles, [])
+  const shown = getView()
+  tick()
+  assert.equal(getView(), shown)
+  setCareer({ active: false })
 })
 
 test('chưa đủ tiền thì bỏ qua bước mua, hôm sau đủ tiền mới nhắc', () => {
