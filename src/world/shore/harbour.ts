@@ -165,7 +165,31 @@ const hillGrass: WaterOptions = {
   },
 }
 
-const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass]]
+/** Núi xa: ảnh toàn cảnh không đủ nét, nên lấy một mảng rừng trong chính ảnh đó thu nhỏ bốn lần rồi phủ lên chỗ là cây và đá. */
+const forestDetail: WaterOptions = {
+  key: 'nui-xa',
+  patch: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      #ifdef USE_EMISSIVEMAP
+        const vec2 PATCH_AT = vec2(0.698, 0.70);
+        const vec2 PATCH_SIZE = vec2(0.07, 0.2);
+        // hai lớp lệch cỡ nhân nhau, mắt không thấy chỗ ảnh lật gương
+        vec2 wide = abs(fract(vEmissiveMapUv / PATCH_SIZE * 1.27 + 0.31) * 2.0 - 1.0);
+        vec2 fine = abs(fract(vEmissiveMapUv / PATCH_SIZE * 2.13 + vec2(0.57, 0.12)) * 2.0 - 1.0);
+        vec3 trees = sqrt(texture2D(emissiveMap, PATCH_AT + wide * PATCH_SIZE).rgb * texture2D(emissiveMap, PATCH_AT + fine * PATCH_SIZE).rgb);
+        vec3 around = textureLod(emissiveMap, PATCH_AT + 0.5 * PATCH_SIZE, 6.0).rgb;
+        // trời xanh hơn lục, mây thì sáng: hai thứ đó không có cây
+        vec3 seen = totalEmissiveRadiance;
+        float isLand = smoothstep(-0.02, 0.06, (seen.g - seen.b) / max(seen.g, 0.01)) * smoothstep(0.36, 0.24, seen.g);
+        totalEmissiveRadiance *= mix(1.0, clamp(trees.g / around.g, 0.45, 1.8), 0.8 * isLand);
+      #endif`,
+    )
+  },
+}
+
+const SHADING: [string, WaterOptions][] = [['vai_', clothInSun], ['doi_co', hillGrass], ['nui_xa', forestDetail]]
 
 /** Bến dựng bằng Blender, kèm trời, mặt nước và người đứng bến. */
 export async function createHarbour(quality: Quality) {
