@@ -2,38 +2,76 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { loadOptional } from '../engine/assets'
 import { underwater } from '../engine/water'
-import type { SpeciesId } from '../game/types'
-import { createPrey, type Prey, type PreyParams, type PreyState } from './prey'
+import type { Quality, SpeciesId } from '../game/types'
+import { antennaPatch, markAntennae } from './antennae'
+import { createContactShadow } from './contactShadow'
+import { CrabMotion, KingCrabMotion, LobsterMotion, StillMotion, type Motion } from './motion'
+import { createPrey, type Prey, type PreyParams } from './prey'
+import type { Site } from './terrain'
 
-const FILES: Record<SpeciesId, string> = {
-  top_shell: 'creatures/top_shell.glb',
-  green_lobster: 'creatures/blue_lobster.glb',
-  ornate_lobster: 'creatures/spiny_lobster.glb',
-  king_crab: 'creatures/king_crab.glb',
+const DETAIL_NAME = 'detail'
+const LIGHT_NAME = 'light'
+
+interface SpeciesLook {
+  file: string
+  /** Có `<file>_lod1.glb` cùng xương, cùng clip */
+  hasLod: boolean
+  motion: () => Motion
+  /** Ngang và dài của vệt bóng dưới bụng, mét */
+  shadow?: [number, number]
 }
 
-const CLIPS: Partial<Record<PreyState, string>> = {
-  lured: 'walk',
-  retreat: 'walk',
-  flee: 'flee',
-  grabbed: 'grabbed',
+const LOOKS: Record<SpeciesId, SpeciesLook> = {
+  top_shell: { file: 'top_shell', hasLod: false, motion: () => new StillMotion() },
+  green_lobster: { file: 'blue_lobster', hasLod: true, motion: () => new LobsterMotion(0.07), shadow: [0.26, 0.4] },
+  blue_crab: { file: 'blue_crab', hasLod: true, motion: () => new CrabMotion(true), shadow: [0.42, 0.28] },
+  ornate_lobster: { file: 'ornate_lobster', hasLod: true, motion: () => new LobsterMotion(0.8), shadow: [0.34, 0.6] },
+  king_crab: { file: 'king_crab', hasLod: true, motion: () => new KingCrabMotion(), shadow: [0.75, 0.6] },
 }
 
-/** Một con vật: luật nằm ở prey, lớp này chỉ dựng hình */
+/** Ngoài khoảng này dùng bản nhẹ; gần hơn mới thấy gai và hoa văn, mét */
+const DETAIL_DISTANCE = 2
+/** Xa hơn nữa nước đã nuốt mất */
+const DRAW_DISTANCE = 14
+/** Xa hơn thì nước mờ, không cần vệt bóng */
+const SHADOW_DISTANCE = 7
+/** Đáy thuộc rạn đá nhiều hơn ngần này thì không vùi cát được */
+const SAND_LIMIT = 0.35
+
+const UP = new THREE.Vector3(0, 1, 0)
+const slope = new THREE.Vector3()
+const tilt = new THREE.Quaternion()
+
+/** Một con vật: luật ở prey, cử động ở motion, lớp này chỉ dựng hình */
 export class Creature {
   species: SpeciesId
   prey: Prey
   weightKg: number
   object: THREE.Object3D
+  /** Vừa bắt đầu hất cát ở khung này */
+  kicksSand = false
+  private kicking = false
+  private motion: Motion
   private mixer: THREE.AnimationMixer | null = null
   private actions = new Map<string, THREE.AnimationAction>()
   private current = ''
+  private detail: THREE.Object3D | undefined
+  private light: THREE.Object3D | undefined
+  private size: number
+  private shadow: THREE.Object3D | undefined
 
   constructor(species: SpeciesId, prey: Prey, weightKg: number, object: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.species = species
     this.prey = prey
     this.weightKg = weightKg
     this.object = object
+    this.size = object.scale.x
+    const { motion, shadow } = LOOKS[species]
+    this.motion = motion()
+    if (shadow) this.shadow = createContactShadow(shadow)
+    if (this.shadow) object.add(this.shadow)
+    this.light = object.getObjectByName(LIGHT_NAME)
+    this.detail = this.light && object.getObjectByName(DETAIL_NAME)
     if (clips.length === 0) return
     this.mixer = new THREE.AnimationMixer(object)
     clips.forEach((clip) => this.actions.set(clip.name, this.mixer!.clipAction(clip)))
@@ -41,46 +79,50 @@ export class Creature {
     this.mixer.setTime(Math.random() * 3)
   }
 
+  /** Loài thiếu clip nào thì đứng yên bằng idle */
   private play(name: string) {
-    const next = this.actions.get(name)
-    if (!next || this.current === name) return
+    const clip = this.actions.has(name) ? name : 'idle'
+    const next = this.actions.get(clip)
+    if (!next || this.current === clip) return
     this.actions.get(this.current)?.fadeOut(0.2)
     next.reset().fadeIn(this.current === '' ? 0 : 0.2).play()
-    this.current = name
+    this.current = clip
   }
 
   get visible() {
     return this.prey.state !== 'hidden' && this.prey.state !== 'caught'
   }
 
-  update(dt: number, groundHeight: (x: number, z: number) => number, player: THREE.Vector3) {
+  /** ground là mặt đáy đang vẽ, không phải công thức địa hình gốc */
+  update(dt: number, ground: Site, player: THREE.Vector3) {
     const { prey, object } = this
-    const near = Math.hypot(prey.position.x - player.x, prey.position.z - player.z) < 14
-    object.visible = this.visible && near
+    const pose = this.motion.update(prey, { hunter: player, isSand: (x, z) => ground.mask(x, z) < SAND_LIMIT }, dt)
+    const distance = Math.hypot(pose.position.x - player.x, pose.position.z - player.z)
+    const shown = this.visible || (prey.state === 'hidden' && this.motion.drawWhenHidden)
+    object.visible = shown && distance < DRAW_DISTANCE
+    this.kicksSand = object.visible && pose.kicksSand && !this.kicking
+    this.kicking = pose.kicksSand
     if (!object.visible) return
-    this.play(CLIPS[prey.state] ?? 'idle')
+    this.play(pose.clip)
     if (this.mixer) {
-      this.mixer.timeScale = prey.state === 'idle' ? 1 + prey.alert * 2.5 : 1
-      // con ở xa thì khỏi tính xương
-      if (object.position.distanceToSquared(player) < 324) this.mixer.update(dt)
+      this.mixer.timeScale = pose.timeScale
+      this.mixer.update(dt)
     }
+    if (this.shadow) this.shadow.visible = prey.state !== 'grabbed' && pose.clip !== 'buried' && distance < SHADOW_DISTANCE
+    this.pickDetail(prey.state === 'grabbed' || distance < DETAIL_DISTANCE)
     // con đang trên tay do Hunt đặt chỗ
     if (prey.state === 'grabbed') return
-    const { position } = prey
-    if (prey.state === 'flee') this.flee()
-    object.position.set(position.x, Math.max(position.y, groundHeight(position.x, position.z)), position.z)
-    object.rotation.set(0, prey.yaw, 0)
+    const { x, y, z } = pose.position
+    object.position.set(x, Math.max(y, ground.height(x, z)), z)
+    // nằm theo độ dốc đáy
+    object.quaternion.setFromAxisAngle(UP, pose.yaw).premultiply(tilt.setFromUnitVectors(UP, ground.normal(x, z, slope)))
+    object.scale.x = pose.mirror ? -this.size : this.size
   }
 
-  /** Tôm búng giật lùi về hang, cua chạy ngang */
-  private flee() {
-    const { prey } = this
-    const t = Math.min(1, prey.timer / (prey.params.fleeDurationSec ?? 1))
-    const isCrab = this.species === 'king_crab'
-    const distance = (prey.params.fleeSpeed ?? 1) * (prey.params.fleeDurationSec ?? 1) * t * (isCrab ? 1 : 0.45)
-    const angle = prey.yaw + (isCrab ? Math.PI / 2 : Math.PI)
-    prey.position.x = prey.home.x + Math.sin(angle) * distance
-    prey.position.z = prey.home.z + Math.cos(angle) * distance
+  private pickDetail(near: boolean) {
+    if (!this.detail || !this.light) return
+    this.detail.visible = near
+    this.light.visible = !near
   }
 }
 
@@ -90,7 +132,7 @@ export interface Placement {
   yaw: number
 }
 
-const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 4 }
+const CLUSTER = { shells: 10, radius: 0.25, scale: 1.5, sink: 0.006, detailDistance: 2 }
 
 /** Một ổ ốc hương nằm rải trên cát, xa thì dùng vỏ ít tam giác */
 function createShellCluster(root: THREE.Object3D) {
@@ -119,13 +161,46 @@ function rollWeight(min: number, max: number) {
   return Math.round((min + (max - min) * Math.random() ** 2) * 100) / 100
 }
 
+function prepareMaterial(mesh: THREE.Mesh, species: SpeciesId) {
+  const material = mesh.material as THREE.MeshStandardMaterial
+  if (species !== 'green_lobster' && species !== 'ornate_lobster') return underwater(material)
+  markAntennae(mesh as THREE.SkinnedMesh)
+  return underwater(material, { key: 'antennae', patch: antennaPatch })
+}
+
+const findSkin = (root: THREE.Object3D) => root.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined
+
+/** Gắn lưới nhẹ vào đúng bộ xương của bản đầy đủ: một lần tính cử động dùng cho cả hai */
+function attachLight(root: THREE.Object3D, lightRoot: THREE.Object3D) {
+  const detail = findSkin(root)
+  const light = findSkin(lightRoot)
+  if (!detail || !light) return
+  const bones = light.skeleton.bones.map(({ name }) => root.getObjectByName(name) as THREE.Bone)
+  if (bones.some((bone) => !bone)) return console.warn('Bản nhẹ khác xương, bỏ qua')
+  detail.name = DETAIL_NAME
+  light.name = LIGHT_NAME
+  detail.parent!.add(light)
+  light.bind(new THREE.Skeleton(bones, light.skeleton.boneInverses), light.bindMatrix)
+  light.visible = false
+}
+
+async function loadSpecies(species: SpeciesId, quality: Quality) {
+  const { file, hasLod } = LOOKS[species]
+  const light = hasLod ? await loadOptional(`creatures/${file}_lod1.glb`) : null
+  if (light && quality === 'low') return light
+  const full = await loadOptional(`creatures/${file}.glb`)
+  if (full && light) attachLight(full.scene, light.scene)
+  return full
+}
+
 export async function createCreatures(
   species: SpeciesId,
   params: PreyParams & { kgMin: number; kgMax: number },
   places: Placement[],
   height: (x: number, z: number) => number,
+  quality: Quality,
 ) {
-  const gltf = await loadOptional(FILES[species])
+  const gltf = await loadSpecies(species, quality)
   if (!gltf) return []
   gltf.scene.traverse((node) => {
     const mesh = node as THREE.Mesh
@@ -133,10 +208,7 @@ export async function createCreatures(
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.frustumCulled = false
-    const material = mesh.material as THREE.MeshStandardMaterial
-    // vỏ tôm gốc rất tối, xuống nước mất hết hoa văn
-    if (species === 'green_lobster') material.color.setScalar(2.2)
-    underwater(material, { isBody: true })
+    prepareMaterial(mesh, species)
   })
   return places.map(({ x, z, yaw }) => {
     const weight = rollWeight(params.kgMin, params.kgMax)

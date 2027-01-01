@@ -1,0 +1,236 @@
+/* --- Tạm dừng --- */
+
+.pause {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 52px;
+  background: rgb(0 22 28 / 0.5);
+}
+
+.pause-main {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 16px;
+  width: min(580px, 100%);
+  max-height: 100%;
+  padding: 30px 44px 36px;
+}
+
+.pause .controls {
+  align-self: center;
+  margin: 0 !important;
+}
+
+.ui .pause h2 {
+  font-size: 44px;
+  text-align: center;
+  text-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+}
+
+.ui .pause .primary {
+  min-height: 68px;
+  font-size: 27px;
+}
+
+/* Chỉ phần này cuộn. Lề 12px chừa chỗ cho bóng đổ của nút khỏi bị cắt. */
+.ui .settings {
+  display: grid;
+  gap: 12px 36px;
+  margin: 0 -12px;
+  padding: 4px 12px 10px;
+  overflow-y: auto;
+  scrollbar-color: var(--cream) transparent;
+  scrollbar-width: thin;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.setting small {
+  display: block;
+  color: #e9dcbd;
+}
+
+.setting output {
+  display: inline-block;
+  min-width: 2.6em;
+  margin-left: 6px;
+  color: var(--gold);
+  font: 800 22px/1 var(--display);
+}
+
+.segments {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.ui .segments button {
+  min-width: 70px;
+  min-height: 50px;
+  padding: 6px 12px;
+  font-size: 18px;
+}
+
+/* Thanh kéo: rãnh gỗ chìm, núm đồng khảm ngà lấy từ cần gạt */
+.setting input {
+  flex: none;
+  width: 226px;
+  height: 48px;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.setting input::-webkit-slider-runnable-track {
+  height: 20px;
+  border: 0 solid transparent;
+  border-image: var(--plate);
+}
+
+.setting input::-moz-range-track {
+  height: 20px;
+  border: 0 solid transparent;
+  border-image: var(--plate);
+}
+
+.setting input::-webkit-slider-thumb {
+  width: 48px;
+  height: 48px;
+  margin-top: -14px;
+  appearance: none;
+  background: url('/assets/ui/khung/can-num.webp') center / contain;
+}
+
+.setting input::-moz-range-thumb {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: url('/assets/ui/khung/can-num.webp') center / contain;
+}
+
+.setting input:focus-visible {
+  border-radius: 24px;
+  outline: 3px solid var(--gold);
+}
+
+.ui .quit {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  min-height: 62px;
+  text-wrap: balance;
+}
+
+@container (max-width: 1000px) {
+  .pause .controls {
+    display: none;
+  }
+}
+
+/* Điện thoại ngang: cài đặt hai cột, hai nút nằm một hàng dưới đáy, ngay tầm ngón cái. */
+@container (max-height: 480px) {
+  .pause-main {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 10px 16px;
+    width: min(760px, 100%);
+    padding: 16px 30px 20px;
+  }
+
+  .ui .pause h2 {
+    grid-column: 1 / -1;
+    font-size: 32px;
+    line-height: 1;
+  }
+
+  .settings {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Số mục lẻ thì đồ họa chiếm trọn hàng đầu */
+  .setting:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .setting {
+    font-size: 16px;
+  }
+
+  .setting input {
+    width: 170px;
+  }
+
+  .ui .segments button {
+    min-width: 56px;
+    min-height: 48px;
+    padding: 6px 8px;
+    font-size: 17px;
+  }
+
+  .ui .pause :is(.primary, .quit) {
+    grid-row: 3;
+    min-height: 56px;
+  }
+
+  .ui .pause .primary {
+    grid-column: 2;
+    font-size: 24px;
+  }
+
+  .ui .quit {
+    grid-column: 1;
+    padding: 6px 24px;
+    font-size: 18px;
+  }
+}
+
+@container (max-width: 700px) {
+  .pause-main {
+    padding-inline: 24px;
+  }
+
+  .ui .settings {
+    grid-auto-flow: dense;
+    column-gap: 20px;
+  }
+
+  /* Đồ họa và góc nhìn cần chỗ ngang, mỗi mục một hàng */
+  .setting:first-child,
+  label.setting {
+    grid-column: 1 / -1;
+  }
+
+  .setting {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .setting input {
+    width: 220px;
+  }
+
+  .ui .segments {
+    gap: 6px;
+  }
+
+  .ui .segments button {
+    min-width: 48px;
+    padding: 6px 4px;
+    font-size: 16px;
+  }
+}

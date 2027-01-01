@@ -3,8 +3,13 @@ import { addCatch, breathingKit, finishDive, handleBlackout, swimSpeed } from '.
 import { DIVE, PLAYER } from '../game/balance'
 import { emit, getState, setState, subscribe } from '../game/store'
 import type { Quality, ZoneId } from '../game/types'
+import { bodySpec } from '../game/physics'
+import { getCareer } from '../game/career/career'
+import { isCareer, isTrialBay } from '../game/save'
 import { input } from '../input/input'
 import { screenSize } from '../input/landscape'
+import { loadBody } from '../rust/body'
+import { showToast } from '../ui/uiState'
 import { BOARD_DISTANCE, BOAT_POSITION } from '../world/boat'
 import { waveHeight } from '../world/surface'
 import { World } from '../world/world'
@@ -23,6 +28,10 @@ const SHADOW_SIZE: Record<Quality, number> = { low: 1024, medium: 1024, high: 20
 const SHADOW_EVERY: Record<Quality, number> = { low: 3, medium: 1, high: 1 }
 const SHADOW_RANGE = 17
 const HUD_INTERVAL = 0.1
+/** Khung hình đứng lâu hơn (ẩn tab, đang tải) không phải do máy yếu, chỉ tính chừng này giây */
+const LONGEST_FRAME = 0.1
+/** Màn bến, tạm dừng, cảnh thoại: cảnh phía sau chỉ cần 30 hình mỗi giây, đỡ nóng máy */
+const BACKDROP_FRAME = 1 / 32
 /** Cảnh thử Vịnh Sương: bắt được cua hoặc nổi lên thì chừng này giây sau về màn hình chính */
 const BAY_ENDING_SEC = 3
 
@@ -40,6 +49,7 @@ export class Game {
   private view = new View()
   private safetyStop = new SafetyStop(false)
   private quality: Quality
+  /** đồ nghề và vùng lặn quyết định, game.ts chỉ đọc từ store */
   private air = DIVE.airMaxSec
   private shiftLeft = DIVE.shiftTimeSec
   private graceLeft = DIVE.blackoutGraceSec
@@ -55,6 +65,7 @@ export class Game {
   private bayEnding = 0
   private frameTimes: number[] = []
   private resolution: AdaptiveResolution
+  private ahead = new THREE.Vector3()
   private frameCount = 0
   /** Kiểm thử đặt camera cố định */
   freeze = false
@@ -86,16 +97,26 @@ export class Game {
     waterUniforms.uWavesN.value = waves
     waterUniforms.uSky.value = sky
     sky.mapping = THREE.EquirectangularReflectionMapping
-    const pmrem = new THREE.PMREMGenerator(game.renderer)
-    game.scene.environment = pmrem.fromEquirectangular(sky).texture
-    game.scene.environmentIntensity = 0.75
-    pmrem.dispose()
-    await game.enterZone(zone)
+    game.lightFromSky(sky)
+    // điện thoại hay thu lại card đồ họa khi chuyển ứng dụng: ánh sáng trời là ảnh tự vẽ nên phải vẽ lại
+    canvas.addEventListener('webglcontextrestored', () => game.lightFromSky(sky))
+    await Promise.all([game.enterZone(zone), game.loadBody()])
     game.camera.add(game.hands.root)
     void game.loadDiver()
     game.renderer.setAnimationLoop(game.frame)
     subscribe(game.followStore)
     return game
+  }
+
+  private async loadBody() {
+    this.player.body = await loadBody()
+  }
+
+  private lightFromSky(sky: THREE.Texture) {
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromEquirectangular(sky).texture
+    this.scene.environmentIntensity = 0.75
+    pmrem.dispose()
   }
 
   /** Thân thợ lặn tải sau, game chơi được ngay ở góc thứ nhất */
@@ -114,22 +135,41 @@ export class Game {
     const before = this.seen
     this.seen = { day, zone, phase }
     const starts = (phase === 'surface' || phase === 'diving') && ['title', 'market', 'blackout'].includes(before.phase)
-    if (starts || zone !== before.zone) void this.enterZone(zone)
+    if (starts || zone !== before.zone) this.enterZone(zone).catch(window.showBootError)
   }
 
+  /** Vùng gọi sau cùng; gọi dồn thì xếp hàng, vùng đã đổi ý thì bỏ qua */
+  private targetZone: ZoneId | null = null
+  private entering = Promise.resolve()
+  private isBuilding = false
+
   async enterZone(zone: ZoneId) {
+    this.targetZone = zone
+    this.entering = this.entering.then(() => this.openZone(zone))
+    await this.entering
+    if (this.targetZone === zone) await this.world.respawn()
+  }
+
+  private async openZone(zone: ZoneId) {
+    if (this.targetZone !== zone) return
     const handsReady = this.hands.load(zone, (model) => this.renderer.compileAsync(model, this.camera, this.scene))
-    if (this.world?.zone !== zone) {
-      if (this.world) {
-        this.scene.remove(this.world.group)
-        this.world.dispose()
-      }
-      this.world = await World.create(zone, this.quality)
-      this.scene.add(this.world.group)
-    }
+    if (this.world?.zone !== zone) await this.buildWorld(zone)
+    await handsReady
     this.hunt = new Hunt(this.world, this.camera, this.hands)
     this.resetDive()
-    await Promise.all([this.world.respawn(), handsReady])
+  }
+
+  /** Bỏ vùng cũ trước khi dựng vùng mới, điện thoại không đủ bộ nhớ cho cả hai */
+  private async buildWorld(zone: ZoneId) {
+    if (this.isPlaying()) showToast('Đang ra chỗ lặn, chờ chút nhé')
+    this.isBuilding = true
+    if (this.world) {
+      this.scene.remove(this.world.group)
+      this.world.dispose()
+    }
+    this.world = await World.create(zone, this.quality)
+    this.scene.add(this.world.group)
+    this.isBuilding = false
   }
 
   private resetDive() {
@@ -149,6 +189,8 @@ export class Game {
     this.holdsBreath = false
     if (cold) setState({ lightOn: true })
     this.hasDived = false
+    this.wasUnder = false
+    this.wetLens = 0
   }
 
   private setupLights() {
@@ -184,7 +226,7 @@ export class Game {
   private followShadow() {
     const texel = (SHADOW_RANGE * 2) / Math.max(this.sun.shadow.mapSize.x, 1)
     const snap = (value: number) => Math.round(value / (texel * 8)) * texel * 8
-    const ahead = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(9)
+    const ahead = this.camera.getWorldDirection(this.ahead).multiplyScalar(9)
     this.sun.target.position.set(snap(this.camera.position.x + ahead.x), snap(this.camera.position.y - 2), snap(this.camera.position.z + ahead.z))
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR_WATER, 35)
   }
@@ -236,6 +278,12 @@ export class Game {
     }
   }
 
+  /** Vịnh Sương chơi thử thì thuyền cho mượn đủ đồ lặn bình */
+  private gear(): readonly string[] {
+    if (isTrialBay()) return ['suit_dry', 'tank_twin']
+    return isCareer() ? getCareer().gear : getState().upgrades
+  }
+
   private nearBoat() {
     return Math.hypot(this.player.position.x - BOAT_POSITION.x, this.player.position.z - BOAT_POSITION.z) < BOARD_DISTANCE
   }
@@ -278,6 +326,7 @@ export class Game {
   private simulate(dt: number, time: number) {
     const { player, world } = this
     player.look(input)
+    player.body?.setSpec(bodySpec(this.gear(), getState().bag, input))
     player.move(input, this.swimStats(), dt)
     const { halfWidth, length } = world.bounds
     player.keepInside(halfWidth, length, dt)
@@ -350,9 +399,10 @@ export class Game {
     return position.y - wave
   }
 
+  /** Vùng lặn đang dựng thì chưa chơi: chưa trừ hơi, chưa bắt được gì */
   private isPlaying() {
     const { phase } = getState()
-    return phase === 'surface' || phase === 'diving'
+    return !this.isBuilding && (phase === 'surface' || phase === 'diving')
   }
 
   /** Camera lướt chậm qua rạn khi ở menu */
@@ -368,12 +418,14 @@ export class Game {
 
   private frame = (now: number) => {
     const elapsed = now / 1000
-    const dt = Math.min(elapsed - this.last, 0.05)
-    this.frameTimes.push(elapsed - this.last)
-    if (this.frameTimes.length > 60) this.frameTimes.shift()
-    if (this.resolution.sample(elapsed - this.last)) this.resize()
-    this.last = elapsed
     const { phase, lightOn } = getState()
+    const isBackdrop = phase === 'paused' || phase === 'market' || phase === 'blackout'
+    if (isBackdrop && elapsed - this.last < BACKDROP_FRAME) return
+    const dt = Math.min(elapsed - this.last, 0.05)
+    if (!isBackdrop) this.frameTimes.push(Math.min(elapsed - this.last, LONGEST_FRAME))
+    if (this.frameTimes.length > 60) this.frameTimes.shift()
+    if (!isBackdrop && this.resolution.sample(elapsed - this.last)) this.resize()
+    this.last = elapsed
     waterUniforms.uTime.value = elapsed
     if (this.isPlaying() && !this.freeze) {
       this.simulate(dt, elapsed)
