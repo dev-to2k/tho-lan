@@ -19,6 +19,13 @@ interface Exports {
   update_sand(core: number, dt: number): number
   add_batch(core: number, levels: number, castsShadow: number, count: number, data: number): number
   set_detail_scale(core: number, batch: number, scale: number): void
+  add_solid_shape(core: number, floats: number, data: number): number
+  add_solids(core: number, shape: number, group: number, count: number, data: number): void
+  set_solids_here(core: number, group: number, isHere: number): void
+  solid_body(core: number): number
+  push_solids(core: number, radius: number): void
+  gather_solids(core: number, x: number, y: number, z: number, reach: number): void
+  solid_clearance(core: number, x: number, y: number, z: number, limit: number, onlyNear: number): number
   set_triangles(core: number, batch: number, a: number, b: number, c: number, d: number): void
   smooth_batch(core: number, batch: number, margin: number, fades: number): number
   add_school(core: number, seed: number, levels: number, castsShadow: number, detail: number, reach: number, count: number, length: number, x: number, y: number, z: number, roam: number, spread: number, speed: number, align: number, shy: number): number
@@ -184,6 +191,38 @@ export class Core {
   /** Co ngưỡng đổi mức của một lô addBatch: 1 là như lúc nạp, nhỏ hơn thì đổi sang bản nhẹ sớm hơn */
   setDetailScale(batch: number, scale: number) {
     this.wasm.set_detail_scale(this.core, batch, scale)
+  }
+
+  /** Lưới va chạm, 9 số mỗi tam giác. Trả về mã hình */
+  addSolidShape(corners: Float32Array) {
+    return this.wasm.add_solid_shape(this.core, corners.length, this.send(corners))
+  }
+
+  /** Đặt các vật cùng hình, 16 số mỗi vật. group 0 luôn có mặt, nhóm khác bật tắt bằng setSolidsHere */
+  addSolids(shape: number, group: number, matrices: Float64Array) {
+    this.wasm.add_solids(this.core, shape, group, matrices.length / 16, this.sendDoubles(matrices))
+  }
+
+  setSolidsHere(group: number, isHere: boolean) {
+    this.wasm.set_solids_here(this.core, group, Number(isHere))
+  }
+
+  /** Chỗ đứng rồi vận tốc, ghi trước khi gọi pushSolids và đọc lại sau đó */
+  solidBody() {
+    return new Float64Array(this.wasm.memory.buffer, this.wasm.solid_body(this.core), 6)
+  }
+
+  pushSolids(radius: number) {
+    this.wasm.push_solids(this.core, radius)
+  }
+
+  gatherSolids(x: number, y: number, z: number, reach: number) {
+    this.wasm.gather_solids(this.core, x, y, z, reach)
+  }
+
+  /** onlyNear: chỉ xét các vật của lần gatherSolids gần nhất */
+  solidClearance(x: number, y: number, z: number, limit: number, onlyNear: boolean) {
+    return this.wasm.solid_clearance(this.core, x, y, z, limit, Number(onlyNear))
   }
 
   /** Số tam giác từng mức: mức xa chỉ còn vài vật thì Rust vẽ luôn bằng bản nét hơn, bớt một lượt vẽ */
