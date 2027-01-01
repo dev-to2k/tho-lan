@@ -1,0 +1,15 @@
+{
+  // Game là file tĩnh. Chỉ /api/* mới chạy code, nên lượt tải game không tính vào hạn mức miễn phí.
+  "name": "tho-lan",
+  "main": "deploy/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "analytics_engine_datasets": [{ "binding": "SO_LIEU", "dataset": "tho_lan" }],
+  "env": {
+    // Bản nháp: địa chỉ riêng, số liệu riêng
+    "nhap": {
+      "name": "tho-lan-nhap",
+      "analytics_engine_datasets": [{ "binding": "SO_LIEU", "dataset": "tho_lan_nhap" }]
+    }
+  }
+}
