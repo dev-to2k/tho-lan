@@ -1,4 +1,4 @@
-"""San hô bàn: tán mỏng hình phễu, ba tầng lệch nhau, viền rách và hàng trăm nhánh con. Ảnh giữ nguyên của file cũ.
+"""San hô bàn: tán mỏng nằm ngang trên cuống ngắn, ba tầng lệch nhau, viền tròn không đều và hàng trăm nhánh con. Ảnh giữ nguyên của file cũ.
 Chạy: python3 tools/hero/table_coral.py && node tools/hero/put_mesh.mjs public/assets/hero/san-ho-ban-2.glb /tmp/san-ho-ban-vien.glb"""
 import math
 
@@ -11,9 +11,9 @@ FOOT = (0.05, -0.03, -0.13)
 
 # mỗi tầng: tâm, bán kính, độ cao viền, độ nghiêng theo x và y
 TIERS = [
-    ((0.0, 0.02), 0.43, 0.335, (0.05, -0.04)),
-    ((0.27, -0.2), 0.24, 0.245, (-0.1, 0.12)),
-    ((-0.25, -0.22), 0.19, 0.19, (0.12, 0.16)),
+    ((0.0, 0.02), 0.43, 0.34, (0.05, -0.04)),
+    ((0.27, -0.2), 0.24, 0.235, (-0.05, 0.07)),
+    ((-0.25, -0.22), 0.19, 0.165, (0.06, 0.08)),
 ]
 # số múi, số vòng, nhánh trên mặt, nhánh ở viền (tính cho tầng to nhất), số đốt mỗi nhánh
 LEVELS = {
@@ -21,6 +21,15 @@ LEVELS = {
     'san-ho-ban_LOD1': (42, 3, 130, 92, 1),
     'san-ho-ban_LOD2': (20, 2, 30, 44, 1),
     'san-ho-ban_LOD3': (9, 1, 0, 0, 1),
+}
+
+
+# các vòng của mặt dưới theo số vòng mặt trên: dày ở cuống
+UNDER = {
+    5: [0, 0.05, 0.1, 0.15, 0.2, 0.26, 0.4, 0.65, 0.88, 1],
+    3: [0, 0.07, 0.14, 0.2, 0.3, 0.7, 1],
+    2: [0, 0.1, 0.2, 0.45, 1],
+    1: [0, 0.2, 1],
 }
 
 
@@ -39,19 +48,23 @@ class Tier:
         return self.reach * (1 + wavy - cut)
 
     def point(self, a, t, under):
-        """t: 0 ở giữa, 1 ở viền. Mặt dưới tụt dần về chân như cái phễu"""
+        """t: 0 ở giữa, 1 ở viền. Mặt dưới gần phẳng, chỉ thắt lại thành cuống ở giữa"""
         r = self.rim(a) * t
         x, y = self.cx + r * math.cos(a), self.cy + r * math.sin(a)
         z = self.top + self.lean[0] * r * math.cos(a) + self.lean[1] * r * math.sin(a)
-        z += 0.05 * self.part * t * t + 0.012 * math.sin(3 * a + 5 * t) * t
+        z += 0.02 * self.part * t * t + 0.012 * math.sin(3 * a + 5 * t) * t
         if not under:
             return x, y, z
-        deep = max(1 - t, 0) ** 2.4
-        foot = 0.045 + 0.02 * self.part
-        fx, fy = FOOT[0] + foot * math.cos(a), FOOT[1] + foot * math.sin(a)
-        pull = smooth((1 - t - 0.45) / 0.55)
-        z = z - 0.05 * max(1 - t, 0) ** 0.7
-        return x + (fx - x) * pull, y + (fy - y) * pull, z + (FOOT[2] - z) * max(deep, pull ** 2)
+        stem = 0.2
+        z -= 0.045 * max(1 - t, 0) ** 0.8
+        if t >= stem:
+            return x, y, z
+        # cuống: từ vòng trong của tán bóp vào rồi xòe nhẹ ở chân
+        down = 1 - t / stem
+        wide = self.reach * stem * (1 - 0.55 * smooth(down * 1.6) + 0.3 * smooth(down * 2 - 1))
+        px = self.cx + (FOOT[0] - self.cx) * smooth(down)
+        py = self.cy + (FOOT[1] - self.cy) * smooth(down)
+        return px + wide * math.cos(a), py + wide * math.sin(a), z + (FOOT[2] - z) * down
 
 
 def smooth(t):
@@ -74,9 +87,10 @@ def plate(sheet, tier, columns, rings, rng):
     columns = max(7, round(columns * (0.45 + 0.55 * tier.part)))
     for under in (False, True):
         rows = []
-        steps = rings + 3 if under and rings > 1 else rings
+        spots = UNDER[rings] if under else [i / rings for i in range(rings + 1)]
+        steps = len(spots) - 1
         for i in range(steps + 1):
-            t = i / steps
+            t = spots[i]
             row = []
             for c in range(columns + 1):
                 a = TAU * (c % columns) / columns
@@ -85,12 +99,12 @@ def plate(sheet, tier, columns, rings, rng):
                     edge += (0.035 if c % 2 else -0.035) if columns > 12 else 0
                 x, y, z = tier.point(a, edge, under)
                 if under and 0 < i and columns > 30:
-                    z += (0.01 if c % 2 else -0.006) * tier.part * smooth(t * 2.5) * smooth((1 - t) * 8)
+                    z += (0.004 if c % 2 else -0.003) * tier.part * smooth(t * 2.5) * smooth((1 - t) * 8)
                 if under:
                     # ảnh vỏ nhánh chạy từ viền về chân: mặt dưới thành các nhánh dính nhau
                     uv = (0.06 + 0.75 * (1 - t), 0.40 - 0.38 * abs((c / columns * 6) % 2 - 1))
                     # rãnh giữa hai gân tối hơn
-                    shade = (0.62 + 0.38 * t) * (1 if c % 2 == 0 or columns < 30 else 0.66)
+                    shade = (0.62 + 0.38 * t) * (1 if c % 2 == 0 or columns < 30 else 0.84)
                 else:
                     uv = (0.2925 + 0.272 * edge * math.cos(a), 1 - 0.2925 + 0.272 * edge * math.sin(a))
                     shade = 0.72 + 0.28 * t
