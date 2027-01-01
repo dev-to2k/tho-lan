@@ -47,7 +47,7 @@ export class Diver {
       mesh.frustumCulled = false
       mesh.castShadow = true
       mesh.receiveShadow = true
-      underwater(mesh.material as THREE.MeshStandardMaterial)
+      underwater(mesh.material as THREE.MeshStandardMaterial, { isBody: true })
     })
     this.measure(gltf.scene)
     this.root.add(gltf.scene)
