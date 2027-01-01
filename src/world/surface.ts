@@ -120,6 +120,9 @@ export function createSurface() {
       vec4 fromBelow(vec3 V, float dist) {
         vec3 g = waveSlope(vW.xz, dist, 0.075, 4.3);
         // xa thì gợn thấp dần, không thành vân kéo giãn
+        // lớp gợn mảnh chạy chéo hướng khác, chỉ ở gần
+        vec2 fine = texture2D(uWavesN, vec2(0.34 * vW.x - 0.94 * vW.z, 0.94 * vW.x + 0.34 * vW.z) / 1.9 + uTime * vec2(0.06, -0.045)).xy * 2.0 - 1.0;
+        g.xy += fine * 0.07 * (1.0 - smoothstep(3.0, 11.0, dist));
         g.xy *= mix(1.35, 0.6, smoothstep(5.0, 22.0, dist));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         float cosI = max(dot(V, N), 0.0);
