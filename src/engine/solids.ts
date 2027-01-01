@@ -143,6 +143,7 @@ export class Solids {
     contact.distance = limit
     contact.facing = 0
     for (const solid of this.list) {
+      if (contact.distance < 1e-3) break
       if (solid.center.distanceTo(position) < solid.radius + contact.distance) touch(solid, position)
     }
     return contact.distance
@@ -170,9 +171,18 @@ export class Solids {
 /** Ghi vào contact điểm gần nhất nếu nó gần hơn điểm đang giữ */
 function touch({ shape: { corners, root, isSheet }, matrix, inverse, scale: smallest, flip }: Solid, position: THREE.Vector3) {
   local.copy(position).applyMatrix4(inverse)
-  const search = (branch: Branch) => {
-    if (branch.box.distanceToPoint(local) * smallest > contact.distance) return
-    branch.sides.forEach(search)
+  const gapTo = (branch: Branch) => branch.box.distanceToPoint(local) * smallest
+  const search = (branch: Branch, gap: number) => {
+    if (gap > contact.distance) return
+    if (branch.sides.length > 0) {
+      // nhánh gần trước: tìm ra mặt gần sớm thì bỏ được gần hết nhánh còn lại
+      const [first, second] = branch.sides
+      const toFirst = gapTo(first)
+      const toSecond = gapTo(second)
+      if (toFirst <= toSecond) search(first, toFirst)
+      search(second, toSecond)
+      if (toFirst > toSecond) search(first, toFirst)
+    }
     branch.faces?.forEach((face) => {
       triangle.a.fromArray(corners, face * 9).applyMatrix4(matrix)
       triangle.b.fromArray(corners, face * 9 + 3).applyMatrix4(matrix)
@@ -191,5 +201,5 @@ function touch({ shape: { corners, root, isSheet }, matrix, inverse, scale: smal
       contact.normal.copy(normal).multiplyScalar(isSheet && side < 0 ? -1 : 1)
     })
   }
-  search(root)
+  search(root, gapTo(root))
 }

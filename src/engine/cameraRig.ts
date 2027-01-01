@@ -23,7 +23,7 @@ const GROUND_TOUCH = 0.15
 const WATER_MARGIN = 0.3
 const STEPS = 14
 /** Đi dọc đường lùi: mỗi bước dài bằng khoảng trống đo được, ngắn nhất và xa nhất chừng này, mét */
-const ROCK_STEP = { min: 0.05, max: 1.2 }
+const ROCK_STEP = { min: 0.1, max: 0.9 }
 
 const toCenter = new THREE.Vector3()
 const probe = new THREE.Vector3()
