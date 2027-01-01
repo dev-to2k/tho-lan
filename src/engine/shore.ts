@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getDay, nextStep, setFlagSide, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
+import { boatStage, getDay, nextStep, setFlagSide, setNear, takeTravel, todayPlan, type SpotId } from '../game/day'
 import { arrive, interact, spotLabel } from '../game/dayActions'
 import { emit, setState } from '../game/store'
 import type { Quality } from '../game/types'
@@ -27,6 +27,10 @@ const TURN_REACHED = 0.7 // tới gần chỗ rẽ chừng này thì cờ nhảy
 const NEAR = 3.8 // tới gần chừng này thì cảnh thoại ở chỗ đó bắt đầu
 /** Mở màn: vác giỏ cá từ chân cầu tới cân, khoảng 8 m */
 const OPENING = { at: [2.4, 1.6], look: layout.spots.scale }
+
+/** Chỗ ngắm thuyền của cha: trên bãi, hoặc mép nước khi thuyền đã nổi */
+const BEACH_VIEW = { at: [-6.1, -5.7], look: [-2, -5] }
+const AFLOAT_VIEW = { at: [-3.2, 2.2], look: [1.5, 8] }
 
 const SCALE_PAN = [9.2, 2.26, -2.6] as const
 
@@ -94,6 +98,7 @@ export class Shore {
   private travel() {
     const spot = takeTravel()
     if (!spot) return
+    if (spot === 'father_boat') return this.standAt(boatStage() === 3 ? AFLOAT_VIEW : BEACH_VIEW)
     const at = spotAt(spot)
     this.standAt({ at, look: [at[0], at[1] + (spot === 'boat' ? 3 : -3)] })
   }
@@ -105,6 +110,9 @@ export class Shore {
     this.pitch = -0.12
     this.wasUsing = true
     this.around.clear()
+    // tay vuốt lúc bảng còn mở không được làm lệch góc nhìn
+    input.lookDX = 0
+    input.lookDY = 0
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera) {

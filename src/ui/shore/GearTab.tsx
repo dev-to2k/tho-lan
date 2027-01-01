@@ -16,7 +16,7 @@ const sumPrice = (gears: Gear[]) => gears.reduce((sum, { price }) => sum + price
 const listGroup = (group: GearGroup) => GEAR.filter((gear) => gear.group === group).sort(byTier)
 
 /** Thuyền của cha góp nhiều lần: mỗi lần một vạch, đã góp thì vàng. */
-function BoatFund({ owned }: { owned: GearId[] }) {
+export function BoatFund({ owned }: { owned: GearId[] }) {
   const parts = GEAR.filter((gear) => gear.group === 'boat_repair' || gear.id === 'boat_wood')
   const total = sumPrice(parts)
   const paid = sumPrice(parts.filter((gear) => owned.includes(gear.id)))
